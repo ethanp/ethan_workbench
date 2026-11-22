@@ -1,40 +1,61 @@
 import 'package:ethan_workbench/deploy/deploy_platform.dart';
 import 'package:ethan_workbench/projects/project_workbench_row.dart';
+import 'package:ethan_workbench/projects/workbench_column_headers.dart';
 import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/projects/workbench_row_identity.dart';
+import 'package:ethan_workbench/projects/workbench_row_deploy_column.dart';
+import 'package:ethan_workbench/projects/workbench_row_layout.dart';
+import 'package:ethan_workbench/projects/workbench_row_run_column.dart';
+import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
-import 'package:ethan_workbench/ui/widgets/e_action_cluster.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  const project = WorkbenchProject(
+  const columns = WorkbenchRowColumns(
+    platforms: [DeployPlatform.ios, DeployPlatform.macos],
+    canRunLocally: true,
+    showSource: true,
+  );
+  const changedOnIos = WorkbenchProject(
     projectId: 'spend_trends',
     name: 'spend_trends',
     path: '/tmp/spend_trends',
     platforms: {DeployPlatform.macos, DeployPlatform.ios},
+    sourceStatus: {DeployPlatform.ios: DeploySourceStatus.changed},
+  );
+  const iosOnly = WorkbenchProject(
+    projectId: 'workouts',
+    name: 'workouts',
+    path: '/tmp/workouts',
+    platforms: {DeployPlatform.ios},
   );
 
-  Future<void> pumpRow(WidgetTester tester, double width) async {
+  Widget row(WorkbenchProject project) => ProjectWorkbenchRow(
+    key: ValueKey(project.projectId),
+    project: project,
+    columns: columns,
+    platforms: columns.platforms,
+    runStateFor: (_) => LocalRunState.idle,
+    showCommit: true,
+    onLineAge: () {},
+    onDeploy: (_) {},
+    onRun: (_) {},
+    onStopRun: (_) {},
+    onOpenOngoingDeploy: () {},
+  );
+
+  Future<void> pumpList(WidgetTester tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(Size(width, 600));
+    await tester.binding.setSurfaceSize(const Size(1300, 600));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
-            child: ProjectWorkbenchRow(
-              project: project,
-              platforms: const [DeployPlatform.macos, DeployPlatform.ios],
-              runStateFor: (_) => LocalRunState.idle,
-              canRunLocally: true,
-              showLineAge: true,
-              showCommit: true,
-              onLineAge: () {},
-              onDeploy: (_) {},
-              onRun: (_) {},
-              onStopRun: (_) {},
-              onOpenOngoingDeploy: () {},
-            ),
+          body: Column(
+            children: [
+              const WorkbenchColumnHeaders(columns: columns),
+              row(changedOnIos),
+              row(iosOnly),
+            ],
           ),
         ),
       ),
@@ -42,50 +63,67 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  Finder platformCluster(String railLabel) => find.ancestor(
-    of: find.text(railLabel),
-    matching: find.byType(EActionCluster),
-  );
+  Finder inRow(String projectId, Finder matching) =>
+      find.descendant(of: find.byKey(ValueKey(projectId)), matching: matching);
 
-  testWidgets('platform clusters sit side by side, top-aligned', (
-    tester,
-  ) async {
-    await pumpRow(tester, 1300);
-    final Offset macosOrigin = tester.getTopLeft(platformCluster('macOS'));
-    final Offset iosOrigin = tester.getTopLeft(platformCluster('iOS'));
-    expect(iosOrigin.dy, macosOrigin.dy);
-    expect(iosOrigin.dx, greaterThan(macosOrigin.dx));
-  });
-
-  testWidgets('every cluster stacks its cells, Line age over Commit', (
-    tester,
-  ) async {
-    await pumpRow(tester, 1300);
-    for (final railLabel in ['macOS', 'iOS']) {
-      final Finder cluster = platformCluster(railLabel);
-      final List<double> cellTops = tester
-          .widgetList(find.descendant(of: cluster, matching: find.text('Run')))
-          .map((run) => tester.getTopLeft(find.byWidget(run)).dy)
-          .toList();
-      final double deployTop = tester
-          .getTopLeft(
-            find.descendant(of: cluster, matching: find.text('Deploy')),
-          )
-          .dy;
-      for (final double runTop in cellTops) {
-        expect(deployTop, greaterThan(runTop), reason: railLabel);
-      }
-    }
+  testWidgets('every row is the same height', (tester) async {
+    await pumpList(tester);
     expect(
-      tester.getTopLeft(find.text('Commit')).dy,
-      greaterThan(tester.getTopLeft(find.text('Line age')).dy),
+      tester.getSize(find.byKey(const ValueKey('spend_trends'))).height,
+      tester.getSize(find.byKey(const ValueKey('workouts'))).height,
     );
   });
 
-  testWidgets('identity centers on the row height', (tester) async {
-    await pumpRow(tester, 1300);
-    final Rect identity = tester.getRect(find.byType(WorkbenchRowIdentity));
-    final Rect iosCluster = tester.getRect(platformCluster('iOS'));
-    expect(identity.center.dy, closeTo(iosCluster.center.dy, 1));
+  testWidgets('each header sits over its column in every row', (tester) async {
+    await pumpList(tester);
+    for (final (String header, Type column) in [
+      ('RUN', WorkbenchRowRunColumn),
+      ('DEPLOY', WorkbenchRowDeployColumn),
+      ('SOURCE', WorkbenchRowSourceColumn),
+    ]) {
+      final double headerLeft = tester.getTopLeft(find.text(header)).dx;
+      for (final projectId in ['spend_trends', 'workouts']) {
+        final double columnLeft = tester
+            .getTopLeft(inRow(projectId, find.byType(column)))
+            .dx;
+        expect(headerLeft - columnLeft, closeTo(8, 1), reason: header);
+      }
+    }
+  });
+
+  testWidgets('changed shows inside the iPhone deploy line', (tester) async {
+    await pumpList(tester);
+    final Finder deployColumn = inRow(
+      'spend_trends',
+      find.byType(WorkbenchRowDeployColumn),
+    );
+    final Rect iphoneLine = tester.getRect(
+      find.descendant(of: deployColumn, matching: find.text('iPhone')),
+    );
+    final Rect changedChip = tester.getRect(
+      find.descendant(of: deployColumn, matching: find.text('Changed')),
+    );
+    expect(tester.getRect(deployColumn).contains(changedChip.center), isTrue);
+    expect(changedChip.center.dy, closeTo(iphoneLine.center.dy, 2));
+  });
+
+  testWidgets('an unsupported platform keeps a disabled placeholder', (
+    tester,
+  ) async {
+    await pumpList(tester);
+    expect(
+      find.descendant(
+        of: inRow('workouts', find.byType(WorkbenchRowDeployColumn)),
+        matching: find.text('Mac'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: inRow('workouts', find.byType(WorkbenchRowRunColumn)),
+        matching: find.text('Mac'),
+      ),
+      findsOneWidget,
+    );
   });
 }

@@ -244,7 +244,8 @@ class LocalRunSlot({
       }
       _infoLogsVm = runningAppVm;
       _infoLogsSubscription = runningAppVm.appLogLines().listen(
-        (line) => _runProgress.appendLog(line.endsWith('\n') ? line : '$line\n'),
+        (line) =>
+            _runProgress.appendLog(line.endsWith('\n') ? line : '$line\n'),
         onError: (Object error) {
           _runProgress.appendLog('Info logs stopped: $error\n');
           unawaited(_stopInfoLogs());

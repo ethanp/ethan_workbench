@@ -8,7 +8,7 @@ enum DiffLineKind({required final Color foreground}) {
   context(foreground: EColors.mono),
   insertion(foreground: EColors.success),
   deletion(foreground: EColors.danger),
-  hunkHeader(foreground: EColors.textMuted);
+  hunkHeader(foreground: EColors.textMuted),
 }
 
 class const UncommittedDiffLine({
@@ -130,7 +130,8 @@ class _FileDiffBuilder(String diffGitLine) {
   final lines = <UncommittedDiffLine>[];
 
   void add(String line) {
-    if (line.startsWith('Binary files ') || line.startsWith('GIT binary patch')) {
+    if (line.startsWith('Binary files ') ||
+        line.startsWith('GIT binary patch')) {
       _isBinary = true;
       return;
     }
@@ -151,14 +152,20 @@ class _FileDiffBuilder(String diffGitLine) {
     if (line.startsWith('+')) {
       _added += 1;
       lines.add(
-        UncommittedDiffLine(kind: DiffLineKind.insertion, text: line.substring(1)),
+        UncommittedDiffLine(
+          kind: DiffLineKind.insertion,
+          text: line.substring(1),
+        ),
       );
       return;
     }
     if (line.startsWith('-')) {
       _removed += 1;
       lines.add(
-        UncommittedDiffLine(kind: DiffLineKind.deletion, text: line.substring(1)),
+        UncommittedDiffLine(
+          kind: DiffLineKind.deletion,
+          text: line.substring(1),
+        ),
       );
       return;
     }

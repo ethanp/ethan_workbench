@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('pidsFromLsof reads one pid per line and skips junk', () {
-    expect(
-      ListeningTcpPort.pidsFromLsof('55799\n55801\n\nnot-a-pid\n0\n'),
-      [55799, 55801],
-    );
+    expect(ListeningTcpPort.pidsFromLsof('55799\n55801\n\nnot-a-pid\n0\n'), [
+      55799,
+      55801,
+    ]);
   });
 
   test('SocketException reports address-in-use from macOS errno 48', () {

@@ -100,9 +100,7 @@ class GitWorkingTree.at(final String gitRoot) {
     );
     onNotice(GitCommitNotice.info('Creating commit'));
     final commitStdout = await _commitWithMessage(trimmed);
-    onNotice(
-      GitCommitNotice.success(_committedCaption(commitStdout, trimmed)),
-    );
+    onNotice(GitCommitNotice.success(_committedCaption(commitStdout, trimmed)));
     final filesChanged = _filesChangedCaption(commitStdout);
     if (filesChanged != null) {
       onNotice(GitCommitNotice.info(filesChanged));
@@ -124,26 +122,23 @@ class GitWorkingTree.at(final String gitRoot) {
     }
     final url = (await _stdout(['remote', 'get-url', remote])).trim();
     onNotice(GitCommitNotice.info('Pushing to ${_shortRemote(url)}'));
-    final args = await _hasUpstream
-        ? ['push']
-        : ['push', '-u', remote, 'HEAD'];
+    final args = await _hasUpstream ? ['push'] : ['push', '-u', remote, 'HEAD'];
     try {
       final stdout = await _stdout(args);
       for (final line in GitUserFacingOutput.pushLines(stdout)) {
         onNotice(GitCommitNotice.info(line));
       }
     } on GitWorkingTreeFailed catch (error) {
-      throw GitWorkingTreeFailed(
-        error.message,
-        commitCompleted: afterCommit,
-      );
+      throw GitWorkingTreeFailed(error.message, commitCompleted: afterCommit);
     }
-    final branch =
-        (await _stdout(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+    final branch = (await _stdout(['rev-parse', '--abbrev-ref', 'HEAD']))
+        .trim();
     onNotice(GitCommitNotice.success('Pushed $branch'));
   }
 
-  Future<UncommittedFileDiff> _withImagePreview(UncommittedFileDiff file) async {
+  Future<UncommittedFileDiff> _withImagePreview(
+    UncommittedFileDiff file,
+  ) async {
     if (!file.isRasterImage) return file;
     final before = file.isUntracked
         ? null
@@ -253,11 +248,12 @@ class GitWorkingTree.at(final String gitRoot) {
   }
 
   Future<bool> get _hasUpstream async {
-    final process = await Process.run(
-      'git',
-      ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'],
-      workingDirectory: gitRoot,
-    );
+    final process = await Process.run('git', [
+      'rev-parse',
+      '--abbrev-ref',
+      '--symbolic-full-name',
+      '@{u}',
+    ], workingDirectory: gitRoot);
     return process.exitCode == 0;
   }
 
@@ -308,11 +304,11 @@ class GitWorkingTree.at(final String gitRoot) {
   }
 
   Future<String> _commitWithMessage(String message) async {
-    final process = await Process.start(
-      'git',
-      ['commit', '-F', '-'],
-      workingDirectory: gitRoot,
-    );
+    final process = await Process.start('git', [
+      'commit',
+      '-F',
+      '-',
+    ], workingDirectory: gitRoot);
     final stdout = process.stdout.transform(utf8.decoder).join();
     final stderr = process.stderr.transform(utf8.decoder).join();
     process.stdin.write(message);
@@ -341,9 +337,7 @@ class GitWorkingTree.at(final String gitRoot) {
     );
     if (process.exitCode != 0) {
       throw GitWorkingTreeFailed(
-        GitUserFacingOutput.failureMessage(
-          _commandFailureBody(process, args),
-        ),
+        GitUserFacingOutput.failureMessage(_commandFailureBody(process, args)),
       );
     }
     return process.stdout as String;

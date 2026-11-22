@@ -8,12 +8,10 @@ import 'package:path/path.dart' as path;
 void main() {
   test('change counts include unstaged edits and untracked files', () async {
     final root = await _committedRepo();
-    File(path.join(root.path, 'lib', 'a.dart')).writeAsStringSync(
-      'class A {}\nclass B {}\n',
-    );
-    File(path.join(root.path, 'lib', 'extra.dart')).writeAsStringSync(
-      'class Extra {}\nclass ExtraTwo {}\n',
-    );
+    File(path.join(root.path, 'lib', 'a.dart'))
+        .writeAsStringSync('class A {}\nclass B {}\n');
+    File(path.join(root.path, 'lib', 'extra.dart'))
+        .writeAsStringSync('class Extra {}\nclass ExtraTwo {}\n');
 
     final counts = await GitWorkingTree.at(root.path).changeCounts();
     expect(counts.isClean, isFalse);
@@ -32,25 +30,29 @@ void main() {
     expect(await GitWorkingTree.at(root.path).hasPushRemote, isTrue);
   });
 
-  test('commitAll records a commit without pushing when there is no remote',
-      () async {
-    final root = await _committedRepo();
-    File(path.join(root.path, 'lib', 'a.dart')).writeAsStringSync(
-      'class A {}\nclass B {}\n',
-    );
-    final notices = <String>[];
-    await GitWorkingTree.at(root.path).commitAll(
-      message: 'Add class B',
-      push: false,
-      onNotice: (notice) => notices.add(notice.text),
-    );
+  test(
+    'commitAll records a commit without pushing when there is no remote',
+    () async {
+      final root = await _committedRepo();
+      File(path.join(root.path, 'lib', 'a.dart'))
+          .writeAsStringSync('class A {}\nclass B {}\n');
+      final notices = <String>[];
+      await GitWorkingTree.at(root.path).commitAll(
+        message: 'Add class B',
+        push: false,
+        onNotice: (notice) => notices.add(notice.text),
+      );
 
-    final log = await _git(root, ['log', '-1', '--pretty=%s']);
-    expect(log.trim(), 'Add class B');
-    expect(notices.join('\n'), contains('Committed'));
-    expect(notices.join('\n'), isNot(contains('Pushing')));
-    expect((await GitWorkingTree.at(root.path).changeCounts()).isClean, isTrue);
-  });
+      final log = await _git(root, ['log', '-1', '--pretty=%s']);
+      expect(log.trim(), 'Add class B');
+      expect(notices.join('\n'), contains('Committed'));
+      expect(notices.join('\n'), isNot(contains('Pushing')));
+      expect(
+        (await GitWorkingTree.at(root.path).changeCounts()).isClean,
+        isTrue,
+      );
+    },
+  );
 
   test('commitAll pushes to origin when asked', () async {
     final root = await _committedRepo();
@@ -58,9 +60,8 @@ void main() {
     addTearDown(() => remote.deleteSync(recursive: true));
     await _git(remote, ['init', '--bare']);
     await _git(root, ['remote', 'add', 'origin', remote.path]);
-    File(path.join(root.path, 'lib', 'a.dart')).writeAsStringSync(
-      'class A {}\nclass B {}\n',
-    );
+    File(path.join(root.path, 'lib', 'a.dart'))
+        .writeAsStringSync('class A {}\nclass B {}\n');
 
     final notices = <String>[];
     await GitWorkingTree.at(root.path).commitAll(
@@ -69,19 +70,15 @@ void main() {
       onNotice: (notice) => notices.add(notice.text),
     );
 
-    final remoteLog = await _git(
-      remote,
-      ['log', '-1', '--pretty=%s'],
-    );
+    final remoteLog = await _git(remote, ['log', '-1', '--pretty=%s']);
     expect(remoteLog.trim(), 'Add class B');
     expect(notices.join('\n'), contains('Pushed'));
   });
 
   test('fileDiffs includes untracked files as insertions', () async {
     final root = await _committedRepo();
-    File(path.join(root.path, 'lib', 'extra.dart')).writeAsStringSync(
-      'class Extra {}\n',
-    );
+    File(path.join(root.path, 'lib', 'extra.dart'))
+        .writeAsStringSync('class Extra {}\n');
     final files = await GitWorkingTree.at(root.path).fileDiffs();
     expect(files.single.path, 'lib/extra.dart');
     expect(files.single.isUntracked, isTrue);
@@ -117,12 +114,76 @@ void main() {
 }
 
 final _onePixelPng = Uint8List.fromList([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde, 0x00, 0x00, 0x00,
-  0x0c, 0x49, 0x44, 0x41, 0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
-  0x00, 0x00, 0x03, 0x00, 0x01, 0x00, 0x05, 0xfe, 0x02, 0xfe, 0x00, 0x00,
-  0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4e,
+  0x47,
+  0x0d,
+  0x0a,
+  0x1a,
+  0x0a,
+  0x00,
+  0x00,
+  0x00,
+  0x0d,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x02,
+  0x00,
+  0x00,
+  0x00,
+  0x90,
+  0x77,
+  0x53,
+  0xde,
+  0x00,
+  0x00,
+  0x00,
+  0x0c,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x08,
+  0xd7,
+  0x63,
+  0xf8,
+  0xcf,
+  0xc0,
+  0x00,
+  0x00,
+  0x00,
+  0x03,
+  0x00,
+  0x01,
+  0x00,
+  0x05,
+  0xfe,
+  0x02,
+  0xfe,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4e,
+  0x44,
+  0xae,
+  0x42,
+  0x60,
+  0x82,
 ]);
 
 Future<Directory> _committedRepo() async {
@@ -140,11 +201,7 @@ Future<Directory> _committedRepo() async {
 }
 
 Future<String> _git(Directory root, List<String> args) async {
-  final process = await Process.run(
-    'git',
-    args,
-    workingDirectory: root.path,
-  );
+  final process = await Process.run('git', args, workingDirectory: root.path);
   expect(process.exitCode, 0, reason: '${args.join(' ')}: ${process.stderr}');
   return process.stdout as String;
 }

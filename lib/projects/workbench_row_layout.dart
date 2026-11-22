@@ -1,190 +1,231 @@
-import 'dart:math' as math;
-
 import 'package:ethan_ui/theme/e_layout.dart';
 
-/// Preferred maxima for identity, then Line age + Commit, then clusters.
+import '../deploy/deploy_platform.dart';
+import 'workbench_row_run_column.dart';
+
+/// Preferred and narrowest widths for the identity and RUN / DEPLOY / SOURCE
+/// columns, shared by every row and the column headers above them.
 abstract final class WorkbenchRowLayout() {
-  /// Wide enough for a stacked cell's title, subtitle, status chip, and stop
-  /// control beside a labeled rail.
-  static const clusterWidth = 240.0;
-  static const clusterGap = 10.0;
-  static const compactClusterGap = 6.0;
+  /// Fits `▶ Simulator` over `Running`.
+  static const runTileWidth = 100.0;
 
-  /// Icon beside `Commit` over `+104 / -502`, wide enough to keep titles.
-  static double get lineAgeAndCommitWidth =>
-      (8.0 * 2 + 15.0 + ELayout.spaceXs + 80.0 * ELayout.typeScale)
-          .ceilToDouble();
+  /// Icon and short label (`Sim`).
+  static const runTileFloor = 52.0;
 
-  /// Icon-above-title column — sized for typical project names on 1–2 lines.
+  /// Fits `🚀 iPhone  12h ago  [Changed]` on one line.
+  static const deployWidth = 210.0;
+  static const deployFloor = 96.0;
+
+  /// Fits `Commit  +1.2k / -502` on one line.
+  static double get sourceWidth =>
+      (8.0 * 2 + 14 + 6 * 2 + 118.0 * ELayout.typeScale).ceilToDouble();
+
+  static const columnGap = 10.0;
+  static const compactColumnGap = 6.0;
+
+  /// Icon-above-name column — sized for typical project names.
   static const identityMaxWidth = 140.0;
   static const compactIdentityMaxWidth = 112.0;
 
-  /// Identity keeps at least this much before Line age may claim its width;
-  /// the row must always say which app it is.
+  /// Identity keeps at least this much; the row must always say which app
+  /// it is.
   static const identityMinWidth = 76.0;
-
-  /// Clusters may shrink to this before identity is reduced further.
-  static const clusterAbsoluteFloor = 72.0;
 
   static const rowPadH = 14.0;
   static const compactRowPadH = 8.0;
   static const rowPadV = 12.0;
+
+  static double runWidth({required int runDeviceCount, required double tile}) =>
+      runDeviceCount == 0 ? 0 : runDeviceCount * tile + (runDeviceCount - 1);
 }
 
-/// Identity first (up to max), then Line age + Commit, then clusters.
+/// Which columns the project list shows. Every row and the column headers
+/// allocate from the same instance, so columns line up down the list.
+class const WorkbenchRowColumns({
+  /// The screen's preferred platforms, not one project's.
+  required final List<DeployPlatform> platforms,
+  required final bool canRunLocally,
+  required final bool showSource,
+}) {
+  int get runDeviceCount => canRunLocally
+      ? platforms.fold(
+          0,
+          (count, platform) => count + platform.runDevices.length,
+        )
+      : 0;
+
+  WorkbenchRowSlotWidths widthsFor(double maxWidth, {required bool compact}) =>
+      WorkbenchRowSlotWidths.allocate(
+        maxWidth: maxWidth,
+        runDeviceCount: runDeviceCount,
+        platformCount: platforms.length,
+        compact: compact,
+        showSource: showSource,
+      );
+
+  /// Width at which every slot sits at its preferred width; further width is
+  /// blank inside the row (list padding is not included).
+  double saturatedRowWidth({required bool compact}) {
+    final double rowPadH = compact
+        ? WorkbenchRowLayout.compactRowPadH
+        : WorkbenchRowLayout.rowPadH;
+    return rowPadH * 2 +
+        WorkbenchRowSlotWidths.preferred(
+          runDeviceCount: runDeviceCount,
+          platformCount: platforms.length,
+          compact: compact,
+          showSource: showSource,
+        ).occupied(
+          columnGap: compact
+              ? WorkbenchRowLayout.compactColumnGap
+              : WorkbenchRowLayout.columnGap,
+        );
+  }
+}
+
+/// Widths of a row's slots; a zero width hides that slot.
 class const WorkbenchRowSlotWidths({
   required final double identity,
-  required final double lineAgeAndCommit,
-  required final double cluster,
+  required final double run,
+  required final double deploy,
+  required final double source,
 }) {
-  /// Gap before the visible slot at [slotIndex] (0 is the first visible slot).
-  /// After identity the gap is [ELayout.spaceMd]; every later gap is [clusterGap].
-  static double _gapBeforeSlot({
-    required int slotIndex,
-    required bool identityVisible,
-    required double clusterGap,
-  }) {
-    if (slotIndex <= 0) return 0;
-    if (slotIndex == 1 && identityVisible) return ELayout.spaceMd;
-    return clusterGap;
-  }
-
-  /// Line age + Commit hides rather than squeeze identity below
-  /// [WorkbenchRowLayout.identityMinWidth]; clusters never steal
-  /// identity to satisfy a large minimum.
+  /// Every column at its preferred width when it fits. Otherwise RUN and
+  /// DEPLOY narrow toward their floors, then SOURCE hides, then identity
+  /// narrows to its minimum, then hides.
   factory allocate({
     required double maxWidth,
+    required int runDeviceCount,
     required int platformCount,
     required bool compact,
-    required bool showLineAgeOrCommit,
+    required bool showSource,
   }) {
-    if (!maxWidth.isFinite || maxWidth <= 0) {
-      return const WorkbenchRowSlotWidths(
-        identity: 0,
-        lineAgeAndCommit: 0,
-        cluster: 0,
-      );
-    }
-
-    final clusterGap = compact
-        ? WorkbenchRowLayout.compactClusterGap
-        : WorkbenchRowLayout.clusterGap;
-    final identityMax = compact
-        ? WorkbenchRowLayout.compactIdentityMaxWidth
-        : WorkbenchRowLayout.identityMaxWidth;
-    final clusterCount = math.max(0, platformCount);
-    final double lineAgeAndCommit = _lineAgeAndCommitLeavingIdentityFloor(
-      maxWidth: maxWidth,
-      platformCount: clusterCount,
-      clusterGap: clusterGap,
-      wanted: showLineAgeOrCommit
-          ? WorkbenchRowLayout.lineAgeAndCommitWidth
-          : 0,
-    );
-    final occupiedWithoutIdentity = WorkbenchRowSlotWidths(
+    const hidden = WorkbenchRowSlotWidths(
       identity: 0,
-      lineAgeAndCommit: lineAgeAndCommit,
-      cluster: clusterCount > 0 ? WorkbenchRowLayout.clusterAbsoluteFloor : 0,
-    ).occupied(clusterGap: clusterGap, platformCount: clusterCount);
-    final identityBudget =
-        maxWidth -
-        occupiedWithoutIdentity -
-        (occupiedWithoutIdentity > 0 ? ELayout.spaceMd : 0.0);
-    if (identityBudget <= 0) {
-      return _clustersSharingFullWidth(
-        maxWidth: maxWidth,
-        clusterCount: clusterCount,
-        clusterGap: clusterGap,
-      );
+      run: 0,
+      deploy: 0,
+      source: 0,
+    );
+    if (!maxWidth.isFinite || maxWidth <= 0) return hidden;
+
+    final double columnGap = compact
+        ? WorkbenchRowLayout.compactColumnGap
+        : WorkbenchRowLayout.columnGap;
+    final preferred = WorkbenchRowSlotWidths.preferred(
+      runDeviceCount: runDeviceCount,
+      platformCount: platformCount,
+      compact: compact,
+      showSource: showSource,
+    );
+    final narrowest = WorkbenchRowSlotWidths(
+      identity: preferred.identity,
+      run: WorkbenchRowLayout.runWidth(
+        runDeviceCount: runDeviceCount,
+        tile: WorkbenchRowLayout.runTileFloor,
+      ),
+      deploy: platformCount > 0 ? WorkbenchRowLayout.deployFloor : 0,
+      source: preferred.source,
+    );
+    for (final double source in {preferred.source, 0.0}) {
+      final WorkbenchRowSlotWidths fitted = narrowest
+          .withSource(source)
+          ._widenedToward(preferred.withSource(source), maxWidth, columnGap);
+      if (fitted.occupied(columnGap: columnGap) <= maxWidth) return fitted;
     }
 
-    return _identityThenClusters(
-      identityBudget: identityBudget,
-      identityMax: identityMax,
-      clusterCount: clusterCount,
-      lineAgeAndCommit: lineAgeAndCommit,
-    );
+    final WorkbenchRowSlotWidths noIdentity = narrowest
+        .withSource(0)
+        .withIdentity(0);
+    final double identityBudget =
+        maxWidth - noIdentity.occupied(columnGap: columnGap) - ELayout.spaceMd;
+    if (identityBudget >= WorkbenchRowLayout.identityMinWidth) {
+      return noIdentity.withIdentity(identityBudget);
+    }
+    return noIdentity._scaledToFit(maxWidth, columnGap);
   }
 
-  static WorkbenchRowSlotWidths _clustersSharingFullWidth({
-    required double maxWidth,
-    required int clusterCount,
-    required double clusterGap,
+  factory preferred({
+    required int runDeviceCount,
+    required int platformCount,
+    required bool compact,
+    required bool showSource,
   }) {
-    final clusterGaps = math.max(0, clusterCount - 1) * clusterGap;
     return WorkbenchRowSlotWidths(
-      identity: 0,
-      lineAgeAndCommit: 0,
-      cluster: clusterCount == 0
-          ? 0.0
-          : ((maxWidth - clusterGaps) / clusterCount).floorToDouble().clamp(
-              0.0,
-              WorkbenchRowLayout.clusterWidth,
-            ),
+      identity: compact
+          ? WorkbenchRowLayout.compactIdentityMaxWidth
+          : WorkbenchRowLayout.identityMaxWidth,
+      run: WorkbenchRowLayout.runWidth(
+        runDeviceCount: runDeviceCount,
+        tile: WorkbenchRowLayout.runTileWidth,
+      ),
+      deploy: platformCount > 0 ? WorkbenchRowLayout.deployWidth : 0,
+      source: showSource ? WorkbenchRowLayout.sourceWidth : 0,
     );
   }
 
-  static WorkbenchRowSlotWidths _identityThenClusters({
-    required double identityBudget,
-    required double identityMax,
-    required int clusterCount,
-    required double lineAgeAndCommit,
-  }) {
-    final identity = math.min(identityMax, identityBudget);
-    final identitySurplus = identityBudget - identity;
-    final clusterFloorTotal =
-        clusterCount * WorkbenchRowLayout.clusterAbsoluteFloor;
+  WorkbenchRowSlotWidths withSource(double sourceWidth) =>
+      WorkbenchRowSlotWidths(
+        identity: identity,
+        run: run,
+        deploy: deploy,
+        source: sourceWidth,
+      );
+
+  WorkbenchRowSlotWidths withIdentity(double identityWidth) =>
+      WorkbenchRowSlotWidths(
+        identity: identityWidth,
+        run: run,
+        deploy: deploy,
+        source: source,
+      );
+
+  /// RUN and DEPLOY grow from these widths toward [preferred] by the same
+  /// fraction until the row is full.
+  WorkbenchRowSlotWidths _widenedToward(
+    WorkbenchRowSlotWidths preferred,
+    double maxWidth,
+    double columnGap,
+  ) {
+    final double narrowestWidth = occupied(columnGap: columnGap);
+    final double growth =
+        preferred.occupied(columnGap: columnGap) - narrowestWidth;
+    if (growth <= 0) return this;
+    final double fraction = ((maxWidth - narrowestWidth) / growth).clamp(
+      0.0,
+      1.0,
+    );
     return WorkbenchRowSlotWidths(
       identity: identity,
-      lineAgeAndCommit: lineAgeAndCommit,
-      cluster: clusterCount == 0
-          ? 0.0
-          : ((clusterFloorTotal + identitySurplus) / clusterCount)
-                .floorToDouble()
-                .clamp(0.0, WorkbenchRowLayout.clusterWidth),
+      run: (run + (preferred.run - run) * fraction).floorToDouble(),
+      deploy: (deploy + (preferred.deploy - deploy) * fraction).floorToDouble(),
+      source: source,
     );
   }
 
-  static double _lineAgeAndCommitLeavingIdentityFloor({
-    required double maxWidth,
-    required int platformCount,
-    required double clusterGap,
-    required double wanted,
-  }) {
-    if (wanted == 0) return 0;
-    final atIdentityFloor = WorkbenchRowSlotWidths(
-      identity: WorkbenchRowLayout.identityMinWidth,
-      lineAgeAndCommit: wanted,
-      cluster: platformCount > 0 ? WorkbenchRowLayout.clusterAbsoluteFloor : 0,
+  /// Too narrow for even the floors: RUN and DEPLOY share what is left.
+  WorkbenchRowSlotWidths _scaledToFit(double maxWidth, double columnGap) {
+    final double gap = run > 0 && deploy > 0 ? columnGap : 0;
+    final double scale = ((maxWidth - gap) / (run + deploy)).clamp(0.0, 1.0);
+    return WorkbenchRowSlotWidths(
+      identity: 0,
+      run: (run * scale).floorToDouble(),
+      deploy: (deploy * scale).floorToDouble(),
+      source: 0,
     );
-    if (atIdentityFloor.occupied(
-          clusterGap: clusterGap,
-          platformCount: platformCount,
-        ) <=
-        maxWidth) {
-      return wanted;
-    }
-    return 0;
   }
 
-  double occupied({required double clusterGap, required int platformCount}) {
-    var slotIndex = 0;
-    var width = 0.0;
-    void addSlot(double slotWidth) {
-      if (slotWidth <= 0) return;
-      width += _gapBeforeSlot(
-        slotIndex: slotIndex,
-        identityVisible: identity > 0,
-        clusterGap: clusterGap,
-      );
-      width += slotWidth;
-      slotIndex++;
-    }
-
-    addSlot(identity);
-    addSlot(lineAgeAndCommit);
-    for (var index = 0; index < platformCount; index++) {
-      addSlot(cluster);
+  /// Identity is followed by [ELayout.spaceMd]; columns by [columnGap].
+  double occupied({required double columnGap}) {
+    final List<double> columns = [
+      run,
+      deploy,
+      source,
+    ].where((width) => width > 0).toList();
+    var width = columns.fold(0.0, (sum, column) => sum + column);
+    if (columns.length > 1) width += (columns.length - 1) * columnGap;
+    if (identity > 0) {
+      width += identity;
+      if (columns.isNotEmpty) width += ELayout.spaceMd;
     }
     return width;
   }

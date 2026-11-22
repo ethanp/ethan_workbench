@@ -29,6 +29,8 @@ import 'homescreen_source_cache.dart';
 import 'project_deploy_flow.dart';
 import 'project_local_run_flow.dart';
 import 'project_workbench_row.dart';
+import 'workbench_column_headers.dart';
+import 'workbench_row_layout.dart';
 import 'projects_catalog.dart';
 import 'source_changes_progress.dart';
 import 'workbench_project.dart';
@@ -426,8 +428,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         final paneWidths = _rails.paneWidths(
           totalWidth: constraints.maxWidth,
           compact: compact,
-          platformCount: widget.trigger.preferredPlatforms.length,
-          showLineAgeAndCommit: widget.trigger.showLineAgeAnalysis,
+          rowColumns: _rowColumns,
           hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
         );
         return HomescreenSideRails(
@@ -528,6 +529,23 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
     final compact = EWidthClass.of(context).isCompact;
     final listPadH = compact ? 6.0 : ELayout.spaceXl;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            listPadH,
+            ELayout.spaceMd,
+            listPadH,
+            ELayout.spaceSm,
+          ),
+          child: WorkbenchColumnHeaders(columns: _rowColumns),
+        ),
+        Expanded(child: _projectList(listPadH: listPadH)),
+      ],
+    );
+  }
+
+  Widget _projectList({required double listPadH}) {
     return RefreshIndicator(
       color: EColors.accentGlow,
       backgroundColor: EColors.surface,
@@ -536,17 +554,23 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           listPadH,
-          ELayout.spaceMd,
+          0,
           listPadH,
           ELayout.spaceXl + 8,
         ),
         itemCount: _catalog.projects.length,
         separatorBuilder: (context, index) =>
-            const SizedBox(height: ELayout.spaceMd + 2),
+            const SizedBox(height: ELayout.spaceMd),
         itemBuilder: (context, index) => _projectRow(_catalog.projects[index]),
       ),
     );
   }
+
+  WorkbenchRowColumns get _rowColumns => WorkbenchRowColumns(
+    platforms: widget.trigger.preferredPlatforms,
+    canRunLocally: widget.localRunRegistry != null,
+    showSource: widget.trigger.showLineAgeAnalysis,
+  );
 
   Widget _emptyState() {
     return Center(
@@ -587,6 +611,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     return ProjectWorkbenchRow(
       key: ValueKey(project.projectId),
       project: project,
+      columns: _rowColumns,
       platforms: _catalog.platformsFor(project),
       runStateFor: (device) {
         final registry = widget.localRunRegistry;
@@ -595,8 +620,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           LocalRunKey(projectId: project.projectId, deviceKey: device.key),
         );
       },
-      canRunLocally: widget.localRunRegistry != null,
-      showLineAge: widget.trigger.showLineAgeAnalysis,
       lineAgeSubtitle: LineAgeCache.instance.slocSubtitleForRepoPath(
         project.path,
       ),

@@ -13,9 +13,8 @@ void main() {
     'project size at month-end uses the last commit on or before that month',
     () async {
       final root = await _historyWithTwoClosedMonths();
-      final sizes = await ProjectSizeThroughMonths(
-        ProjectSource.at(root.path),
-      ).along(['2025-01', '2025-02']);
+      final sizes = await ProjectSizeThroughMonths(ProjectSource.at(root.path))
+          .along(['2025-01', '2025-02']);
 
       expect(sizes.at('2025-01'), 3);
       expect(sizes.at('2025-02'), 5);
@@ -24,14 +23,12 @@ void main() {
 
   test('project size as of today uses the working tree', () async {
     final root = await _historyWithTwoClosedMonths();
-    File(path.join(root.path, 'lib', 'extra.dart')).writeAsStringSync(
-      'class Extra {}\nclass ExtraTwo {}\n',
-    );
+    File(path.join(root.path, 'lib', 'extra.dart'))
+        .writeAsStringSync('class Extra {}\nclass ExtraTwo {}\n');
 
     final current = DateTime.now().yearMonthKey;
-    final sizes = await ProjectSizeThroughMonths(
-      ProjectSource.at(root.path),
-    ).along([current]);
+    final sizes = await ProjectSizeThroughMonths(ProjectSource.at(root.path))
+        .along([current]);
 
     expect(sizes.at(current), 7);
   });
@@ -82,9 +79,8 @@ Future<Directory> _historyWithTwoClosedMonths() async {
     },
   );
 
-  File(path.join(root.path, 'lib', 'a.dart')).writeAsStringSync(
-    'class A {}\nclass B {}\nclass C {}\n',
-  );
+  File(path.join(root.path, 'lib', 'a.dart'))
+      .writeAsStringSync('class A {}\nclass B {}\nclass C {}\n');
   await _git(root, ['add', '.']);
   await _git(
     root,

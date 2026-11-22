@@ -36,9 +36,7 @@ void main() {
     );
     expect(running.sameRowChromeAs(running.copyWith(log: 'ab')), isTrue);
     expect(
-      running.sameRowChromeAs(
-        running.copyWith(readyForKeyCommands: false),
-      ),
+      running.sameRowChromeAs(running.copyWith(readyForKeyCommands: false)),
       isFalse,
     );
     expect(

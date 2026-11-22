@@ -9,9 +9,7 @@ void main() {
         LineAgeMonth(
           month: '2026-01',
           totalLines: 10,
-          segments: const [
-            LineAgeSegment(file: 'lib/a.dart', lineCount: 10),
-          ],
+          segments: const [LineAgeSegment(file: 'lib/a.dart', lineCount: 10)],
         ),
       ],
       totalLinesByFile: const {'lib/a.dart': 10},
@@ -27,16 +25,12 @@ void main() {
         LineAgeMonth(
           month: '2026-01',
           totalLines: 3,
-          segments: const [
-            LineAgeSegment(file: 'lib/a.dart', lineCount: 3),
-          ],
+          segments: const [LineAgeSegment(file: 'lib/a.dart', lineCount: 3)],
         ),
         LineAgeMonth(
           month: '2026-03',
           totalLines: 5,
-          segments: const [
-            LineAgeSegment(file: 'lib/b.dart', lineCount: 5),
-          ],
+          segments: const [LineAgeSegment(file: 'lib/b.dart', lineCount: 5)],
         ),
       ],
       totalLinesByFile: const {'lib/a.dart': 3, 'lib/b.dart': 5},
@@ -57,7 +51,9 @@ void main() {
     expect(fleet.projectSizeByMonth.at('2026-01'), 60);
     expect(fleet.projectSizeByMonth.at('2026-02'), 42);
 
-    final january = fleet.months.singleWhere((month) => month.month == '2026-01');
+    final january = fleet.months.singleWhere(
+      (month) => month.month == '2026-01',
+    );
     expect(january.totalLines, 13);
     expect(
       january.segments.map((segment) => segment.file),

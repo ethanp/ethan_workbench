@@ -14,7 +14,7 @@ abstract final class _DenseFusedWellSizing() {
 }
 
 /// How an [EActionCluster] lays out its cells inside the well.
-enum EActionClusterArrangement {
+enum EActionClusterArrangement() {
   /// One cell per line, each at the well's full width.
   stacked,
 

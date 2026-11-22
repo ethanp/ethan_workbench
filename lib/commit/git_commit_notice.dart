@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 enum GitCommitNoticeTone({required final Color foreground}) {
   info(foreground: EColors.textSecondary),
   success(foreground: EColors.success),
-  danger(foreground: EColors.danger);
+  danger(foreground: EColors.danger),
 }
 
 class const GitCommitNotice({

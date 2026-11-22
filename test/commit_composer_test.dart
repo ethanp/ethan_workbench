@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('commit log keeps Done on screen in a short body', (tester) async {
+  testWidgets('commit log keeps Done on screen in a short body', (
+    tester,
+  ) async {
     final messageController = TextEditingController(
       text: 'features: popover and chart legend',
     );

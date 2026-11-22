@@ -1,27 +1,29 @@
-import 'dart:math' as math;
-
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../commit/uncommitted_change_counts.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
-import '../commit/uncommitted_change_counts.dart';
+import '../ui/widgets/e_action_cluster.dart';
 import 'workbench_project.dart';
+import 'workbench_row_deploy_column.dart';
 import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
-import 'workbench_row_line_age_and_commit_cluster.dart';
-import 'workbench_row_platform_cluster.dart';
+import 'workbench_row_run_column.dart';
+import 'workbench_row_source_column.dart';
 
-/// One project in the workbench list: identity + Line age / Commit + Run/Deploy.
+/// One project in the workbench list: identity, then RUN / DEPLOY / SOURCE
+/// wells under the list's column headers.
 class const ProjectWorkbenchRow({
   super.key,
   required final WorkbenchProject project,
+  required final WorkbenchRowColumns columns,
+
+  /// This project's platforms; empty leaves RUN and DEPLOY blank.
   required final List<DeployPlatform> platforms,
   required final LocalRunState Function(FlutterRunDevice device) runStateFor,
-  required final bool canRunLocally,
-  required final bool showLineAge,
   final String lineAgeSubtitle = '…',
   final bool showCommit = false,
   final UncommittedChangeCounts? uncommittedChanges,
@@ -34,32 +36,6 @@ class const ProjectWorkbenchRow({
   required final ValueChanged<FlutterRunDevice> onStopRun,
   required final VoidCallback onOpenOngoingDeploy,
 }) extends StatelessWidget {
-  /// Width at which identity / Line age + Commit / clusters sit at maxima.
-  /// Further width is unused blank inside the row (list padding is not included).
-  static double saturatedWidth({
-    required int platformCount,
-    required bool showLineAgeAndCommit,
-    required bool compact,
-  }) {
-    final rowPadH = compact
-        ? WorkbenchRowLayout.compactRowPadH
-        : WorkbenchRowLayout.rowPadH;
-    final clusterGap = compact
-        ? WorkbenchRowLayout.compactClusterGap
-        : WorkbenchRowLayout.clusterGap;
-    final clusterCount = math.max(0, platformCount);
-    return rowPadH * 2 +
-        WorkbenchRowSlotWidths(
-          identity: compact
-              ? WorkbenchRowLayout.compactIdentityMaxWidth
-              : WorkbenchRowLayout.identityMaxWidth,
-          lineAgeAndCommit: showLineAgeAndCommit
-              ? WorkbenchRowLayout.lineAgeAndCommitWidth
-              : 0,
-          cluster: clusterCount > 0 ? WorkbenchRowLayout.clusterWidth : 0,
-        ).occupied(clusterGap: clusterGap, platformCount: clusterCount);
-  }
-
   @override
   Widget build(BuildContext context) {
     final compact = EWidthClass.of(context).isCompact;
@@ -71,7 +47,7 @@ class const ProjectWorkbenchRow({
       attention:
           project.hasChangedSources ||
           FlutterRunDevice.all.any(
-            (device) => _activeRunStatus(device) != null,
+            (device) => runStateFor(device).status.isActive,
           ) ||
           ongoingDeploy != null,
       padding: EdgeInsets.fromLTRB(
@@ -81,54 +57,75 @@ class const ProjectWorkbenchRow({
         WorkbenchRowLayout.rowPadV,
       ),
       child: LayoutBuilder(
-        builder: (context, constraints) =>
-            _identityBesideActions(constraints.maxWidth, compact: compact),
+        builder: (context, constraints) => _identityBesideColumns(
+          columns.widthsFor(constraints.maxWidth, compact: compact),
+          columnGap: compact
+              ? WorkbenchRowLayout.compactColumnGap
+              : WorkbenchRowLayout.columnGap,
+        ),
       ),
     );
   }
 
-  /// Identity centers on the row's height; the clusters beside it
-  /// top-align, since a three-cell cluster is taller than a two-cell one.
-  Widget _identityBesideActions(double maxWidth, {required bool compact}) {
-    final clusterGap = compact
-        ? WorkbenchRowLayout.compactClusterGap
-        : WorkbenchRowLayout.clusterGap;
-    final widths = WorkbenchRowSlotWidths.allocate(
-      maxWidth: maxWidth,
-      platformCount: platforms.length,
-      compact: compact,
-      showLineAgeOrCommit: showLineAge || showCommit,
-    );
-    final List<Widget> actions = _actionSlots(widths, clusterGap: clusterGap);
+  Widget _identityBesideColumns(
+    WorkbenchRowSlotWidths widths, {
+    required double columnGap,
+  }) {
+    final List<Widget> wells = _columnWells(widths, columnGap: columnGap);
     return Row(
       children: [
-        if (widths.identity > 0)
+        if (widths.identity > 0) ...[
           SizedBox(
             width: widths.identity,
             child: WorkbenchRowIdentity(project: project),
           ),
-        if (widths.identity > 0 && actions.isNotEmpty)
-          const SizedBox(width: ELayout.spaceMd),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: actions),
+          if (wells.isNotEmpty) const SizedBox(width: ELayout.spaceMd),
+        ],
+        ...wells,
       ],
     );
   }
 
-  List<Widget> _actionSlots(
+  List<Widget> _columnWells(
     WorkbenchRowSlotWidths widths, {
-    required double clusterGap,
+    required double columnGap,
   }) {
-    final children = <Widget>[];
-    void addSlot(double width, Widget child) {
+    final wells = <Widget>[];
+    void addWell(double width, Widget well) {
       if (width <= 0) return;
-      if (children.isNotEmpty) children.add(SizedBox(width: clusterGap));
-      children.add(SizedBox(width: width, child: child));
+      if (wells.isNotEmpty) wells.add(SizedBox(width: columnGap));
+      wells.add(SizedBox(width: width, child: well));
     }
 
-    addSlot(
-      widths.lineAgeAndCommit,
-      WorkbenchRowLineAgeAndCommitCluster(
-        showLineAge: showLineAge,
+    addWell(
+      widths.run,
+      platforms.isEmpty
+          ? const SizedBox(height: EActionCluster.wellHeight)
+          : WorkbenchRowRunColumn(
+              project: project,
+              platforms: platforms,
+              runStateFor: runStateFor,
+              onRun: onRun,
+              onStopRun: onStopRun,
+            ),
+    );
+    addWell(
+      widths.deploy,
+      platforms.isEmpty
+          ? const SizedBox(height: EActionCluster.wellHeight)
+          : WorkbenchRowDeployColumn(
+              project: project,
+              platforms: platforms,
+              ongoingDeploy: ongoingDeploy,
+              waitingDeploys: waitingDeploys,
+              onDeploy: onDeploy,
+              onOpenOngoingDeploy: onOpenOngoingDeploy,
+            ),
+    );
+    addWell(
+      widths.source,
+      WorkbenchRowSourceColumn(
+        showLineAge: columns.showSource,
         lineAgeSubtitle: lineAgeSubtitle,
         onLineAge: onLineAge,
         showCommit: showCommit,
@@ -136,29 +133,6 @@ class const ProjectWorkbenchRow({
         onCommit: onCommit,
       ),
     );
-    for (final platform in platforms) {
-      addSlot(
-        widths.cluster,
-        WorkbenchRowPlatformCluster(
-          project: project,
-          platform: platform,
-          runStateFor: runStateFor,
-          canRunLocally: canRunLocally,
-          ongoingDeploy: ongoingDeploy,
-          waitingDeploys: waitingDeploys,
-          onDeploy: onDeploy,
-          onRun: onRun,
-          onStopRun: onStopRun,
-          onOpenOngoingDeploy: onOpenOngoingDeploy,
-        ),
-      );
-    }
-    return children;
-  }
-
-  LocalRunStatus? _activeRunStatus(FlutterRunDevice device) {
-    final runState = runStateFor(device);
-    if (!runState.status.isActive) return null;
-    return runState.status;
+    return wells;
   }
 }

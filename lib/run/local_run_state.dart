@@ -4,7 +4,7 @@ import 'flutter_run_exception.dart';
 import 'local_run_key.dart';
 
 /// Lifecycle of a local `flutter run` session.
-enum LocalRunStatus {
+enum LocalRunStatus() {
   idle,
   starting,
   running,

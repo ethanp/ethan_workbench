@@ -14,7 +14,7 @@ import '../run/local_run_screen.dart';
 import '../run/local_run_state.dart';
 import '../run/local_run_switcher.dart';
 import 'active_deploy_watch.dart';
-import 'project_workbench_row.dart';
+import 'workbench_row_layout.dart';
 
 class const HomescreenPaneWidths({
   required final double deploy,
@@ -49,8 +49,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
   HomescreenPaneWidths paneWidths({
     required double totalWidth,
     required bool compact,
-    required int platformCount,
-    required bool showLineAgeAndCommit,
+    required WorkbenchRowColumns rowColumns,
     required bool hasQueuePanelContent,
   }) {
     final deployMin = deployPaneMinWidth(
@@ -67,12 +66,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
     }
     final listPadH = compact ? 6.0 : ELayout.spaceXl;
     final saturatedListWidth =
-        listPadH * 2 +
-        ProjectWorkbenchRow.saturatedWidth(
-          platformCount: platformCount,
-          showLineAgeAndCommit: showLineAgeAndCommit,
-          compact: compact,
-        );
+        listPadH * 2 + rowColumns.saturatedRowWidth(compact: compact);
     final surplus = math.max(
       0.0,
       totalWidth - saturatedListWidth - deployMin - runMin,
