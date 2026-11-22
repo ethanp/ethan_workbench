@@ -11,9 +11,10 @@ import '../commit/uncommitted_change_counts.dart';
 import 'workbench_project.dart';
 import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
+import 'workbench_row_line_age_and_commit_cluster.dart';
 import 'workbench_row_platform_cluster.dart';
 
-/// One project in the workbench list: identity + Line age + commit + Run/Deploy.
+/// One project in the workbench list: identity + Line age / Commit + Run/Deploy.
 class const ProjectWorkbenchRow({
   super.key,
   required final WorkbenchProject project,
@@ -33,12 +34,11 @@ class const ProjectWorkbenchRow({
   required final ValueChanged<FlutterRunDevice> onStopRun,
   required final VoidCallback onOpenOngoingDeploy,
 }) extends StatelessWidget {
-  /// Width at which identity / Line age / commit / clusters sit at maxima.
+  /// Width at which identity / Line age + Commit / clusters sit at maxima.
   /// Further width is unused blank inside the row (list padding is not included).
   static double saturatedWidth({
     required int platformCount,
-    required bool showLineAge,
-    required bool showCommit,
+    required bool showLineAgeAndCommit,
     required bool compact,
   }) {
     final rowPadH = compact
@@ -53,8 +53,9 @@ class const ProjectWorkbenchRow({
           identity: compact
               ? WorkbenchRowLayout.compactIdentityMaxWidth
               : WorkbenchRowLayout.identityMaxWidth,
-          lineAge: showLineAge ? WorkbenchRowLayout.lineAgeWidth : 0,
-          commit: showCommit ? WorkbenchRowLayout.commitWidth : 0,
+          lineAgeAndCommit: showLineAgeAndCommit
+              ? WorkbenchRowLayout.lineAgeAndCommitWidth
+              : 0,
           cluster: clusterCount > 0 ? WorkbenchRowLayout.clusterWidth : 0,
         ).occupied(clusterGap: clusterGap, platformCount: clusterCount);
   }
@@ -81,12 +82,14 @@ class const ProjectWorkbenchRow({
       ),
       child: LayoutBuilder(
         builder: (context, constraints) =>
-            _actionRow(constraints.maxWidth, compact: compact),
+            _identityBesideActions(constraints.maxWidth, compact: compact),
       ),
     );
   }
 
-  Widget _actionRow(double maxWidth, {required bool compact}) {
+  /// Identity centers on the row's height; the clusters beside it
+  /// top-align, since a three-cell cluster is taller than a two-cell one.
+  Widget _identityBesideActions(double maxWidth, {required bool compact}) {
     final clusterGap = compact
         ? WorkbenchRowLayout.compactClusterGap
         : WorkbenchRowLayout.clusterGap;
@@ -94,46 +97,41 @@ class const ProjectWorkbenchRow({
       maxWidth: maxWidth,
       platformCount: platforms.length,
       compact: compact,
-      showLineAge: showLineAge,
-      showCommit: showCommit,
+      showLineAgeOrCommit: showLineAge || showCommit,
     );
-    // Top-aligned: a cluster that stacks its cells is taller than one that
-    // does not, and their tops should line up.
+    final List<Widget> actions = _actionSlots(widths, clusterGap: clusterGap);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: _actionRowChildren(widths, clusterGap: clusterGap),
+      children: [
+        if (widths.identity > 0)
+          SizedBox(
+            width: widths.identity,
+            child: WorkbenchRowIdentity(project: project),
+          ),
+        if (widths.identity > 0 && actions.isNotEmpty)
+          const SizedBox(width: ELayout.spaceMd),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: actions),
+      ],
     );
   }
 
-  List<Widget> _actionRowChildren(
+  List<Widget> _actionSlots(
     WorkbenchRowSlotWidths widths, {
     required double clusterGap,
   }) {
     final children = <Widget>[];
-    var slotIndex = 0;
     void addSlot(double width, Widget child) {
       if (width <= 0) return;
-      final gap = WorkbenchRowSlotWidths.gapBeforeSlot(
-        slotIndex: slotIndex,
-        identityVisible: widths.identity > 0,
-        clusterGap: clusterGap,
-      );
-      if (gap > 0) children.add(SizedBox(width: gap));
+      if (children.isNotEmpty) children.add(SizedBox(width: clusterGap));
       children.add(SizedBox(width: width, child: child));
-      slotIndex++;
     }
 
-    addSlot(widths.identity, WorkbenchRowIdentity(project: project));
     addSlot(
-      widths.lineAge,
-      WorkbenchRowLineAgeAction(
+      widths.lineAgeAndCommit,
+      WorkbenchRowLineAgeAndCommitCluster(
+        showLineAge: showLineAge,
         lineAgeSubtitle: lineAgeSubtitle,
         onLineAge: onLineAge,
-      ),
-    );
-    addSlot(
-      widths.commit,
-      WorkbenchRowCommitAction(
+        showCommit: showCommit,
         uncommittedChanges: uncommittedChanges,
         onCommit: onCommit,
       ),

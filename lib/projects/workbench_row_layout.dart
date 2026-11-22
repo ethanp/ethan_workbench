@@ -2,21 +2,18 @@ import 'dart:math' as math;
 
 import 'package:ethan_ui/theme/e_layout.dart';
 
-/// Preferred maxima for identity, then Line age + commit, then clusters.
+/// Preferred maxima for identity, then Line age + Commit, then clusters.
 abstract final class WorkbenchRowLayout() {
-  /// Wide enough for a three-cell cluster (iOS: phone, simulator, deploy)
-  /// to keep every cell's title side by side.
-  static const clusterWidth = 330.0;
+  /// Wide enough for a stacked cell's title, subtitle, status chip, and stop
+  /// control beside a labeled rail.
+  static const clusterWidth = 240.0;
   static const clusterGap = 10.0;
   static const compactClusterGap = 6.0;
 
-  /// Icon above SLOC — sized for a compact count like `10.8k`, not a title.
-  static double get lineAgeWidth =>
-      (8.0 * 2 + 32.0 * ELayout.typeScale).ceilToDouble();
-
-  /// Icon above `+104 / -502`.
-  static double get commitWidth =>
-      (8.0 * 2 + 76.0 * ELayout.typeScale).ceilToDouble();
+  /// Icon beside `Commit` over `+104 / -502`, wide enough to keep titles.
+  static double get lineAgeAndCommitWidth =>
+      (8.0 * 2 + 15.0 + ELayout.spaceXs + 80.0 * ELayout.typeScale)
+          .ceilToDouble();
 
   /// Icon-above-title column — sized for typical project names on 1–2 lines.
   static const identityMaxWidth = 140.0;
@@ -34,16 +31,15 @@ abstract final class WorkbenchRowLayout() {
   static const rowPadV = 12.0;
 }
 
-/// Identity first (up to max), then Line age + commit, then clusters.
+/// Identity first (up to max), then Line age + Commit, then clusters.
 class const WorkbenchRowSlotWidths({
   required final double identity,
-  required final double lineAge,
-  required final double commit,
+  required final double lineAgeAndCommit,
   required final double cluster,
 }) {
   /// Gap before the visible slot at [slotIndex] (0 is the first visible slot).
   /// After identity the gap is [ELayout.spaceMd]; every later gap is [clusterGap].
-  static double gapBeforeSlot({
+  static double _gapBeforeSlot({
     required int slotIndex,
     required bool identityVisible,
     required double clusterGap,
@@ -53,21 +49,19 @@ class const WorkbenchRowSlotWidths({
     return clusterGap;
   }
 
-  /// Line age and commit hide rather than squeeze identity below
+  /// Line age + Commit hides rather than squeeze identity below
   /// [WorkbenchRowLayout.identityMinWidth]; clusters never steal
   /// identity to satisfy a large minimum.
   factory allocate({
     required double maxWidth,
     required int platformCount,
     required bool compact,
-    required bool showLineAge,
-    required bool showCommit,
+    required bool showLineAgeOrCommit,
   }) {
     if (!maxWidth.isFinite || maxWidth <= 0) {
       return const WorkbenchRowSlotWidths(
         identity: 0,
-        lineAge: 0,
-        commit: 0,
+        lineAgeAndCommit: 0,
         cluster: 0,
       );
     }
@@ -79,19 +73,17 @@ class const WorkbenchRowSlotWidths({
         ? WorkbenchRowLayout.compactIdentityMaxWidth
         : WorkbenchRowLayout.identityMaxWidth;
     final clusterCount = math.max(0, platformCount);
-    final secondary = _secondaryActionsLeavingIdentityFloor(
+    final double lineAgeAndCommit = _lineAgeAndCommitLeavingIdentityFloor(
       maxWidth: maxWidth,
       platformCount: clusterCount,
       clusterGap: clusterGap,
-      wanted: WorkbenchSecondaryActionWidths(
-        lineAge: showLineAge ? WorkbenchRowLayout.lineAgeWidth : 0,
-        commit: showCommit ? WorkbenchRowLayout.commitWidth : 0,
-      ),
+      wanted: showLineAgeOrCommit
+          ? WorkbenchRowLayout.lineAgeAndCommitWidth
+          : 0,
     );
     final occupiedWithoutIdentity = WorkbenchRowSlotWidths(
       identity: 0,
-      lineAge: secondary.lineAge,
-      commit: secondary.commit,
+      lineAgeAndCommit: lineAgeAndCommit,
       cluster: clusterCount > 0 ? WorkbenchRowLayout.clusterAbsoluteFloor : 0,
     ).occupied(clusterGap: clusterGap, platformCount: clusterCount);
     final identityBudget =
@@ -110,7 +102,7 @@ class const WorkbenchRowSlotWidths({
       identityBudget: identityBudget,
       identityMax: identityMax,
       clusterCount: clusterCount,
-      secondary: secondary,
+      lineAgeAndCommit: lineAgeAndCommit,
     );
   }
 
@@ -122,8 +114,7 @@ class const WorkbenchRowSlotWidths({
     final clusterGaps = math.max(0, clusterCount - 1) * clusterGap;
     return WorkbenchRowSlotWidths(
       identity: 0,
-      lineAge: 0,
-      commit: 0,
+      lineAgeAndCommit: 0,
       cluster: clusterCount == 0
           ? 0.0
           : ((maxWidth - clusterGaps) / clusterCount).floorToDouble().clamp(
@@ -137,7 +128,7 @@ class const WorkbenchRowSlotWidths({
     required double identityBudget,
     required double identityMax,
     required int clusterCount,
-    required WorkbenchSecondaryActionWidths secondary,
+    required double lineAgeAndCommit,
   }) {
     final identity = math.min(identityMax, identityBudget);
     final identitySurplus = identityBudget - identity;
@@ -145,8 +136,7 @@ class const WorkbenchRowSlotWidths({
         clusterCount * WorkbenchRowLayout.clusterAbsoluteFloor;
     return WorkbenchRowSlotWidths(
       identity: identity,
-      lineAge: secondary.lineAge,
-      commit: secondary.commit,
+      lineAgeAndCommit: lineAgeAndCommit,
       cluster: clusterCount == 0
           ? 0.0
           : ((clusterFloorTotal + identitySurplus) / clusterCount)
@@ -155,17 +145,16 @@ class const WorkbenchRowSlotWidths({
     );
   }
 
-  static WorkbenchSecondaryActionWidths _secondaryActionsLeavingIdentityFloor({
+  static double _lineAgeAndCommitLeavingIdentityFloor({
     required double maxWidth,
     required int platformCount,
     required double clusterGap,
-    required WorkbenchSecondaryActionWidths wanted,
+    required double wanted,
   }) {
-    if (wanted.occupied(clusterGap) == 0) return wanted;
+    if (wanted == 0) return 0;
     final atIdentityFloor = WorkbenchRowSlotWidths(
       identity: WorkbenchRowLayout.identityMinWidth,
-      lineAge: wanted.lineAge,
-      commit: wanted.commit,
+      lineAgeAndCommit: wanted,
       cluster: platformCount > 0 ? WorkbenchRowLayout.clusterAbsoluteFloor : 0,
     );
     if (atIdentityFloor.occupied(
@@ -175,7 +164,7 @@ class const WorkbenchRowSlotWidths({
         maxWidth) {
       return wanted;
     }
-    return const WorkbenchSecondaryActionWidths(lineAge: 0, commit: 0);
+    return 0;
   }
 
   double occupied({required double clusterGap, required int platformCount}) {
@@ -183,7 +172,7 @@ class const WorkbenchRowSlotWidths({
     var width = 0.0;
     void addSlot(double slotWidth) {
       if (slotWidth <= 0) return;
-      width += gapBeforeSlot(
+      width += _gapBeforeSlot(
         slotIndex: slotIndex,
         identityVisible: identity > 0,
         clusterGap: clusterGap,
@@ -193,25 +182,9 @@ class const WorkbenchRowSlotWidths({
     }
 
     addSlot(identity);
-    addSlot(lineAge);
-    addSlot(commit);
+    addSlot(lineAgeAndCommit);
     for (var index = 0; index < platformCount; index++) {
       addSlot(cluster);
-    }
-    return width;
-  }
-}
-
-class const WorkbenchSecondaryActionWidths({
-  required final double lineAge,
-  required final double commit,
-}) {
-  double occupied(double clusterGap) {
-    var width = 0.0;
-    if (lineAge > 0) width += lineAge;
-    if (commit > 0) {
-      if (width > 0) width += clusterGap;
-      width += commit;
     }
     return width;
   }

@@ -4,16 +4,13 @@ import 'flutter_run_exception.dart';
 import 'local_run_key.dart';
 
 /// Lifecycle of a local `flutter run` session.
-enum LocalRunStatus({
-  /// Fixed plate subtitle while active; null means use the idle caption.
-  required final String? actionSubtitle,
-}) {
-  idle(actionSubtitle: null),
-  starting(actionSubtitle: 'Starting…'),
-  running(actionSubtitle: 'Open'),
-  stopping(actionSubtitle: 'Stopping…'),
-  exited(actionSubtitle: null),
-  failed(actionSubtitle: null);
+enum LocalRunStatus {
+  idle,
+  starting,
+  running,
+  stopping,
+  exited,
+  failed;
 
   String get chipLabel => nameAsCapitalizedWords;
 
@@ -23,9 +20,6 @@ enum LocalRunStatus({
       this == LocalRunStatus.stopping;
 
   bool get canSendKeyCommands => this == LocalRunStatus.running;
-
-  String subtitleGivenIdle(String idleSubtitle) =>
-      actionSubtitle ?? idleSubtitle;
 }
 
 /// Snapshot of the current local `flutter run` session.

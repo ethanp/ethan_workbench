@@ -9,11 +9,11 @@ class const FlutterRunDevice._({
   /// Short label for plates and status copy.
   required final String label,
 
-  /// What the Run cell says while nothing runs (`Debug`, `Simulator`).
-  required final String runCaption,
+  /// The Run tile's title (`Mac`, `Simulator`, `iPhone`).
+  required final String runTileLabel,
 
-  /// The Run cell's word when the cluster is too narrow for a caption.
-  required final String condensedRunLabel,
+  /// The Run tile's word when the tile is too narrow for its title.
+  required final String runTileShortLabel,
 
   /// Argument for `flutter run -d` when [prepareDeviceId] is null.
   required final String flutterDeviceId,
@@ -28,16 +28,16 @@ class const FlutterRunDevice._({
   static const macos = FlutterRunDevice._(
     key: 'macos',
     label: 'macOS',
-    runCaption: 'Debug',
-    condensedRunLabel: 'Run',
+    runTileLabel: 'Mac',
+    runTileShortLabel: 'Mac',
     flutterDeviceId: 'macos',
   );
 
   static final meSim = FlutterRunDevice._(
     key: MeSimIphoneSimulator.simulatorName,
     label: MeSimIphoneSimulator.simulatorName,
-    runCaption: 'Simulator',
-    condensedRunLabel: 'Sim',
+    runTileLabel: 'Simulator',
+    runTileShortLabel: 'Sim',
     flutterDeviceId: MeSimIphoneSimulator.simulatorName,
     vmServiceIsForwarded: true,
     prepareDeviceId: MeSimIphoneSimulator.ensureBootedDeviceId,
@@ -46,8 +46,8 @@ class const FlutterRunDevice._({
   static final iphone = FlutterRunDevice._(
     key: 'iphone',
     label: 'iPhone',
-    runCaption: 'iPhone',
-    condensedRunLabel: 'iPhone',
+    runTileLabel: 'iPhone',
+    runTileShortLabel: 'iPhone',
     flutterDeviceId: 'iphone',
     vmServiceIsForwarded: true,
     prepareDeviceId: ConnectedIphone.deviceId,

@@ -1,6 +1,7 @@
 import 'package:ethan_workbench/deploy/deploy_platform.dart';
 import 'package:ethan_workbench/projects/project_workbench_row.dart';
 import 'package:ethan_workbench/projects/workbench_project.dart';
+import 'package:ethan_workbench/projects/workbench_row_identity.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
 import 'package:ethan_workbench/ui/widgets/e_action_cluster.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,10 +15,7 @@ void main() {
     platforms: {DeployPlatform.macos, DeployPlatform.ios},
   );
 
-  Future<List<Offset>> clusterOriginsAt(
-    WidgetTester tester,
-    double width,
-  ) async {
+  Future<void> pumpRow(WidgetTester tester, double width) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.binding.setSurfaceSize(Size(width, 600));
     await tester.pumpWidget(
@@ -30,6 +28,7 @@ void main() {
               runStateFor: (_) => LocalRunState.idle,
               canRunLocally: true,
               showLineAge: true,
+              showCommit: true,
               onLineAge: () {},
               onDeploy: (_) {},
               onRun: (_) {},
@@ -41,34 +40,52 @@ void main() {
       ),
     );
     expect(tester.takeException(), isNull);
-    return tester
-        .widgetList<EActionCluster>(find.byType(EActionCluster))
-        .map((cluster) => tester.getTopLeft(find.byWidget(cluster)))
-        .toList();
   }
 
-  testWidgets('platform clusters sit side by side while they keep labels', (
+  Finder platformCluster(String railLabel) => find.ancestor(
+    of: find.text(railLabel),
+    matching: find.byType(EActionCluster),
+  );
+
+  testWidgets('platform clusters sit side by side, top-aligned', (
     tester,
   ) async {
-    final List<Offset> origins = await clusterOriginsAt(tester, 1300);
-    expect(origins, hasLength(2));
-    expect(origins[0].dy, origins[1].dy);
-    expect(origins[1].dx, greaterThan(origins[0].dx));
+    await pumpRow(tester, 1300);
+    final Offset macosOrigin = tester.getTopLeft(platformCluster('macOS'));
+    final Offset iosOrigin = tester.getTopLeft(platformCluster('iOS'));
+    expect(iosOrigin.dy, macosOrigin.dy);
+    expect(iosOrigin.dx, greaterThan(macosOrigin.dx));
   });
 
-  testWidgets('narrow platforms stay side by side and stack their own cells', (
+  testWidgets('every cluster stacks its cells, Line age over Commit', (
     tester,
   ) async {
-    final List<Offset> origins = await clusterOriginsAt(tester, 620);
-    expect(origins, hasLength(2));
-    expect(origins[0].dy, origins[1].dy);
-    final Finder macosCluster = find.byType(EActionCluster).first;
-    final Offset runOrigin = tester.getTopLeft(
-      find.descendant(of: macosCluster, matching: find.text('Run')),
+    await pumpRow(tester, 1300);
+    for (final railLabel in ['macOS', 'iOS']) {
+      final Finder cluster = platformCluster(railLabel);
+      final List<double> cellTops = tester
+          .widgetList(find.descendant(of: cluster, matching: find.text('Run')))
+          .map((run) => tester.getTopLeft(find.byWidget(run)).dy)
+          .toList();
+      final double deployTop = tester
+          .getTopLeft(
+            find.descendant(of: cluster, matching: find.text('Deploy')),
+          )
+          .dy;
+      for (final double runTop in cellTops) {
+        expect(deployTop, greaterThan(runTop), reason: railLabel);
+      }
+    }
+    expect(
+      tester.getTopLeft(find.text('Commit')).dy,
+      greaterThan(tester.getTopLeft(find.text('Line age')).dy),
     );
-    final Offset deployOrigin = tester.getTopLeft(
-      find.descendant(of: macosCluster, matching: find.text('Deploy')),
-    );
-    expect(deployOrigin.dy, greaterThan(runOrigin.dy));
+  });
+
+  testWidgets('identity centers on the row height', (tester) async {
+    await pumpRow(tester, 1300);
+    final Rect identity = tester.getRect(find.byType(WorkbenchRowIdentity));
+    final Rect iosCluster = tester.getRect(platformCluster('iOS'));
+    expect(identity.center.dy, closeTo(iosCluster.center.dy, 1));
   });
 }

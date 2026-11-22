@@ -427,8 +427,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           totalWidth: constraints.maxWidth,
           compact: compact,
           platformCount: widget.trigger.preferredPlatforms.length,
-          showLineAge: widget.trigger.showLineAgeAnalysis,
-          showCommit: widget.trigger.showLineAgeAnalysis,
+          showLineAgeAndCommit: widget.trigger.showLineAgeAnalysis,
           hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
         );
         return HomescreenSideRails(

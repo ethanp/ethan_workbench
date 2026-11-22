@@ -1,6 +1,11 @@
-enum DeployPlatform({required final String label}) {
-  ios(label: 'iOS'),
-  macos(label: 'macOS');
+enum DeployPlatform({
+  required final String label,
+
+  /// Where a deploy installs the app, as the Deploy line names it.
+  required final String deployTargetLabel,
+}) {
+  ios(label: 'iOS', deployTargetLabel: 'iPhone'),
+  macos(label: 'macOS', deployTargetLabel: 'Mac');
 
   static DeployPlatform fromName(String name) {
     return DeployPlatform.values.firstWhere(

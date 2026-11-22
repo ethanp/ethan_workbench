@@ -50,8 +50,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
     required double totalWidth,
     required bool compact,
     required int platformCount,
-    required bool showLineAge,
-    required bool showCommit,
+    required bool showLineAgeAndCommit,
     required bool hasQueuePanelContent,
   }) {
     final deployMin = deployPaneMinWidth(
@@ -71,8 +70,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
         listPadH * 2 +
         ProjectWorkbenchRow.saturatedWidth(
           platformCount: platformCount,
-          showLineAge: showLineAge,
-          showCommit: showCommit,
+          showLineAgeAndCommit: showLineAgeAndCommit,
           compact: compact,
         );
     final surplus = math.max(
