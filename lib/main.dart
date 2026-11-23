@@ -1,17 +1,25 @@
 import 'dart:io';
 
 import 'package:ethan_sync/ethan_sync.dart';
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_identity.dart';
 import 'phone/phone_home.dart';
 import 'server/macos_companion_screen.dart';
-import 'sync/sync_config.dart';
 
+/// The app never syncs at launch: the deploy ledger belongs to whichever
+/// process runs the deploy server (see `SyncedDeployLedger`).
 void main() {
-  SyncedAppLaunch(
-    appName: AppIdentity.displayName,
-    syncConfig: (_) => buildEthanWorkbenchSyncConfig(),
-    syncRequired: false,
-    home: Platform.isMacOS ? const MacosCompanionScreen() : const PhoneHome(),
-  ).launch();
+  const AppErrorCapture(appName: AppIdentity.displayName).launch(() async {
+    await DotEnvSyncBootstrap.loadEnv();
+    runApp(
+      EApp(
+        displayName: AppIdentity.displayName,
+        home: Platform.isMacOS
+            ? const MacosCompanionScreen()
+            : const PhoneHome(),
+      ),
+    );
+  });
 }

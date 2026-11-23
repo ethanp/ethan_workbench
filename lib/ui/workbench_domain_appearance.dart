@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../projects/workbench_project.dart';
+import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
 
 extension DeployPlatformAppearance on DeployPlatform {
@@ -26,6 +27,15 @@ extension DeployPlatformAppearance on DeployPlatform {
     DeployPlatform.ios => EStatusTone.accent,
     DeployPlatform.macos => EStatusTone.muted,
   };
+}
+
+extension FlutterRunDeviceAppearance on FlutterRunDevice {
+  /// The simulator is a phone shown on the Mac.
+  IconData get icon {
+    if (this == FlutterRunDevice.meSim) return Icons.phonelink_rounded;
+    if (this == FlutterRunDevice.iphone) return Icons.phone_iphone_rounded;
+    return Icons.desktop_mac_rounded;
+  }
 }
 
 extension DeployJobStatusAppearance on DeployJobStatus {

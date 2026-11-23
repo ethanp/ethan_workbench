@@ -6,8 +6,9 @@ import 'workbench_row_run_column.dart';
 /// Preferred and narrowest widths for the identity and RUN / DEPLOY / SOURCE
 /// columns, shared by every row and the column headers above them.
 abstract final class WorkbenchRowLayout() {
-  /// Fits `▶ Simulator` over `Running`.
-  static const runTileWidth = 100.0;
+  /// Fits a live tile's stop control beside `Mac` over `Exception`.
+  static double get runTileWidth =>
+      (8.0 * 2 + 18 + 6 + 62.0 * ELayout.typeScale).ceilToDouble();
 
   /// Icon and short label (`Sim`).
   static const runTileFloor = 52.0;

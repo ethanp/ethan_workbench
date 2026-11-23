@@ -19,18 +19,27 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
       children: [
         _appIconWithBackupAge(),
         const SizedBox(height: ELayout.spaceXs),
-        Text(
-          project.name,
-          style: EText.caption.copyWith(
-            color: EColors.textPrimary,
-            fontWeight: FontWeight.w600,
-            height: 1.15,
-          ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        _nameShrunkToFit(context),
       ],
+    );
+  }
+
+  /// One line at full line height; a long name scales down rather than
+  /// truncating, and the row keeps its height.
+  Widget _nameShrunkToFit(BuildContext context) {
+    final TextStyle nameStyle = EText.caption.copyWith(
+      color: EColors.textPrimary,
+      fontWeight: FontWeight.w600,
+      height: 1.15,
+    );
+    return SizedBox(
+      height:
+          MediaQuery.textScalerOf(context).scale(nameStyle.fontSize!) *
+          nameStyle.height!,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(project.name, style: nameStyle, maxLines: 1),
+      ),
     );
   }
 

@@ -233,7 +233,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Deploy · In progress'));
+    await tester.tap(find.byTooltip('Deploy to iPhone · Running'));
     await tester.pump();
     expect(find.byType(DeployJobDetail), findsOneWidget);
 
@@ -241,7 +241,7 @@ void main() {
     await tester.pump();
     expect(find.byType(DeployJobDetail), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Run · Simulator'));
+    await tester.tap(find.byTooltip('Run on Simulator'));
     await tester.pump();
 
     expect(find.byType(DeployJobDetail), findsNothing);
@@ -279,10 +279,10 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Deploy · In progress'));
+    await tester.tap(find.byTooltip('Deploy to iPhone · Running'));
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Run · Simulator'));
+    await tester.tap(find.byTooltip('Run on Simulator'));
     await tester.pump();
 
     expect(find.byType(DeployJobDetail), findsOneWidget);
@@ -293,7 +293,7 @@ void main() {
 Finder _runCellForProject(String projectId, {required bool running}) {
   return find.descendant(
     of: find.byKey(ValueKey<String>(projectId)),
-    matching: find.byTooltip(running ? 'Run · Open' : 'Run · Debug'),
+    matching: find.byTooltip(running ? 'Run on Mac · Running' : 'Run on Mac'),
   );
 }
 

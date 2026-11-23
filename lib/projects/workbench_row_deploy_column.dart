@@ -36,11 +36,9 @@ class const WorkbenchRowDeployColumn({
         !ongoing.status.isTerminal &&
         ongoing.platform == platform) {
       return EActionClusterCell(
-        icon: Icons.rocket_launch_rounded,
-        title: platform.deployTargetLabel,
+        icon: platform.icon,
+        actionName: 'Deploy to ${platform.deployTargetLabel}',
         accent: platform.accent,
-        detail: 'In progress',
-        condensedLabel: platform.deployTargetLabel,
         statusLabel: ongoing.status.pillLabel,
         statusTone: ongoing.status.statusTone,
         live: true,
@@ -52,11 +50,10 @@ class const WorkbenchRowDeployColumn({
     final DeployJob? waitingDeploy = _waitingDeployFor(platform);
     final DeploySourceStatus sourceStatus = project.sourceStatusFor(platform);
     return EActionClusterCell(
-      icon: Icons.rocket_launch_rounded,
-      title: platform.deployTargetLabel,
+      icon: platform.icon,
+      actionName: 'Deploy to ${platform.deployTargetLabel}',
       accent: platform.accent,
       detail: lastDeployedAt?.relativeTimeAgo() ?? 'Never',
-      condensedLabel: platform.deployTargetLabel,
       statusLabel: waitingDeploy != null ? 'Queued' : sourceStatus.chipLabel,
       statusTone: waitingDeploy != null
           ? waitingDeploy.status.statusTone
@@ -67,11 +64,10 @@ class const WorkbenchRowDeployColumn({
 
   EActionClusterCell _unavailableLine(DeployPlatform platform) {
     return EActionClusterCell(
-      icon: Icons.rocket_launch_rounded,
-      title: platform.deployTargetLabel,
+      icon: platform.icon,
+      actionName: platform.deployTargetLabel,
       accent: EColors.textMuted,
       detail: 'No ${platform.label} target',
-      condensedLabel: platform.deployTargetLabel,
       onActivated: null,
     );
   }

@@ -56,6 +56,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   static const _refreshBusyRevealDelay = Duration(seconds: 2);
   Timer? _refreshBusyRevealTimer;
   var _refreshBusyRevealed = false;
+  static const _changesRecheckInterval = Duration(seconds: 30);
   StreamSubscription<LocalRunState>? _localRunSubscription;
   final _rowChromeByRunKey = <LocalRunKey, LocalRunState>{};
 
@@ -97,9 +98,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       showRunInSideRailOrRunScreen: _showRunInSideRailOrRunScreen,
     );
 
-    _sourceChangesRefreshTimer = Timer.periodic(const Duration(seconds: 30), (
-      _,
-    ) {
+    _sourceChangesRefreshTimer = Timer.periodic(_changesRecheckInterval, (_) {
       if (!mounted || _catalog.loading || _catalog.evaluatingChanges) return;
       unawaited(_reload(evaluateChanges: true, analyzeLineAgeAfterLoad: false));
     });
@@ -313,58 +312,37 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  Widget _deployChangedAction() {
+  WorkbenchColumnHeaderAction get _deployChangedAction {
     var changedCount = 0;
     for (final project in _catalog.projects) {
       changedCount += project.changedPlatforms.length;
     }
-    final compact = EWidthClass.of(context).isCompact;
-    final onActivated = changedCount == 0
-        ? null
-        : () => unawaited(
-            _deployFlow.startChangedDeploys(
-              context,
-              projects: _catalog.projects,
-              afterJobScreenClosed: _afterJobScreenClosed,
-            ),
-          );
-    if (compact) {
-      return IconButton(
-        tooltip: changedCount == 0
-            ? 'Deploy changed · none'
-            : 'Deploy changed · $changedCount',
-        onPressed: onActivated,
-        icon: const Icon(Icons.rocket_launch_rounded),
-      );
-    }
-    return ETintedAction.compact(
-      accent: changedCount == 0 ? EColors.textMuted : EColors.accentGlow,
+    return WorkbenchColumnHeaderAction(
       icon: Icons.rocket_launch_rounded,
-      title: 'Deploy changed',
-      subtitle: changedCount == 0 ? 'None' : '$changedCount',
-      onActivated: onActivated,
+      title: 'Deploy',
+      detail: changedCount == 0 ? 'none changed' : '$changedCount changed',
+      accent: EColors.accentGlow,
+      onActivated: changedCount == 0
+          ? null
+          : () => unawaited(
+              _deployFlow.startChangedDeploys(
+                context,
+                projects: _catalog.projects,
+                afterJobScreenClosed: _afterJobScreenClosed,
+              ),
+            ),
     );
   }
 
-  Widget _flutterLineAgeAction() {
-    final compact = EWidthClass.of(context).isCompact;
-    final subtitle = FlutterLineAge(flutterRoots: widget.trigger.flutterRoots)
-        .cachedSlocSubtitle();
-    if (compact) {
-      return IconButton(
-        tooltip: 'Line age · $subtitle',
-        onPressed: _showFlutterLineAgeScreen,
-        icon: const Icon(Icons.bar_chart_rounded),
+  WorkbenchColumnHeaderAction get _flutterLineAgeAction =>
+      WorkbenchColumnHeaderAction(
+        icon: Icons.bar_chart_rounded,
+        title: 'Line age',
+        detail: FlutterLineAge(flutterRoots: widget.trigger.flutterRoots)
+            .cachedSlocSubtitle(),
+        accent: WorkbenchActionAccents.lineAge,
+        onActivated: _showFlutterLineAgeScreen,
       );
-    }
-    return ETintedAction.compact(
-      accent: WorkbenchActionAccents.lineAge,
-      icon: Icons.bar_chart_rounded,
-      title: 'Line age',
-      subtitle: subtitle,
-      onActivated: _showFlutterLineAgeScreen,
-    );
-  }
 
   void _showLineAgeScreen(WorkbenchProject project) {
     final gitRoot = LineAgeAnalyzer.findGitRoot(project.path) ?? project.path;
@@ -407,9 +385,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         eyebrow: AppIdentity.displayName,
         title: widget.trigger.title,
         actions: [
-          _deployChangedAction(),
-          if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction(),
-          _checkForChangesAction(),
           if (widget.trigger.showSignOut)
             IconButton(
               tooltip: 'Sign out',
@@ -459,64 +434,100 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  Widget _checkForChangesAction() {
+  /// When changed status was last checked and how often it rechecks on its
+  /// own; a click checks now.
+  /// How often changed status rechecks on its own, then when it last did
+  /// (dropped whole when the column is too narrow); a click checks now.
+  Widget _changesCheckedCaption() {
     return ValueListenableBuilder<SourceChangesProgress?>(
       valueListenable: _catalog.changesProgress,
-      builder: (context, progress, _) => _refreshChangedStatusAction(progress),
-    );
-  }
-
-  Widget _refreshChangedStatusAction(SourceChangesProgress? progress) {
-    final lastCheckedLabel = _lastChangesCheckedLabel(progress);
-    final isBusy = _catalog.loading || _catalog.evaluatingChanges;
-    // Until the busy state is revealed, the button keeps its idle look and
-    // presses are ignored rather than greying it out.
-    final onPressed = isBusy
-        ? (_refreshBusyRevealed ? null : () {})
-        : () => unawaited(_reload(evaluateChanges: true));
-    final compact = EWidthClass.of(context).isCompact;
-    final tooltip = lastCheckedLabel == null
-        ? 'Refresh changed status'
-        : 'Refresh changed status · $lastCheckedLabel';
-    final progressIndicator = _catalog.evaluatingChanges && _refreshBusyRevealed
-        ? SizedBox(
-            width: compact ? 18 : 14,
-            height: compact ? 18 : 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              value: progress?.fraction,
+      builder: (context, progress, _) {
+        final bool checkingShown =
+            _catalog.evaluatingChanges && _refreshBusyRevealed;
+        final bool isBusy = _catalog.loading || _catalog.evaluatingChanges;
+        final String recheckInterval =
+            'rechecks every ${_changesRecheckInterval.formattedSeconds}';
+        final DateTime? lastCheckedAt = _catalog.lastChangesCheckedAt;
+        final String? checkedAgo = lastCheckedAt == null
+            ? null
+            : 'checked ${lastCheckedAt.relativeTimeAgo()}';
+        return Tooltip(
+          message: [
+            'Changed status $recheckInterval',
+            ?checkedAgo,
+            'click to check now',
+          ].join(' · '),
+          child: InkWell(
+            onTap: isBusy
+                ? null
+                : () => unawaited(_reload(evaluateChanges: true)),
+            borderRadius: ELayout.borderRadiusPill,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+              child: LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (checkingShown) ...[
+                      SizedBox(
+                        width: 10,
+                        height: 10,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.5,
+                          value: progress?.fraction,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                    ],
+                    Flexible(
+                      child: Text(
+                        _longestCaptionThatFits(
+                          context,
+                          width:
+                              constraints.maxWidth - (checkingShown ? 14 : 0),
+                          captions: checkingShown
+                              ? [?progress?.caption, 'checking']
+                              : [
+                                  if (checkedAgo != null)
+                                    '$recheckInterval · $checkedAgo',
+                                  recheckInterval,
+                                ],
+                        ),
+                        style: _changesCheckedCaptionStyle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          )
-        : null;
-
-    if (compact) {
-      return IconButton(
-        tooltip: tooltip,
-        onPressed: onPressed,
-        icon: progressIndicator ?? const Icon(Icons.refresh_rounded),
-      );
-    }
-
-    return Tooltip(
-      message: tooltip,
-      child: ETintedAction.compact(
-        accent: onPressed == null ? EColors.textMuted : EColors.accentGlow,
-        icon: Icons.refresh_rounded,
-        title: 'Refresh',
-        subtitle: lastCheckedLabel ?? 'Changed status',
-        onActivated: onPressed,
-        trailing: progressIndicator,
-      ),
+          ),
+        );
+      },
     );
   }
 
-  String? _lastChangesCheckedLabel(SourceChangesProgress? progress) {
-    if (_catalog.evaluatingChanges && _refreshBusyRevealed) {
-      return progress?.caption ?? 'Checking…';
+  static TextStyle get _changesCheckedCaptionStyle => EText.caption.copyWith(
+    color: EColors.textMuted,
+    fontSize: ELayout.typeSize(10.5),
+    height: 1.1,
+  );
+
+  /// The first of [captions] (longest first) that fits [width]; the last
+  /// one otherwise.
+  String _longestCaptionThatFits(
+    BuildContext context, {
+    required double width,
+    required List<String> captions,
+  }) {
+    for (final caption in captions) {
+      if (caption.laidOutWidthIn(context, _changesCheckedCaptionStyle) <=
+          width) {
+        return caption;
+      }
     }
-    final lastCheckedAt = _catalog.lastChangesCheckedAt;
-    if (lastCheckedAt == null) return null;
-    return lastCheckedAt.relativeTimeAgo();
+    return captions.last;
   }
 
   Widget _body() {
@@ -538,7 +549,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             listPadH,
             ELayout.spaceSm,
           ),
-          child: WorkbenchColumnHeaders(columns: _rowColumns),
+          child: WorkbenchColumnHeaders(
+            columns: _rowColumns,
+            deployAction: _deployChangedAction,
+            deployChangesCheckedCaption: _changesCheckedCaption(),
+            sourceAction: widget.trigger.showLineAgeAnalysis
+                ? _flutterLineAgeAction
+                : null,
+          ),
         ),
         Expanded(child: _projectList(listPadH: listPadH)),
       ],

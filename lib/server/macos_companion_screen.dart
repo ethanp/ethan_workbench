@@ -1,9 +1,7 @@
 import 'dart:async';
 
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../app_identity.dart';
 import '../deploy/deploy_history_screen.dart';
@@ -12,8 +10,7 @@ import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../projects/projects_screen.dart';
 import '../run/local_run_registry.dart';
-import '../sync/deploy_ledger.dart';
-import '../sync/sync_config.dart';
+import '../sync/synced_deploy_ledger.dart';
 
 import 'package:ethan_ui/ethan_ui.dart';
 
@@ -35,6 +32,7 @@ class const MacosCompanionScreen() extends StatefulWidget {
 
 class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   DeployServer? _inProcessServer;
+  SyncedDeployLedger? _syncedDeployLedger;
   WorkbenchLanSession? _daemonSession;
   String? _lanAddress;
   String? _statusMessage;
@@ -76,6 +74,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     unawaited(_jobSubscription?.cancel());
     _daemonSession?.close();
     unawaited(_inProcessServer?.dispose());
+    _syncedDeployLedger?.dispose();
     super.dispose();
   }
 
@@ -133,14 +132,9 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   }
 
   Future<void> _attachSyncLedger() async {
-    if (!ethanWorkbenchSyncConfigured()) return;
     final inProcessServer = _inProcessServer;
     if (inProcessServer == null) return;
-    final databaseManager = await ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(powerSyncDatabaseManagerProvider.future);
-    inProcessServer.attachLedger(DeployLedger(databaseManager.database));
+    _syncedDeployLedger = await SyncedDeployLedger.attachTo(inProcessServer);
     if (mounted) setState(() => _ledgerGeneration++);
   }
 

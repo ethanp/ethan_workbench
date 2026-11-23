@@ -42,10 +42,10 @@ class const WorkbenchRowRunColumn({
     final bool runHasException =
         activeStatus != null && runState.flutterException != null;
     return EActionClusterCell(
-      icon: Icons.play_arrow_rounded,
+      icon: runDevice.icon,
       title: runDevice.runTileLabel,
+      actionName: 'Run on ${runDevice.runTileLabel}',
       accent: platform.accent,
-      detail: 'Debug',
       condensedLabel: runDevice.runTileShortLabel,
       statusLabel: runHasException ? 'Exception' : activeStatus?.chipLabel,
       statusTone: runHasException ? EStatusTone.danger : activeStatus?.chipTone,
@@ -63,7 +63,7 @@ class const WorkbenchRowRunColumn({
     FlutterRunDevice runDevice,
   ) {
     return EActionClusterCell(
-      icon: Icons.play_arrow_rounded,
+      icon: runDevice.icon,
       title: runDevice.runTileLabel,
       accent: EColors.textMuted,
       detail: 'No ${platform.label} target',

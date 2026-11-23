@@ -1,3 +1,4 @@
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_workbench/deploy/deploy_platform.dart';
 import 'package:ethan_workbench/projects/project_workbench_row.dart';
 import 'package:ethan_workbench/projects/workbench_column_headers.dart';
@@ -7,10 +8,14 @@ import 'package:ethan_workbench/projects/workbench_row_layout.dart';
 import 'package:ethan_workbench/projects/workbench_row_run_column.dart';
 import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:ethan_workbench/run/flutter_run_device.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  setUpAll(ETheme.loadFontsForWidgetTests);
   const columns = WorkbenchRowColumns(
     platforms: [DeployPlatform.ios, DeployPlatform.macos],
     canRunLocally: true,
@@ -77,7 +82,7 @@ void main() {
   testWidgets('each header sits over its column in every row', (tester) async {
     await pumpList(tester);
     for (final (String header, Type column) in [
-      ('RUN', WorkbenchRowRunColumn),
+      ('DEBUG RUN', WorkbenchRowRunColumn),
       ('DEPLOY', WorkbenchRowDeployColumn),
       ('SOURCE', WorkbenchRowSourceColumn),
     ]) {
@@ -98,7 +103,10 @@ void main() {
       find.byType(WorkbenchRowDeployColumn),
     );
     final Rect iphoneLine = tester.getRect(
-      find.descendant(of: deployColumn, matching: find.text('iPhone')),
+      find.descendant(
+        of: deployColumn,
+        matching: find.byIcon(Icons.phone_iphone_rounded),
+      ),
     );
     final Rect changedChip = tester.getRect(
       find.descendant(of: deployColumn, matching: find.text('Changed')),
@@ -114,16 +122,82 @@ void main() {
     expect(
       find.descendant(
         of: inRow('workouts', find.byType(WorkbenchRowDeployColumn)),
-        matching: find.text('Mac'),
+        matching: find.byTooltip('Mac · No macOS target'),
       ),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: inRow('workouts', find.byType(WorkbenchRowRunColumn)),
-        matching: find.text('Mac'),
+        matching: find.textContaining('Mac'),
       ),
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'no row text truncates on the Mac: long name, live run, missing target',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.binding.setSurfaceSize(const Size(1300, 600));
+      const runningOnMac = WorkbenchProject(
+        projectId: 'ethan_workbench',
+        name: 'ethan_workbench',
+        path: '/tmp/ethan_workbench',
+        platforms: {DeployPlatform.macos, DeployPlatform.ios},
+      );
+      const macRunning = LocalRunState(
+        status: LocalRunStatus.running,
+        log: '',
+        readyForKeyCommands: true,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                ProjectWorkbenchRow(
+                  key: const ValueKey('ethan_workbench'),
+                  project: runningOnMac,
+                  columns: columns,
+                  platforms: columns.platforms,
+                  runStateFor: (device) => device == FlutterRunDevice.macos
+                      ? macRunning
+                      : LocalRunState.idle,
+                  showCommit: true,
+                  onLineAge: () {},
+                  onDeploy: (_) {},
+                  onRun: (_) {},
+                  onStopRun: (_) {},
+                  onOpenOngoingDeploy: () {},
+                ),
+                row(iosOnly),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+
+      final List<String> truncated = [
+        for (final RenderParagraph paragraph in tester.renderObjectList(
+          find.descendant(
+            of: find.byType(ProjectWorkbenchRow),
+            matching: find.byType(RichText),
+          ),
+        ))
+          if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
+      ];
+      expect(truncated, isEmpty);
+      expect(
+        find.descendant(
+          of: inRow('ethan_workbench', find.byType(WorkbenchRowRunColumn)),
+          matching: find.text('Running'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }
