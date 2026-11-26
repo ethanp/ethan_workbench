@@ -8,50 +8,75 @@ import 'uncommitted_change_counts.dart';
 
 const _log = ELogger('UncommittedChangesCache');
 
-/// Uncommitted +/− counts keyed by git root, refreshed on catalog load.
+/// Uncommitted +/− counts keyed by folder, refreshed on catalog load. A git
+/// root's entry covers its whole repo; a folder inside a repo (one app of a
+/// monorepo) covers only that folder.
 class UncommittedChangesCache._() extends ChangeNotifier {
   static final UncommittedChangesCache instance = UncommittedChangesCache._();
 
-  final Map<String, UncommittedChangeCounts> _counts = {};
+  final Map<String, UncommittedChangeCounts> _countsByFolder = {};
 
   /// Test hook.
   void resetForTest() {
-    _counts.clear();
+    _countsByFolder.clear();
   }
 
-  UncommittedChangeCounts? countsForRepoPath(String repoPath) {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(repoPath);
+  /// Counts for the whole repo that holds [folderPath].
+  UncommittedChangeCounts? countsForRepoOf(String folderPath) {
+    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath);
     if (gitRoot == null) return null;
-    return _counts[path.normalize(gitRoot)];
+    return _countsByFolder[path.normalize(gitRoot)];
   }
 
-  String captionForRepoPath(String repoPath) =>
-      countsForRepoPath(repoPath)?.caption ?? '…';
+  /// Counts for files under [folderPath] only; null until [refreshAll] has
+  /// covered it.
+  UncommittedChangeCounts? countsForFolder(String folderPath) =>
+      _countsByFolder[path.normalize(folderPath)];
 
-  Future<void> refresh(String repoPath, {bool notify = true}) async {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(repoPath);
+  /// Recounts the repo holding [folderPath] and every folder of that repo
+  /// already in the cache, since a commit there changes them all.
+  Future<void> refreshRepoOf(String folderPath) async {
+    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath);
     if (gitRoot == null) return;
-    try {
-      final counts = await GitWorkingTree.at(gitRoot).changeCounts();
-      _counts[path.normalize(gitRoot)] = counts;
-      if (notify) notifyListeners();
-    } catch (error, stackTrace) {
-      _log.warn('Uncommitted counts failed for $gitRoot', error, stackTrace);
-    }
+    final String normalizedRoot = path.normalize(gitRoot);
+    await Future.wait([
+      _refreshFolder(normalizedRoot, gitRoot: normalizedRoot),
+      for (final cachedFolder in _countsByFolder.keys.toList())
+        if (cachedFolder != normalizedRoot &&
+            path.isWithin(normalizedRoot, cachedFolder))
+          _refreshFolder(cachedFolder, gitRoot: normalizedRoot),
+    ]);
+    notifyListeners();
   }
 
-  Future<void> refreshAll(Iterable<String> repoPaths) async {
-    final roots = <String>{};
-    final pathsByRoot = <String, String>{};
-    for (final repoPath in repoPaths) {
-      final gitRoot = LineAgeAnalyzer.findGitRoot(repoPath);
+  /// Recounts every repo holding one of [folderPaths], plus each folder that
+  /// sits inside its repo rather than at the root.
+  Future<void> refreshAll(Iterable<String> folderPaths) async {
+    final gitRootByFolder = <String, String>{};
+    for (final folderPath in folderPaths) {
+      final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath);
       if (gitRoot == null) continue;
-      final normalized = path.normalize(gitRoot);
-      if (roots.add(normalized)) pathsByRoot[normalized] = repoPath;
+      final String normalizedRoot = path.normalize(gitRoot);
+      gitRootByFolder[normalizedRoot] = normalizedRoot;
+      gitRootByFolder[path.normalize(folderPath)] = normalizedRoot;
     }
-    await Future.wait(
-      pathsByRoot.values.mapL((repoPath) => refresh(repoPath, notify: false)),
-    );
+    await Future.wait([
+      for (final MapEntry(key: folder, value: gitRoot)
+          in gitRootByFolder.entries)
+        _refreshFolder(folder, gitRoot: gitRoot),
+    ]);
     notifyListeners();
+  }
+
+  Future<void> _refreshFolder(String folder, {required String gitRoot}) async {
+    try {
+      _countsByFolder[folder] = await GitWorkingTree.at(gitRoot).changeCounts(
+        withinFolder: folder == gitRoot
+            ? null
+            : path.relative(folder, from: gitRoot),
+      );
+    } catch (error, stackTrace) {
+      _log.warn('Uncommitted counts failed for $folder', error, stackTrace);
+    }
   }
 }

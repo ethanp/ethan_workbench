@@ -768,29 +768,26 @@ class WorkbenchCli() {
     if (!_plistFile.existsSync()) {
       _installLaunchAgent();
     }
-    Process.runSync('launchctl', ['bootout', '$_guiDomain/$_launchAgentLabel']);
-    final bootstrap = Process.runSync('launchctl', [
-      'bootstrap',
-      _guiDomain,
-      _plistFile.path,
-    ]);
-    if (bootstrap.exitCode != 0) {
-      final err = (bootstrap.stderr as String).trim();
-      if (err.isNotEmpty) stderr.writeln(err);
-      stdout.writeln(
-        'launchctl bootstrap failed; starting a detached process.',
+    // A loaded agent is started in place. Unloading it first (bootout) and
+    // loading it again right away fails with "Bootstrap failed: 5:
+    // Input/output error" while launchd is still tearing the old one down.
+    final launchctlStart = _launchAgentLoaded
+        ? Process.runSync('launchctl', [
+            'kickstart',
+            '$_guiDomain/$_launchAgentLabel',
+          ])
+        : Process.runSync('launchctl', [
+            'bootstrap',
+            _guiDomain,
+            _plistFile.path,
+          ]);
+    if (launchctlStart.exitCode != 0) {
+      stderr.writeln(
+        'launchctl could not start $_launchAgentLabel: '
+        '${(launchctlStart.stderr as String).trim()}',
       );
-      await Process.start(
-        _flutterSdk,
-        [
-          'test',
-          'tool/workbench_daemon_harness.dart',
-          '--reporter',
-          'failures-only',
-        ],
-        workingDirectory: packageRoot.path,
-        mode: ProcessStartMode.detached,
-      );
+      exitCode = 1;
+      return;
     }
     for (var attempt = 0; attempt < 80; attempt++) {
       if (await isHealthy) {
@@ -803,8 +800,20 @@ class WorkbenchCli() {
     exitCode = 1;
   }
 
+  bool get _launchAgentLoaded =>
+      Process.runSync('launchctl', [
+        'print',
+        '$_guiDomain/$_launchAgentLabel',
+      ]).exitCode ==
+      0;
+
   Future<void> _stopDaemon() async {
     Process.runSync('launchctl', ['bootout', '$_guiDomain/$_launchAgentLabel']);
+    // bootout returns before launchd finishes unloading; a start right after
+    // would otherwise kickstart the agent on its way out.
+    for (var attempt = 0; attempt < 40 && _launchAgentLoaded; attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
     if (await isHealthy) {
       final lsof = Process.runSync('lsof', [
         '-nP',

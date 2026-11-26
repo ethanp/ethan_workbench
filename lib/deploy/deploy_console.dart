@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../sync/deploy_ledger.dart';
+import '../tooling/build_log_chatter.dart';
 import 'deploy_checklist.dart';
 import 'deploy_cursor_mirror.dart';
 import 'deploy_job.dart';
@@ -178,6 +179,7 @@ class DeployConsole({
       );
       return;
     }
+    if (BuildLogChatter.covers(line)) return;
     _emitLogChunk('$line\n');
   }
 

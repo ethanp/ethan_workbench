@@ -29,29 +29,64 @@ class const WorkbenchRowSourceColumn({
             condensedLabel: lineAgeSubtitle,
             onActivated: onLineAge,
           ),
-        if (showCommit) _commitCell(),
+        if (showCommit)
+          _UncommittedChangesCell.of(
+            uncommittedChanges,
+            icon: Icons.commit_rounded,
+            title: 'Commit',
+            onActivated: onCommit,
+          ),
       ],
     );
   }
+}
 
-  EActionClusterCell _commitCell() {
-    final UncommittedChangeCounts? counts = uncommittedChanges;
-    final bool canCommit = counts != null && !counts.isClean;
+/// SOURCE column for one app of a repo group: the uncommitted diff under the
+/// app's own folder. Commit and Line age sit on the group header instead.
+class const WorkbenchRowFolderDiffColumn({
+  required final UncommittedChangeCounts? folderChanges,
+  required final VoidCallback onShowFolderDiff,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return EActionCluster(
+      arrangement: EActionClusterArrangement.stacked,
+      cells: [
+        _UncommittedChangesCell.of(
+          folderChanges,
+          icon: Icons.difference_rounded,
+          title: 'Diff',
+          onActivated: onShowFolderDiff,
+        ),
+      ],
+    );
+  }
+}
+
+abstract final class _UncommittedChangesCell() {
+  /// `+12 / -3` in diff colors; disabled while counts are unknown or clean.
+  static EActionClusterCell of(
+    UncommittedChangeCounts? counts, {
+    required IconData icon,
+    required String title,
+    required VoidCallback? onActivated,
+  }) {
     final String caption = counts?.caption ?? '…';
+    final bool hasChanges = counts != null && !counts.isClean;
     return EActionClusterCell(
-      icon: Icons.commit_rounded,
-      title: 'Commit',
+      icon: icon,
+      title: title,
       detail: caption,
-      styledDetail: counts != null && !counts.isClean && counts.hasLineEdits
+      styledDetail: hasChanges && counts.hasLineEdits
           ? _addedAndRemovedLines(counts)
           : null,
       condensedLabel: caption,
       accent: WorkbenchActionAccents.commit,
-      onActivated: canCommit ? onCommit : null,
+      onActivated: hasChanges ? onActivated : null,
     );
   }
 
-  TextSpan _addedAndRemovedLines(UncommittedChangeCounts counts) {
+  static TextSpan _addedAndRemovedLines(UncommittedChangeCounts counts) {
     return TextSpan(
       children: [
         TextSpan(

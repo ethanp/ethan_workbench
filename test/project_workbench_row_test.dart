@@ -1,5 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_workbench/deploy/deploy_platform.dart';
+import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
+import 'package:ethan_workbench/projects/workbench_repo_group.dart';
 import 'package:ethan_workbench/projects/project_workbench_row.dart';
 import 'package:ethan_workbench/projects/workbench_column_headers.dart';
 import 'package:ethan_workbench/projects/workbench_project.dart';
@@ -41,8 +43,14 @@ void main() {
     columns: columns,
     platforms: columns.platforms,
     runStateFor: (_) => LocalRunState.idle,
-    showCommit: true,
-    onLineAge: () {},
+    source: const WorkbenchRowSourceColumn(
+      showLineAge: true,
+      lineAgeSubtitle: '…',
+      onLineAge: _noop,
+      showCommit: true,
+      uncommittedChanges: null,
+      onCommit: null,
+    ),
     onDeploy: (_) {},
     onRun: (_) {},
     onStopRun: (_) {},
@@ -166,8 +174,14 @@ void main() {
                   runStateFor: (device) => device == FlutterRunDevice.macos
                       ? macRunning
                       : LocalRunState.idle,
-                  showCommit: true,
-                  onLineAge: () {},
+                  source: const WorkbenchRowSourceColumn(
+                    showLineAge: true,
+                    lineAgeSubtitle: '…',
+                    onLineAge: _noop,
+                    showCommit: true,
+                    uncommittedChanges: null,
+                    onCommit: null,
+                  ),
                   onDeploy: (_) {},
                   onRun: (_) {},
                   onStopRun: (_) {},
@@ -200,4 +214,84 @@ void main() {
       );
     },
   );
+
+  testWidgets('a repo group keeps every column under its header', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.binding.setSurfaceSize(const Size(1300, 600));
+    Widget appRow(WorkbenchProject project, int appIndex) =>
+        ProjectWorkbenchRow(
+          key: ValueKey(project.projectId),
+          project: project,
+          columns: columns,
+          platforms: columns.platforms,
+          runStateFor: (_) => LocalRunState.idle,
+          borderRadius: WorkbenchRepoGroup.appRowRadius(appIndex, appCount: 2),
+          source: WorkbenchRowFolderDiffColumn(
+            folderChanges: const UncommittedChangeCounts(
+              added: 12,
+              removed: 3,
+              isClean: false,
+            ),
+            onShowFolderDiff: () {},
+          ),
+          onDeploy: (_) {},
+          onRun: (_) {},
+          onStopRun: (_) {},
+          onOpenOngoingDeploy: () {},
+        );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const WorkbenchColumnHeaders(columns: columns),
+              WorkbenchRepoGroup(
+                columns: columns,
+                repoName: 'monorepo',
+                repoSource: const WorkbenchRowSourceColumn(
+                  showLineAge: true,
+                  lineAgeSubtitle: '40k',
+                  onLineAge: _noop,
+                  showCommit: true,
+                  uncommittedChanges: UncommittedChangeCounts(
+                    added: 20,
+                    removed: 5,
+                    isClean: false,
+                  ),
+                  onCommit: _noop,
+                ),
+                appRows: [appRow(changedOnIos, 0), appRow(iosOnly, 1)],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+
+    final double sourceHeaderLeft = tester.getTopLeft(find.text('SOURCE')).dx;
+    expect(
+      sourceHeaderLeft -
+          tester.getTopLeft(find.byType(WorkbenchRowSourceColumn)).dx,
+      closeTo(8, 1),
+    );
+    for (final projectId in ['spend_trends', 'workouts']) {
+      expect(
+        sourceHeaderLeft -
+            tester
+                .getTopLeft(
+                  inRow(projectId, find.byType(WorkbenchRowFolderDiffColumn)),
+                )
+                .dx,
+        closeTo(8, 1),
+      );
+    }
+    expect(find.text('2 apps'), findsOneWidget);
+    expect(find.byType(WorkbenchRowFolderDiffColumn), findsNWidgets(2));
+    expect(find.byType(WorkbenchRowSourceColumn), findsOneWidget);
+  });
 }
+
+void _noop() {}

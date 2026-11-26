@@ -94,7 +94,7 @@ class _CommitScreenState() extends State<CommitScreen> {
         _commitCompleted = true;
       }
       if (!mounted) return;
-      await UncommittedChangesCache.instance.refresh(widget.gitRoot);
+      await UncommittedChangesCache.instance.refreshRepoOf(widget.gitRoot);
       if (!mounted) return;
       setState(() {
         _running = false;
@@ -111,7 +111,7 @@ class _CommitScreenState() extends State<CommitScreen> {
           _showCommittedWorkingTree();
         }
       });
-      await UncommittedChangesCache.instance.refresh(widget.gitRoot);
+      await UncommittedChangesCache.instance.refreshRepoOf(widget.gitRoot);
     } catch (error) {
       if (!mounted) return;
       _appendNotice(GitCommitNotice.danger(error.toString()));

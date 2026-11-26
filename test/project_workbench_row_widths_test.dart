@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
 import 'package:ethan_workbench/deploy/deploy_platform.dart';
 import 'package:ethan_workbench/projects/project_workbench_row.dart';
+import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
 import 'package:ethan_workbench/projects/workbench_project.dart';
 import 'package:ethan_workbench/projects/workbench_row_layout.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
@@ -48,11 +49,14 @@ void main() {
         columns: columns,
         platforms: columns.platforms,
         runStateFor: (_) => LocalRunState.idle,
-        lineAgeSubtitle: '26.1k',
-        showCommit: true,
-        uncommittedChanges: counts ?? UncommittedChangeCounts.clean,
-        onLineAge: () {},
-        onCommit: () {},
+        source: WorkbenchRowSourceColumn(
+          showLineAge: true,
+          lineAgeSubtitle: '26.1k',
+          onLineAge: () {},
+          showCommit: true,
+          uncommittedChanges: counts ?? UncommittedChangeCounts.clean,
+          onCommit: () {},
+        ),
         onDeploy: (_) {},
         onRun: (_) {},
         onStopRun: (_) {},

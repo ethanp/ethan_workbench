@@ -127,15 +127,43 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
       child: LogConsole(
         log: _state.log,
         emptyMessage: '(waiting for flutter run…)',
-        trimBeforeLastHighlight: true,
-        highlights: [
-          LogConsoleHighlight(
-            pattern: FlutterRunOutput.sessionResetPattern,
-            color: EColors.success,
-          ),
-        ],
+        hideLogBeforeLastMatchOf: FlutterRunOutput.sessionResetPattern,
+        highlights: _runLogHighlights(),
       ),
     );
+  }
+
+  /// Warning and error entries in their level colors; stack frames outside
+  /// the app's own package muted, so the frames worth fixing stand out.
+  List<LogConsoleHighlight> _runLogHighlights() {
+    final String? appPackageName = _state.projectPath?.split('/').last;
+    return [
+      LogConsoleHighlight(
+        pattern: FlutterRunOutput.sessionResetPattern,
+        color: EColors.success,
+      ),
+      LogConsoleHighlight(
+        pattern: '|${AppLogLevel.error.tag}|',
+        color: EColors.danger,
+      ),
+      LogConsoleHighlight(
+        pattern: '|${AppLogLevel.warning.tag}|',
+        color: EColors.warning,
+      ),
+      LogConsoleHighlight(
+        pattern: RegExp(r'^  error: '),
+        color: EColors.danger,
+        fontWeight: FontWeight.w400,
+      ),
+      if (appPackageName != null)
+        LogConsoleHighlight(
+          pattern: RegExp(
+            '^  #\\d+ (?!.*package:${RegExp.escape(appPackageName)}/)',
+          ),
+          color: EColors.textMuted,
+          fontWeight: FontWeight.w400,
+        ),
+    ];
   }
 
   Widget _runLogHeader() {

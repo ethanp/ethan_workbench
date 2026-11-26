@@ -27,6 +27,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once idle; LaunchAgent brings it back |
 | RUN / DEPLOY / SOURCE | The project list's three columns, named once in headers above the rows. RUN has a tile per local run device (Simulator, iPhone, Mac); DEPLOY a line per install target (iPhone, Mac); SOURCE the project's git repo (Line age, Commit) |
+| repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
 | backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). Its age is the badge on the app icon |
 
 ### Screenshots

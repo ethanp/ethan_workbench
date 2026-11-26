@@ -111,6 +111,30 @@ void main() {
     expect(changed.image!.before, _onePixelPng);
     expect(changed.image!.after, updated);
   });
+
+  test('withinFolder counts and diffs only that folder', () async {
+    final root = await _committedRepo();
+    final appFolder = Directory(path.join(root.path, 'apps', 'mac'))
+      ..createSync(recursive: true);
+    File(path.join(root.path, 'lib', 'a.dart'))
+        .writeAsStringSync('class A {}\nclass B {}\n');
+    File(path.join(appFolder.path, 'main.dart'))
+        .writeAsStringSync('void main() {}\n');
+
+    final workingTree = GitWorkingTree.at(root.path);
+    final macCounts = await workingTree.changeCounts(withinFolder: 'apps/mac');
+    expect(macCounts.added, 1);
+    expect(
+      (await workingTree.fileDiffs(withinFolder: 'apps/mac'))
+          .map((file) => file.path),
+      ['apps/mac/main.dart'],
+    );
+    expect((await workingTree.changeCounts()).added, 2);
+    expect(
+      (await workingTree.changeCounts(withinFolder: 'apps/ios')).isClean,
+      isTrue,
+    );
+  });
 }
 
 final _onePixelPng = Uint8List.fromList([

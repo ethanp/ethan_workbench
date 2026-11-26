@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 
 import '../app_identity.dart';
 import '../commit/commit_screen.dart';
+import '../commit/folder_diff_screen.dart';
 import '../commit/uncommitted_changes_cache.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
@@ -27,10 +28,13 @@ import 'active_deploy_watch.dart';
 import 'homescreen_rail_selection.dart';
 import 'homescreen_source_cache.dart';
 import 'project_deploy_flow.dart';
+import 'project_list_entry.dart';
 import 'project_local_run_flow.dart';
 import 'project_workbench_row.dart';
 import 'workbench_column_headers.dart';
+import 'workbench_repo_group.dart';
 import 'workbench_row_layout.dart';
+import 'workbench_row_source_column.dart';
 import 'projects_catalog.dart';
 import 'source_changes_progress.dart';
 import 'workbench_project.dart';
@@ -344,27 +348,43 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         onActivated: _showFlutterLineAgeScreen,
       );
 
-  void _showLineAgeScreen(WorkbenchProject project) {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(project.path) ?? project.path;
+  void _showLineAgeScreen(String folderPath) {
+    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath) ?? folderPath;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => LineAgeScreen.repo(
-          repoPath: project.path,
+          repoPath: gitRoot,
           repoName: path.basename(gitRoot),
         ),
       ),
     );
   }
 
-  Future<void> _showCommitScreen(WorkbenchProject project) async {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(project.path) ?? project.path;
+  Future<void> _showCommitScreen(String folderPath) async {
+    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath) ?? folderPath;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) =>
             CommitScreen(gitRoot: gitRoot, repoName: path.basename(gitRoot)),
       ),
     );
-    await UncommittedChangesCache.instance.refresh(gitRoot);
+    await UncommittedChangesCache.instance.refreshRepoOf(gitRoot);
+  }
+
+  Future<void> _showFolderDiffScreen(
+    WorkbenchProject project, {
+    required String gitRoot,
+  }) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => FolderDiffScreen(
+          gitRoot: gitRoot,
+          folderPath: project.path,
+          appName: project.name,
+        ),
+      ),
+    );
+    await UncommittedChangesCache.instance.refreshRepoOf(gitRoot);
   }
 
   Future<void> _signOut() async {
@@ -564,6 +584,13 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   Widget _projectList({required double listPadH}) {
+    // Repo groups need this Mac's checkouts; the phone lists projects flat.
+    final List<ProjectListEntry> entries = widget.trigger.showLineAgeAnalysis
+        ? ProjectListEntry.groupedByRepo(
+            _catalog.projects,
+            gitRootOf: LineAgeAnalyzer.findGitRoot,
+          )
+        : _catalog.projects.mapL(SingleProjectEntry.new);
     return RefreshIndicator(
       color: EColors.accentGlow,
       backgroundColor: EColors.surface,
@@ -576,11 +603,63 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           listPadH,
           ELayout.spaceXl + 8,
         ),
-        itemCount: _catalog.projects.length,
+        itemCount: entries.length,
         separatorBuilder: (context, index) =>
             const SizedBox(height: ELayout.spaceMd),
-        itemBuilder: (context, index) => _projectRow(_catalog.projects[index]),
+        itemBuilder: (context, index) => switch (entries[index]) {
+          SingleProjectEntry(:final project) => _projectRow(
+            project,
+            source: _repoSource(project.path),
+          ),
+          final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
+        },
       ),
+    );
+  }
+
+  Widget _repoGroup(RepoGroupEntry repoGroup) {
+    return WorkbenchRepoGroup(
+      key: ValueKey(repoGroup.gitRoot),
+      columns: _rowColumns,
+      repoName: repoGroup.repoName,
+      repoSource: _repoSource(repoGroup.gitRoot),
+      appRows: [
+        for (final (int appIndex, WorkbenchProject project)
+            in repoGroup.projects.indexed)
+          _projectRow(
+            project,
+            borderRadius: WorkbenchRepoGroup.appRowRadius(
+              appIndex,
+              appCount: repoGroup.projects.length,
+            ),
+            source: WorkbenchRowFolderDiffColumn(
+              folderChanges: UncommittedChangesCache.instance.countsForFolder(
+                project.path,
+              ),
+              onShowFolderDiff: () => unawaited(
+                _showFolderDiffScreen(project, gitRoot: repoGroup.gitRoot),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Line age and Commit for the whole repo holding [folderPath].
+  Widget _repoSource(String folderPath) {
+    return WorkbenchRowSourceColumn(
+      showLineAge: _rowColumns.showSource,
+      lineAgeSubtitle: LineAgeCache.instance.slocSubtitleForRepoPath(
+        folderPath,
+      ),
+      onLineAge: () => _showLineAgeScreen(folderPath),
+      showCommit:
+          widget.trigger.showLineAgeAnalysis &&
+          LineAgeAnalyzer.findGitRoot(folderPath) != null,
+      uncommittedChanges: UncommittedChangesCache.instance.countsForRepoOf(
+        folderPath,
+      ),
+      onCommit: () => unawaited(_showCommitScreen(folderPath)),
     );
   }
 
@@ -625,12 +704,17 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  Widget _projectRow(WorkbenchProject project) {
+  Widget _projectRow(
+    WorkbenchProject project, {
+    required Widget source,
+    BorderRadius? borderRadius,
+  }) {
     return ProjectWorkbenchRow(
       key: ValueKey(project.projectId),
       project: project,
       columns: _rowColumns,
       platforms: _catalog.platformsFor(project),
+      borderRadius: borderRadius,
       runStateFor: (device) {
         final registry = widget.localRunRegistry;
         if (registry == null) return LocalRunState.idle;
@@ -638,19 +722,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           LocalRunKey(projectId: project.projectId, deviceKey: device.key),
         );
       },
-      lineAgeSubtitle: LineAgeCache.instance.slocSubtitleForRepoPath(
-        project.path,
-      ),
-      showCommit:
-          widget.trigger.showLineAgeAnalysis &&
-          LineAgeAnalyzer.findGitRoot(project.path) != null,
-      uncommittedChanges: UncommittedChangesCache.instance.countsForRepoPath(
-        project.path,
-      ),
+      source: source,
       ongoingDeploy: _activeDeploy.forProject(project.projectId),
       waitingDeploys: _activeDeploy.waiting,
-      onLineAge: () => _showLineAgeScreen(project),
-      onCommit: () => unawaited(_showCommitScreen(project)),
       onDeploy: (platform) => unawaited(_deploy(project, platform)),
       onRun: (device) => unawaited(_run(project, device)),
       onStopRun: (device) => unawaited(_stopRun(project, device)),

@@ -20,20 +20,24 @@ class const GitWorkingTreeFailed(
 /// Git checkout at [gitRoot]: uncommitted stats, diffs, commit, and push.
 class GitWorkingTree.at(final String gitRoot) {
   static const _maxImageBytes = 8 * 1024 * 1024;
-  Future<UncommittedChangeCounts> changeCounts() async {
-    final porcelain = await _stdout(['status', '--porcelain']);
+
+  /// Whole working tree, or only files under [withinFolder] (relative to
+  /// [gitRoot]) when given.
+  Future<UncommittedChangeCounts> changeCounts({String? withinFolder}) async {
+    final List<String> pathspec = _pathspec(withinFolder);
+    final porcelain = await _stdout(['status', '--porcelain', ...pathspec]);
     if (porcelain.trim().isEmpty) return UncommittedChangeCounts.clean;
 
     var added = 0;
     var removed = 0;
-    for (final row in LineSplitter.split(
-      await _stdoutAllowFail(['diff', 'HEAD', '--numstat']),
+    for (final numstatLine in LineSplitter.split(
+      await _stdoutAllowFail(['diff', 'HEAD', '--numstat', ...pathspec]),
     )) {
-      if (row.isEmpty) continue;
-      added += _numstatCount(row, 0);
-      removed += _numstatCount(row, 1);
+      if (numstatLine.isEmpty) continue;
+      added += _numstatCount(numstatLine, 0);
+      removed += _numstatCount(numstatLine, 1);
     }
-    for (final relativePath in await _untrackedPaths()) {
+    for (final relativePath in await _untrackedPaths(pathspec)) {
       added += _textLineCount(relativePath);
     }
     return UncommittedChangeCounts(
@@ -43,12 +47,15 @@ class GitWorkingTree.at(final String gitRoot) {
     );
   }
 
-  Future<List<UncommittedFileDiff>> fileDiffs() async {
+  /// Whole working tree, or only files under [withinFolder] (relative to
+  /// [gitRoot]) when given. Paths stay relative to [gitRoot].
+  Future<List<UncommittedFileDiff>> fileDiffs({String? withinFolder}) async {
+    final List<String> pathspec = _pathspec(withinFolder);
     final parsed = [
       ...UncommittedPatch.fromGitDiff(
-        await _stdoutAllowFail(['diff', 'HEAD', '--no-color']),
+        await _stdoutAllowFail(['diff', 'HEAD', '--no-color', ...pathspec]),
       ),
-      for (final relativePath in await _untrackedPaths())
+      for (final relativePath in await _untrackedPaths(pathspec))
         _untrackedDiff(relativePath),
     ];
     final files = <UncommittedFileDiff>[];
@@ -194,10 +201,18 @@ class GitWorkingTree.at(final String gitRoot) {
     );
   }
 
-  Future<List<String>> _untrackedPaths() async {
+  List<String> _pathspec(String? withinFolder) =>
+      withinFolder == null ? const [] : ['--', withinFolder];
+
+  Future<List<String>> _untrackedPaths(List<String> pathspec) async {
     return [
       for (final relativePath in LineSplitter.split(
-        await _stdout(['ls-files', '--others', '--exclude-standard']),
+        await _stdout([
+          'ls-files',
+          '--others',
+          '--exclude-standard',
+          ...pathspec,
+        ]),
       ))
         if (relativePath.trim().isNotEmpty) relativePath,
     ];
