@@ -314,7 +314,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
           Expanded(
             child: Text(
               _job.projectName,
-              style: EText.label.medium.copyWith(color: EColors.textPrimary),
+              style: EText.sectionTitle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
@@ -360,7 +360,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
               ),
             ],
             const SizedBox(height: 14),
-            Text('BUILD LOG', style: EText.label.small),
+            Text('Build log', style: EText.sectionTitle),
             const SizedBox(height: 8),
             Expanded(
               child: LogConsole(

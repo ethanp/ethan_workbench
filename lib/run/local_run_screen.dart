@@ -169,7 +169,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
   Widget _runLogHeader() {
     return Row(
       children: [
-        Text('RUN LOG', style: EText.label.small),
+        Text('Run log', style: EText.cardTitle),
         const Spacer(),
         Tooltip(
           message: _state.infoLogs

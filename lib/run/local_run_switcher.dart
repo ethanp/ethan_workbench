@@ -45,7 +45,7 @@ class const LocalRunSwitcher({
   Widget _sectionHeader() {
     return Row(
       children: [
-        Expanded(child: Text('Running', style: EText.label.small)),
+        Expanded(child: Text('Running', style: EText.cardTitle)),
         if (onDismiss != null)
           IconButton(
             tooltip: 'Close',

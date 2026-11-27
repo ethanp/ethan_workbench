@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 import 'dart:async';
 
 import 'package:ethan_ui/ethan_ui.dart';
@@ -11,8 +13,11 @@ import 'line_age_analysis_cancelled.dart';
 import 'line_age_blame_progress.dart';
 import 'line_age_chart.dart';
 import 'line_age_directory_groups.dart';
+import 'line_age_histogram_geometry.dart';
 import 'line_age_month_detail_header.dart';
+import 'line_age_month_range_scrubber.dart';
 import 'line_age_report.dart';
+import 'repo_shares_chart.dart';
 
 class const LineAgeScreen({required final LineAgeAnalysis analysis})
     extends StatefulWidget {
@@ -43,6 +48,14 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
   String? _selectedDirectory;
   String? _focusedFile;
   String? _hoveredDirectory;
+
+  /// Fleet only: the range scrubber's window as last dragged; null before
+  /// the first drag.
+  EChartVisibleRange? _draggedRange;
+
+  /// Fleet charts open here rather than on all history: earlier months are
+  /// sparse and squeeze the months worth reading.
+  static final _fleetDefaultStart = DateTime(2024, 11);
 
   @override
   void initState() {
@@ -130,7 +143,9 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     });
   }
 
-  String? _emphasizedFromPopover(LineAgeDirectoryLegend legend) {
+  /// Hover from any chart, legend, or the file breakdown wins; then the
+  /// breakdown's focused file; then the selected directory.
+  String? _emphasizedDirectory(LineAgeDirectoryLegend legend) {
     if (_hoveredDirectory != null) return _hoveredDirectory;
     if (_focusedFile != null) return legend.resolveKey(_focusedFile!);
     return _selectedDirectory;
@@ -142,7 +157,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       final extra = widget.analysis.extraCaption(report);
       final extraPart = extra == null ? '' : '$extra · ';
       final projectSizeToday = report.projectSizeByMonth.at(
-        DateTime.now().yearMonthKey,
+        clock.now().yearMonthKey,
       );
       final projectSizeCaption = projectSizeToday == null
           ? ''
@@ -178,7 +193,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
               legend: legend,
               month: _selectedMonth,
               focusedFile: _focusedFile,
-              emphasizedDirectory: _emphasizedFromPopover(legend),
+              emphasizedDirectory: _emphasizedDirectory(legend),
               onFocusFile: (file) => setState(() {
                 _focusedFile = file;
                 if (file != null) {
@@ -246,19 +261,98 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       children: [
         if (_running) LineAgeRefreshBar(progress: _progress),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-            child: LineAgeChart(
-              report: report,
-              legend: legend,
-              selectedMonth: _selectedMonth,
-              selectedDirectory: _selectedDirectory,
-              emphasizedDirectory: _emphasizedFromPopover(legend),
-              onMonthAndDirectorySelected: _selectMonthAndDirectory,
+          child: widget.analysis is FlutterLineAge
+              ? _fleetChartsInScrubbedMonths(report, legend)
+              : Padding(
+                  padding: _chartPadding,
+                  child: _lineAgeChart(report, legend),
+                ),
+        ),
+      ],
+    );
+  }
+
+  static const _chartPadding = EdgeInsets.fromLTRB(12, 4, 12, 12);
+
+  /// Scrubber on top; the histogram fills the screen, and the repo share
+  /// charts sit below it on the same month columns.
+  Widget _fleetChartsInScrubbedMonths(
+    LineAgeReport report,
+    LineAgeDirectoryLegend legend,
+  ) {
+    final EChartVisibleRange? shownRange = LineAgeMonthRangeScrubber.shownRange(
+      report,
+      draggedRange: _draggedRange,
+      defaultStart: _fleetDefaultStart,
+    );
+    final LineAgeReport scrubbedReport = shownRange == null
+        ? report
+        : report.within(LineAgeMonthRangeScrubber.monthWindowOf(shownRange));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            12 + LineAgeHistogramGeometry.leftGutter,
+            8,
+            12 + LineAgeHistogramGeometry.rightGutter,
+            0,
+          ),
+          child: LineAgeMonthRangeScrubber(
+            report: report,
+            legend: legend,
+            draggedRange: _draggedRange,
+            defaultStart: _fleetDefaultStart,
+            onVisibleRangeChanged: (visibleRange) =>
+                setState(() => _draggedRange = visibleRange),
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: constraints.maxHeight,
+                    child: Padding(
+                      padding: _chartPadding,
+                      child: _lineAgeChart(scrubbedReport, legend),
+                    ),
+                  ),
+                  Padding(
+                    padding: _chartPadding,
+                    child: RepoSharesChart(
+                      report: scrubbedReport,
+                      legend: legend,
+                      selectedMonth: _selectedMonth?.month,
+                      emphasizedRepo: _emphasizedDirectory(legend),
+                      onRepoHovered: _hoverDirectoryInCharts,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  void _hoverDirectoryInCharts(String? directory) {
+    if (directory == _hoveredDirectory) return;
+    setState(() => _hoveredDirectory = directory);
+  }
+
+  Widget _lineAgeChart(LineAgeReport report, LineAgeDirectoryLegend legend) {
+    return LineAgeChart(
+      report: report,
+      legend: legend,
+      selectedMonth: _selectedMonth,
+      selectedDirectory: _selectedDirectory,
+      emphasizedDirectory: _emphasizedDirectory(legend),
+      onMonthAndDirectorySelected: _selectMonthAndDirectory,
+      onDirectoryHovered: _hoverDirectoryInCharts,
     );
   }
 }

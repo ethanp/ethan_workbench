@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 
 /// Progress while measuring last-touched months.
@@ -113,11 +114,38 @@ class const LineAgeYearBand({
   required final int lastMonthIndex,
 });
 
+/// Inclusive YYYY-MM range a [LineAgeReport]'s charts are narrowed to.
+class const LineAgeMonthWindow({
+  required final String firstMonth,
+  required final String lastMonth,
+}) {
+  bool contains(String yearMonth) =>
+      yearMonth.compareTo(firstMonth) >= 0 &&
+      yearMonth.compareTo(lastMonth) <= 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LineAgeMonthWindow &&
+      other.firstMonth == firstMonth &&
+      other.lastMonth == lastMonth;
+
+  @override
+  int get hashCode => Object.hash(firstMonth, lastMonth);
+}
+
 /// Project source line counts keyed by YYYY-MM (month-end, or as of today).
 class const ProjectSizeByMonth({
   final Map<String, int> linesByYearMonth = const {},
 }) {
   int? at(String yearMonth) => linesByYearMonth[yearMonth];
+
+  ProjectSizeByMonth within(LineAgeMonthWindow monthWindow) =>
+      ProjectSizeByMonth(
+        linesByYearMonth: {
+          for (final entry in linesByYearMonth.entries)
+            if (monthWindow.contains(entry.key)) entry.key: entry.value,
+        },
+      );
 
   /// Only the months strictly before [yearMonth] (YYYY-MM keys sort by date).
   ProjectSizeByMonth monthsBefore(String yearMonth) => ProjectSizeByMonth(
@@ -159,6 +187,13 @@ class const LineAgeReport({
   required final int totalLines,
   required final int fileCount,
   final ProjectSizeByMonth projectSizeByMonth = const ProjectSizeByMonth(),
+
+  /// Each repo's own project size, keyed by repo name. Only a fleet report
+  /// ([acrossRepos]) has it; [projectSizeByMonth] is their sum.
+  final Map<String, ProjectSizeByMonth> projectSizeByRepo = const {},
+
+  /// Set by [within]: the timeline is exactly these months.
+  final LineAgeMonthWindow? monthWindow,
 }) {
   List<String> get filesByTotalLines => totalLinesByFile.keys.toList();
 
@@ -174,19 +209,48 @@ class const LineAgeReport({
     return linesByFile;
   }
 
-  /// First last-touched month through the later of last last-touched and today.
+  /// First last-touched month through the later of last last-touched and
+  /// today, or exactly [monthWindow] once narrowed by [within].
   List<LineAgeMonth> get timelineMonths {
-    if (months.isEmpty) return const [];
     final byKey = {for (final month in months) month.month: month};
-    final sortedKeys = months.map((month) => month.month).toList()..sort();
-    final lastKey = LineAgeMonth.laterYearMonth(
-      sortedKeys.last,
-      DateTime.now().yearMonthKey,
-    );
+    final LineAgeMonthWindow? window = monthWindow ?? fullTimelineWindow;
+    if (window == null) return const [];
     return LineAgeMonth.keysFromTo(
-      sortedKeys.first,
-      lastKey,
+      window.firstMonth,
+      window.lastMonth,
     ).mapL((key) => byKey[key] ?? LineAgeMonth.empty(key));
+  }
+
+  /// First last-touched month through the later of last last-touched and
+  /// today; null with no months.
+  LineAgeMonthWindow? get fullTimelineWindow {
+    if (months.isEmpty) return null;
+    final sortedKeys = months.map((month) => month.month).toList()..sort();
+    return LineAgeMonthWindow(
+      firstMonth: sortedKeys.first,
+      lastMonth: LineAgeMonth.laterYearMonth(
+        sortedKeys.last,
+        clock.now().yearMonthKey,
+      ),
+    );
+  }
+
+  /// Only [window]'s months, for charts narrowed by the range scrubber.
+  /// File totals stay whole so legend colors do not shift.
+  LineAgeReport within(LineAgeMonthWindow window) {
+    return LineAgeReport(
+      repoName: repoName,
+      months: months.whereL((month) => window.contains(month.month)),
+      totalLinesByFile: totalLinesByFile,
+      totalLines: totalLines,
+      fileCount: fileCount,
+      projectSizeByMonth: projectSizeByMonth.within(window),
+      projectSizeByRepo: {
+        for (final entry in projectSizeByRepo.entries)
+          entry.key: entry.value.within(window),
+      },
+      monthWindow: window,
+    );
   }
 
   /// Year sections on [timelineMonths], for x-axis grouping.
@@ -231,6 +295,8 @@ class const LineAgeReport({
       totalLines: totalLines,
       fileCount: fileCount,
       projectSizeByMonth: projectSizeByMonth,
+      projectSizeByRepo: projectSizeByRepo,
+      monthWindow: monthWindow,
     );
   }
 
@@ -282,6 +348,10 @@ class const LineAgeReport({
       totalLines: reports.fold(0, (sum, report) => sum + report.totalLines),
       fileCount: reports.fold(0, (sum, report) => sum + report.fileCount),
       projectSizeByMonth: _summedProjectSize(reports),
+      projectSizeByRepo: {
+        for (final report in reports)
+          report.repoName: report.projectSizeByMonth,
+      },
     );
   }
 

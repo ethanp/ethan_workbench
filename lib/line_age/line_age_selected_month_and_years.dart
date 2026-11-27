@@ -6,17 +6,23 @@ import 'line_age_histogram_emphasis.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_report.dart';
 
-/// Selected-month column through both panes, and years under last-touched.
+/// Selected-month column through a chart's panes, and years under its
+/// bottom pane.
 class const LineAgeSelectedMonthAndYears({
   required final LineAgeReport report,
-  required final LineAgeHistogramGeometry geometry,
+
+  /// Top of the first pane's plot.
+  required final double panesTop,
+
+  /// Bottom of the last pane's plot; years hang below it.
+  required final double panesBottom,
   required final LineAgeMonthColumns columns,
   required final LineAgeHistogramEmphasis emphasis,
 }) {
   void paint(Canvas canvas) {
     _paintSelectedMonthThroughPanes(canvas);
     _paintYearBoundariesThroughPanes(canvas);
-    _paintYearsUnderLastTouched(canvas);
+    _paintYearsUnderBottomPane(canvas);
   }
 
   void _paintSelectedMonthThroughPanes(Canvas canvas) {
@@ -31,12 +37,7 @@ class const LineAgeSelectedMonthAndYears({
       if (!isSelected && !isHovered) continue;
       final x = columns.leftAt(monthIndex);
       canvas.drawRect(
-        Rect.fromLTRB(
-          x,
-          geometry.sizePlot.top,
-          x + columns.width,
-          geometry.lastTouchedPlot.bottom,
-        ),
+        Rect.fromLTRB(x, panesTop, x + columns.width, panesBottom),
         Paint()
           ..color = WorkbenchActionAccents.lineAge.withValues(
             alpha: isSelected ? 0.12 : 0.06,
@@ -51,7 +52,6 @@ class const LineAgeSelectedMonthAndYears({
     final paint = Paint()
       ..color = EColors.borderStrong.withValues(alpha: 0.42)
       ..strokeWidth = 1;
-    final baselineY = geometry.lastTouchedPlot.bottom;
     for (var bandIndex = 1; bandIndex < bands.length; bandIndex++) {
       final previous = bands[bandIndex - 1];
       final next = bands[bandIndex];
@@ -59,16 +59,11 @@ class const LineAgeSelectedMonthAndYears({
           (columns.rightAt(previous.lastMonthIndex) +
               columns.leftAt(next.firstMonthIndex)) /
           2;
-      canvas.drawLine(
-        Offset(x, geometry.sizePlot.top),
-        Offset(x, baselineY + 34),
-        paint,
-      );
+      canvas.drawLine(Offset(x, panesTop), Offset(x, panesBottom + 34), paint);
     }
   }
 
-  void _paintYearsUnderLastTouched(Canvas canvas) {
-    final baselineY = geometry.lastTouchedPlot.bottom;
+  void _paintYearsUnderBottomPane(Canvas canvas) {
     for (final band in report.yearBands) {
       final left = columns.leftAt(band.firstMonthIndex);
       final right = columns.rightAt(band.lastMonthIndex);
@@ -85,7 +80,7 @@ class const LineAgeSelectedMonthAndYears({
       )..layout();
       label.paint(
         canvas,
-        Offset((left + right) / 2 - label.width / 2, baselineY + 38),
+        Offset((left + right) / 2 - label.width / 2, panesBottom + 38),
       );
     }
   }

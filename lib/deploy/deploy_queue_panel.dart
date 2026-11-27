@@ -198,7 +198,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.ongoing != null) ...[
-          Text('Now', style: EText.label.small),
+          Text('Now', style: EText.cardTitle),
           const SizedBox(height: ELayout.spaceSm),
           _QueueJobTile(
             job: widget.ongoing!,
@@ -210,7 +210,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
           ),
           const SizedBox(height: ELayout.spaceLg),
         ],
-        Text('Up next', style: EText.label.small),
+        Text('Up next', style: EText.cardTitle),
         const SizedBox(height: ELayout.spaceSm),
         if (widget.waiting.isEmpty && !widget.restartAfterQueue)
           Text('Nothing queued', style: EText.caption),

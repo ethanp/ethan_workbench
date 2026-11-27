@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
@@ -50,7 +51,7 @@ class const ProjectSizePane({
     final projectSize = report.projectSizeByMonth.at(latestMonth.month);
     if (projectSize == null) return null;
     final compact = projectSize.asCompactCount;
-    if (latestMonth.month == DateTime.now().yearMonthKey) {
+    if (latestMonth.month == clock.now().yearMonthKey) {
       return '$compact as of today';
     }
     return compact;

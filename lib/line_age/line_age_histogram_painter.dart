@@ -29,7 +29,8 @@ class LineAgeHistogramPainter({
     );
     LineAgeSelectedMonthAndYears(
       report: report,
-      geometry: geometry,
+      panesTop: geometry.sizePlot.top,
+      panesBottom: geometry.lastTouchedPlot.bottom,
       columns: columns,
       emphasis: emphasis,
     ).paint(canvas);

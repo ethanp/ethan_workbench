@@ -152,7 +152,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
         ELayout.spaceMd,
         ELayout.spaceMd,
       ),
-      child: SelectionArea(
+      child: ESelectableLines(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: widget.file.lines.mapL(_diffLine),

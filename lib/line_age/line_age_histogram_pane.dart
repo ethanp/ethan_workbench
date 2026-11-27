@@ -2,13 +2,13 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
-import 'line_age_compact_tick.dart';
 import 'line_age_histogram_emphasis.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_pane_title.dart';
 import 'line_age_report.dart';
+import 'line_age_y_tick_label.dart';
 
-/// Shared pane marks: title, nice-Y rules, zero, compact counts, month names.
+/// Shared pane marks: title, nice-Y rules, zero, y tick labels, month names.
 abstract class const LineAgeHistogramPane({
   required final LineAgeReport report,
   required final LineAgeHistogramGeometry geometry,
@@ -27,7 +27,7 @@ abstract class const LineAgeHistogramPane({
     paintBesidePaneTitle(canvas);
     _paintNiceYRules(canvas);
     _paintZeroBaseline(canvas);
-    _paintCompactYCounts(canvas);
+    _paintYTickLabels(canvas);
     _paintRotatedMonthNames(canvas);
     paintAlongMonths(canvas);
   }
@@ -35,6 +35,8 @@ abstract class const LineAgeHistogramPane({
   void paintBesidePaneTitle(Canvas canvas) {}
 
   void paintAlongMonths(Canvas canvas);
+
+  LineAgeYTickLabel yTickLabel(double tick) => LineAgeYTickLabel.count(tick);
 
   void _paintPaneTitle(Canvas canvas) {
     LineAgePaneTitle(title).paint(
@@ -66,10 +68,10 @@ abstract class const LineAgeHistogramPane({
     );
   }
 
-  void _paintCompactYCounts(Canvas canvas) {
+  void _paintYTickLabels(Canvas canvas) {
     if (scale.max <= 0) return;
     for (final tick in scale.ticks) {
-      final label = LineAgeCompactTick.of(tick);
+      final LineAgeYTickLabel label = yTickLabel(tick);
       label.paint(
         canvas,
         Offset(

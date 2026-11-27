@@ -63,7 +63,7 @@ class _ServerSignInScreenState() extends State<ServerSignInScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
         children: [
-          Text('Shared password', style: EText.section),
+          Text('Shared password', style: EText.sectionTitle),
           const SizedBox(height: 8),
           Text(
             'Enter the SERVER_PASSWORD from the Mac companion .env. '
