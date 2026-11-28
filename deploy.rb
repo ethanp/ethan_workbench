@@ -391,33 +391,41 @@ class IosInstall
     id
   end
 
+  # One retry after a failed first attempt. Each attempt's output is framed by
+  # "── Install attempt N ──" and "✗ Install attempt N failed (exit E)" lines,
+  # which Workbench reads (deploy_install_retries.dart) to keep and show the
+  # first attempt's error instead of losing it in the log.
   def install_with_retry(id)
-    first_attempt = IosInstallAttempt.new(id).run
+    first_attempt = IosInstallAttempt.new(id, number: 1).run
     return first_attempt if first_attempt.succeeded?
 
-    puts "Retrying in 3s..."
+    puts "✗ Install attempt 1 failed (exit #{first_attempt.exit_status}); retrying in 3s"
     sleep 3
-    IosInstallAttempt.new(id).run
+    IosInstallAttempt.new(id, number: 2).run
   end
 end
 
 class IosInstallAttempt
-  attr_reader :console_output
+  attr_reader :console_output, :exit_status
 
-  def initialize(device_id)
+  def initialize(device_id, number:)
     @device_id = device_id
+    @number = number
     @console_output = ""
   end
 
   def run
     @console_output = +""
+    puts "── Install attempt #{@number} ──"
     Open3.popen2e("flutter", "install", "-d", @device_id) do |_stdin, stdout_and_err, wait_thread|
       stdout_and_err.each do |line|
         print line
         $stdout.flush
         @console_output << line
       end
-      @succeeded = wait_thread.value.success?
+      status = wait_thread.value
+      @succeeded = status.success?
+      @exit_status = status.exitstatus
     end
     self
   end

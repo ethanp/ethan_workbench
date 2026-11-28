@@ -11,6 +11,8 @@ import '../ui/widgets/deploy_progress_checklist.dart';
 import '../ui/widgets/status_pill.dart';
 import 'deploy.dart';
 import 'deploy_errors.dart';
+import 'deploy_install_retry.dart';
+import 'deploy_install_retry_notice.dart';
 import 'deploy_job.dart';
 import 'deploy_trigger.dart';
 
@@ -49,6 +51,19 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   var _retrying = false;
   var _retryingInstall = false;
   var _refreshInFlight = false;
+
+  /// Parsed from the log only when its length changes; the log grows by
+  /// many small chunks and is read on every rebuild.
+  var _installRetriesLogLength = -1;
+  var _installRetries = <DeployInstallRetry>[];
+
+  List<DeployInstallRetry> get _installRetriesInLog {
+    if (_installRetriesLogLength != _job.log.length) {
+      _installRetriesLogLength = _job.log.length;
+      _installRetries = DeployInstallRetry.allIn(_job.log);
+    }
+    return _installRetries;
+  }
 
   @override
   void initState() {
@@ -352,6 +367,13 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
               constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
               child: SingleChildScrollView(child: _statusHeader()),
             ),
+            if (_installRetriesInLog.isNotEmpty) ...[
+              const SizedBox(height: ELayout.spaceMd),
+              DeployInstallRetryNotice(
+                retry: _installRetriesInLog.first,
+                jobStatus: _job.status,
+              ),
+            ],
             if (_errorMessage != null) ...[
               const SizedBox(height: 10),
               Text(

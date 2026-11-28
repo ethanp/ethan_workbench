@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import '../cursor/workbench_cursor_dirs.dart';
+import 'deploy_install_retry.dart';
 import 'deploy_job.dart';
 import 'deploy_log_error_summary.dart';
 
@@ -23,6 +24,11 @@ abstract final class DeployCursorMirror() {
   static const statusFileName = 'current_deploy_status.json';
   static const lastFailedLogFileName = 'last_failed_deploy.log';
   static const lastFailedStatusFileName = 'last_failed_deploy_status.json';
+
+  /// Output of the most recent install attempt that failed and was retried,
+  /// kept even when the retry worked (the deploy log is overwritten by the
+  /// next deploy).
+  static const lastInstallRetryLogFileName = 'last_install_retry.log';
 
   static const _statusCoalesce = Duration(milliseconds: 150);
 
@@ -124,6 +130,7 @@ abstract final class DeployCursorMirror() {
   static Future<void> finalize(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
     await writeStatus(job, projectPath: projectPath);
+    await _writeInstallRetryLog(job);
     if (job.status != DeployJobStatus.failed) return;
 
     await WorkbenchCursorDirs.ensureResolved();
@@ -142,6 +149,20 @@ abstract final class DeployCursorMirror() {
       await WorkbenchCursorDirs.writeSafely(
         File(path.join(directory.path, lastFailedStatusFileName)),
         failedStatus,
+      );
+    }
+  }
+
+  static Future<void> _writeInstallRetryLog(DeployJob job) async {
+    final retries = DeployInstallRetry.allIn(job.log);
+    if (retries.isEmpty) return;
+    await WorkbenchCursorDirs.ensureResolved();
+    for (final directory in WorkbenchCursorDirs.directories) {
+      await WorkbenchCursorDirs.writeSafely(
+        File(path.join(directory.path, lastInstallRetryLogFileName)),
+        '${job.projectName} (${job.platform.name}) at '
+        '${DateTime.now().toIso8601String()}\n\n'
+        '${DeployInstallRetry.asFileText(retries)}',
       );
     }
   }
@@ -165,6 +186,7 @@ abstract final class DeployCursorMirror() {
     final errorTail = job.status == DeployJobStatus.failed
         ? DeployLogErrorSummary.errorTail(job.log)
         : null;
+    final installRetries = DeployInstallRetry.allIn(job.log);
     return {
       'kind': 'deploy',
       'updatedAt': DateTime.now().toIso8601String(),
@@ -184,6 +206,12 @@ abstract final class DeployCursorMirror() {
       'lastFailedLogFile': lastFailedLogFileName,
       'lastFailedStatusFile': lastFailedStatusFileName,
       'failureHint': ?failureHint,
+      if (installRetries.isNotEmpty)
+        'installRetry': {
+          'failedAttempt': installRetries.first.failedAttempt,
+          'reason': installRetries.first.reason,
+          'logFile': lastInstallRetryLogFileName,
+        },
       if (errorTail != null && errorTail.isNotEmpty) 'errorTail': errorTail,
       'howToDebug':
           'For a failed deploy, read $lastFailedLogFileName (or errorTail / '
