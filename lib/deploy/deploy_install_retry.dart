@@ -50,12 +50,36 @@ class const DeployInstallRetry({
     return retries;
   }
 
+  static final _devicectlError = RegExp(r'^ERROR:\s*(.+)$', multiLine: true);
+  static final _rootCause = RegExp(r'NSDescription = (.+)');
+
   /// One line naming what went wrong, from the attempt's own output.
+  ///
+  /// Flutter ends a failed install with a bare "Install failed" and "Could
+  /// not install …", which say nothing, so the reason prefers devicectl's own
+  /// `ERROR:` line, with the deepest underlying cause appended when the error
+  /// lists one ("Connection reset by peer"). Anything else falls back to the
+  /// general failure summary.
   String get reason {
     if (attemptOutput.isEmpty) return 'No output (exit $exitStatus)';
+    final deviceError = _devicectlError.firstMatch(attemptOutput)?.group(1);
+    if (deviceError != null) {
+      final cause = _rootCause.allMatches(attemptOutput).lastOrNull?.group(1);
+      final summary = _withoutErrorCodes(deviceError);
+      return cause == null || summary.contains(cause)
+          ? summary
+          : '$summary — $cause';
+    }
     return DeployLogErrorSummary.failureHint(attemptOutput) ??
         'Exit $exitStatus';
   }
+
+  /// "(com.apple.dt.CoreDeviceError error 4000 (0xFA0))" is noise in a one-line
+  /// reason; the full text stays in the attempt output.
+  static String _withoutErrorCodes(String line) => line
+      .replaceAll(RegExp(r'\s*\(com\.apple\.[^)]*\([^)]*\)\)'), '')
+      .trim()
+      .replaceFirst(RegExp(r'\.$'), '');
 
   /// All of [retries]' attempt output, for the on-disk copy.
   static String asFileText(List<DeployInstallRetry> retries) => retries

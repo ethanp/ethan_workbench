@@ -203,23 +203,18 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       );
     }
 
-    return RefreshIndicator(
-      color: EColors.accentGlow,
-      backgroundColor: EColors.surface,
-      onRefresh: _loadHistory,
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(
-          ELayout.spaceXl,
-          ELayout.spaceMd,
-          ELayout.spaceXl,
-          ELayout.spaceXl + 8,
-        ),
-        itemCount: _runs.length,
-        separatorBuilder: (context, index) =>
-            const SizedBox(height: ELayout.spaceMd + 2),
-        itemBuilder: (context, index) => _runRow(_runs[index]),
+    return EDatedHistoryList<DeployRunRecord>(
+      items: _runs,
+      dateOf: (run) => run.startedAt,
+      itemBuilder: (context, run) => _runRow(run),
+      separatorHeight: ELayout.spaceMd + 2,
+      padding: const EdgeInsets.fromLTRB(
+        ELayout.spaceXl,
+        ELayout.spaceMd,
+        ELayout.spaceXl,
+        ELayout.spaceXl + 8,
       ),
+      onRefresh: _loadHistory,
     );
   }
 

@@ -27,6 +27,24 @@ Installing page.ethanp.viantIos to iPhone (8)...
 ✓ Deployed to iPhone
 ''';
 
+/// The shape of a real flaky install: devicectl cannot reach the phone, then
+/// Flutter closes with its own empty-sounding "Install failed".
+const _connectionResetThenWorked = '''
+── Install attempt 1 ──
+Installing page.example.app to Phone (8)...
+Error executing devicectl: ProcessException: Process exited abnormally with exit code 1:
+ERROR: A connection to this device could not be established. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))
+       DeviceIdentifier = 00000000-0000-0000-0000-000000000000
+           Internal logic error: Connection was invalidated (com.apple.CoreDevice.ControlChannelConnectionError error 1 (0x01))
+                   The operation couldn’t be completed. (Network.NWError error 54 - Connection reset by peer)
+                   NSDescription = Connection reset by peer
+Could not install build/ios/iphoneos/Runner.app on 00008120-000000000000000E.
+Install failed
+✗ Install attempt 1 failed (exit 1); retrying in 3s
+── Install attempt 2 ──
+✓ Deployed to iPhone
+''';
+
 const _workedFirstTime = '''
 Installing on iPhone...
 ── Install attempt 1 ──
@@ -45,6 +63,17 @@ void main() {
       expect(retries.single.attemptOutput, contains('timed out'));
       expect(retries.single.attemptOutput, isNot(contains('Deployed')));
       expect(retries.single.reason, contains('Unable to connect'));
+    });
+
+    test('the reason names the cause, not the closing "Install failed"', () {
+      final retry = DeployInstallRetry.allIn(_connectionResetThenWorked).single;
+
+      expect(
+        retry.reason,
+        'A connection to this device could not be established — '
+        'Connection reset by peer',
+      );
+      expect(retry.attemptOutput, contains('Install failed'));
     });
 
     test('finds nothing when the first attempt worked', () {
