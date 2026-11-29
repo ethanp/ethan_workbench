@@ -245,8 +245,8 @@ class RemoteLocalRunSlot({
   }
 
   @override
-  Future<void> hotReload() async {
-    final runState = await remoteRunRegistry.server.hotReloadLocalRun(
+  Future<void> reload() async {
+    final runState = await remoteRunRegistry.server.reloadLocalRun(
       projectId: runKey.projectId,
       deviceKey: runKey.deviceKey,
     );
@@ -254,8 +254,8 @@ class RemoteLocalRunSlot({
   }
 
   @override
-  Future<void> hotRestart() async {
-    final runState = await remoteRunRegistry.server.hotRestartLocalRun(
+  Future<void> restart() async {
+    final runState = await remoteRunRegistry.server.restartLocalRun(
       projectId: runKey.projectId,
       deviceKey: runKey.deviceKey,
     );
@@ -263,8 +263,8 @@ class RemoteLocalRunSlot({
   }
 
   @override
-  Future<void> fullRestart() async {
-    final runState = await remoteRunRegistry.server.fullRestartLocalRun(
+  Future<void> rebuild() async {
+    final runState = await remoteRunRegistry.server.rebuildLocalRun(
       projectId: runKey.projectId,
       deviceKey: runKey.deviceKey,
     );

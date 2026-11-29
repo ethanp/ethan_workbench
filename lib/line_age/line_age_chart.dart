@@ -34,7 +34,7 @@ class _LineAgeChartState() extends State<LineAgeChart> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Expanded(child: _histogram()),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         LineAgeDirectoryLegendBar(
           legend: widget.legend,
           emphasizedDirectory: widget.emphasizedDirectory,

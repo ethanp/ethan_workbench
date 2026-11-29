@@ -26,11 +26,11 @@ void main() {
     File(path.join(root.path, 'lib', 'extra.dart'))
         .writeAsStringSync('class Extra {}\nclass ExtraTwo {}\n');
 
-    final current = DateTime.now().yearMonthKey;
+    final currentMonthKey = DateTime.now().yearMonthKey;
     final sizes = await ProjectSizeThroughMonths(ProjectSource.at(root.path))
-        .along([current]);
+        .along([currentMonthKey]);
 
-    expect(sizes.at(current), 7);
+    expect(sizes.at(currentMonthKey), 7);
   });
 
   test('LineAgeReport JSON round-trips project size by month', () {

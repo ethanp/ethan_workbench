@@ -41,18 +41,29 @@ class const WorkbenchColumnHeaders({
           void addHeader(
             double width,
             String label, {
+            String? shortLabel,
             WorkbenchColumnHeaderAction? action,
             Widget? caption,
           }) {
             if (width <= 0) return;
             if (headers.isNotEmpty) headers.add(SizedBox(width: columnGap));
+            final String shownLabel =
+                shortLabel != null &&
+                    width <
+                        _ColumnLabel.indent +
+                            label.laidOutWidthIn(
+                              context,
+                              _ColumnLabel.textStyle,
+                            )
+                ? shortLabel
+                : label;
             final Widget labelAndAction = SizedBox(
               height: _labelLineHeight,
               child: Row(
                 children: [
-                  _ColumnLabel(label),
+                  _ColumnLabel(shownLabel),
                   if (action != null) ...[
-                    const SizedBox(width: ELayout.spaceSm),
+                    ELayout.hSpace.sm,
                     Flexible(child: _ColumnHeaderActionButton(action: action)),
                   ],
                 ],
@@ -78,7 +89,7 @@ class const WorkbenchColumnHeaders({
             );
           }
 
-          addHeader(widths.run, 'DEBUG RUN');
+          addHeader(widths.run, 'DEBUG RUN', shortLabel: 'RUN');
           addHeader(
             widths.deploy,
             'DEPLOY',
@@ -101,21 +112,20 @@ class const WorkbenchColumnHeaders({
 }
 
 class const _ColumnLabel(final String label) extends StatelessWidget {
+  static const indent = 8.0;
+
+  static TextStyle get textStyle => EText.body.tiny.copyWith(
+    color: EColors.textMuted,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.2,
+    height: 1.0,
+  );
+
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: Text(
-        label,
-        style: EText.caption.copyWith(
-          color: EColors.textMuted,
-          fontSize: ELayout.typeSize(10),
-          fontWeight: FontWeight.w700,
-          letterSpacing: 1.2,
-          height: 1.0,
-        ),
-        maxLines: 1,
-      ),
+      padding: const EdgeInsets.only(left: indent),
+      child: Text(label, style: textStyle, maxLines: 1),
     );
   }
 }

@@ -9,7 +9,7 @@ import 'local_flutter_run.dart';
 class const SimulatorVmServiceLog() {
   Future<String?> latestListeningUri(String simulatorId) async {
     if (simulatorId.isEmpty || simulatorId == 'macos') return null;
-    final result = await Process.run('xcrun', [
+    final xcrunResult = await Process.run('xcrun', [
       'simctl',
       'spawn',
       simulatorId,
@@ -22,7 +22,7 @@ class const SimulatorVmServiceLog() {
       '--predicate',
       'eventMessage CONTAINS "The Dart VM service is listening on"',
     ]);
-    final stdoutText = result.stdout;
+    final stdoutText = xcrunResult.stdout;
     if (stdoutText is! String || stdoutText.isEmpty) return null;
     return FlutterRunOutput.deviceVmServiceUriFrom(stdoutText);
   }

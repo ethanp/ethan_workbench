@@ -20,6 +20,7 @@ import 'package:ethan_workbench/run/local_run_registry.dart';
 import 'package:ethan_workbench/run/local_run_screen.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ethan_workbench/run/local_run_switcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -47,7 +48,7 @@ void main() {
 
     expect(find.byType(LocalRunDetail), findsOneWidget);
     expect(find.byType(LocalRunScreen), findsNothing);
-    expect(find.text('book_track · macOS'), findsOneWidget);
+    expect(_runTile('book_track'), findsOneWidget);
   });
 
   testWidgets('tapping Run on a wide homescreen opens that run in the pane', (
@@ -78,14 +79,14 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('book_track · macOS'), findsOneWidget);
+    expect(_runTile('book_track'), findsOneWidget);
     expect(find.byKey(const ValueKey<String>('spend_trends')), findsOneWidget);
 
     await tester.tap(_runCellForProject('spend_trends', running: false));
     await tester.pump();
 
     expect(spendTrends.startCount, 1);
-    expect(find.text('spend_trends · macOS'), findsOneWidget);
+    expect(_runTile('spend_trends'), findsOneWidget);
     expect(find.byType(LocalRunScreen), findsNothing);
   });
 
@@ -151,7 +152,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(LocalRunDetail), findsOneWidget);
-    expect(find.text('book_track · macOS'), findsOneWidget);
+    expect(_runTile('book_track'), findsOneWidget);
     expect(find.byType(DeployQueuePanel), findsOneWidget);
     expect(find.text('workouts'), findsOneWidget);
   });
@@ -191,8 +192,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('book_track · macOS'), findsOneWidget);
-    expect(find.text('spend_trends · macOS'), findsOneWidget);
+    expect(_runTile('book_track'), findsOneWidget);
+    expect(_runTile('spend_trends'), findsOneWidget);
     expect(find.text('book_track vm is up'), findsOneWidget);
     expect(find.text('spend_trends vm is up'), findsNothing);
 
@@ -517,13 +518,13 @@ class _StubLocalRunControls(var LocalRunState _state)
   Future<void> stop() async {}
 
   @override
-  Future<void> hotReload() async {}
+  Future<void> reload() async {}
 
   @override
-  Future<void> hotRestart() async {}
+  Future<void> restart() async {}
 
   @override
-  Future<void> fullRestart() async {}
+  Future<void> rebuild() async {}
 
   @override
   Future<void> setInfoLogs(bool enabled) async {}
@@ -534,3 +535,9 @@ class _StubLocalRunControls(var LocalRunState _state)
     String? librarySuffix,
   }) async => '';
 }
+
+/// A run's tile in the Run pane, found by its project name.
+Finder _runTile(String projectName) => find.descendant(
+  of: find.byType(LocalRunSwitcher),
+  matching: find.text(projectName),
+);

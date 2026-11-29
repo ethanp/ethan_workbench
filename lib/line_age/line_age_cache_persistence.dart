@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
@@ -31,6 +32,8 @@ class const LineAgeCacheRecord({
 }
 
 /// Disk store for line-age reports under application support.
+const _log = ELogger('LineAgeCachePersistence');
+
 class LineAgeCachePersistence({final Directory? _directoryOverride}) {
   Future<Directory> _directory() async {
     final override = _directoryOverride;
@@ -56,7 +59,11 @@ class LineAgeCachePersistence({final Directory? _directoryOverride}) {
         if (json is! Map<String, dynamic>) continue;
         final record = LineAgeCacheRecord.fromJson(json);
         records[path.normalize(record.gitRoot)] = record;
-      } catch (_) {}
+      } catch (error, stackTrace) {
+        // One unreadable cache file must not hide the others; the project is
+        // re-analyzed on the next run.
+        _log.warn('Skipping unreadable Line age cache ${entity.path}', error, stackTrace);
+      }
     }
     return records;
   }

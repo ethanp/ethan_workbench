@@ -75,7 +75,10 @@ abstract final class DeploySourceHasher() {
     for (final filePath in sourceFilePaths) {
       try {
         bytes.add(await hashMemo.bytesFor(filePath));
-      } catch (_) {}
+      } on FileSystemException {
+        // Deleted between listing and reading (build churn): it no longer
+        // contributes to the source hash.
+      }
     }
     return md5.convert(bytes.toBytes()).toString();
   }

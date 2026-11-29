@@ -57,7 +57,6 @@ class ProjectDeployFlow({
     }
 
     DeployJob? firstStarted;
-    var queuedCount = 0;
     for (final changedDeploy in changedDeploys) {
       if (!context.mounted) return;
       if (activeDeploy.ongoing?.status.isActiveRunner == true &&
@@ -77,13 +76,8 @@ class ProjectDeployFlow({
           projectId: changedDeploy.project.projectId,
           deploy: Deploy.full(platform: changedDeploy.platform),
         );
-        if (job.status.isWaiting) {
-          queuedCount++;
-          await activeDeploy.refresh();
-        } else {
-          firstStarted ??= job;
-          await activeDeploy.refresh();
-        }
+        if (!job.status.isWaiting) firstStarted ??= job;
+        await activeDeploy.refresh();
       } on DeployAlreadyQueued {
         await activeDeploy.refresh();
       } on DeployAlreadyRunning {
@@ -109,14 +103,6 @@ class ProjectDeployFlow({
         context,
         firstStarted,
         afterJobScreenClosed: afterJobScreenClosed,
-      );
-    }
-    if (!context.mounted) return;
-    if (queuedCount > 0) {
-      context.textSnackBar(
-        queuedCount == 1
-            ? 'Queued 1 changed deploy'
-            : 'Queued $queuedCount changed deploys',
       );
     }
   }
@@ -161,8 +147,6 @@ class ProjectDeployFlow({
       if (job.status.isWaiting) {
         await activeDeploy.refresh();
         if (!context.mounted) return;
-        final behind = activeDeploy.ongoing?.projectName ?? 'current deploy';
-        context.textSnackBar('Queued ${project.name} behind $behind');
         return;
       }
       await showJobScreen(

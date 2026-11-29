@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
 import '../cursor/workbench_cursor_dirs.dart';
@@ -53,6 +54,8 @@ class const LocalRunRecord({
   }
 }
 
+const _log = ELogger('LocalRunPersistence');
+
 class LocalRunPersistence() {
   Future<Directory> _directory() async {
     final supportDirectory = await WorkbenchCursorDirs.supportOrWorkbench();
@@ -78,7 +81,11 @@ class LocalRunPersistence() {
         final record = LocalRunRecord.fromJson(json);
         await write(record.runKey, record);
       }
-    } catch (_) {}
+    } catch (error, stackTrace) {
+      // The legacy single-run file is deleted below either way; a corrupt one
+      // describes a run that cannot be reattached.
+      _log.warn('Dropping unreadable legacy run file', error, stackTrace);
+    }
     if (await legacyFile.exists()) {
       await legacyFile.delete();
     }
@@ -96,7 +103,10 @@ class LocalRunPersistence() {
         if (json is Map<String, dynamic>) {
           records.add(LocalRunRecord.fromJson(json));
         }
-      } catch (_) {}
+      } catch (error, stackTrace) {
+        // One corrupt record must not hide the other runs.
+        _log.warn('Skipping unreadable run record ${entity.path}', error, stackTrace);
+      }
     }
     return records;
   }

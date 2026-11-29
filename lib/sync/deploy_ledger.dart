@@ -86,13 +86,13 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
 
   /// Newest deploy runs first (activity history).
   Future<List<DeployRunRecord>> listRecentRuns({int limit = 100}) async {
-    final rows = await _powerSync.getAll(
+    final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
       'started_at, finished_at, exit_code '
       'FROM deploy_runs ORDER BY started_at DESC LIMIT ?',
       [limit],
     );
-    return rows.mapL(DeployRunRecord.fromLedgerRow);
+    return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
   }
 
   /// Finished (or mid-run) job with persisted log, for history / HTTP fetch.
@@ -125,13 +125,13 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
   Future<Map<DeployPlatform, DateTime?>> lastDeployedAtFor(
     String projectId,
   ) async {
-    final rows = await _powerSync.getAll(
+    final deployStateRows = await _powerSync.getAll(
       'SELECT platform, last_deployed_at, last_status FROM deploy_state '
       'WHERE project_id = ?',
       [projectId],
     );
     final lastDeployedAt = <DeployPlatform, DateTime?>{};
-    for (final row in rows) {
+    for (final row in deployStateRows) {
       final platform = DeployPlatform.fromName(row['platform'] as String);
       final status = row['last_status'] as String?;
       final millis = row['last_deployed_at'] as int?;

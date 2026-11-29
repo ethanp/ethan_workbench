@@ -6,7 +6,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
-import '../ui/workbench_domain_appearance.dart';
 import 'flutter_run_exception.dart';
 import 'local_flutter_run.dart';
 import 'local_run_controls.dart';
@@ -25,8 +24,8 @@ class const LocalRunDetail({
 }
 
 class _LocalRunDetailState() extends State<LocalRunDetail> {
-  static const _twoAcrossActionsMinWidth = 240.0;
-  static const _actionGap = 10.0;
+  /// Below this the four segments show icons only; tooltips keep the names.
+  static const _actionLabelsMinWidth = 380.0;
 
   /// Below this, status and actions scroll instead of squeezing the log.
   static const _minRunLogHeight = 160.0;
@@ -106,8 +105,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _statusPanel(),
-                  const SizedBox(height: 14),
+                  ..._problemNotices(),
                   _actions(),
                   const SizedBox(height: 14),
                   _runLogHeader(),
@@ -189,62 +187,51 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     );
   }
 
-  Widget _statusPanel() {
+  /// Only what needs attention; the run's status already shows on its tile
+  /// in the switcher above.
+  List<Widget> _problemNotices() {
     final flutterException = _state.flutterException;
-    return ESurface(
-      kind: ESurfaceKind.panel,
-      padding: const EdgeInsets.all(ELayout.spaceMd + 2),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _statusChips(),
-          if (flutterException != null) ...[
-            const SizedBox(height: 10),
-            _exceptionHighlight(flutterException),
+    final bool hasNotice =
+        flutterException != null ||
+        _state.reattached ||
+        _state.errorMessage != null ||
+        _state.exitCode != null;
+    if (!hasNotice) return const [];
+    return [
+      ESurface(
+        kind: ESurfaceKind.panel,
+        padding: const EdgeInsets.all(ELayout.spaceMd + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (flutterException != null) _exceptionHighlight(flutterException),
+            if (_state.reattached) ...[
+              const SizedBox(height: 8),
+              Text(
+                _state.readyForKeyCommands
+                    ? 'Workbench restarted while this app was running — '
+                          'reattached; reload is available.'
+                    : 'Workbench restarted while this app was running. '
+                          'Attaching… if reload stays disabled, use Rebuild.',
+                style: EText.caption,
+              ),
+            ],
+            if (_state.errorMessage != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _state.errorMessage!,
+                style: EText.body.medium.copyWith(color: EColors.danger),
+              ),
+            ],
+            if (_state.exitCode != null) ...[
+              const SizedBox(height: 8),
+              Text('Exit ${_state.exitCode}', style: EText.caption),
+            ],
           ],
-          if (_state.reattached) ...[
-            const SizedBox(height: 8),
-            Text(
-              _state.readyForKeyCommands
-                  ? 'Workbench restarted while this app was running — '
-                        'reattached; hot reload is available.'
-                  : 'Workbench restarted while this app was running. '
-                        'Attaching… if hot reload stays disabled, use Full restart.',
-              style: EText.caption,
-            ),
-          ],
-          if (_state.errorMessage != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _state.errorMessage!,
-              style: EText.body.medium.copyWith(color: EColors.danger),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _statusChips() {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        EStatusChip(
-          label: _state.status.chipLabel,
-          tone: _state.status.chipTone,
         ),
-        if (_state.readyForKeyCommands)
-          const EStatusChip(label: 'Ready', tone: EStatusTone.success),
-        if (_state.flutterException != null)
-          const EStatusChip(label: 'Exception', tone: EStatusTone.danger),
-        if (_state.reattached)
-          const EStatusChip(label: 'Reattached', tone: EStatusTone.warning),
-        if (_state.exitCode != null)
-          Text('Exit ${_state.exitCode}', style: EText.caption),
-      ],
-    );
+      ),
+      const SizedBox(height: 14),
+    ];
   }
 
   Widget _exceptionHighlight(FlutterRunException flutterException) {
@@ -348,77 +335,125 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
   }
 
   Widget _actions() {
+    final bool canKeys = _state.readyForKeyCommands;
+    final bool canStop = _state.status.isActive;
+    final bool canRebuild =
+        _state.projectPath != null &&
+        _state.status != LocalRunStatus.starting &&
+        _state.status != LocalRunStatus.stopping;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final double tileWidth =
-            constraints.maxWidth >= _twoAcrossActionsMinWidth
-            ? (constraints.maxWidth - _actionGap) / 2
-            : constraints.maxWidth;
-        return Wrap(
-          spacing: _actionGap,
-          runSpacing: _actionGap,
-          children: _runCommandPlates().mapL(
-            (plate) => SizedBox(width: tileWidth, child: plate),
+        final bool showLabels = constraints.maxWidth >= _actionLabelsMinWidth;
+        return Container(
+          height: 40,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0x0DFFFFFF),
+            borderRadius: ELayout.borderRadiusSm,
+            border: Border.all(color: const Color(0x14FFFFFF)),
+          ),
+          child: Row(
+            children: [
+              _actionSegment(
+                accent: EColors.success,
+                icon: Icons.bolt_rounded,
+                title: 'Reload',
+                showLabel: showLabels,
+                enabled: canKeys,
+                tinted: true,
+                onActivated: () => unawaited(widget.session.reload()),
+              ),
+              _segmentDivider(),
+              _actionSegment(
+                accent: EColors.warning,
+                icon: Icons.restart_alt_rounded,
+                title: 'Restart',
+                showLabel: showLabels,
+                enabled: canKeys,
+                onActivated: () => unawaited(widget.session.restart()),
+              ),
+              _segmentDivider(),
+              _actionSegment(
+                accent: EColors.accentGlow,
+                icon: Icons.replay_circle_filled_rounded,
+                title: 'Rebuild',
+                showLabel: showLabels,
+                enabled: canRebuild,
+                onActivated: () => unawaited(widget.session.rebuild()),
+              ),
+              _segmentDivider(),
+              _actionSegment(
+                accent: EColors.danger,
+                icon: Icons.stop_rounded,
+                title: 'Stop',
+                showLabel: showLabels,
+                enabled: canStop,
+                onActivated: () => unawaited(widget.session.stop()),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  List<Widget> _runCommandPlates() {
-    final canKeys = _state.readyForKeyCommands;
-    final canStop = _state.status.isActive;
-    final canFullRestart =
-        _state.projectPath != null &&
-        _state.status != LocalRunStatus.starting &&
-        _state.status != LocalRunStatus.stopping;
-    return [
-      _runAction(
-        accent: EColors.success,
-        icon: Icons.bolt_rounded,
-        title: 'Hot reload',
-        enabled: canKeys,
-        onActivated: () => unawaited(widget.session.hotReload()),
-      ),
-      _runAction(
-        accent: EColors.warning,
-        icon: Icons.restart_alt_rounded,
-        title: 'Hot restart',
-        enabled: canKeys,
-        onActivated: () => unawaited(widget.session.hotRestart()),
-      ),
-      _runAction(
-        accent: EColors.accentGlow,
-        icon: Icons.replay_circle_filled_rounded,
-        title: 'Full restart',
-        enabled: canFullRestart,
-        onActivated: () => unawaited(widget.session.fullRestart()),
-      ),
-      _runAction(
-        accent: EColors.danger,
-        icon: Icons.stop_circle_rounded,
-        title: 'Stop',
-        enabled: canStop,
-        onActivated: () => unawaited(widget.session.stop()),
-      ),
-    ];
-  }
+  Widget _segmentDivider() =>
+      Container(width: 1, height: 18, color: const Color(0x14FFFFFF));
 
-  Widget _runAction({
+  /// [tinted] gives the segment a soft [accent] gradient wash: the primary
+  /// action of the bar.
+  Widget _actionSegment({
     required Color accent,
     required IconData icon,
     required String title,
+    required bool showLabel,
     required bool enabled,
     required VoidCallback onActivated,
+    bool tinted = false,
   }) {
-    final plate = ETintedAction.compact(
-      accent: enabled ? accent : EColors.textMuted,
-      icon: icon,
-      title: title,
-      onActivated: enabled ? onActivated : () {},
+    final segment = Tooltip(
+      message: title,
+      child: InkWell(
+        onTap: enabled ? onActivated : null,
+        child: Container(
+          alignment: Alignment.center,
+          decoration: tinted
+              ? BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      accent.withValues(alpha: 0.30),
+                      accent.withValues(alpha: 0.08),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                )
+              : null,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: accent),
+              if (showLabel) ...[
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: EText.label.small.copyWith(
+                      color: EColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
-    if (enabled) return plate;
-    return Opacity(opacity: 0.42, child: IgnorePointer(child: plate));
+    return Expanded(
+      child: enabled ? segment : Opacity(opacity: 0.42, child: segment),
+    );
   }
 }
 

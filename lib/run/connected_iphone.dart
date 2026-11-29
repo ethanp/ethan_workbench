@@ -5,15 +5,15 @@ import 'dart:io';
 abstract final class ConnectedIphone() {
   /// The phone's `flutter run -d` id. Throws when no phone is reachable.
   static Future<String> deviceId() async {
-    final result = await Process.run('flutter', ['devices', '--machine']);
-    if (result.exitCode != 0) {
-      final stderrText = (result.stderr as String).trim();
+    final devicesListing = await Process.run('flutter', ['devices', '--machine']);
+    if (devicesListing.exitCode != 0) {
+      final stderrText = (devicesListing.stderr as String).trim();
       throw StateError(
         'flutter devices failed: '
-        '${stderrText.isEmpty ? 'exit ${result.exitCode}' : stderrText}',
+        '${stderrText.isEmpty ? 'exit ${devicesListing.exitCode}' : stderrText}',
       );
     }
-    final String? phoneId = iphoneIdFrom(result.stdout as String);
+    final String? phoneId = iphoneIdFrom(devicesListing.stdout as String);
     if (phoneId != null) return phoneId;
     throw StateError(
       'No iPhone found. Connect it by cable or the same Wi‑Fi, unlock it, '

@@ -202,9 +202,9 @@ class const HomescreenDeployPane({
               trigger: trigger,
               initialJob: inlineJob!,
               inSideRail: true,
-              onDismiss: onDismiss,
               onRetryStarted: onShowJob,
             ),
+      onDismissDetail: onDismiss,
       onOpenOngoing: onOpenOngoing,
       onCancelOngoing: activeDeploy.cancelOngoing,
       onCancelWaiting: (jobId) => activeDeploy.cancelWaiting(jobId),
@@ -225,6 +225,7 @@ class const HomescreenRunPane({
     return ESidePanel(
       title: 'Run',
       width: width,
+      onDismiss: onDismiss,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -232,7 +233,6 @@ class const HomescreenRunPane({
             sessions: sessions,
             selectedRunKey: inlineRun.state.runKey,
             onSessionSelected: onSessionSelected,
-            onDismiss: onDismiss,
           ),
           Expanded(
             child: LocalRunDetail(

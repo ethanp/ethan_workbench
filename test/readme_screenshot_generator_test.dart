@@ -416,13 +416,13 @@ class _StubLocalRunControls(final LocalRunState _state)
   Future<void> stop() async {}
 
   @override
-  Future<void> hotReload() async {}
+  Future<void> reload() async {}
 
   @override
-  Future<void> hotRestart() async {}
+  Future<void> restart() async {}
 
   @override
-  Future<void> fullRestart() async {}
+  Future<void> rebuild() async {}
 
   @override
   Future<void> setInfoLogs(bool enabled) async {}

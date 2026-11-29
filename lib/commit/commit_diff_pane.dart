@@ -28,7 +28,7 @@ class const CommitDiffPane({required final List<UncommittedFileDiff> files})
       ),
       itemCount: files.length,
       separatorBuilder: (context, index) =>
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
       itemBuilder: (context, index) =>
           _FileDiffCard(file: files[index], initiallyExpanded: expandAll),
     );
@@ -76,7 +76,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
                 size: 18,
                 color: EColors.textMuted,
               ),
-              const SizedBox(width: ELayout.spaceXs),
+              ELayout.hSpace.xs,
               Expanded(
                 child: Text(
                   widget.file.path,
@@ -88,7 +88,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
                   maxLines: 1,
                 ),
               ),
-              const SizedBox(width: ELayout.spaceSm),
+              ELayout.hSpace.sm,
               _statCaption(),
             ],
           ),
@@ -102,7 +102,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
     if (!file.isBinary && file.hasLineEdits) {
       return Text.rich(
         TextSpan(
-          style: EText.caption.copyWith(fontSize: ELayout.typeSize(12)),
+          style: EText.label.small.tertiary,
           children: [
             TextSpan(
               text: '+${file.added}',
@@ -177,7 +177,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
           if (before != null)
             _imageSide(after != null ? 'before' : null, before),
           if (before != null && after != null)
-            const SizedBox(height: ELayout.spaceSm),
+            ELayout.vSpace.sm,
           if (after != null) _imageSide(before != null ? 'after' : null, after),
         ],
       ),
@@ -190,7 +190,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
       children: [
         if (caption != null) ...[
           Text(caption, style: EText.caption),
-          const SizedBox(height: ELayout.spaceXs),
+          ELayout.vSpace.xs,
         ],
         DecoratedBox(
           decoration: BoxDecoration(

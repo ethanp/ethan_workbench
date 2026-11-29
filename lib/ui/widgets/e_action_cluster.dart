@@ -203,9 +203,8 @@ class const _Cell({required final EActionClusterCell cell})
     height: 1.15,
   );
 
-  TextStyle get _detailStyle => EText.caption.copyWith(
+  TextStyle get _detailStyle => EText.label.small.copyWith(
     color: EColors.textMuted,
-    fontSize: ELayout.typeSize(12),
     height: 1.15,
   );
 
@@ -264,7 +263,7 @@ class const _Cell({required final EActionClusterCell cell})
             ),
           ),
           if (status != null) ...[
-            const SizedBox(width: ELayout.spaceXs),
+            ELayout.hSpace.xs,
             status,
           ],
         ] else

@@ -155,7 +155,7 @@ class LocalRunReclaimer({
     final String attachNote = attachingToAppOnDevice
         ? 'Saved VM service was the old host forward. '
               'Attaching to the app still running on $deviceLabel…\n'
-        : 'Attaching for hot reload…\n';
+        : 'Attaching for reload…\n';
     return 'Reclaimed session after workbench restart$pidNote.\n$attachNote';
   }
 
@@ -166,7 +166,7 @@ class LocalRunReclaimer({
     final orphanPid = attachTarget.orphanPid;
     if (orphanPid != null) {
       _runProgress.appendLog(
-        'Hot reload unavailable until Full restart; Stop still works.\n',
+        'Reload unavailable until Rebuild; Stop still works.\n',
       );
       _runProgress.emit(
         _runProgress.current.copyWith(

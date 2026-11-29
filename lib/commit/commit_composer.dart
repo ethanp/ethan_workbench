@@ -36,7 +36,7 @@ class const CommitComposer({
               )
             else
               draft,
-            const SizedBox(height: ELayout.spaceMd),
+            ELayout.vSpace.md,
             _submitButton(),
           ],
         );
@@ -51,7 +51,7 @@ class const CommitComposer({
       children: [
         if (notices.isNotEmpty) ...[
           _noticeLines(),
-          const SizedBox(height: ELayout.spaceMd),
+          ELayout.vSpace.md,
         ],
         _messageField(),
       ],
@@ -90,7 +90,7 @@ class const CommitComposer({
           height: 16,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
-        const SizedBox(width: ELayout.spaceSm),
+        ELayout.hSpace.sm,
         Text(actionLabel),
       ],
     );
@@ -102,7 +102,7 @@ class const CommitComposer({
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (var index = 0; index < notices.length; index++) ...[
-          if (index > 0) const SizedBox(height: ELayout.spaceXs),
+          if (index > 0) ELayout.vSpace.xs,
           SelectableText(
             notices[index].text,
             style: EText.body.small.copyWith(

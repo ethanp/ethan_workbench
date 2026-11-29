@@ -53,9 +53,9 @@ class LocalRunHttpRoutes({
       ..get('/runs/events', _streamLocalRunEvents)
       ..post('/runs/start', _startLocalRun)
       ..post('/runs/stop', _stopLocalRun)
-      ..post('/runs/hot-reload', _hotReloadLocalRun)
-      ..post('/runs/hot-restart', _hotRestartLocalRun)
-      ..post('/runs/full-restart', _fullRestartLocalRun)
+      ..post('/runs/reload', _reloadLocalRun)
+      ..post('/runs/restart', _restartLocalRun)
+      ..post('/runs/rebuild', _rebuildLocalRun)
       ..post('/runs/info-logs', _setLocalRunInfoLogs)
       ..post('/runs/eval', _evaluateInLocalRun);
   }
@@ -169,19 +169,16 @@ class LocalRunHttpRoutes({
     return _invokeLocalRunCommand(request, (controls) => controls.stop());
   }
 
-  Future<Response> _hotReloadLocalRun(Request request) async {
-    return _invokeLocalRunCommand(request, (controls) => controls.hotReload());
+  Future<Response> _reloadLocalRun(Request request) async {
+    return _invokeLocalRunCommand(request, (controls) => controls.reload());
   }
 
-  Future<Response> _hotRestartLocalRun(Request request) async {
-    return _invokeLocalRunCommand(request, (controls) => controls.hotRestart());
+  Future<Response> _restartLocalRun(Request request) async {
+    return _invokeLocalRunCommand(request, (controls) => controls.restart());
   }
 
-  Future<Response> _fullRestartLocalRun(Request request) async {
-    return _invokeLocalRunCommand(
-      request,
-      (controls) => controls.fullRestart(),
-    );
+  Future<Response> _rebuildLocalRun(Request request) async {
+    return _invokeLocalRunCommand(request, (controls) => controls.rebuild());
   }
 
   Future<Response> _setLocalRunInfoLogs(Request request) async {
@@ -212,13 +209,13 @@ class LocalRunHttpRoutes({
       if (expression == null || expression.isEmpty) {
         return jsonError('expression is required', status: 400);
       }
-      final value = await localRunRegistry
+      final evaluatedValue = await localRunRegistry
           .controlsFor(target.runKey)
           .evaluateInApp(
             expression,
             librarySuffix: body['librarySuffix'] as String?,
           );
-      return jsonOk({'value': value});
+      return jsonOk({'value': evaluatedValue});
     } on FormatException catch (error) {
       return jsonError(error.message, status: 400);
     } catch (error) {

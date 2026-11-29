@@ -18,7 +18,7 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
       mainAxisSize: MainAxisSize.min,
       children: [
         _appIconWithBackupAge(),
-        const SizedBox(height: ELayout.spaceXs),
+        ELayout.vSpace.xs,
         _nameShrunkToFit(context),
       ],
     );
@@ -85,7 +85,7 @@ class const WorkbenchBackupAgeBadge({
           color: syncDatabaseBackup.isStale
               ? EColors.warningSoft
               : EColors.surfaceInset,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: ELayout.borderRadiusSm,
           border: Border.all(
             color: badgeForeground.withValues(alpha: 0.45),
             width: 0.8,

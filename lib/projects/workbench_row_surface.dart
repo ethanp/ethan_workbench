@@ -65,7 +65,7 @@ class const WorkbenchRowSurface({
       children: [
         if (widths.identity > 0) ...[
           SizedBox(width: widths.identity, child: identity),
-          if (wells.isNotEmpty) const SizedBox(width: ELayout.spaceMd),
+          if (wells.isNotEmpty) ELayout.hSpace.md,
         ],
         ...wells,
       ],

@@ -38,7 +38,7 @@ echo "Deployed"
 ''');
     await Process.run('chmod', ['+x', fakeFlutter.path]);
 
-    final result = await Process.run(
+    final scriptRun = await Process.run(
       'ruby',
       [
         '-e',
@@ -47,8 +47,8 @@ echo "Deployed"
       ],
       environment: {'PATH': '${fakeBin.path}:${Platform.environment['PATH']}'},
     );
-    expect(result.exitCode, 0, reason: '${result.stderr}');
-    return result.stdout as String;
+    expect(scriptRun.exitCode, 0, reason: '${scriptRun.stderr}');
+    return scriptRun.stdout as String;
   }
 
   test(

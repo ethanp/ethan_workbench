@@ -45,7 +45,7 @@ class _DeployInstallRetryNoticeState() extends State<DeployInstallRetryNotice> {
                 size: 16,
                 color: EColors.warning,
               ),
-              const SizedBox(width: ELayout.spaceSm),
+              ELayout.hSpace.sm,
               Expanded(
                 child: Text(
                   'Install needed a retry. $_outcomeSentence',

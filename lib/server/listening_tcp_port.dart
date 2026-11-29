@@ -9,13 +9,13 @@ const _log = ELogger('ListeningTcpPort');
 /// A TCP port that may already have a leftover listener (same machine).
 class const ListeningTcpPort(final int port) {
   Future<List<int>> get listenerPids async {
-    final result = await Process.run('lsof', [
+    final lsofResult = await Process.run('lsof', [
       '-nP',
       '-iTCP:$port',
       '-sTCP:LISTEN',
       '-t',
     ]);
-    return pidsFromLsof(result.stdout as String);
+    return pidsFromLsof(lsofResult.stdout as String);
   }
 
   /// SIGTERM any other process listening here so this app can bind.

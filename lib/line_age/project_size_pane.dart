@@ -34,11 +34,7 @@ class const ProjectSizePane({
     final label = TextPainter(
       text: TextSpan(
         text: caption,
-        style: const TextStyle(
-          color: WorkbenchActionAccents.lineAge,
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
+        style: EText.label.large.copyWith(color: WorkbenchActionAccents.lineAge),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
@@ -141,15 +137,15 @@ class const ProjectSizePane({
     final path = Path()..moveTo(points.first.dx, points.first.dy);
     for (var index = 1; index < points.length; index++) {
       final previous = points[index - 1];
-      final current = points[index];
-      final span = (current.dx - previous.dx) / 3;
+      final point = points[index];
+      final span = (point.dx - previous.dx) / 3;
       path.cubicTo(
         previous.dx + span,
         previous.dy,
-        current.dx - span,
-        current.dy,
-        current.dx,
-        current.dy,
+        point.dx - span,
+        point.dy,
+        point.dx,
+        point.dy,
       );
     }
     return path;

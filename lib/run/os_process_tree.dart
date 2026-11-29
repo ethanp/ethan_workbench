@@ -6,8 +6,8 @@ import 'dart:io';
 class const OsProcessTree(final int pid) {
   Future<bool> get isAlive async {
     if (pid <= 0) return false;
-    final result = await Process.run('kill', ['-0', '$pid']);
-    return result.exitCode == 0;
+    final killProbe = await Process.run('kill', ['-0', '$pid']);
+    return killProbe.exitCode == 0;
   }
 
   /// SIGTERM the tree, wait, then SIGKILL if needed (no-op if already dead).
@@ -57,9 +57,9 @@ class const OsProcessTree(final int pid) {
   }
 
   Future<List<int>> _childPids(int parentPid) async {
-    final result = await Process.run('pgrep', ['-P', '$parentPid']);
-    if (result.exitCode != 0) return const [];
-    final stdoutText = result.stdout;
+    final pgrepResult = await Process.run('pgrep', ['-P', '$parentPid']);
+    if (pgrepResult.exitCode != 0) return const [];
+    final stdoutText = pgrepResult.stdout;
     if (stdoutText is! String) return const [];
     return [
       for (final line in const LineSplitter().convert(stdoutText))

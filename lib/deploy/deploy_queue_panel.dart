@@ -33,6 +33,10 @@ class const DeployQueuePanel({
   /// Live deploy or run detail shown under the queue (Mac workbench).
   final Widget? detail,
 
+  /// Closes [detail]; the rail header shows its close button only while
+  /// [detail] is open.
+  final VoidCallback? onDismissDetail,
+
   /// Rail title when [detail] is open.
   final String detailTitle = 'Deploy',
   final double width = 260,
@@ -65,6 +69,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
     return ESidePanel(
       title: widget.detail == null ? 'Queue' : widget.detailTitle,
       width: widget.width,
+      onDismiss: widget.detail == null ? null : widget.onDismissDetail,
       child: widget.detail == null
           ? _queueList(shrinkWrap: false)
           : _queueAndDetailSplit(),
@@ -199,7 +204,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
       children: [
         if (widget.ongoing != null) ...[
           Text('Now', style: EText.cardTitle),
-          const SizedBox(height: ELayout.spaceSm),
+          ELayout.vSpace.sm,
           _QueueJobTile(
             job: widget.ongoing!,
             onActivated: widget.onOpenOngoing,
@@ -208,10 +213,10 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
             stageLabel: widget.ongoing!.activeStageLabel,
             remaining: widget.ongoingRemaining,
           ),
-          const SizedBox(height: ELayout.spaceLg),
+          ELayout.vSpace.lg,
         ],
         Text('Up next', style: EText.cardTitle),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         if (widget.waiting.isEmpty && !widget.restartAfterQueue)
           Text('Nothing queued', style: EText.caption),
       ],
@@ -233,7 +238,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
               size: 16,
               color: EColors.accentGlow,
             ),
-            const SizedBox(width: ELayout.spaceSm),
+            ELayout.hSpace.sm,
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,7 +330,7 @@ class const _QueueJobTile({
       children: [
         if (leading != null) ...[
           leading,
-          const SizedBox(width: ELayout.spaceSm),
+          ELayout.hSpace.sm,
         ],
         if (position != null) ...[
           Text(
@@ -335,7 +340,7 @@ class const _QueueJobTile({
               fontSize: ELayout.typeSize(12),
             ),
           ),
-          const SizedBox(width: ELayout.spaceSm),
+          ELayout.hSpace.sm,
         ],
         Expanded(child: _titleAndStatus()),
       ],

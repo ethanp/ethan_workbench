@@ -62,7 +62,7 @@ class const WorkbenchRepoGroup({
           size: ELayout.listRowIcon,
           color: EColors.textMuted,
         ),
-        const SizedBox(height: ELayout.spaceXs),
+        ELayout.vSpace.xs,
         FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
@@ -78,9 +78,8 @@ class const WorkbenchRepoGroup({
         Text(
           '${appRows.length} apps',
           maxLines: 1,
-          style: EText.caption.copyWith(
+          style: EText.body.tiny.copyWith(
             color: EColors.textMuted,
-            fontSize: ELayout.typeSize(10),
             height: 1.1,
           ),
         ),

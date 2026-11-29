@@ -352,39 +352,39 @@ class DeployServerClient({
     );
   }
 
-  Future<LocalRunState> hotReloadLocalRun({
+  Future<LocalRunState> reloadLocalRun({
     required String projectId,
     required String deviceKey,
   }) {
     return _postLocalRun(
-      '/runs/hot-reload',
+      '/runs/reload',
       projectId: projectId,
       deviceKey: deviceKey,
-      failureMessage: 'Failed to hot reload',
+      failureMessage: 'Failed to reload',
     );
   }
 
-  Future<LocalRunState> hotRestartLocalRun({
+  Future<LocalRunState> restartLocalRun({
     required String projectId,
     required String deviceKey,
   }) {
     return _postLocalRun(
-      '/runs/hot-restart',
+      '/runs/restart',
       projectId: projectId,
       deviceKey: deviceKey,
-      failureMessage: 'Failed to hot restart',
+      failureMessage: 'Failed to restart',
     );
   }
 
-  Future<LocalRunState> fullRestartLocalRun({
+  Future<LocalRunState> rebuildLocalRun({
     required String projectId,
     required String deviceKey,
   }) {
     return _postLocalRun(
-      '/runs/full-restart',
+      '/runs/rebuild',
       projectId: projectId,
       deviceKey: deviceKey,
-      failureMessage: 'Failed to full restart',
+      failureMessage: 'Failed to rebuild',
     );
   }
 
@@ -493,12 +493,16 @@ class DeployServerClient({
     if (response.statusCode >= 200 && response.statusCode < 300) return;
     String message = fallbackMessage;
     try {
-      final payload = jsonDecode(response.body) as Map<String, dynamic>;
-      final errorMessage = payload['error'] as String?;
-      if (errorMessage != null && errorMessage.isNotEmpty) {
+      final payload = jsonDecode(response.body);
+      final errorMessage = payload is Map<String, dynamic>
+          ? payload['error']
+          : null;
+      if (errorMessage is String && errorMessage.isNotEmpty) {
         message = errorMessage;
       }
-    } catch (_) {}
+    } on FormatException {
+      // Non-JSON error body: keep the caller's fallback message.
+    }
     throw ServerRequestException(message, statusCode: response.statusCode);
   }
 

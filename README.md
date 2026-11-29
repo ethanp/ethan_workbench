@@ -23,6 +23,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
 | ledger | PowerSync `deploy_runs` / History tab (not the live queue) |
 | local run | One `flutter run` the daemon owns for a project on a device (`macos`, `meSim`, `iphone`) |
+| reload / restart / rebuild | The three ways to apply a code change to a local run, lightest first. **Reload** hot-reloads changed code (`r`); **restart** hot-restarts the app and resets its state (`R`); **rebuild** stops and runs `flutter run` again for native, `pubspec.yaml`, and pod changes. CLI: `workbench run reload|restart|rebuild` |
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once idle; LaunchAgent brings it back |

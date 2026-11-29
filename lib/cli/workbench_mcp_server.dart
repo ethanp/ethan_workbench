@@ -1,0 +1,317 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'daemon_launch_agent.dart';
+import 'daemon_lifecycle.dart';
+import 'deploy_commands.dart';
+import 'local_run_commands.dart';
+import 'workbench_daemon_client.dart';
+import 'workbench_package.dart';
+
+/// One tool the server offers; [run] returns the text shown to the model and
+/// throws [CommandFailure] to report an error.
+class McpTool({
+  required final String name,
+  required final String description,
+  required final Map<String, Object?> properties,
+  required final List<String> required,
+  required final Future<void> Function(
+    Map<String, dynamic> arguments,
+    void Function(String line) writeLine,
+  )
+  run,
+}) {
+  Map<String, Object?> get descriptor => {
+    'name': name,
+    'description': description,
+    'inputSchema': {
+      'type': 'object',
+      'properties': properties,
+      'required': required,
+    },
+  };
+}
+
+/// An MCP server (JSON-RPC over stdio) for the workbench daemon: the same
+/// commands as the CLI, as typed tools.
+class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
+  static const _deviceProperty = {
+    'type': 'string',
+    'enum': ['macos', 'meSim', 'iphone'],
+    'description': 'Local run device (default macos).',
+  };
+  static const _projectProperty = {
+    'type': 'string',
+    'description': 'Project id: its path under Flutter/ (see projects).',
+  };
+
+  factory forThisCheckout() {
+    return WorkbenchMcpServer(
+      WorkbenchDaemonClient(
+        workbenchPackage: WorkbenchPackage.locate(),
+        httpClient: http.Client(),
+      ),
+    );
+  }
+
+  late final List<McpTool> tools = [
+    _tool('runs', 'List every local run and its status.', (
+      arguments,
+      writeLine,
+    ) async {
+      await _localRuns(writeLine).listRuns();
+    }),
+    _runTool('run_status', 'Status of one local run (idle when none).', [
+      'status',
+    ]),
+    _runTool('run_start', 'Start `flutter run` for a project on a device.', [
+      'start',
+    ]),
+    _runTool('run_stop', 'Stop a local run.', ['stop']),
+    _runTool(
+      'run_reload',
+      'Reload: hot reload changed Dart code. Use for widget, method body and '
+          'style edits.',
+      ['reload'],
+    ),
+    _runTool(
+      'run_restart',
+      'Restart: hot restart, resetting app state. Use for main(), initState, '
+          'providers, global state, enums, schema.',
+      ['restart'],
+    ),
+    _runTool(
+      'run_rebuild',
+      'Rebuild: stop and run `flutter run` again. Use for native code, '
+          'pubspec, pods, .env, or when reload is unavailable.',
+      ['rebuild'],
+    ),
+    _runTool('run_log', 'The local run\'s log (`flutter run` output).', [
+      'log',
+    ]),
+    McpTool(
+      name: 'run_info_logs',
+      description:
+          'Turn streaming of the app\'s info-level ELogger lines into the run '
+          'log on or off.',
+      properties: {
+        'project': _projectProperty,
+        'device': _deviceProperty,
+        'enabled': {'type': 'boolean'},
+      },
+      required: ['project', 'enabled'],
+      run: (arguments, writeLine) => _localRuns(writeLine).run([
+        'info-logs',
+        arguments['project'] as String,
+        ..._deviceFlag(arguments),
+        arguments['enabled'] == true ? 'on' : 'off',
+      ]),
+    ),
+    McpTool(
+      name: 'run_eval',
+      description:
+          'Evaluate a Dart expression in a running app and return its '
+          'toString(). Read live state or the in-memory log buffer.',
+      properties: {
+        'project': _projectProperty,
+        'device': _deviceProperty,
+        'expression': {'type': 'string'},
+        'library': {
+          'type': 'string',
+          'description':
+              'Library URI suffix to evaluate in, such as '
+              'spend_trends/main.dart.',
+        },
+      },
+      required: ['project', 'expression'],
+      run: (arguments, writeLine) => _localRuns(writeLine).run([
+        'eval',
+        arguments['project'] as String,
+        ..._deviceFlag(arguments),
+        arguments['expression'] as String,
+        if (arguments['library'] != null) ...[
+          '--library',
+          arguments['library'] as String,
+        ],
+      ]),
+    ),
+    _tool('projects', 'List deployable projects: id, name, platforms.', (
+      arguments,
+      writeLine,
+    ) async {
+      await _deployCommands(writeLine).listProjects();
+    }),
+    McpTool(
+      name: 'deploy',
+      description:
+          'Queue deploys, one per project, and return immediately; follow '
+          'progress with job.',
+      properties: {
+        'projects': {
+          'type': 'array',
+          'items': {'type': 'string'},
+        },
+        'platform': {
+          'type': 'string',
+          'enum': ['ios', 'macos'],
+          'description': 'Default ios (the phone).',
+        },
+        'force': {
+          'type': 'boolean',
+          'description': 'Deploy even when nothing changed.',
+        },
+      },
+      required: ['projects'],
+      run: (arguments, writeLine) => _deployCommands(writeLine).deploy([
+        ...(arguments['projects'] as List<dynamic>).cast<String>(),
+        '--${arguments['platform'] ?? 'ios'}',
+        if (arguments['force'] == true) '--force',
+      ]),
+    ),
+    McpTool(
+      name: 'job',
+      description:
+          'Status of a deploy job; the active job when jobId is omitted.',
+      properties: {
+        'jobId': {'type': 'string'},
+      },
+      required: [],
+      run: (arguments, writeLine) =>
+          _deployCommands(writeLine).showJob(arguments['jobId'] as String?),
+    ),
+    _tool('daemon_status', 'Whether the workbench daemon is running.', (
+      arguments,
+      writeLine,
+    ) async {
+      await _daemonLifecycle(writeLine).status();
+    }),
+  ];
+
+  McpTool _tool(
+    String name,
+    String description,
+    Future<void> Function(
+      Map<String, dynamic> arguments,
+      void Function(String line) writeLine,
+    )
+    run,
+  ) {
+    return McpTool(
+      name: name,
+      description: description,
+      properties: {},
+      required: [],
+      run: run,
+    );
+  }
+
+  /// A tool that runs `workbench run <subcommand> <project> [device]`.
+  McpTool _runTool(String name, String description, List<String> subcommand) {
+    return McpTool(
+      name: name,
+      description: description,
+      properties: {'project': _projectProperty, 'device': _deviceProperty},
+      required: ['project'],
+      run: (arguments, writeLine) => _localRuns(writeLine).run([
+        ...subcommand,
+        arguments['project'] as String,
+        ..._deviceFlag(arguments),
+      ]),
+    );
+  }
+
+  List<String> _deviceFlag(Map<String, dynamic> arguments) {
+    final device = arguments['device'] as String?;
+    return device == null ? const [] : ['--$device'];
+  }
+
+  LocalRunCommands _localRuns(void Function(String line) writeLine) =>
+      LocalRunCommands(daemonClient: daemonClient, writeLine: writeLine);
+
+  DeployCommands _deployCommands(void Function(String line) writeLine) =>
+      DeployCommands(daemonClient: daemonClient, writeLine: writeLine);
+
+  DaemonLifecycle _daemonLifecycle(void Function(String line) writeLine) =>
+      DaemonLifecycle(
+        daemonClient: daemonClient,
+        writeLine: writeLine,
+        launchAgent: DaemonLaunchAgent(
+          workbenchPackage: daemonClient.workbenchPackage,
+          homeDirectory: Platform.environment['HOME'] ?? '',
+        ),
+      );
+
+  /// Serves newline-delimited JSON-RPC from stdin until it closes.
+  Future<void> serveStdio() async {
+    final lines = stdin.transform(utf8.decoder).transform(const LineSplitter());
+    await for (final line in lines) {
+      if (line.trim().isEmpty) continue;
+      final reply = await handle(jsonDecode(line) as Map<String, dynamic>);
+      if (reply != null) stdout.writeln(jsonEncode(reply));
+    }
+  }
+
+  /// The JSON-RPC reply to [message], or null for a notification.
+  Future<Map<String, dynamic>?> handle(Map<String, dynamic> message) async {
+    final id = message['id'];
+    if (id == null) return null;
+    try {
+      return {'jsonrpc': '2.0', 'id': id, 'result': await _resultFor(message)};
+    } on FormatException catch (problem) {
+      return _error(id, -32601, problem.message);
+    }
+  }
+
+  Future<Map<String, Object?>> _resultFor(Map<String, dynamic> message) async {
+    final params = message['params'] as Map<String, dynamic>? ?? const {};
+    switch (message['method']) {
+      case 'initialize':
+        return {
+          'protocolVersion': params['protocolVersion'] ?? '2025-06-18',
+          'capabilities': {'tools': <String, Object?>{}},
+          'serverInfo': {'name': 'workbench', 'version': '1.0.0'},
+        };
+      case 'ping':
+        return {};
+      case 'tools/list':
+        return {'tools': tools.map((tool) => tool.descriptor).toList()};
+      case 'tools/call':
+        return _callTool(
+          params['name'] as String,
+          params['arguments'] as Map<String, dynamic>? ?? const {},
+        );
+    }
+    throw FormatException('Unknown method: ${message['method']}');
+  }
+
+  Future<Map<String, Object?>> _callTool(
+    String name,
+    Map<String, dynamic> arguments,
+  ) async {
+    final tool = tools.where((candidate) => candidate.name == name).firstOrNull;
+    if (tool == null) throw FormatException('Unknown tool: $name');
+    final output = <String>[];
+    var failed = false;
+    try {
+      await tool.run(arguments, output.add);
+    } on CommandFailure catch (failure) {
+      failed = true;
+      output.add(failure.message);
+    }
+    return {
+      'content': [
+        {'type': 'text', 'text': output.join('\n')},
+      ],
+      'isError': failed,
+    };
+  }
+
+  Map<String, dynamic> _error(Object id, int code, String message) => {
+    'jsonrpc': '2.0',
+    'id': id,
+    'error': {'code': code, 'message': message},
+  };
+}

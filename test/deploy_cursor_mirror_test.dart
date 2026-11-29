@@ -32,17 +32,20 @@ void main() {
   });
 
   test('status is written while updates keep arriving', () async {
-    final started = DateTime.now();
-    while (DateTime.now().difference(started) <
-        const Duration(milliseconds: 400)) {
+    // Updates keep arriving every 40 ms, far faster than the 150 ms
+    // coalescing window; the write must still land. The deadline is only a
+    // ceiling for a loaded machine, not the thing under test.
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    Map<String, dynamic>? status;
+    while (status == null && DateTime.now().isBefore(deadline)) {
       DeployCursorMirror.scheduleStatus(
         _job(DeployJobStatus.running),
         projectPath: '/tmp/viant_ios',
       );
       await Future<void>.delayed(const Duration(milliseconds: 40));
+      status = await _readStatus(fakePackageRoot);
     }
 
-    final status = await _readStatus(fakePackageRoot);
     expect(status, isNotNull);
     expect(status!['status'], 'running');
   });
@@ -86,5 +89,11 @@ Future<Map<String, dynamic>?> _readStatus(Directory packageRoot) async {
     ),
   );
   if (!statusFile.existsSync()) return null;
-  return jsonDecode(await statusFile.readAsString()) as Map<String, dynamic>;
+  try {
+    return jsonDecode(await statusFile.readAsString()) as Map<String, dynamic>;
+  } on FormatException {
+    // The writer truncates the file before writing, so a read in between sees
+    // it empty or half written; the caller polls again.
+    return null;
+  }
 }

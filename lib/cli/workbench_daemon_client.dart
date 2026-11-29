@@ -1,0 +1,139 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import 'workbench_package.dart';
+
+/// A command that did not succeed. The message is for the user (the CLI
+/// prints it on stderr, the MCP server returns it as a tool error); usage
+/// mistakes are failures whose message includes the usage text.
+class const CommandFailure(final String message, {final int exitCode = 1})
+    implements Exception;
+
+/// HTTP to the workbench daemon on loopback.
+///
+/// Request methods return the response on success and throw
+/// [CommandFailure] otherwise (daemon down, timeout, HTTP error).
+class WorkbenchDaemonClient({
+  required final WorkbenchPackage workbenchPackage,
+  required final http.Client httpClient,
+}) {
+  static const daemonDownHint =
+      'Workbench daemon is not running. Start it with:\n'
+      '  Flutter/ethan_workbench/scripts/workbench daemon start';
+
+  int get port =>
+      int.tryParse(workbenchPackage.env('SERVER_PORT') ?? '') ?? 8787;
+
+  String get baseUrl => 'http://127.0.0.1:$port';
+
+  Map<String, String> get _headers {
+    final password = workbenchPackage.env('SERVER_PASSWORD') ?? '';
+    return {
+      'Content-Type': 'application/json',
+      if (password.isNotEmpty) 'Authorization': 'Bearer $password',
+    };
+  }
+
+  Future<bool> get isHealthy async {
+    try {
+      final response = await httpClient
+          .get(Uri.parse('$baseUrl/health'))
+          .timeout(const Duration(seconds: 1));
+      return response.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// With [notFoundOk] a 404 is returned instead of thrown.
+  Future<http.Response> get(
+    String path, {
+    bool notFoundOk = false,
+    Duration? timeout,
+  }) async {
+    final response = await _send(
+      () => httpClient.get(Uri.parse('$baseUrl$path'), headers: _headers),
+      path: path,
+      timeout: timeout,
+      acceptedStatus: notFoundOk ? 404 : null,
+    );
+    return response!;
+  }
+
+  /// With [conflictOk] a 409 is returned instead of thrown.
+  Future<http.Response> post(
+    String path, {
+    Map<String, Object?> body = const {},
+    bool conflictOk = false,
+  }) async {
+    final response = await _send(
+      () => httpClient.post(
+        Uri.parse('$baseUrl$path'),
+        headers: _headers,
+        body: jsonEncode(body),
+      ),
+      path: path,
+      acceptedStatus: conflictOk ? 409 : null,
+    );
+    return response!;
+  }
+
+  /// [get] for a status that is polled until it settles: a timed-out poll
+  /// is retried every 2s, reported through [onRetry]; real failures throw.
+  Future<http.Response> getPolling(
+    String path, {
+    required void Function(String line) onRetry,
+    bool notFoundOk = false,
+  }) async {
+    while (true) {
+      final response = await _send(
+        () => httpClient.get(Uri.parse('$baseUrl$path'), headers: _headers),
+        path: path,
+        timeout: const Duration(seconds: 5),
+        quietOnTimeout: true,
+        acceptedStatus: notFoundOk ? 404 : null,
+      );
+      if (response != null) return response;
+      onRetry('status poll timed out; retrying');
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
+
+  /// Null only for a timeout when [quietOnTimeout].
+  Future<http.Response?> _send(
+    Future<http.Response> Function() request, {
+    required String path,
+    Duration? timeout,
+    bool quietOnTimeout = false,
+    int? acceptedStatus,
+  }) async {
+    try {
+      final pending = request();
+      final response = timeout == null
+          ? await pending
+          : await pending.timeout(timeout);
+      final succeeded = response.statusCode >= 200 && response.statusCode < 300;
+      if (succeeded || response.statusCode == acceptedStatus) return response;
+      throw CommandFailure(_errorMessage(response));
+    } on TimeoutException {
+      if (quietOnTimeout) return null;
+      throw CommandFailure('Timed out waiting for $baseUrl$path');
+    } on SocketException {
+      throw const CommandFailure(daemonDownHint);
+    }
+  }
+
+  String _errorMessage(http.Response response) {
+    try {
+      final payload = jsonDecode(response.body);
+      final error = payload is Map<String, dynamic> ? payload['error'] : null;
+      if (error is String && error.isNotEmpty) return error;
+    } on FormatException {
+      // Non-JSON error body (proxy page, empty): fall back to the status code.
+    }
+    return 'HTTP ${response.statusCode}';
+  }
+}

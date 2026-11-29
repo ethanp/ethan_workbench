@@ -14,9 +14,9 @@ abstract class LocalRunControls() {
   });
 
   Future<void> stop();
-  Future<void> hotReload();
-  Future<void> hotRestart();
-  Future<void> fullRestart();
+  Future<void> reload();
+  Future<void> restart();
+  Future<void> rebuild();
 
   /// Streams the app's info-level log lines into the run log while [enabled].
   /// See [LocalRunState.infoLogs].

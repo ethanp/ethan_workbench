@@ -115,6 +115,26 @@ void main() {
       );
     });
 
+    test('drops the simulator frame-time clamping warning at any split', () {
+      const frameTimeWarnings =
+          'Reloaded 1 of 900 libraries in 400ms.\n'
+          '[ERROR:flutter/lib/ui/window/platform_configuration.cc(475)] '
+          'Reported frame time is older than the last one; clamping. '
+          '102973516313 < 102973518913 ~= 2600\n'
+          '[ERROR:flutter/lib/ui/window/platform_configuration.cc(475)] '
+          'Reported frame time is older than the last one; clamping. '
+          '102976416313 < 102976417489 ~= 1176\n';
+      const shown = 'Reloaded 1 of 900 libraries in 400ms.\n';
+      for (var split = 0; split <= frameTimeWarnings.length; split++) {
+        final filter = RunLogNoiseFilter();
+        expect(
+          filter.meaningfulText(frameTimeWarnings.substring(0, split)) +
+              filter.meaningfulText(frameTimeWarnings.substring(split)),
+          shown,
+        );
+      }
+    });
+
     test('drops noise split across chunks at any byte', () {
       for (var split = 1; split < meSimBuildOutput.length; split++) {
         final filter = RunLogNoiseFilter();

@@ -1,0 +1,148 @@
+import 'dart:convert';
+import 'dart:math';
+
+import 'workbench_daemon_client.dart';
+
+/// A parsed `workbench deploy <projectId>... [flags]` line.
+class DeployRequest({
+  required final List<String> projectIds,
+  required final String platform,
+  required final bool force,
+  required final bool wait,
+}) {
+  static const usage =
+      'Usage: workbench deploy <projectId> [projectId ...] '
+      '[--ios|--macos] [--force] [--wait]';
+
+  /// Throws [CliUsageException].
+  factory parse(List<String> arguments) {
+    var platform = 'ios';
+    var force = false;
+    var wait = false;
+    final projectIds = <String>[];
+    for (final argument in arguments) {
+      switch (argument) {
+        case '--ios':
+          platform = 'ios';
+        case '--macos':
+          platform = 'macos';
+        case '--force':
+          force = true;
+        case '--wait':
+          wait = true;
+        case final flag when flag.startsWith('-'):
+          throw CommandFailure('Unknown flag: $flag');
+        case final projectId:
+          projectIds.add(projectId);
+      }
+    }
+    if (projectIds.isEmpty) throw CommandFailure(usage);
+    return DeployRequest(
+      projectIds: projectIds,
+      platform: platform,
+      force: force,
+      wait: wait,
+    );
+  }
+}
+
+/// `workbench projects`, `deploy`, and `job`: the deploy queue.
+class DeployCommands({
+  required final WorkbenchDaemonClient daemonClient,
+  required final void Function(String line) writeLine,
+}) {
+  Future<void> listProjects() async {
+    final response = await daemonClient.get('/projects');
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    for (final project in payload['projects'] as List<dynamic>? ?? const []) {
+      final fields = project as Map<String, dynamic>;
+      final platforms = (fields['platforms'] as List<dynamic>? ?? const [])
+          .join(',');
+      writeLine('${fields['projectId']}\t${fields['name']}\t$platforms');
+    }
+  }
+
+  /// Enqueues one job per project; with `--wait`, then waits for each.
+  Future<void> deploy(List<String> arguments) async {
+    final request = DeployRequest.parse(arguments);
+    final jobIds = <String>[];
+    for (final projectId in request.projectIds) {
+      final job = await _enqueue(projectId, request);
+      _printJob(job);
+      jobIds.add(job['jobId'] as String);
+    }
+    if (!request.wait) return;
+    var failedExitCode = 0;
+    for (final jobId in jobIds) {
+      failedExitCode = max(failedExitCode, await _waitForJob(jobId));
+    }
+    if (failedExitCode != 0) {
+      throw CommandFailure('Deploy failed', exitCode: failedExitCode);
+    }
+  }
+
+  /// A 409 means the project is already queued; its existing job is returned.
+  Future<Map<String, dynamic>> _enqueue(
+    String projectId,
+    DeployRequest request,
+  ) async {
+    final response = await daemonClient.post(
+      '/deploy',
+      body: {
+        'projectId': projectId,
+        'platform': request.platform,
+        'force': request.force,
+      },
+      conflictOk: true,
+    );
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode == 409) {
+      return payload['job'] as Map<String, dynamic>;
+    }
+    return payload;
+  }
+
+  /// The job with this id, or the active job when [jobId] is null.
+  Future<void> showJob(String? jobId) async {
+    final response = await daemonClient.get(
+      jobId == null ? '/jobs/active' : '/jobs/$jobId',
+      notFoundOk: jobId == null,
+      timeout: const Duration(seconds: 5),
+    );
+    if (response.statusCode == 404) {
+      writeLine('no active job');
+      return;
+    }
+    _printJob(jsonDecode(response.body) as Map<String, dynamic>);
+  }
+
+  void _printJob(Map<String, dynamic> job) {
+    writeLine(
+      '${job['jobId']}\t${job['projectId']}\t${job['platform']}\t${job['status']}',
+    );
+    final checklist = (job['checklist'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final activeStep = checklist.where((step) => step['status'] == 'active');
+    if (activeStep.isNotEmpty) writeLine(activeStep.first['label']);
+  }
+
+  /// Prints each status change; returns 0 for a succeeded job, otherwise
+  /// the job's own exit code (or 1).
+  Future<int> _waitForJob(String jobId) async {
+    while (true) {
+      final response = await daemonClient.getPolling(
+        '/jobs/$jobId',
+        onRetry: writeLine,
+      );
+      final job = jsonDecode(response.body) as Map<String, dynamic>;
+      final status = job['status'] as String;
+      writeLine(status);
+      if (status == 'succeeded') return 0;
+      if (status == 'failed') {
+        final jobExitCode = job['exitCode'];
+        return jobExitCode is int && jobExitCode != 0 ? jobExitCode : 1;
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+  }
+}

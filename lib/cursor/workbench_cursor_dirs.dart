@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 abstract final class WorkbenchCursorDirs() {
   static final List<Directory> _directories = [];
   static Future<void>? _resolveFuture;
+  static var _resolveGeneration = 0;
 
   static List<Directory> get directories => List.unmodifiable(_directories);
 
@@ -22,21 +23,24 @@ abstract final class WorkbenchCursorDirs() {
 
   /// Test hook — resets cached resolution.
   static void resetForTest() {
+    _resolveGeneration++;
     _resolveFuture = null;
     _directories.clear();
   }
 
+  /// Creates the mirror directories off to the side and publishes them only
+  /// if no reset happened meanwhile. Iterating [_directories] across the
+  /// awaited `create` let a reset clear the list mid-loop (a "concurrent
+  /// modification" error), and a stale resolve could otherwise repopulate the
+  /// list with the previous package root after the reset.
   static Future<void> _resolve() async {
-    _directories.clear();
-
+    final generation = _resolveGeneration;
     final workspaceWorkbench = _resolveWorkspaceWorkbenchDir();
-    if (workspaceWorkbench != null) {
-      _directories.add(workspaceWorkbench);
-    }
-
-    for (final directory in _directories) {
-      await directory.create(recursive: true);
-    }
+    await workspaceWorkbench?.create(recursive: true);
+    if (generation != _resolveGeneration) return;
+    _directories
+      ..clear()
+      ..addAll([?workspaceWorkbench]);
   }
 
   static Directory? _resolveWorkspaceWorkbenchDir() {

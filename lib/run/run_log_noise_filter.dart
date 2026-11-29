@@ -1,7 +1,8 @@
 import '../tooling/build_log_chatter.dart';
 
 /// Drops noise from `flutter run` output before it reaches the run log:
-/// simulator system chatter, tool output in [BuildLogChatter], `flutter run`'s
+/// simulator system chatter (including the engine's frame-time clamping
+/// warnings), tool output in [BuildLogChatter], `flutter run`'s
 /// own banners (launching, Impeller, file sync, the key commands list, VM
 /// service and DevTools URLs: the workbench has buttons for the commands and
 /// captures the URLs itself), the `flutter: ` prefix on every line the app
@@ -32,6 +33,14 @@ class RunLogNoiseFilter() {
   static final _appIntentsIndexingErrored = RegExp(r'^Errored: (\d+)');
   static final _appIntentsIndexingFinished = RegExp(r'^Finished in ([\d.]+)s');
 
+  /// The iOS simulator's vsync timestamps jitter backwards by a few
+  /// microseconds and the engine clamps them, logging this each time. It says
+  /// nothing about the app.
+  static final _simulatorFrameTimeClampLine = RegExp(
+    r'^\[ERROR:flutter/lib/ui/window/platform_configuration\.cc\(\d+\)\] '
+    r'Reported frame time is older than the last one; clamping\.',
+  );
+
   static final _flutterRunBannerLines = [
     RegExp(r'^Launching .+ in (debug|profile|release) mode\.\.\.$'),
     RegExp(r'^\[IMPORTANT:flutter/shell/.+\] Using the Impeller rendering'),
@@ -43,6 +52,7 @@ class RunLogNoiseFilter() {
 
   static const _noiseOpeners = [
     '-[WF',
+    '[ERROR:flutter/lib/ui/window/platform_configuration.cc(',
     'Indexing for request: ',
     _appPrintPrefix,
     _asyncSuspensionMarker,
@@ -157,6 +167,7 @@ class RunLogNoiseFilter() {
       return true;
     }
     return _shortcutsRunnerLine.hasMatch(line) ||
+        _simulatorFrameTimeClampLine.hasMatch(lineText) ||
         BuildLogChatter.covers(lineText) ||
         _flutterRunBannerLines.any(
           (bannerLine) => bannerLine.hasMatch(lineText),

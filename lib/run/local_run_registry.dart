@@ -49,8 +49,8 @@ class MacLocalRunRegistry({LocalRunPersistence? persistence})
   LocalRunControls controlsFor(LocalRunKey runKey) => _slotFor(runKey);
 
   LocalRunSlot _slotFor(LocalRunKey runKey) {
-    final existing = _slots[runKey];
-    if (existing != null) return existing;
+    final existingSlot = _slots[runKey];
+    if (existingSlot != null) return existingSlot;
     final slot = LocalRunSlot(runKey: runKey, persistence: _persistence);
     _slots[runKey] = slot;
     _subscriptions[runKey] = slot.updates.listen((state) {

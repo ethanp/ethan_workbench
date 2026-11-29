@@ -167,12 +167,12 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
             ESidePanel(
               title: 'Deploy',
               width: railWidth,
+              onDismiss: () => setState(() => _selectedRunJob = null),
               child: DeployJobDetail(
                 key: ValueKey(selectedRunJob.jobId),
                 trigger: widget.trigger,
                 initialJob: selectedRunJob,
                 inSideRail: true,
-                onDismiss: () => setState(() => _selectedRunJob = null),
                 onRetryStarted: (job) => setState(() => _selectedRunJob = job),
               ),
             ),
@@ -227,7 +227,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       child: Row(
         children: [
           ProjectAppIconTile(iconPngBytes: _iconsByProjectId[run.projectId]),
-          const SizedBox(width: ELayout.spaceLg),
+          ELayout.hSpace.lg,
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,7 +245,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
                       color: run.platform.accent,
                       size: 14,
                     ),
-                    const SizedBox(width: ELayout.spaceSm),
+                    ELayout.hSpace.sm,
                     Flexible(
                       child: Text(
                         _runSubtitle(run),
@@ -258,7 +258,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
               ],
             ),
           ),
-          const SizedBox(width: ELayout.spaceMd),
+          ELayout.hSpace.md,
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [

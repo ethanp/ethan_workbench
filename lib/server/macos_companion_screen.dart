@@ -140,7 +140,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
 
   void _showServerMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     context.textSnackBar(message);
   }
 

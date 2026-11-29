@@ -70,11 +70,7 @@ class const LineAgeSelectedMonthAndYears({
       final label = TextPainter(
         text: TextSpan(
           text: '${band.year}',
-          style: const TextStyle(
-            color: EColors.textSecondary,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-          ),
+          style: EText.label.small.semibold,
         ),
         textDirection: TextDirection.ltr,
       )..layout();

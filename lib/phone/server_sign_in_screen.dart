@@ -84,11 +84,11 @@ class _ServerSignInScreenState() extends State<ServerSignInScreen> {
               filled: true,
               fillColor: EColors.surfaceInset,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: ELayout.borderRadiusSm,
                 borderSide: const BorderSide(color: EColors.border),
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: ELayout.borderRadiusSm,
                 borderSide: const BorderSide(color: EColors.border),
               ),
               suffixIcon: IconButton(

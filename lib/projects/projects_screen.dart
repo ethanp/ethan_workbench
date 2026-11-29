@@ -605,7 +605,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         ),
         itemCount: entries.length,
         separatorBuilder: (context, index) =>
-            const SizedBox(height: ELayout.spaceMd),
+            ELayout.vSpace.md,
         itemBuilder: (context, index) => switch (entries[index]) {
           SingleProjectEntry(:final project) => _projectRow(
             project,

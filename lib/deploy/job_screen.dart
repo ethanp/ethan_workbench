@@ -24,9 +24,6 @@ class const DeployJobDetail({
   required final DeployTrigger trigger,
   required final DeployJob initialJob,
 
-  /// Shown in the side-rail header; omitted in full-screen (AppBar back).
-  final VoidCallback? onDismiss,
-
   /// Fired once when the job first reaches a terminal status.
   final VoidCallback? onBecameTerminal,
 
@@ -341,14 +338,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             icon: const Icon(Icons.refresh_rounded, size: 18),
             color: EColors.textMuted,
           ),
-          if (widget.onDismiss != null)
-            IconButton(
-              tooltip: 'Close',
-              onPressed: widget.onDismiss,
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.close_rounded, size: 18),
-              color: EColors.textMuted,
-            ),
         ],
       ),
     );
@@ -368,7 +357,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
               child: SingleChildScrollView(child: _statusHeader()),
             ),
             if (_installRetriesInLog.isNotEmpty) ...[
-              const SizedBox(height: ELayout.spaceMd),
+              ELayout.vSpace.md,
               DeployInstallRetryNotice(
                 retry: _installRetriesInLog.first,
                 jobStatus: _job.status,
@@ -458,7 +447,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
           subtitle: retry.installStep.label,
           deploy: retry,
         ),
-        const SizedBox(height: ELayout.spaceSm),
+        ELayout.vSpace.sm,
         _retryButton(
           icon: Icons.refresh_rounded,
           title: 'Full retry',

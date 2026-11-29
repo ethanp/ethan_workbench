@@ -74,33 +74,33 @@ abstract final class MeSimIphoneSimulator() {
   }
 
   static Future<String> _xcodeDeveloperDir() async {
-    final result = await Process.run('xcode-select', ['-p']);
-    if (result.exitCode != 0) {
-      final stderr = (result.stderr as String).trim();
+    final xcodeSelectResult = await Process.run('xcode-select', ['-p']);
+    if (xcodeSelectResult.exitCode != 0) {
+      final stderr = (xcodeSelectResult.stderr as String).trim();
       throw StateError(
         'xcode-select -p failed: '
-        '${stderr.isEmpty ? 'exit ${result.exitCode}' : stderr}',
+        '${stderr.isEmpty ? 'exit ${xcodeSelectResult.exitCode}' : stderr}',
       );
     }
-    return (result.stdout as String).trim();
+    return (xcodeSelectResult.stdout as String).trim();
   }
 
   static Future<_SimDevice?> _findMeSim() async {
-    final result = await Process.run('xcrun', [
+    final simctlListResult = await Process.run('xcrun', [
       'simctl',
       'list',
       'devices',
       'available',
       '-j',
     ]);
-    if (result.exitCode != 0) {
-      final stderr = (result.stderr as String).trim();
+    if (simctlListResult.exitCode != 0) {
+      final stderr = (simctlListResult.stderr as String).trim();
       throw StateError(
-        'simctl list failed: ${stderr.isEmpty ? result.exitCode : stderr}',
+        'simctl list failed: ${stderr.isEmpty ? simctlListResult.exitCode : stderr}',
       );
     }
 
-    final payload = jsonDecode(result.stdout as String) as Map<String, dynamic>;
+    final payload = jsonDecode(simctlListResult.stdout as String) as Map<String, dynamic>;
     final devicesByRuntime =
         payload['devices'] as Map<String, dynamic>? ?? const {};
     for (final runtimeDevices in devicesByRuntime.values) {

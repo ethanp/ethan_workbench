@@ -48,8 +48,8 @@ void main() {
       File(path.join(root.path, 'lib', 'c.dart'))
           .writeAsStringSync('class C {}\n');
 
-      final current = await _readGitState(root);
-      expect(await current.pathsToReblameSince(analyzed, gitRoot: root.path), {
+      final currentGitState = await _readGitState(root);
+      expect(await currentGitState.pathsToReblameSince(analyzed, gitRoot: root.path), {
         'lib/a.dart',
         'lib/c.dart',
       });
@@ -61,9 +61,9 @@ void main() {
     final analyzed = await _readGitState(root);
     await _git(root, ['commit', '--amend', '-m', 'reworded']);
 
-    final current = await _readGitState(root);
+    final currentGitState = await _readGitState(root);
     expect(
-      await current.pathsToReblameSince(analyzed, gitRoot: root.path),
+      await currentGitState.pathsToReblameSince(analyzed, gitRoot: root.path),
       isNull,
     );
   });

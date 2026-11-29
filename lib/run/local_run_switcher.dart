@@ -1,9 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../deploy/deploy_platform.dart';
 import '../ui/workbench_domain_appearance.dart';
-import 'flutter_run_device.dart';
 import 'local_run_key.dart';
 import 'local_run_state.dart';
 
@@ -12,7 +10,6 @@ class const LocalRunSwitcher({
   required final List<LocalRunState> sessions,
   required final LocalRunKey? selectedRunKey,
   required final ValueChanged<LocalRunKey> onSessionSelected,
-  final VoidCallback? onDismiss,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -27,10 +24,8 @@ class const LocalRunSwitcher({
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _sectionHeader(),
-          const SizedBox(height: ELayout.spaceSm),
           for (var index = 0; index < sessions.length; index++) ...[
-            if (index > 0) const SizedBox(height: ELayout.spaceSm),
+            if (index > 0) ELayout.vSpace.sm,
             _RunningAppTile(
               runState: sessions[index],
               selected: sessions[index].runKey == selectedRunKey,
@@ -39,22 +34,6 @@ class const LocalRunSwitcher({
           ],
         ],
       ),
-    );
-  }
-
-  Widget _sectionHeader() {
-    return Row(
-      children: [
-        Expanded(child: Text('Running', style: EText.cardTitle)),
-        if (onDismiss != null)
-          IconButton(
-            tooltip: 'Close',
-            onPressed: onDismiss,
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close_rounded, size: 18),
-            color: EColors.textMuted,
-          ),
-      ],
     );
   }
 }
@@ -67,50 +46,68 @@ class const _RunningAppTile({
   @override
   Widget build(BuildContext context) {
     final runKey = runState.runKey;
-    return ESurface(
+    final Color statusColor = runState.status.chipTone.foreground;
+    return InkWell(
       key: runKey == null ? null : ValueKey(runKey.fileName),
-      kind: ESurfaceKind.tinted,
-      accent: _devicePlatform.accent,
-      onActivated: selected || runKey == null ? null : () => onSelected(runKey),
-      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
-      child: Row(
-        children: [
-          Icon(_devicePlatform.icon, size: 12, color: _devicePlatform.accent),
-          const SizedBox(width: ELayout.spaceSm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  runState.projectAndDeviceLabel,
-                  style: EText.label.medium.copyWith(
-                    color: EColors.textPrimary,
-                    letterSpacing: 0.2,
+      onTap: selected || runKey == null ? null : () => onSelected(runKey),
+      borderRadius: ELayout.borderRadiusSm,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0x0DFFFFFF) : null,
+          borderRadius: ELayout.borderRadiusSm,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                color: statusColor,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: statusColor.withValues(alpha: 0.7),
+                    blurRadius: 6,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  runState.status.chipLabel,
-                  style: EText.caption.copyWith(fontSize: ELayout.typeSize(11)),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (selected)
-            Icon(Icons.check_rounded, size: 16, color: _devicePlatform.accent),
-        ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      runState.projectName ?? 'App',
+                      style: EText.label.medium.copyWith(
+                        color: EColors.textPrimary,
+                        fontSize: ELayout.typeSize(15),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (runState.deviceLabel != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      runState.deviceLabel!,
+                      style: EText.caption.copyWith(color: EColors.textMuted),
+                      maxLines: 1,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              runState.status.chipLabel,
+              style: EText.caption.copyWith(color: statusColor),
+              maxLines: 1,
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  DeployPlatform get _devicePlatform {
-    if (runState.deviceKey == FlutterRunDevice.macos.key) {
-      return DeployPlatform.macos;
-    }
-    return DeployPlatform.ios;
   }
 }

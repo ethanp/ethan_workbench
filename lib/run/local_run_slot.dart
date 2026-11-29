@@ -148,13 +148,13 @@ class LocalRunSlot({
   }
 
   @override
-  Future<void> hotReload() async {
+  Future<void> reload() async {
     _console.clearFlutterException();
     await _sendKeyCommand('r');
   }
 
   @override
-  Future<void> hotRestart() async {
+  Future<void> restart() async {
     _console.clearFlutterException();
     final int logLengthBeforeRestart = _runProgress.current.log.length;
     await _sendKeyCommand('R');
@@ -258,7 +258,7 @@ class LocalRunSlot({
     }
   }
 
-  /// A full restart prints a new VM service URI; follow it.
+  /// A rebuild prints a new VM service URI; follow it.
   Future<void> _reconnectInfoLogs() async {
     await _stopInfoLogs();
     await _streamInfoLogs();
@@ -274,7 +274,7 @@ class LocalRunSlot({
   }
 
   @override
-  Future<void> fullRestart() async {
+  Future<void> rebuild() async {
     _console.clearFlutterException();
     final projectId = _runProgress.current.projectId;
     final projectName = _runProgress.current.projectName;
@@ -313,7 +313,7 @@ class LocalRunSlot({
         device: device,
       );
     } catch (error) {
-      _runProgress.appendLog('Full restart failed: $error\n');
+      _runProgress.appendLog('Rebuild failed: $error\n');
       if (!_runProgress.isActive) {
         _runProgress.emit(
           _runProgress.current.copyWith(
