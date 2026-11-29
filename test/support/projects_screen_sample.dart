@@ -224,6 +224,7 @@ class SampleCheckouts(final Directory flutterRoot) {
 DeployTrigger sampleDeployTrigger(
   List<WorkbenchProject> projects, {
   DeployJob? activeJob,
+  List<DeployRunRecord> deployHistory = const [],
 }) {
   return DeployTrigger(
     showLineAgeAnalysis: true,
@@ -239,7 +240,7 @@ DeployTrigger sampleDeployTrigger(
       throw UnimplementedError();
     },
     fetchActiveJob: () async => activeJob,
-    listDeployHistory: () async => const <DeployRunRecord>[],
+    listDeployHistory: () async => deployHistory,
     fetchDeployQueue: () async => const DeployQueue(),
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

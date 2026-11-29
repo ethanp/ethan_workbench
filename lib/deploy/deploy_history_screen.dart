@@ -218,6 +218,9 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     );
   }
 
+  /// Name and elapsed time on the first line; platform, when, and the status
+  /// chip on the second. Nothing truncates: the name shrinks to fit, and the
+  /// second line wraps when the text size is large.
   Widget _runRow(DeployRunRecord run) {
     return ESurface(
       kind: ESurfaceKind.row,
@@ -232,46 +235,51 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  run.projectName,
-                  style: EText.projectName,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                _projectNameAndElapsed(run),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(
-                      run.platform.icon,
-                      color: run.platform.accent,
-                      size: 14,
-                    ),
-                    ELayout.hSpace.sm,
-                    Flexible(
-                      child: Text(
-                        _runSubtitle(run),
-                        style: EText.caption,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
+                _platformWhenAndStatus(run),
               ],
             ),
           ),
-          ELayout.hSpace.md,
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              EStatusChip(
-                label: run.status.pillLabel,
-                tone: run.status.statusTone,
-              ),
-              const SizedBox(height: 6),
-              Text(run.elapsed.formattedElapsed, style: EText.caption),
-            ],
-          ),
         ],
       ),
+    );
+  }
+
+  Widget _projectNameAndElapsed(DeployRunRecord run) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(run.projectName, style: EText.projectName, maxLines: 1),
+          ),
+        ),
+        ELayout.hSpace.md,
+        Text(run.elapsed.formattedElapsed, style: EText.caption),
+      ],
+    );
+  }
+
+  Widget _platformWhenAndStatus(DeployRunRecord run) {
+    return Wrap(
+      spacing: ELayout.spaceMd,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(run.platform.icon, color: run.platform.accent, size: 14),
+            ELayout.hSpace.sm,
+            Text(_runSubtitle(run), style: EText.caption, maxLines: 1),
+          ],
+        ),
+        EStatusChip(label: run.status.pillLabel, tone: run.status.statusTone),
+      ],
     );
   }
 

@@ -10,6 +10,9 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// The text size the meSim simulator is set to.
+const _meSimTextScaler = TextScaler.linear(1.235);
+
 void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
 
@@ -64,12 +67,17 @@ void main() {
       );
 
   testWidgets('no row text truncates at any window width', (tester) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (var windowWidth = 1600.0; windowWidth >= 340; windowWidth -= 25) {
-      await tester.binding.setSurfaceSize(Size(windowWidth, 500));
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    for (var windowWidth = 1600.0; windowWidth >= 360; windowWidth -= 25) {
+      tester.view.physicalSize = Size(windowWidth, 500) * 3;
       await tester.pumpWidget(
         MaterialApp(
           theme: ETheme.material3Dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
+            child: child!,
+          ),
           home: Scaffold(
             body: Column(
               children: [
