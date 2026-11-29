@@ -34,6 +34,8 @@ class LineAgeCache._() extends ChangeNotifier {
     void Function(LineAgeProgress)? onProgress,
   )?
   _analyzeOverride;
+  Future<ProjectSourceGitState> Function(ProjectSource projectSource)?
+  _readGitStateOverride;
 
   /// Loads cached reports from disk once per process (no-op if already loaded).
   Future<void> ensureLoaded() {
@@ -48,8 +50,11 @@ class LineAgeCache._() extends ChangeNotifier {
       void Function(LineAgeProgress)? onProgress,
     )?
     analyzeOverride,
+    Future<ProjectSourceGitState> Function(ProjectSource projectSource)?
+    readGitStateOverride,
   }) {
     _entries.clear();
+    _readGitStateOverride = readGitStateOverride;
     _inFlight.clear();
     _loadFuture = null;
     _analyzeOverride = analyzeOverride;
@@ -120,7 +125,10 @@ class LineAgeCache._() extends ChangeNotifier {
     var flight = _inFlight[normalizedRoot];
     if (flight == null) {
       final projectSource = ProjectSource.at(normalizedRoot);
-      final gitState = await ProjectSourceGitState.read(projectSource);
+      final readGitStateOverride = _readGitStateOverride;
+      final gitState = readGitStateOverride != null
+          ? await readGitStateOverride(projectSource)
+          : await ProjectSourceGitState.read(projectSource);
       final previous = _entries[normalizedRoot];
       if (previous != null && previous.gitState == gitState) {
         return previous.report;

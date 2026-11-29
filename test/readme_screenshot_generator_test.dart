@@ -15,11 +15,6 @@ void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
 
   testWidgets('writes projects homescreen for README', (tester) async {
-    final GoldenFileComparator exactComparator = goldenFileComparator;
-    goldenFileComparator = ToleratingRealGitTimingComparator(
-      exactComparator as LocalFileComparator,
-    );
-    addTearDown(() => goldenFileComparator = exactComparator);
     await tester.binding.setSurfaceSize(_desktopSize);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -76,15 +71,11 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    await letGitRecountsFinish(tester);
-    // Finish the layout animations that the recounts started, so the capture
-    // does not depend on how far real time moved them.
+    // Finish the layout animations the screen load started.
     await tester.pump(const Duration(seconds: 2));
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('../screenshots/projects.png'),
     );
-    // The golden comparison runs in real time, so recounts move on during it.
-    await letGitRecountsFinish(tester);
   });
 }

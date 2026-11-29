@@ -415,10 +415,12 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
       message: title,
       child: InkWell(
         onTap: enabled ? onActivated : null,
-        child: Container(
+        child: Stack(
           alignment: Alignment.center,
-          decoration: tinted
-              ? BoxDecoration(
+          children: [
+            if (tinted)
+              Positioned.fill(
+                child: EDitheredGradient(
                   gradient: LinearGradient(
                     colors: [
                       accent.withValues(alpha: 0.30),
@@ -427,27 +429,28 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                )
-              : null,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 15, color: accent),
-              if (showLabel) ...[
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: EText.label.small.copyWith(
-                      color: EColors.textSecondary,
+                ),
+              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 15, color: accent),
+                if (showLabel) ...[
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: EText.label.small.copyWith(
+                        color: EColors.textSecondary,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -42,11 +42,6 @@ void main() {
   testWidgets('projects screen fits the meSim screen without cutting off text', (
     tester,
   ) async {
-    final GoldenFileComparator exactComparator = goldenFileComparator;
-    goldenFileComparator = ToleratingRealGitTimingComparator(
-      exactComparator as LocalFileComparator,
-    );
-    addTearDown(() => goldenFileComparator = exactComparator);
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = _meSimScreenSize * 3;
     addTearDown(tester.view.reset);
@@ -84,7 +79,6 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    await letGitRecountsFinish(tester);
     await tester.pump(const Duration(seconds: 2));
     expect(tester.takeException(), isNull);
     final List<String> truncated = [
@@ -98,6 +92,5 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('../screenshots/projects-iphone14promax.png'),
     );
-    await letGitRecountsFinish(tester);
   });
 }

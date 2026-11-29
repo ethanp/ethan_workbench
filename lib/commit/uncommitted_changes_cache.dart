@@ -16,9 +16,22 @@ class UncommittedChangesCache._() extends ChangeNotifier {
 
   final Map<String, UncommittedChangeCounts> _countsByFolder = {};
 
-  /// Test hook.
-  void resetForTest() {
+  Future<UncommittedChangeCounts> Function(
+    String gitRoot, {
+    String? withinFolder,
+  })?
+  _countChangesOverride;
+
+  /// Test hook. With [countChangesOverride], recounts never start git.
+  void resetForTest({
+    Future<UncommittedChangeCounts> Function(
+      String gitRoot, {
+      String? withinFolder,
+    })?
+    countChangesOverride,
+  }) {
     _countsByFolder.clear();
+    _countChangesOverride = countChangesOverride;
   }
 
   /// Counts for the whole repo that holds [folderPath].
@@ -69,12 +82,16 @@ class UncommittedChangesCache._() extends ChangeNotifier {
   }
 
   Future<void> _refreshFolder(String folder, {required String gitRoot}) async {
+    final String? withinFolder = folder == gitRoot
+        ? null
+        : path.relative(folder, from: gitRoot);
     try {
-      _countsByFolder[folder] = await GitWorkingTree.at(gitRoot).changeCounts(
-        withinFolder: folder == gitRoot
-            ? null
-            : path.relative(folder, from: gitRoot),
-      );
+      final countChangesOverride = _countChangesOverride;
+      _countsByFolder[folder] = countChangesOverride != null
+          ? await countChangesOverride(gitRoot, withinFolder: withinFolder)
+          : await GitWorkingTree.at(
+              gitRoot,
+            ).changeCounts(withinFolder: withinFolder);
     } catch (error, stackTrace) {
       _log.warn('Uncommitted counts failed for $folder', error, stackTrace);
     }

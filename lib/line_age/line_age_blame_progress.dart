@@ -160,18 +160,16 @@ class const _LineAgeCapsuleTrack({
             child: FractionallySizedBox(
               widthFactor: fraction.clamp(0.0, 1.0),
               heightFactor: 1,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    colors: [
-                      accent.withValues(alpha: 0.78),
-                      accent,
-                      Color.lerp(accent, Colors.white, 0.22)!,
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
+              child: EDitheredGradient(
+                gradient: LinearGradient(
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
+                  colors: [
+                    accent.withValues(alpha: 0.78),
+                    accent,
+                    Color.lerp(accent, Colors.white, 0.22)!,
+                  ],
+                  stops: const [0.0, 0.55, 1.0],
                 ),
               ),
             ),

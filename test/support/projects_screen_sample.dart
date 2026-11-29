@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
 import 'package:ethan_workbench/commit/uncommitted_changes_cache.dart';
 import 'package:ethan_workbench/deploy/deploy_job.dart';
 import 'package:ethan_workbench/deploy/deploy.dart';
@@ -20,46 +20,7 @@ import 'package:ethan_workbench/run/local_run_controls.dart';
 import 'package:ethan_workbench/run/local_run_key.dart';
 import 'package:ethan_workbench/run/local_run_registry.dart';
 import 'package:ethan_workbench/run/local_run_state.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-
-/// Sub-pixel layout shifts between runs move under 1% of the pixels, because
-/// the screen recounts uncommitted changes with real git processes. A real
-/// regression moves far more than that.
-class ToleratingRealGitTimingComparator(LocalFileComparator exactComparator)
-    extends LocalFileComparator {
-  this
-    : super(
-        exactComparator.basedir.resolve(
-          'readme_screenshot_generator_test.dart',
-        ),
-      );
-
-  static const _maxDiffFraction = 0.02;
-
-  @override
-  Future<bool> compare(Uint8List imageBytes, Uri golden) async {
-    final ComparisonResult result = await GoldenFileComparator.compareLists(
-      imageBytes,
-      await getGoldenBytes(golden),
-    );
-    return result.passed || result.diffPercent <= _maxDiffFraction;
-  }
-}
-
-/// The screen recounts uncommitted changes with real git processes. Each git
-/// step waits on a fake-clock timer, then on the real process: alternate the
-/// two until no step is left behind the fake clock.
-Future<void> letGitRecountsFinish(WidgetTester tester) async {
-  for (var settleRound = 0; settleRound < 20; settleRound++) {
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    // A bare pump() never moves the fake clock, so the zero-length timer
-    // that starts each git process would stay queued.
-    await tester.pump(Duration.zero);
-  }
-}
 
 /// Lines an app's working tree adds and removes versus HEAD.
 class const UncommittedEdit({
@@ -67,9 +28,10 @@ class const UncommittedEdit({
   required final int removed,
 });
 
-/// Real git checkouts on disk, since repo groups and SOURCE read them:
-/// four apps with a repo each, plus two apps sharing one monorepo.
-/// Uncommitted edits and Line age totals are seeded so SOURCE shows numbers.
+/// Fixture checkouts: a `.git` folder marks each repo root, since repo groups
+/// and SOURCE find roots on disk. Four apps with a repo each, plus two apps
+/// sharing one monorepo. No git process runs: uncommitted +/- counts and Line
+/// age totals are stubbed fixed values, so SOURCE shows numbers.
 class SampleCheckouts(final Directory flutterRoot) {
   static const _singleRepoApps = [
     'book_track',
@@ -79,11 +41,12 @@ class SampleCheckouts(final Directory flutterRoot) {
   ];
   static const _monorepoApps = ['ios_app', 'macos_app'];
 
-  static const _uncommittedEdits = {
+  static const _uncommittedEditsByFolder = {
     'book_track': UncommittedEdit(added: 12, removed: 3),
     'spend_trends': UncommittedEdit(added: 48, removed: 20),
-    'ios_app': UncommittedEdit(added: 31, removed: 7),
-    'macos_app': UncommittedEdit(added: 6, removed: 2),
+    'monorepo/apps/ios_app': UncommittedEdit(added: 31, removed: 7),
+    'monorepo/apps/macos_app': UncommittedEdit(added: 6, removed: 2),
+    'monorepo': UncommittedEdit(added: 37, removed: 9),
   };
   static const _lineAgeTotalByRepo = {
     'book_track': 10800,
@@ -102,31 +65,30 @@ class SampleCheckouts(final Directory flutterRoot) {
         ),
       )..createSync(),
     );
-    for (final appName in _singleRepoApps) {
-      await checkouts._initRepo(appName, appFolders: ['.']);
-      await checkouts._editUncommitted(appName, appFolder: appName);
+    for (final repoName in _lineAgeTotalByRepo.keys) {
+      Directory(
+        path.join(checkouts.flutterRoot.path, repoName, '.git'),
+      ).createSync(recursive: true);
     }
-    await checkouts._initRepo(
-      'monorepo',
-      appFolders: _monorepoApps.mapL((appName) => 'apps/$appName'),
-    );
     for (final appName in _monorepoApps) {
-      await checkouts._editUncommitted(
-        appName,
-        appFolder: path.join('monorepo', 'apps', appName),
-      );
+      Directory(
+        path.join(checkouts.flutterRoot.path, 'monorepo', 'apps', appName),
+      ).createSync(recursive: true);
     }
-    LineAgeCache.instance.resetForTest();
+    const stubbedGitState = ProjectSourceGitState(
+      headCommit: null,
+      headCommittedAt: null,
+      uncommittedFileStamps: {},
+    );
+    LineAgeCache.instance.resetForTest(
+      readGitStateOverride: (projectSource) async => stubbedGitState,
+    );
     for (final MapEntry(key: repoName, value: totalLines)
         in _lineAgeTotalByRepo.entries) {
       LineAgeCache.instance.put(
         gitRoot: path.join(checkouts.flutterRoot.path, repoName),
         measured: MeasuredLineAge(
-          gitState: const ProjectSourceGitState(
-            headCommit: null,
-            headCommittedAt: null,
-            uncommittedFileStamps: {},
-          ),
+          gitState: stubbedGitState,
           report: LineAgeReport(
             repoName: repoName,
             months: const [],
@@ -137,7 +99,23 @@ class SampleCheckouts(final Directory flutterRoot) {
         ),
       );
     }
-    UncommittedChangesCache.instance.resetForTest();
+    UncommittedChangesCache.instance.resetForTest(
+      countChangesOverride: (gitRoot, {withinFolder}) async {
+        final UncommittedEdit edit =
+            _uncommittedEditsByFolder[withinFolder == null
+                ? path.relative(gitRoot, from: checkouts.flutterRoot.path)
+                : path.join(
+                    path.relative(gitRoot, from: checkouts.flutterRoot.path),
+                    withinFolder,
+                  )] ??
+            const UncommittedEdit(added: 0, removed: 0);
+        return UncommittedChangeCounts(
+          added: edit.added,
+          removed: edit.removed,
+          isClean: !(edit.added > 0 || edit.removed > 0),
+        );
+      },
+    );
     await UncommittedChangesCache.instance.refreshAll(
       checkouts.projects.map((project) => project.path),
     );
@@ -168,57 +146,6 @@ class SampleCheckouts(final Directory flutterRoot) {
     path: appPath,
     platforms: {DeployPlatform.macos, DeployPlatform.ios},
   );
-
-  /// Each app folder starts with 40 committed lines in `lib/main.dart`.
-  Future<void> _initRepo(
-    String repoName, {
-    required List<String> appFolders,
-  }) async {
-    final repo = Directory(path.join(flutterRoot.path, repoName))..createSync();
-    await _git(repo, ['init', '-b', 'main']);
-    await _git(repo, ['config', 'user.email', 'readme@example.com']);
-    await _git(repo, ['config', 'user.name', 'README']);
-    for (final appFolder in appFolders) {
-      File(path.join(repo.path, appFolder, 'lib', 'main.dart'))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(_numberedLines('committed', 40));
-    }
-    await _git(repo, ['add', '.']);
-    await _git(repo, ['commit', '-m', 'init']);
-  }
-
-  /// Replaces the first removed lines of `lib/main.dart` and adds the rest.
-  Future<void> _editUncommitted(
-    String appName, {
-    required String appFolder,
-  }) async {
-    final UncommittedEdit? edit = _uncommittedEdits[appName];
-    if (edit == null) return;
-    File(path.join(flutterRoot.path, appFolder, 'lib', 'main.dart'))
-        .writeAsStringSync(
-          _numberedLines('edited', edit.added) +
-              _numberedLines(
-                'committed',
-                40,
-              ).split('\n').skip(edit.removed).join('\n'),
-        );
-  }
-
-  String _numberedLines(String label, int count) => [
-    for (var lineNumber = 0; lineNumber < count; lineNumber++)
-      '// $label $lineNumber\n',
-  ].join();
-
-  Future<void> _git(Directory repo, List<String> args) async {
-    final ProcessResult process = await Process.run(
-      'git',
-      args,
-      workingDirectory: repo.path,
-    );
-    if (process.exitCode != 0) {
-      throw StateError('git ${args.join(' ')}: ${process.stderr}');
-    }
-  }
 }
 
 DeployTrigger sampleDeployTrigger(
