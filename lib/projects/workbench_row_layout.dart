@@ -14,8 +14,11 @@ abstract final class WorkbenchRowLayout() {
   static const runTileFloor = 52.0;
 
   /// Fits `🚀 iPhone  12h ago  [Changed]` on one line.
+  /// The narrowest deploy cell is its icon and the widest status chip, which
+  /// grows with the user's text size.
   static const deployWidth = 210.0;
-  static const deployFloor = 96.0;
+  static double deployFloorAt(double textScale) =>
+      8.0 * 2 + 18 + 6 + 64.0 * textScale;
 
   /// Fits `Commit  +1.2k / -502` on one line.
   static double get sourceWidth =>
@@ -55,14 +58,18 @@ class const WorkbenchRowColumns({
         )
       : 0;
 
-  WorkbenchRowSlotWidths widthsFor(double maxWidth, {required bool compact}) =>
-      WorkbenchRowSlotWidths.allocate(
-        maxWidth: maxWidth,
-        runDeviceCount: runDeviceCount,
-        platformCount: platforms.length,
-        compact: compact,
-        showSource: showSource,
-      );
+  WorkbenchRowSlotWidths widthsFor(
+    double maxWidth, {
+    required bool compact,
+    required double textScale,
+  }) => WorkbenchRowSlotWidths.allocate(
+    maxWidth: maxWidth,
+    textScale: textScale,
+    runDeviceCount: runDeviceCount,
+    platformCount: platforms.length,
+    compact: compact,
+    showSource: showSource,
+  );
 
   /// Width at which every slot sits at its preferred width; further width is
   /// blank inside the row (list padding is not included).
@@ -100,6 +107,7 @@ class const WorkbenchRowSlotWidths({
     required int platformCount,
     required bool compact,
     required bool showSource,
+    double textScale = 1.0,
   }) {
     const hidden = WorkbenchRowSlotWidths(
       identity: 0,
@@ -124,7 +132,9 @@ class const WorkbenchRowSlotWidths({
         runDeviceCount: runDeviceCount,
         tile: WorkbenchRowLayout.runTileFloor,
       ),
-      deploy: platformCount > 0 ? WorkbenchRowLayout.deployFloor : 0,
+      deploy: platformCount > 0
+          ? WorkbenchRowLayout.deployFloorAt(textScale)
+          : 0,
       source: preferred.source,
     );
     for (final double source in {preferred.source, 0.0}) {

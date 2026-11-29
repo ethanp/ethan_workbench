@@ -27,6 +27,17 @@ void main() {
       'lib/services/repositories',
     );
     expect(
+      LineAgeDirectoryGroups.keyForFile('test/ui/trends/a_test.dart'),
+      'test',
+    );
+    expect(LineAgeDirectoryGroups.keyForFile('test/a_test.dart'), 'test');
+    expect(
+      LineAgeDirectoryGroups.keyForFile(
+        'apps/music_listen/test/ui/a_test.dart',
+      ),
+      'apps/music_listen/test',
+    );
+    expect(
       LineAgeDirectoryGroups.keyForFile('apps/music_listen/lib/main.dart'),
       'apps/music_listen/lib',
     );
@@ -40,7 +51,7 @@ void main() {
     'legend keeps top directories distinct and folds the rest into other',
     () {
       final files = <String, int>{
-        for (var index = 0; index < 14; index++)
+        for (var index = 0; index < 24; index++)
           'pkg$index/lib/a.dart': 100 - index,
       };
       final report = LineAgeReport(
@@ -61,10 +72,10 @@ void main() {
       );
 
       final legend = LineAgeDirectoryGroups.legendFor(report);
-      expect(legend.orderedKeys.length, 11); // 10 + other
+      expect(legend.orderedKeys.length, 21); // 20 + other
       expect(legend.orderedKeys.last, LineAgeDirectoryGroups.otherKey);
       expect(
-        legend.resolveKey('pkg12/lib/a.dart'),
+        legend.resolveKey('pkg22/lib/a.dart'),
         LineAgeDirectoryGroups.otherKey,
       );
       expect(legend.colorForKey('pkg0/lib'), isNot(const Color(0xFF64748B)));

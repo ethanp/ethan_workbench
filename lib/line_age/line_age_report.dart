@@ -62,6 +62,17 @@ class const LineAgeMonth({
     return _shortMonthNames[number - 1];
   }
 
+  /// Axis tick that adds the two-digit year unless the month is in the
+  /// current year (`Feb` this year, `Feb '25` before it).
+  String get shortMonthNameOmittingCurrentYear {
+    final monthYear = year;
+    if (monthYear == null || monthYear == clock.now().year) {
+      return shortMonthName;
+    }
+    final twoDigitYear = (monthYear % 100).toString().padLeft(2, '0');
+    return "$shortMonthName '$twoDigitYear";
+  }
+
   bool get isEmpty => totalLines == 0;
 
   factory empty(String month) =>

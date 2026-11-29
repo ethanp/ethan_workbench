@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
@@ -22,7 +23,8 @@ abstract class const RepoSharePane({
 }) extends LineAgeHistogramPane {
   this : super(scale: wholeScale);
 
-  static const wholeScale = NiceValueScale(
+  static const wholeScale = EChartValueScale(
+    min: 0,
     max: 1,
     ticks: [0, 0.25, 0.5, 0.75, 1],
   );

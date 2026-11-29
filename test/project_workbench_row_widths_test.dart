@@ -65,7 +65,7 @@ void main() {
 
   testWidgets('no row text truncates at any window width', (tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    for (var windowWidth = 1600.0; windowWidth >= 700; windowWidth -= 25) {
+    for (var windowWidth = 1600.0; windowWidth >= 340; windowWidth -= 25) {
       await tester.binding.setSurfaceSize(Size(windowWidth, 500));
       await tester.pumpWidget(
         MaterialApp(

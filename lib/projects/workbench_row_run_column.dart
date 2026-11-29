@@ -66,7 +66,7 @@ class const WorkbenchRowRunColumn({
       icon: runDevice.icon,
       title: runDevice.runTileLabel,
       accent: EColors.textMuted,
-      detail: 'No ${platform.label} target',
+      detail: 'No target',
       condensedLabel: runDevice.runTileShortLabel,
       onActivated: null,
     );

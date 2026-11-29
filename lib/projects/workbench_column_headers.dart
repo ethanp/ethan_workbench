@@ -36,6 +36,7 @@ class const WorkbenchColumnHeaders({
           final WorkbenchRowSlotWidths widths = columns.widthsFor(
             constraints.maxWidth,
             compact: compact,
+            textScale: MediaQuery.textScalerOf(context).scale(1),
           );
           final headers = <Widget>[];
           void addHeader(

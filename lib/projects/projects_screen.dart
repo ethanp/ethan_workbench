@@ -534,8 +534,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     height: 1.1,
   );
 
-  /// The first of [captions] (longest first) that fits [width]; the last
-  /// one otherwise.
+  /// The first of [captions] (longest first) that fits [width]; none at all
+  /// when even the shortest would truncate.
   String _longestCaptionThatFits(
     BuildContext context, {
     required double width,
@@ -547,7 +547,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         return caption;
       }
     }
-    return captions.last;
+    return '';
   }
 
   Widget _body() {

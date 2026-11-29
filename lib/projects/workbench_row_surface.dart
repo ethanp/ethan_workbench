@@ -38,7 +38,11 @@ class const WorkbenchRowSurface({
       ),
       child: LayoutBuilder(
         builder: (context, constraints) => _identityBesideWells(
-          columns.widthsFor(constraints.maxWidth, compact: compact),
+          columns.widthsFor(
+            constraints.maxWidth,
+            compact: compact,
+            textScale: MediaQuery.textScalerOf(context).scale(1),
+          ),
           columnGap: compact
               ? WorkbenchRowLayout.compactColumnGap
               : WorkbenchRowLayout.columnGap,

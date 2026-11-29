@@ -152,7 +152,7 @@ class const _Cell({required final EActionClusterCell cell})
                   _DenseFusedWellSizing.twoLineMinHeight;
               if (constraints.maxWidth <
                   _widthForFullText(context, twoLines: twoLines)) {
-                return _iconAndCondensedLabel();
+                return _iconAndCondensedLabel(context, cellWidth: constraints.maxWidth);
               }
               return Padding(
                 padding: const EdgeInsets.symmetric(
@@ -248,7 +248,7 @@ class const _Cell({required final EActionClusterCell cell})
             textWidth;
     final bool detailFits =
         _detailSpan.laidOutWidthIn(context, style: _detailStyle) <= textWidth;
-    final bool showsText = titleFits || detailFits || status == null;
+    final bool showsText = titleFits || detailFits;
     return Row(
       children: [
         _leading,
@@ -336,7 +336,26 @@ class const _Cell({required final EActionClusterCell cell})
     );
   }
 
-  Widget _iconAndCondensedLabel() {
+  /// The icon alone when even the condensed label would not fit; the
+  /// tooltip still names the target. A live cell's stop control replaces its
+  /// icon, so without the label it keeps the target icon beside the stop.
+  Widget _iconAndCondensedLabel(
+    BuildContext context, {
+    required double cellWidth,
+  }) {
+    final String? condensedLabel = cell.condensedLabel;
+    final TextStyle condensedStyle = _titleStyle.copyWith(
+      fontSize: ELayout.typeSize(11),
+      color: cell.statusTone?.foreground ?? _titleColor,
+    );
+    const double labelGap = 3;
+    final bool labelFits =
+        condensedLabel != null &&
+        condensedLabel.laidOutWidthIn(context, condensedStyle) <=
+            cellWidth -
+                _DenseFusedWellSizing.condensedPadH * 2 -
+                _DenseFusedWellSizing.leadingWidth -
+                labelGap;
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: _DenseFusedWellSizing.condensedPadH,
@@ -344,20 +363,16 @@ class const _Cell({required final EActionClusterCell cell})
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _leading,
-          if (cell.condensedLabel != null) ...[
-            const SizedBox(width: 3),
-            Flexible(
-              child: Text(
-                cell.condensedLabel!,
-                style: _titleStyle.copyWith(
-                  fontSize: ELayout.typeSize(11),
-                  color: cell.statusTone?.foreground ?? _titleColor,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+          if (cell.liveControl != null && !labelFits)
+            Icon(
+              cell.icon,
+              size: _DenseFusedWellSizing.iconSize,
+              color: _titleColor,
             ),
+          _leading,
+          if (labelFits) ...[
+            const SizedBox(width: labelGap),
+            Text(condensedLabel, style: condensedStyle, maxLines: 1),
           ],
         ],
       ),

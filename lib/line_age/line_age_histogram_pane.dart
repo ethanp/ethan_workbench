@@ -1,5 +1,4 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
 import 'line_age_histogram_emphasis.dart';
@@ -13,7 +12,7 @@ abstract class const LineAgeHistogramPane({
   required final LineAgeReport report,
   required final LineAgeHistogramGeometry geometry,
   required final LineAgeMonthColumns columns,
-  required final NiceValueScale scale,
+  required final EChartValueScale scale,
   required final LineAgeHistogramEmphasis emphasis,
 }) {
   Rect get plot;
@@ -93,7 +92,7 @@ abstract class const LineAgeHistogramPane({
       final hovered = emphasis.isHovered(month.month);
       final label = TextPainter(
         text: TextSpan(
-          text: month.shortMonthName,
+          text: month.shortMonthNameOmittingCurrentYear,
           style: TextStyle(
             color: selected || hovered
                 ? EColors.textPrimary

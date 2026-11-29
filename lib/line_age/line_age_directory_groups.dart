@@ -7,10 +7,11 @@ import 'line_age_report.dart';
 ///
 /// Uses the file's parent path, capped at three segments so feature and
 /// service folders stay distinct (`lib/features/cardio`, `lib/services/repositories`)
-/// without exploding into one color per leaf folder.
+/// without exploding into one color per leaf folder. The top-level `test/`
+/// folder is the exception: all of it is one bucket, `test`.
 abstract final class LineAgeDirectoryGroups() {
   static const otherKey = 'other directories';
-  static const maxDistinctDirectories = 10;
+  static const maxDistinctDirectories = 20;
 
   static const palette = <Color>[
     WorkbenchActionAccents.lineAge,
@@ -23,6 +24,16 @@ abstract final class LineAgeDirectoryGroups() {
     Color(0xFFFB923C),
     Color(0xFF22D3EE),
     Color(0xFFE879F9),
+    Color(0xFFA3E635),
+    Color(0xFFEF4444),
+    Color(0xFF38BDF8),
+    Color(0xFFFDE68A),
+    Color(0xFFC084FC),
+    Color(0xFF14B8A6),
+    Color(0xFFFCA5A1),
+    Color(0xFF84CC16),
+    Color(0xFFD97706),
+    Color(0xFF93C5FD),
   ];
 
   static const otherColor = Color(0xFF64748B);
@@ -34,6 +45,7 @@ abstract final class LineAgeDirectoryGroups() {
     if (slash <= 0) return '(repo root)';
     final dir = normalized.substring(0, slash);
     final segments = dir.split('/');
+    if (segments.first == 'test') return 'test';
     if (segments.length <= 3) return dir;
     return '${segments[0]}/${segments[1]}/${segments[2]}';
   }

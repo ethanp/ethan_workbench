@@ -130,7 +130,7 @@ void main() {
     expect(
       find.descendant(
         of: inRow('workouts', find.byType(WorkbenchRowDeployColumn)),
-        matching: find.byTooltip('Mac · No macOS target'),
+        matching: find.byTooltip('Mac · No target'),
       ),
       findsOneWidget,
     );

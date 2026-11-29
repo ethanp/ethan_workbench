@@ -67,7 +67,7 @@ class const WorkbenchRowDeployColumn({
       icon: platform.icon,
       actionName: platform.deployTargetLabel,
       accent: EColors.textMuted,
-      detail: 'No ${platform.label} target',
+      detail: 'No target',
       onActivated: null,
     );
   }
