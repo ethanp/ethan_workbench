@@ -9,7 +9,7 @@ import '../ui/workbench_domain_appearance.dart';
 import 'workbench_project.dart';
 
 /// DEPLOY column: a line per preferred platform, named by where the deploy
-/// installs (`iPhone`, `Mac`), with its status chip inside the line.
+/// installs (`iPhone`, `Mac`), with its status shown by tinting the line.
 class const WorkbenchRowDeployColumn({
   required final WorkbenchProject project,
   required final List<DeployPlatform> platforms,

@@ -26,10 +26,15 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
   static const queueOnlyWidth = 260.0;
   static const detailPaneMinWidth = 440.0;
   static const listMinWidth = 240.0;
+  static const collapsedRailWidth = 44.0;
 
   DeployJob? inlineJob;
   LocalRunControls? inlineRun;
   var runRailClosedByUser = false;
+
+  /// A rail shrunk to a slim edge strip; its deploy queue or run keeps going.
+  var runRailCollapsed = false;
+  var deployRailCollapsed = false;
 
   bool showSideRail({
     required bool compact,
@@ -41,10 +46,14 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
 
   double deployPaneMinWidth({required bool hasQueuePanelContent}) {
     if (!hasQueuePanelContent && inlineJob == null) return 0;
+    if (deployRailCollapsed) return collapsedRailWidth;
     return inlineJob != null ? detailPaneMinWidth : queueOnlyWidth;
   }
 
-  double get runPaneMinWidth => inlineRun == null ? 0 : detailPaneMinWidth;
+  double get runPaneMinWidth {
+    if (inlineRun == null) return 0;
+    return runRailCollapsed ? collapsedRailWidth : detailPaneMinWidth;
+  }
 
   HomescreenPaneWidths paneWidths({
     required double totalWidth,
@@ -71,16 +80,15 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
       0.0,
       totalWidth - saturatedListWidth - deployMin - runMin,
     );
-    if (deployMin > 0 && runMin > 0) {
-      return HomescreenPaneWidths(
-        deploy: deployMin + surplus / 2,
-        run: runMin + surplus / 2,
-      );
-    }
-    if (deployMin > 0) {
-      return HomescreenPaneWidths(deploy: deployMin + surplus, run: 0);
-    }
-    return HomescreenPaneWidths(deploy: 0, run: runMin + surplus);
+    // Collapsed rails stay at their strip width; the others share the surplus.
+    final bool deployGrows = deployMin > 0 && !deployRailCollapsed;
+    final bool runGrows = runMin > 0 && !runRailCollapsed;
+    final int growingRails = (deployGrows ? 1 : 0) + (runGrows ? 1 : 0);
+    final double share = growingRails == 0 ? 0 : surplus / growingRails;
+    return HomescreenPaneWidths(
+      deploy: deployMin + (deployGrows ? share : 0),
+      run: runMin + (runGrows ? share : 0),
+    );
   }
 
   void keepBuildLogOnNowJob(DeployJob? ongoing) {
@@ -91,6 +99,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
   }
 
   void showJobInSideRail(DeployJob job) {
+    deployRailCollapsed = false;
     inlineJob = job;
     onChanged();
   }
@@ -105,6 +114,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
     required DeployJob? ongoingDeploy,
   }) {
     runRailClosedByUser = false;
+    runRailCollapsed = false;
     inlineRun = controls;
     _closeFinishedDeployPane(ongoingDeploy);
     onChanged();
@@ -125,7 +135,28 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
 
   void closeInlineRun() {
     runRailClosedByUser = true;
+    runRailCollapsed = false;
     inlineRun = null;
+    onChanged();
+  }
+
+  void collapseRunRail() {
+    runRailCollapsed = true;
+    onChanged();
+  }
+
+  void collapseDeployRail() {
+    deployRailCollapsed = true;
+    onChanged();
+  }
+
+  void expandDeployRail() {
+    deployRailCollapsed = false;
+    onChanged();
+  }
+
+  void expandRunRail() {
+    runRailCollapsed = false;
     onChanged();
   }
 
@@ -186,6 +217,7 @@ class const HomescreenDeployPane({
   required final void Function(DeployJob job) onShowJob,
   required final VoidCallback onDismiss,
   required final VoidCallback onOpenOngoing,
+  required final VoidCallback onCollapse,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -205,6 +237,7 @@ class const HomescreenDeployPane({
               onRetryStarted: onShowJob,
             ),
       onDismissDetail: onDismiss,
+      onCollapse: onCollapse,
       onOpenOngoing: onOpenOngoing,
       onCancelOngoing: activeDeploy.cancelOngoing,
       onCancelWaiting: (jobId) => activeDeploy.cancelWaiting(jobId),
@@ -219,6 +252,7 @@ class const HomescreenRunPane({
   required final List<LocalRunState> sessions,
   required final void Function(LocalRunKey runKey) onSessionSelected,
   required final VoidCallback onDismiss,
+  required final VoidCallback onCollapse,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -226,6 +260,7 @@ class const HomescreenRunPane({
       title: 'Run',
       width: width,
       onDismiss: onDismiss,
+      onCollapse: onCollapse,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -242,6 +277,57 @@ class const HomescreenRunPane({
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A rail collapsed to an edge strip: tap anywhere on it to expand. The dot
+/// colors the rail's state, and [count] (when given) numbers what it holds.
+class const HomescreenCollapsedRail({
+  required final String title,
+  required final Color statusColor,
+  required final VoidCallback onExpand,
+  final int count = 0,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: HomescreenRailSelection.collapsedRailWidth,
+      child: ESurface(
+        kind: ESurfaceKind.panel,
+        borderRadius: BorderRadius.zero,
+        onActivated: onExpand,
+        child: Tooltip(
+          message: 'Expand $title',
+          child: Column(
+            children: [
+              const SizedBox(height: ELayout.spaceMd),
+              const Icon(
+                Icons.chevron_left_rounded,
+                size: 20,
+                color: EColors.textMuted,
+              ),
+              const SizedBox(height: ELayout.spaceMd),
+              Icon(Icons.circle, size: 8, color: statusColor),
+              if (count > 0) ...[
+                const SizedBox(height: ELayout.spaceSm),
+                Text(
+                  '$count',
+                  style: EText.mono.copyWith(
+                    color: EColors.accentGlow,
+                    fontSize: ELayout.typeSize(12),
+                  ),
+                ),
+              ],
+              const SizedBox(height: ELayout.spaceMd),
+              RotatedBox(
+                quarterTurns: 3,
+                child: Text(title, style: EText.sectionTitle),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -353,6 +353,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
             border: Border.all(color: const Color(0x14FFFFFF)),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _actionSegment(
                 accent: EColors.success,
@@ -397,8 +398,9 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     );
   }
 
-  Widget _segmentDivider() =>
-      Container(width: 1, height: 18, color: const Color(0x14FFFFFF));
+  Widget _segmentDivider() => Center(
+    child: Container(width: 1, height: 18, color: const Color(0x14FFFFFF)),
+  );
 
   /// [tinted] gives the segment a soft [accent] gradient wash: the primary
   /// action of the bar.

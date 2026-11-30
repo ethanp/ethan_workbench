@@ -5,8 +5,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_domain_appearance.dart';
-import 'deploy_checklist.dart';
 import 'deploy_job.dart';
+import 'restart_after_queue_tile.dart';
 
 /// Right-rail queue: active deploy + FIFO wait list (+ optional detail).
 ///
@@ -36,6 +36,9 @@ class const DeployQueuePanel({
   /// Closes [detail]; the rail header shows its close button only while
   /// [detail] is open.
   final VoidCallback? onDismissDetail,
+
+  /// Collapses the rail to an edge strip; its header shows the button when set.
+  final VoidCallback? onCollapse,
 
   /// Rail title when [detail] is open.
   final String detailTitle = 'Deploy',
@@ -70,6 +73,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
       title: widget.detail == null ? 'Queue' : widget.detailTitle,
       width: widget.width,
       onDismiss: widget.detail == null ? null : widget.onDismissDetail,
+      onCollapse: widget.onCollapse,
       child: widget.detail == null
           ? _queueList(shrinkWrap: false)
           : _queueAndDetailSplit(),
@@ -228,40 +232,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
       padding: EdgeInsets.only(
         top: widget.waiting.isEmpty ? 0 : ELayout.spaceSm,
       ),
-      child: ESurface(
-        kind: ESurfaceKind.tinted,
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.restart_alt_rounded,
-              size: 16,
-              color: EColors.accentGlow,
-            ),
-            ELayout.hSpace.sm,
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Restart after queue',
-                    style: EText.label.medium.copyWith(
-                      color: EColors.textPrimary,
-                      letterSpacing: 0.2,
-                    ),
-                  ),
-                  Text(
-                    'Daemon exits when idle',
-                    style: EText.caption.copyWith(
-                      fontSize: ELayout.typeSize(11),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: const RestartAfterQueueTile(),
     );
   }
 
@@ -348,7 +319,7 @@ class const _QueueJobTile({
   }
 
   Widget _titleAndStatus() {
-    final String? remainingCaption = _wrappingUpOrOverdueCaption(remaining);
+    final String? remainingCaption = job.timeLeftCaption(remaining);
     final String? statusCaption = remainingCaption ?? stageLabel;
     if (statusCaption == null) return _titleAndPlatform();
     return Column(
@@ -407,27 +378,5 @@ class const _QueueJobTile({
       icon: const Icon(Icons.close_rounded, size: 18),
       color: EColors.textMuted,
     );
-  }
-
-  String? _wrappingUpOrOverdueCaption(Duration? remaining) {
-    if (remaining == null) return null;
-    if (remaining > Duration.zero) {
-      return '~${DeployChecklist.formatElapsed(remaining)} left';
-    }
-    // Past the typical wall time — only call it "wrapping up" on late stages.
-    final stageId = _activeStageId(job);
-    if (stageId == 'installing' ||
-        stageId == 'recording' ||
-        stageId == 'done') {
-      return 'Wrapping up…';
-    }
-    return 'Taking longer than usual';
-  }
-
-  String? _activeStageId(DeployJob job) {
-    for (final item in job.checklist) {
-      if (item.status == DeployChecklistItemStatus.active) return item.id;
-    }
-    return null;
   }
 }

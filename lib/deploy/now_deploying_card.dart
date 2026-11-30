@@ -1,0 +1,246 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:clock/clock.dart';
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../projects/project_app_icon_tile.dart';
+import '../ui/workbench_domain_appearance.dart';
+import 'deploy_checklist.dart';
+import 'deploy_job.dart';
+
+/// The deploy running now: app, live elapsed time, a segment per deploy step,
+/// and the step it is on. Tapping opens the build log.
+class const NowDeployingCard({
+  super.key,
+  required final DeployJob job,
+  required final Uint8List? iconPngBytes,
+
+  /// Estimated time left vs typical successful runs; null without a baseline.
+  required final Duration? remaining,
+  required final VoidCallback onActivated,
+  required final VoidCallback onCancel,
+}) extends StatefulWidget {
+  @override
+  State<NowDeployingCard> createState() => _NowDeployingCardState();
+}
+
+class _NowDeployingCardState() extends State<NowDeployingCard> {
+  late final Timer _elapsedTicker;
+
+  @override
+  void initState() {
+    super.initState();
+    _elapsedTicker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => setState(() {}),
+    );
+  }
+
+  @override
+  void dispose() {
+    _elapsedTicker.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: ELayout.borderRadiusXl,
+        boxShadow: [
+          BoxShadow(
+            color: widget.job.platform.accent.withValues(alpha: 0.22),
+            blurRadius: 28,
+            spreadRadius: -4,
+          ),
+        ],
+      ),
+      child: ESurface(
+        kind: ESurfaceKind.tinted,
+        accent: widget.job.platform.accent,
+        borderRadius: ELayout.borderRadiusXl,
+        onActivated: widget.onActivated,
+        padding: const EdgeInsets.all(ELayout.spaceLg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _appAndStatus(),
+            ELayout.vSpace.lg,
+            _elapsedAndTimeLeft(),
+            ELayout.vSpace.md,
+            _stepSegments(),
+            ELayout.vSpace.sm,
+            _currentStep(),
+            ELayout.vSpace.sm,
+            _cancelAction(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _appAndStatus() {
+    return Row(
+      children: [
+        ProjectAppIconTile(iconPngBytes: widget.iconPngBytes, size: 52),
+        ELayout.hSpace.lg,
+        Expanded(child: _nameAndTarget()),
+        ELayout.hSpace.md,
+        EStatusChip(
+          label: widget.job.status.pillLabel,
+          tone: widget.job.status.statusTone,
+        ),
+      ],
+    );
+  }
+
+  Widget _nameAndTarget() {
+    final DeployJob job = widget.job;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(job.projectName, style: EText.projectName, maxLines: 1),
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(job.platform.icon, color: job.platform.accent, size: 14),
+            ELayout.hSpace.sm,
+            Text(
+              job.force ? '${job.platform.label} · force' : job.platform.label,
+              style: EText.caption,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _elapsedAndTimeLeft() {
+    final Duration elapsed = clock.now().difference(widget.job.createdAt);
+    final String? timeLeft = widget.job.timeLeftCaption(widget.remaining);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          elapsed.formattedElapsed,
+          style: EText.monoEmphasis.copyWith(
+            fontSize: ELayout.typeSize(34),
+            color: EColors.textPrimary,
+            fontWeight: FontWeight.w300,
+          ),
+        ),
+        ELayout.hSpace.md,
+        if (timeLeft != null)
+          Expanded(
+            child: Text(
+              timeLeft,
+              style: EText.caption.copyWith(color: EColors.accentGlow),
+              textAlign: TextAlign.end,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _stepSegments() {
+    final List<DeployChecklistItem> checklist = widget.job.checklist;
+    if (checklist.isEmpty) {
+      return ClipRRect(
+        borderRadius: ELayout.borderRadiusPill,
+        child: LinearProgressIndicator(
+          minHeight: 5,
+          color: widget.job.platform.accent,
+          backgroundColor: EColors.surfaceRaised,
+        ),
+      );
+    }
+    return Row(
+      children: [
+        for (var index = 0; index < checklist.length; index++)
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(left: index == 0 ? 0 : 4),
+              child: _stepSegment(checklist[index]),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _stepSegment(DeployChecklistItem step) {
+    final Color accent = widget.job.platform.accent;
+    final bool isActive = step.status == DeployChecklistItemStatus.active;
+    final Color color = switch (step.status) {
+      DeployChecklistItemStatus.done => accent.withValues(alpha: 0.55),
+      DeployChecklistItemStatus.active => accent,
+      DeployChecklistItemStatus.failed => EColors.danger,
+      DeployChecklistItemStatus.skipped => EColors.borderStrong,
+      DeployChecklistItemStatus.pending => EColors.surfaceRaised,
+    };
+    return AnimatedContainer(
+      duration: EMotion.fast,
+      curve: EMotion.curve,
+      height: 5,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: ELayout.borderRadiusPill,
+        boxShadow: isActive
+            ? [BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 8)]
+            : null,
+      ),
+    );
+  }
+
+  Widget _currentStep() {
+    final DeployJob job = widget.job;
+    final int stepsFinished = job.checklist
+        .where(
+          (step) =>
+              step.status == DeployChecklistItemStatus.done ||
+              step.status == DeployChecklistItemStatus.skipped,
+        )
+        .length;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            job.activeStageLabel ?? 'Preparing',
+            style: EText.body.medium.copyWith(color: EColors.textPrimary),
+          ),
+        ),
+        if (job.checklist.isNotEmpty) ...[
+          ELayout.hSpace.md,
+          Text(
+            'Step ${stepsFinished + 1} of ${job.checklist.length}',
+            style: EText.caption,
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _cancelAction() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: widget.onCancel,
+        icon: const Icon(Icons.close_rounded, size: 16),
+        label: const Text('Cancel deploy'),
+        style: TextButton.styleFrom(
+          foregroundColor: EColors.danger,
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+      ),
+    );
+  }
+}

@@ -8,6 +8,7 @@ import '../deploy/deploy_history_screen.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
+import '../projects/backups_screen.dart';
 import '../projects/projects_screen.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
@@ -217,6 +218,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             key: ValueKey(_ledgerGeneration),
             trigger: _deployTrigger,
           ),
+          BackupsScreen(trigger: _deployTrigger),
           _serverTab(),
         ],
       ),
@@ -227,6 +229,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           segments: const [
             ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
             ESegment(icon: Icons.history_rounded, label: 'History'),
+            ESegment(icon: Icons.storage_rounded, label: 'Backups'),
             ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],
         ),

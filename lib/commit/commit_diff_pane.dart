@@ -27,8 +27,7 @@ class const CommitDiffPane({required final List<UncommittedFileDiff> files})
         ELayout.spaceMd,
       ),
       itemCount: files.length,
-      separatorBuilder: (context, index) =>
-          ELayout.vSpace.sm,
+      separatorBuilder: (context, index) => ELayout.vSpace.sm,
       itemBuilder: (context, index) =>
           _FileDiffCard(file: files[index], initiallyExpanded: expandAll),
     );
@@ -171,57 +170,56 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
         ELayout.spaceMd,
         ELayout.spaceMd,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (before != null)
-            _imageSide(after != null ? 'before' : null, before),
-          if (before != null && after != null)
-            ELayout.vSpace.sm,
-          if (after != null) _imageSide(before != null ? 'after' : null, after),
-        ],
+      child: before != null && after != null
+          ? _beforeAfterCompare(before, after)
+          : _singleImage((before ?? after)!),
+    );
+  }
+
+  Widget _beforeAfterCompare(Uint8List before, Uint8List after) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: EColors.border),
+        borderRadius: ELayout.borderRadiusSm,
+        color: EColors.surface,
+      ),
+      child: SizedBox(
+        height: 360,
+        child: EBeforeAfterImageCompare(
+          beforeBytes: before,
+          afterBytes: after,
+          mode: EBeforeAfterCompareMode.divider,
+        ),
       ),
     );
   }
 
-  Widget _imageSide(String? caption, Uint8List bytes) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (caption != null) ...[
-          Text(caption, style: EText.caption),
-          ELayout.vSpace.xs,
-        ],
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border.all(color: EColors.border),
-            borderRadius: ELayout.borderRadiusSm,
-            color: EColors.surface,
-          ),
-          child: ClipRRect(
-            borderRadius: ELayout.borderRadiusSm,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return Image.memory(
-                  bytes,
-                  width: constraints.maxWidth,
-                  fit: BoxFit.contain,
-                  alignment: Alignment.topLeft,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Padding(
-                      padding: const EdgeInsets.all(ELayout.spaceSm),
-                      child: Text(
-                        'Could not decode image',
-                        style: EText.caption,
-                      ),
-                    );
-                  },
+  Widget _singleImage(Uint8List bytes) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: EColors.border),
+        borderRadius: ELayout.borderRadiusSm,
+        color: EColors.surface,
+      ),
+      child: ClipRRect(
+        borderRadius: ELayout.borderRadiusSm,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Image.memory(
+              bytes,
+              width: constraints.maxWidth,
+              fit: BoxFit.contain,
+              alignment: Alignment.topLeft,
+              errorBuilder: (context, error, stackTrace) {
+                return Padding(
+                  padding: const EdgeInsets.all(ELayout.spaceSm),
+                  child: Text('Could not decode image', style: EText.caption),
                 );
               },
-            ),
-          ),
+            );
+          },
         ),
-      ],
+      ),
     );
   }
 

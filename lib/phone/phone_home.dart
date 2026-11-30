@@ -4,7 +4,10 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_history_screen.dart';
+import '../deploy/deploy_queue_screen.dart';
 import '../deploy/deploy_trigger.dart';
+import '../projects/active_deploy_watch.dart';
+import '../projects/backups_screen.dart';
 import '../projects/projects_screen.dart';
 import 'phone_session.dart';
 import 'server_sign_in_screen.dart';
@@ -20,6 +23,10 @@ class _PhoneHomeState() extends State<PhoneHome> {
   bool _loading = true;
   int _tabIndex = 0;
 
+  /// Live deploy queue, shared by the Queue tab and its tab-bar count. Exists
+  /// only while signed in.
+  ActiveDeployWatch? _activeDeploy;
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +35,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
 
   @override
   void dispose() {
+    unawaited(_activeDeploy?.dispose());
     _session.close();
     super.dispose();
   }
@@ -35,16 +43,37 @@ class _PhoneHomeState() extends State<PhoneHome> {
   Future<void> _restorePhoneSession() async {
     await _session.restore();
     if (!mounted) return;
+    if (_session.isSignedIn) _startWatchingDeployQueue();
     setState(() => _loading = false);
   }
 
+  void _startWatchingDeployQueue() {
+    _activeDeploy = ActiveDeployWatch(
+      trigger: _deployTrigger,
+      onActiveDeployChanged: () {
+        if (mounted) setState(() {});
+      },
+    )..start();
+  }
+
   void _resetTabsAfterSignIn() {
+    _startWatchingDeployQueue();
     setState(() => _tabIndex = 0);
   }
 
   void _resetTabsAfterSessionEnded() {
+    unawaited(_activeDeploy?.dispose());
+    _activeDeploy = null;
     if (!mounted) return;
     setState(() => _tabIndex = 0);
+  }
+
+  String get _queueTabLabel {
+    final ActiveDeployWatch? activeDeploy = _activeDeploy;
+    if (activeDeploy == null) return 'Queue';
+    final int deploysInQueue =
+        (activeDeploy.ongoing == null ? 0 : 1) + activeDeploy.waiting.length;
+    return deploysInQueue == 0 ? 'Queue' : 'Queue · $deploysInQueue';
   }
 
   DeployTrigger get _deployTrigger =>
@@ -71,16 +100,20 @@ class _PhoneHomeState() extends State<PhoneHome> {
             trigger: trigger,
             localRunRegistry: _session.localRunRegistry,
           ),
+          DeployQueueScreen(trigger: trigger, activeDeploy: _activeDeploy!),
           DeployHistoryScreen(trigger: trigger),
+          BackupsScreen(trigger: trigger),
         ],
       ),
       bottomNavigationBar: EFrostedBottomBar(
         child: ESegmentedControl(
           selectedIndex: _tabIndex,
           onSelected: (index) => setState(() => _tabIndex = index),
-          segments: const [
-            ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
-            ESegment(icon: Icons.history_rounded, label: 'History'),
+          segments: [
+            const ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
+            ESegment(icon: Icons.layers_rounded, label: _queueTabLabel),
+            const ESegment(icon: Icons.history_rounded, label: 'History'),
+            const ESegment(icon: Icons.storage_rounded, label: 'Backups'),
           ],
         ),
       ),

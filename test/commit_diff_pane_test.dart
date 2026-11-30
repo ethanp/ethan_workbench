@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_workbench/commit/commit_diff_pane.dart';
 import 'package:ethan_workbench/commit/uncommitted_file_diff.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,8 +35,8 @@ void main() {
 
     expect(find.text('test/goldens/day_pace.png'), findsOneWidget);
     expect(find.text('updated image'), findsOneWidget);
-    expect(find.text('before'), findsOneWidget);
-    expect(find.text('after'), findsOneWidget);
+    expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
+    expect(find.byTooltip('Fade'), findsOneWidget);
     expect(find.byType(Image), findsNWidgets(2));
     expect(find.text('Binary file'), findsNothing);
   });

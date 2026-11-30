@@ -152,6 +152,7 @@ DeployTrigger sampleDeployTrigger(
   List<WorkbenchProject> projects, {
   DeployJob? activeJob,
   List<DeployRunRecord> deployHistory = const [],
+  DeployQueue deployQueue = const DeployQueue(),
 }) {
   return DeployTrigger(
     showLineAgeAnalysis: true,
@@ -168,7 +169,7 @@ DeployTrigger sampleDeployTrigger(
     },
     fetchActiveJob: () async => activeJob,
     listDeployHistory: () async => deployHistory,
-    fetchDeployQueue: () async => const DeployQueue(),
+    fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},
     reorderQueuedDeploy: ({required jobId, required toIndex}) async {},

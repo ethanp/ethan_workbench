@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:ethan_ui/ethan_ui.dart';
@@ -10,6 +11,7 @@ import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
 import '../commit/uncommitted_changes_cache.dart';
 import '../deploy/deploy_job.dart';
+import '../ui/workbench_domain_appearance.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
@@ -17,6 +19,8 @@ import '../line_age/line_age_analyzer.dart';
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_screen.dart';
 import '../line_age/flutter_line_age.dart';
+import '../power/mac_power_gauge.dart';
+import '../power/mac_power_monitor.dart';
 import '../ui/workbench_action_accents.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_controls.dart';
@@ -54,6 +58,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectLocalRunFlow _localRunFlow;
   late final HomescreenSourceCache _sourceCache;
   late final HomescreenRailSelection _rails;
+  MacPowerMonitor? _macPowerMonitor;
 
   Timer? _sourceChangesRefreshTimer;
   // Quick refreshes finish before this fires, so the app bar never flickers.
@@ -67,6 +72,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   @override
   void initState() {
     super.initState();
+    if (Platform.isMacOS) {
+      _macPowerMonitor = MacPowerMonitor();
+      unawaited(_macPowerMonitor!.start());
+    }
     _sourceCache = HomescreenSourceCache(
       onChanged: () {
         if (mounted) setState(() {});
@@ -132,6 +141,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     unawaited(_localRunSubscription?.cancel());
     unawaited(_activeDeploy.dispose());
     _catalog.dispose();
+    _macPowerMonitor?.dispose();
     super.dispose();
   }
 
@@ -405,6 +415,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         eyebrow: AppIdentity.displayName,
         title: widget.trigger.title,
         actions: [
+          if (_macPowerMonitor != null)
+            MacPowerGauge(monitor: _macPowerMonitor!),
           if (widget.trigger.showSignOut)
             IconButton(
               tooltip: 'Sign out',
@@ -414,6 +426,49 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         ],
       ),
       body: showSideRail ? _bodyWithSideRail(compact: compact) : _body(),
+    );
+  }
+
+  Widget _runPane(double width) {
+    final LocalRunControls inlineRun = _rails.inlineRun!;
+    if (_rails.runRailCollapsed) {
+      return HomescreenCollapsedRail(
+        title: 'Run',
+        statusColor: inlineRun.state.status.chipTone.foreground,
+        onExpand: _rails.expandRunRail,
+      );
+    }
+    return HomescreenRunPane(
+      width: width,
+      inlineRun: inlineRun,
+      sessions: _rails.runPaneSessions(widget.localRunRegistry),
+      onSessionSelected: _selectRunInPane,
+      onDismiss: _rails.closeInlineRun,
+      onCollapse: _rails.collapseRunRail,
+    );
+  }
+
+  Widget _deployPane(double width) {
+    if (_rails.deployRailCollapsed) {
+      final DeployJob? ongoing = _activeDeploy.ongoing;
+      return HomescreenCollapsedRail(
+        title: _rails.inlineJob == null ? 'Queue' : 'Deploy',
+        statusColor: ongoing == null
+            ? EColors.textMuted
+            : ongoing.status.statusTone.foreground,
+        count: (ongoing == null ? 0 : 1) + _activeDeploy.waiting.length,
+        onExpand: _rails.expandDeployRail,
+      );
+    }
+    return HomescreenDeployPane(
+      width: width,
+      activeDeploy: _activeDeploy,
+      trigger: widget.trigger,
+      inlineJob: _rails.inlineJob,
+      onShowJob: _showJobInSideRailOrJobScreen,
+      onDismiss: _closeInlineJob,
+      onOpenOngoing: () => unawaited(_showOngoingJobScreen()),
+      onCollapse: _rails.collapseDeployRail,
     );
   }
 
@@ -430,25 +485,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           list: _body(),
           paneWidths: paneWidths,
           deployPane: paneWidths.deploy > 0
-              ? HomescreenDeployPane(
-                  width: paneWidths.deploy,
-                  activeDeploy: _activeDeploy,
-                  trigger: widget.trigger,
-                  inlineJob: _rails.inlineJob,
-                  onShowJob: _showJobInSideRailOrJobScreen,
-                  onDismiss: _closeInlineJob,
-                  onOpenOngoing: () => unawaited(_showOngoingJobScreen()),
-                )
+              ? _deployPane(paneWidths.deploy)
               : null,
-          runPane: paneWidths.run > 0
-              ? HomescreenRunPane(
-                  width: paneWidths.run,
-                  inlineRun: _rails.inlineRun!,
-                  sessions: _rails.runPaneSessions(widget.localRunRegistry),
-                  onSessionSelected: _selectRunInPane,
-                  onDismiss: _rails.closeInlineRun,
-                )
-              : null,
+          runPane: paneWidths.run > 0 ? _runPane(paneWidths.run) : null,
         );
       },
     );

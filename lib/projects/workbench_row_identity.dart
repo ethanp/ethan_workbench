@@ -75,14 +75,14 @@ class const WorkbenchBackupAgeBadge({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final Color badgeForeground = syncDatabaseBackup.isStale
+    final Color badgeForeground = syncDatabaseBackup.needsAttention
         ? EColors.warning
         : EColors.textMuted;
     return Tooltip(
       message: _backupTooltip(),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: syncDatabaseBackup.isStale
+          color: syncDatabaseBackup.needsAttention
               ? EColors.warningSoft
               : EColors.surfaceInset,
           borderRadius: ELayout.borderRadiusSm,

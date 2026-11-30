@@ -118,6 +118,17 @@ void main() {
     await newerDump.setLastModified(DateTime(2026, 11, 15, 3));
     await partialDump.setLastModified(DateTime(2026, 11, 16, 3));
 
+    await File(path.join(macBackupsRoot, 'last_dump_status.json')).writeAsString(
+      '{"ok": false, "dumps": [], "warnings": ['
+      '"viant: dump failed", "workouts_extra: dump failed"]}',
+    );
+    await File(path.join(macBackupsRoot, 'last_restore_check.json'))
+        .writeAsString(
+      '{"finishedAt": "2026-11-15T11:00:00+00:00", "ok": false, "results": ['
+      '{"database": "workouts", "dump": "", "outcome": "ok"},'
+      '{"database": "viant", "dump": "x", "outcome": "restore failed"}]}',
+    );
+
     final projects = await ProjectCatalog(
       flutterRoots: [flutterRoot.path],
       macBackupsRoot: macBackupsRoot,
@@ -136,6 +147,12 @@ void main() {
     );
     expect(projectWithId('workouts').syncDatabaseBackup?.lastBackupAt, isNull);
     expect(projectWithId('workouts').syncDatabaseBackup?.isStale, isTrue);
+    final viantBackup = projectWithId('viant/apps/viant_ios').syncDatabaseBackup!;
+    expect(viantBackup.dumpRunProblems, ['viant: dump failed']);
+    expect(viantBackup.restoreCheck?.outcome, 'restore failed');
+    expect(viantBackup.hasProblem, isTrue);
+    expect(projectWithId('workouts').syncDatabaseBackup?.dumpRunProblems, isEmpty);
+    expect(projectWithId('workouts').syncDatabaseBackup?.restoreCheck?.passed, isTrue);
 
     final viantFromJson = WorkbenchProject.fromJson(
       projectWithId('viant/apps/viant_ios').toJson(),
@@ -144,5 +161,7 @@ void main() {
       viantFromJson.syncDatabaseBackup?.lastBackupAt?.toLocal(),
       DateTime(2026, 11, 15, 3),
     );
+    expect(viantFromJson.syncDatabaseBackup?.dumpRunProblems, ['viant: dump failed']);
+    expect(viantFromJson.syncDatabaseBackup?.restoreCheck?.outcome, 'restore failed');
   });
 }

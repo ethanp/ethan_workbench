@@ -7,6 +7,7 @@ abstract final class _DenseFusedWellSizing() {
   static const cellPadH = 8.0;
   static const condensedPadH = 4.0;
   static const iconSize = 14.0;
+  static const statusEdgeWidth = 3.0;
 
   /// The leading slot fits the icon or a live cell's stop control.
   static const leadingWidth = 18.0;
@@ -53,8 +54,9 @@ class const EActionClusterCell({
   /// Icon + this label when the title would not fit.
   final String? condensedLabel,
 
-  /// Status inside the cell: a chip on a one-line cell, the toned second
-  /// line of a two-line tile.
+  /// Status inside the cell. The cell itself takes [statusTone]: a tinted
+  /// fill and a left edge, plus the label as toned text (the second line of a
+  /// two-line tile, or trailing a one-line cell when it fits).
   final String? statusLabel,
   final EStatusTone? statusTone,
 
@@ -134,9 +136,9 @@ class const _Cell({required final EActionClusterCell cell})
   Widget build(BuildContext context) {
     final String? tooltipDetail = cell.statusLabel ?? cell.detail;
     return Material(
-      color: cell.live
-          ? cell.accent.withValues(alpha: 0.1)
-          : Colors.transparent,
+      color: _statusColor == null
+          ? Colors.transparent
+          : _statusColor!.withValues(alpha: 0.07),
       child: Tooltip(
         message: tooltipDetail == null || tooltipDetail.isEmpty
             ? cell.actionName ?? cell.title ?? ''
@@ -145,29 +147,44 @@ class const _Cell({required final EActionClusterCell cell})
           onTap: cell.onActivated,
           splashColor: cell.accent.withValues(alpha: 0.14),
           highlightColor: cell.accent.withValues(alpha: 0.06),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final bool twoLines =
-                  constraints.maxHeight >=
-                  _DenseFusedWellSizing.twoLineMinHeight;
-              if (constraints.maxWidth <
-                  _widthForFullText(context, twoLines: twoLines)) {
-                return _iconAndCondensedLabel(context, cellWidth: constraints.maxWidth);
-              }
-              return Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _DenseFusedWellSizing.cellPadH,
-                ),
-                child: !twoLines
-                    ? _titleBesideDetail(
-                        context,
-                        lineWidth:
-                            constraints.maxWidth -
-                            _DenseFusedWellSizing.cellPadH * 2,
-                      )
-                    : _titleOverStatus(),
-              );
-            },
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: _statusColor == null
+                  ? null
+                  : Border(
+                      left: BorderSide(
+                        color: _statusColor!.withValues(alpha: 0.5),
+                        width: _DenseFusedWellSizing.statusEdgeWidth,
+                      ),
+                    ),
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final bool twoLines =
+                    constraints.maxHeight >=
+                    _DenseFusedWellSizing.twoLineMinHeight;
+                if (constraints.maxWidth <
+                    _widthForFullText(context, twoLines: twoLines)) {
+                  return _iconAndCondensedLabel(
+                    context,
+                    cellWidth: constraints.maxWidth,
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _DenseFusedWellSizing.cellPadH,
+                  ),
+                  child: !twoLines
+                      ? _titleBesideDetail(
+                          context,
+                          lineWidth:
+                              constraints.maxWidth -
+                              _DenseFusedWellSizing.cellPadH * 2,
+                        )
+                      : _titleOverStatus(),
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -193,6 +210,11 @@ class const _Cell({required final EActionClusterCell cell})
         (titleWidth > secondLineWidth ? titleWidth : secondLineWidth);
   }
 
+  /// What the cell's fill and left edge take: its status, else the accent
+  /// while live. Null leaves the cell plain.
+  Color? get _statusColor =>
+      cell.statusTone?.foreground ?? (cell.live ? cell.accent : null);
+
   Color get _titleColor => cell.onActivated == null
       ? cell.accent.withValues(alpha: 0.4)
       : cell.accent;
@@ -203,10 +225,8 @@ class const _Cell({required final EActionClusterCell cell})
     height: 1.15,
   );
 
-  TextStyle get _detailStyle => EText.label.small.copyWith(
-    color: EColors.textMuted,
-    height: 1.15,
-  );
+  TextStyle get _detailStyle =>
+      EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
 
   TextStyle get _statusLineStyle =>
       _detailStyle.copyWith(fontWeight: FontWeight.w600);
@@ -230,9 +250,9 @@ class const _Cell({required final EActionClusterCell cell})
   Widget _titleBesideDetail(BuildContext context, {required double lineWidth}) {
     final String? statusLabel = cell.statusLabel;
     final EStatusTone? statusTone = cell.statusTone;
-    final _StatusInCell? status = statusLabel == null || statusTone == null
+    final _StatusLabel? status = statusLabel == null || statusTone == null
         ? null
-        : _StatusInCell(label: statusLabel, tone: statusTone);
+        : _StatusLabel(label: statusLabel, tone: statusTone);
     final double textWidth =
         lineWidth -
         _DenseFusedWellSizing.leadingWidth -
@@ -240,7 +260,7 @@ class const _Cell({required final EActionClusterCell cell})
         (statusLabel == null || status == null
             ? 0
             : ELayout.spaceXs +
-                  _StatusInCell.laidOutWidthIn(context, statusLabel));
+                  _StatusLabel.laidOutWidthIn(context, statusLabel));
     final bool titleFits =
         cell.title != null &&
         _titleAndDetailSpan(showTitle: true)
@@ -262,10 +282,7 @@ class const _Cell({required final EActionClusterCell cell})
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          if (status != null) ...[
-            ELayout.hSpace.xs,
-            status,
-          ],
+          if (status != null) ...[ELayout.hSpace.xs, status],
         ] else
           Expanded(
             child: Align(alignment: Alignment.centerRight, child: status),
@@ -313,7 +330,11 @@ class const _Cell({required final EActionClusterCell cell})
                 Text(
                   statusLabel,
                   style: _statusLineStyle.copyWith(
-                    color: statusTone.foreground,
+                    color: Color.lerp(
+                      statusTone.foreground,
+                      EColors.textMuted,
+                      0.45,
+                    ),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -380,49 +401,31 @@ class const _Cell({required final EActionClusterCell cell})
   }
 }
 
-/// Small status chip that sits inside a one-line cell, after its detail.
-class const _StatusInCell({
+/// A one-line cell's status word: toned text after its detail. The cell's
+/// tinted fill and left edge carry the status; the word only names it.
+class const _StatusLabel({
   required final String label,
   required final EStatusTone tone,
 }) extends StatelessWidget {
-  static const _labelPadH = 6.0;
-  static const _borderWidth = 1.0;
-
   static TextStyle get _labelStyle => EText.label.small.copyWith(
-    fontSize: ELayout.typeSize(9.5),
+    fontSize: ELayout.typeSize(10),
     letterSpacing: 0.4,
     height: 1.0,
     fontWeight: FontWeight.w700,
   );
 
-  /// The chip's full width, so a cell can give it room before its text.
   static double laidOutWidthIn(BuildContext context, String label) =>
-      label.laidOutWidthIn(context, _labelStyle) +
-      (_labelPadH + _borderWidth) * 2;
+      label.laidOutWidthIn(context, _labelStyle);
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: tone.background.withValues(alpha: 0.95),
-        borderRadius: ELayout.borderRadiusPill,
-        border: Border.all(
-          color: tone.foreground.withValues(alpha: 0.4),
-          width: _borderWidth,
-        ),
+    return Text(
+      label,
+      style: _labelStyle.copyWith(
+        color: Color.lerp(tone.foreground, EColors.textMuted, 0.45),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: _labelPadH,
-          vertical: 2,
-        ),
-        child: Text(
-          label,
-          style: _labelStyle.copyWith(color: tone.foreground),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
