@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/project_list_entry.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/project_list_entry.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

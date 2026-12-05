@@ -2,10 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/deploy_source_hasher.dart';
-import 'package:ethan_workbench/projects/local_path_dependency_closure.dart';
-import 'package:ethan_workbench/tooling/homebrew_ruby.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/deploy_source_hasher.dart';
+import 'package:workbench/projects/local_path_dependency_closure.dart';
+import 'package:workbench/tooling/homebrew_ruby.dart';
 
 void main() {
   late _DeployHashFixture fixture;
@@ -73,7 +73,7 @@ void main() {
 class _DeployHashFixture(final Directory fixtureDirectory) {
   static _DeployHashFixture create() {
     final fixtureDirectory = Directory.systemTemp.createTempSync(
-      'ethan_workbench_hash_',
+      'workbench_hash_',
     );
     final fixture = _DeployHashFixture(fixtureDirectory);
     fixture._writeInitialTree();

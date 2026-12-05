@@ -1,25 +1,26 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:ethan_utils/ethan_utils.dart';
-import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
-import 'package:ethan_workbench/commit/uncommitted_changes_cache.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_queue.dart';
-import 'package:ethan_workbench/deploy/deploy_run_record.dart';
-import 'package:ethan_workbench/deploy/deploy_trigger.dart';
-import 'package:ethan_workbench/line_age/line_age_analyzer.dart';
-import 'package:ethan_workbench/line_age/line_age_cache.dart';
-import 'package:ethan_workbench/line_age/line_age_report.dart';
-import 'package:ethan_workbench/line_age/project_source_git_state.dart';
-import 'package:ethan_workbench/projects/source_changes_progress.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
-import 'package:ethan_workbench/run/local_run_controls.dart';
-import 'package:ethan_workbench/run/local_run_key.dart';
-import 'package:ethan_workbench/run/local_run_registry.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/commit/uncommitted_changes_cache.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/line_age/line_age_analyzer.dart';
+import 'package:workbench/line_age/line_age_cache.dart';
+import 'package:workbench/line_age/line_age_report.dart';
+import 'package:workbench/line_age/project_source_git_state.dart';
+import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/run/flutter_run_device.dart';
+import 'package:workbench/run/local_run_controls.dart';
+import 'package:workbench/run/local_run_key.dart';
+import 'package:workbench/run/local_run_registry.dart';
+import 'package:workbench/run/local_run_state.dart';
 import 'package:path/path.dart' as path;
 
 /// Lines an app's working tree adds and removes versus HEAD.
@@ -33,26 +34,21 @@ class const UncommittedEdit({
 /// sharing one monorepo. No git process runs: uncommitted +/- counts and Line
 /// age totals are stubbed fixed values, so SOURCE shows numbers.
 class SampleCheckouts(final Directory flutterRoot) {
-  static const _singleRepoApps = [
-    'book_track',
-    'workouts',
-    'spend_trends',
-    'health_notes',
-  ];
+  static const _singleRepoApps = ['books', 'workouts', 'finances', 'health'];
   static const _monorepoApps = ['ios_app', 'macos_app'];
 
   static const _uncommittedEditsByFolder = {
-    'book_track': UncommittedEdit(added: 12, removed: 3),
-    'spend_trends': UncommittedEdit(added: 48, removed: 20),
+    'books': UncommittedEdit(added: 12, removed: 3),
+    'finances': UncommittedEdit(added: 48, removed: 20),
     'monorepo/apps/ios_app': UncommittedEdit(added: 31, removed: 7),
     'monorepo/apps/macos_app': UncommittedEdit(added: 6, removed: 2),
     'monorepo': UncommittedEdit(added: 37, removed: 9),
   };
   static const _lineAgeTotalByRepo = {
-    'book_track': 10800,
+    'books': 10800,
     'workouts': 24600,
-    'spend_trends': 31200,
-    'health_notes': 18900,
+    'finances': 31200,
+    'health': 18900,
     'monorepo': 52400,
   };
 
@@ -66,9 +62,8 @@ class SampleCheckouts(final Directory flutterRoot) {
       )..createSync(),
     );
     for (final repoName in _lineAgeTotalByRepo.keys) {
-      Directory(
-        path.join(checkouts.flutterRoot.path, repoName, '.git'),
-      ).createSync(recursive: true);
+      Directory(path.join(checkouts.flutterRoot.path, repoName, '.git'))
+          .createSync(recursive: true);
     }
     for (final appName in _monorepoApps) {
       Directory(

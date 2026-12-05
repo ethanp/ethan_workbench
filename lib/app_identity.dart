@@ -8,8 +8,8 @@ import 'package:path_provider/path_provider.dart';
 /// Folder name, Postgres role/DB, and compose stem must match [syncAppName].
 /// See `RENAME.md` and the workspace `sync-app-identity` cursor rule.
 abstract final class AppIdentity() {
-  static const syncAppName = 'ethan_workbench';
-  static const displayName = 'Ethan Workbench';
+  static const syncAppName = 'workbench';
+  static const displayName = 'Workbench';
 
   /// Stable on-device PowerSync filename stem (survives product renames).
   static const localDatabaseStem = 'workbench';

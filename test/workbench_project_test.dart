@@ -1,11 +1,11 @@
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy.dart';
-import 'package:ethan_workbench/deploy/deploy_queue.dart';
-import 'package:ethan_workbench/deploy/deploy_run_record.dart';
-import 'package:ethan_workbench/deploy/deploy_trigger.dart';
-import 'package:ethan_workbench/projects/projects_catalog.dart';
-import 'package:ethan_workbench/projects/source_changes_progress.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/projects/projects_catalog.dart';
+import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
@@ -65,9 +65,9 @@ void main() {
     final justFinished = DateTime(2026, 8, 29, 13, 20);
     final updated =
         WorkbenchProject(
-          projectId: 'health_notes',
-          name: 'health_notes',
-          path: '/tmp/health_notes',
+          projectId: 'health',
+          name: 'health',
+          path: '/tmp/health',
           platforms: const {DeployPlatform.ios, DeployPlatform.macos},
           sourceStatus: const {
             DeployPlatform.ios: DeploySourceStatus.changed,
@@ -119,9 +119,9 @@ void main() {
       platforms: {},
     );
     const app = WorkbenchProject(
-      projectId: 'health_notes',
-      name: 'health_notes',
-      path: '/tmp/health_notes',
+      projectId: 'health',
+      name: 'health',
+      path: '/tmp/health',
       platforms: {DeployPlatform.ios},
     );
     final catalog = ProjectsCatalog(

@@ -1,4 +1,4 @@
-# Renaming Ethan Workbench
+# Renaming Workbench
 
 Product identity lives in one place for Dart: [`lib/app_identity.dart`](lib/app_identity.dart)
 (`syncAppName`, `displayName`, `localDatabaseStem`).

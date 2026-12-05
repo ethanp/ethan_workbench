@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_job.dart';
@@ -27,6 +28,16 @@ extension DeployPlatformAppearance on DeployPlatform {
     DeployPlatform.ios => EStatusTone.accent,
     DeployPlatform.macos => EStatusTone.muted,
   };
+}
+
+extension DeployJobAppearance on DeployJob {
+  /// Stable per-project hue, so one app keeps its tile color in every queue.
+  Color get projectColor => HSLColor.fromAHSL(
+    1,
+    (projectId.stableHash % 360).toDouble(),
+    0.45,
+    0.5,
+  ).toColor();
 }
 
 extension FlutterRunDeviceAppearance on FlutterRunDevice {

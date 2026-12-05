@@ -17,8 +17,8 @@ abstract final class _DenseFusedWellSizing() {
   static const twoLineMinHeight = 40.0;
 }
 
-/// How an [EActionCluster] lays out its cells inside the well.
-enum EActionClusterArrangement() {
+/// How an [WorkbenchActionCluster] lays out its cells inside the well.
+enum WorkbenchActionClusterArrangement() {
   /// One cell per line, each at the well's full width.
   stacked,
 
@@ -26,8 +26,8 @@ enum EActionClusterArrangement() {
   sideBySide,
 }
 
-/// One tappable cell inside an [EActionCluster] well.
-class const EActionClusterCell({
+/// One tappable cell inside an [WorkbenchActionCluster] well.
+class const WorkbenchActionClusterCell({
   required final IconData icon,
 
   /// Names the target beside the icon. Null when the icon alone names it;
@@ -67,10 +67,10 @@ class const EActionClusterCell({
 
 /// Inset well of action cells, all at one shared [wellHeight] so wells
 /// line up across a row and across rows.
-class const EActionCluster({
+class const WorkbenchActionCluster({
   super.key,
-  required final EActionClusterArrangement arrangement,
-  required final List<EActionClusterCell> cells,
+  required final WorkbenchActionClusterArrangement arrangement,
+  required final List<WorkbenchActionClusterCell> cells,
 }) extends StatelessWidget {
   /// Two one-line cells and the hairline between them.
   static const wellHeight = _DenseFusedWellSizing.oneLineCellHeight * 2 + 1;
@@ -87,8 +87,8 @@ class const EActionCluster({
         child: ClipRRect(
           borderRadius: radius,
           child: switch (arrangement) {
-            EActionClusterArrangement.stacked => _cellsStacked(),
-            EActionClusterArrangement.sideBySide => _cellsSideBySide(),
+            WorkbenchActionClusterArrangement.stacked => _cellsStacked(),
+            WorkbenchActionClusterArrangement.sideBySide => _cellsSideBySide(),
           },
         ),
       ),
@@ -130,7 +130,7 @@ class const EActionCluster({
   }
 }
 
-class const _Cell({required final EActionClusterCell cell})
+class const _Cell({required final WorkbenchActionClusterCell cell})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -384,7 +384,12 @@ class const _Cell({required final EActionClusterCell cell})
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (cell.liveControl != null && !labelFits)
+          if (cell.liveControl != null &&
+              !labelFits &&
+              cellWidth >=
+                  _DenseFusedWellSizing.condensedPadH * 2 +
+                      _DenseFusedWellSizing.iconSize +
+                      _DenseFusedWellSizing.leadingWidth)
             Icon(
               cell.icon,
               size: _DenseFusedWellSizing.iconSize,

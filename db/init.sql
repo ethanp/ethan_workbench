@@ -1,4 +1,4 @@
--- ethan_workbench deploy ledger (synced via PowerSync).
+-- workbench deploy ledger (synced via PowerSync).
 
 CREATE TABLE IF NOT EXISTS deploy_runs (
     id TEXT PRIMARY KEY,
@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS deploy_runs (
     started_at BIGINT NOT NULL,
     finished_at BIGINT,
     exit_code INTEGER,
-    log TEXT
+    log TEXT,
+    stage_durations TEXT
 );
 
 CREATE INDEX IF NOT EXISTS deploy_runs_project_platform_started_idx

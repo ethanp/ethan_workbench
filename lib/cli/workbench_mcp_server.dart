@@ -123,7 +123,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           'type': 'string',
           'description':
               'Library URI suffix to evaluate in, such as '
-              'spend_trends/main.dart.',
+              'finances/main.dart.',
         },
       },
       required: ['project', 'expression'],

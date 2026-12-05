@@ -58,15 +58,26 @@ class const WorkbenchColumnHeaders({
                             )
                 ? shortLabel
                 : label;
+            final bool actionFits =
+                action != null &&
+                width >=
+                    _ColumnLabel.indent +
+                        shownLabel.laidOutWidthIn(
+                          context,
+                          _ColumnLabel.textStyle,
+                        ) +
+                        ELayout.spaceSm +
+                        _ColumnHeaderActionButton.iconOnlyWidth;
             final Widget labelAndAction = SizedBox(
               height: _labelLineHeight,
               child: Row(
                 children: [
-                  _ColumnLabel(shownLabel),
-                  if (action != null) ...[
+                  if (actionFits) ...[
+                    _ColumnLabel(shownLabel),
                     ELayout.hSpace.sm,
                     Flexible(child: _ColumnHeaderActionButton(action: action)),
-                  ],
+                  ] else
+                    Flexible(child: _ColumnLabel(shownLabel)),
                 ],
               ),
             );
@@ -126,7 +137,12 @@ class const _ColumnLabel(final String label) extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: indent),
-      child: Text(label, style: textStyle, maxLines: 1),
+      child: Text(
+        label,
+        style: textStyle,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }
@@ -154,6 +170,9 @@ class const _ColumnHeaderActionButton({
   static const _padH = 7.0;
   static const _iconOnlyPadH = 4.0;
   static const _borderWidth = 1.0;
+
+  /// Narrowest the button gets: its icon alone.
+  static const iconOnlyWidth = _iconSize + _iconOnlyPadH * 2 + _borderWidth * 2;
 
   @override
   Widget build(BuildContext context) {

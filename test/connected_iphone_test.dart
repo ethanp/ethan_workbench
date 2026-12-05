@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/run/connected_iphone.dart';
+import 'package:workbench/run/connected_iphone.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/run/run_log_noise_filter.dart';
+import 'package:workbench/run/run_log_noise_filter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -23,14 +23,14 @@ void main() {
       'flutter:   #0      IOClient.send (package:http/src/io_client.dart:229:7)\n'
       'flutter: <asynchronous suspension>\n'
       'flutter: #1      DeployServerClient.fetchActiveJob '
-      '(package:ethan_workbench/phone/deploy_http_client.dart:182:22)\n'
+      '(package:workbench/phone/deploy_http_client.dart:182:22)\n'
       'flutter: <asynchronous suspension>\n'
       'flutter: \n';
 
   const macosRunStartAndReload =
       'Launching lib/main.dart on macOS in debug mode...\n'
       'Building macOS application...                                   \n'
-      '\u2713 Built build/macos/Build/Products/Debug/spend_trends.app\n'
+      '\u2713 Built build/macos/Build/Products/Debug/finances.app\n'
       '[IMPORTANT:flutter/shell/platform/embedder/'
       'embedder_surface_metal_impeller.mm(53)] Using the Impeller rendering '
       'backend (MetalSDF).\n'
@@ -59,7 +59,7 @@ void main() {
     test('keeps the build result, reloads, and app logs of a run', () {
       const shownRun =
           'Building macOS application...                                   \n'
-          '\u2713 Built build/macos/Build/Products/Debug/spend_trends.app\n'
+          '\u2713 Built build/macos/Build/Products/Debug/finances.app\n'
           '[09:12:01.10|WARN|Sync] upload failed\n'
           '\n'
           'Performing hot reload...\n'
@@ -87,7 +87,7 @@ void main() {
         'uri=http://127.0.0.1:8787/jobs/active\n'
         '  #0 IOClient.send (package:http/src/io_client.dart:229:7)\n'
         '  #1 DeployServerClient.fetchActiveJob '
-        '(package:ethan_workbench/phone/deploy_http_client.dart:182:22)\n'
+        '(package:workbench/phone/deploy_http_client.dart:182:22)\n'
         '\n',
       );
     });

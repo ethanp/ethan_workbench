@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/server/daemon_restart_after_queue.dart';
+import 'package:workbench/server/daemon_restart_after_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

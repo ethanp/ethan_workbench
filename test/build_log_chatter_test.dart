@@ -1,5 +1,5 @@
-import 'package:ethan_workbench/run/run_log_noise_filter.dart';
-import 'package:ethan_workbench/tooling/build_log_chatter.dart';
+import 'package:workbench/run/run_log_noise_filter.dart';
+import 'package:workbench/tooling/build_log_chatter.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -19,10 +19,10 @@ void main() {
       'uniform type identifier (UTI) that contains only alphanumeric '
       '(A-Z,a-z,0-9), hyphen (-), and period (.) characters. (in target '
       "'Runner' from project 'Runner')\n"
-      '/Users/Ethan/code/stock_compare/macos/Runner.xcodeproj: Runner: ld: '
+      '/Users/Ethan/code/stocks/macos/Runner.xcodeproj: Runner: ld: '
       'warning: address=0x4EBB points before section(22) start and the target '
       "atom is ambiguous, candidates: 'anon-668' (/Users/Ethan/code/"
-      'stock_compare/build/macos/Build/Products/Profile/connectivity_plus.o)\n'
+      'stocks/build/macos/Build/Products/Profile/connectivity_plus.o)\n'
       '2026-11-23 00:04:48.407 xcodebuild[65116:1518231] [MT] '
       'IDESchemeActionsInvocationRecord: Device <IDEOSXSupportCore.'
       'IDEMacPlaceholder: 0x76c3a01400 (Any Mac | undefined_arch)> is missing '

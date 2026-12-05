@@ -1,7 +1,7 @@
 #!/opt/homebrew/opt/ruby/bin/ruby
 # Usage (from any Flutter app directory):
-#   ruby /path/to/ethan_workbench/deploy.rb <macos|ios> [--force|-f] [--from-install]
-# Or from a sibling app: ruby ../ethan_workbench/deploy.rb ios
+#   ruby /path/to/workbench/deploy.rb <macos|ios> [--force|-f] [--from-install]
+# Or from a sibling app: ruby ../workbench/deploy.rb ios
 
 
 Encoding.default_external = Encoding::UTF_8
@@ -309,7 +309,7 @@ class IosDeployer < Deployer
   end
 
   def build_ios
-    # tree shaking: Release builds may otherwise fail because the health_notes app uses
+    # tree shaking: Release builds may otherwise fail because the health app uses
     # dynamically selected icons (or at least it did at one point).
     flutter_build! "flutter build ios --release --no-tree-shake-icons"
   end

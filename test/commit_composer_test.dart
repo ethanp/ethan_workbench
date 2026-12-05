@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/commit/commit_composer.dart';
-import 'package:ethan_workbench/commit/commit_diff_pane.dart';
-import 'package:ethan_workbench/commit/git_commit_notice.dart';
+import 'package:workbench/commit/commit_composer.dart';
+import 'package:workbench/commit/commit_diff_pane.dart';
+import 'package:workbench/commit/git_commit_notice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

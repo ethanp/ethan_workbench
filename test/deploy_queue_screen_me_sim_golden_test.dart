@@ -1,12 +1,12 @@
 import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_checklist.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_queue.dart';
-import 'package:ethan_workbench/deploy/deploy_queue_screen.dart';
-import 'package:ethan_workbench/deploy/deploy_trigger.dart';
-import 'package:ethan_workbench/projects/active_deploy_watch.dart';
+import 'package:workbench/deploy/deploy_checklist.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_queue_screen.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/projects/active_deploy_watch.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -129,7 +129,7 @@ void main() {
   testWidgets('queue with a running deploy and three waiting', (tester) async {
     await withClock(Clock.fixed(_now), () async {
       final DeployJob ongoing = _deployJob(
-        'ethan_workbench',
+        'workbench',
         DeployPlatform.ios,
         status: DeployJobStatus.running,
         startedAgo: const Duration(minutes: 1, seconds: 12),
@@ -143,7 +143,7 @@ void main() {
           deployQueue: DeployQueue(
             waiting: [
               _deployJob(
-                'spend_trends',
+                'finances',
                 DeployPlatform.macos,
                 status: DeployJobStatus.waiting,
               ),

@@ -46,6 +46,10 @@ import 'workbench_project.dart';
 class const ProjectsScreen({
   required final DeployTrigger trigger,
   final LocalRunRegistry? localRunRegistry,
+
+  /// Starts the Mac power gauge's `powermetrics` process. Widget tests turn it
+  /// off so no real process or timer outlives them.
+  final bool monitorsMacPower = true,
 }) extends StatefulWidget {
   @override
   State<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -72,7 +76,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   @override
   void initState() {
     super.initState();
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS && widget.monitorsMacPower) {
       _macPowerMonitor = MacPowerMonitor();
       unawaited(_macPowerMonitor!.start());
     }
@@ -643,8 +647,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           ELayout.spaceXl + 8,
         ),
         itemCount: entries.length,
-        separatorBuilder: (context, index) =>
-            ELayout.vSpace.md,
+        separatorBuilder: (context, index) => ELayout.vSpace.md,
         itemBuilder: (context, index) => switch (entries[index]) {
           SingleProjectEntry(:final project) => _projectRow(
             project,

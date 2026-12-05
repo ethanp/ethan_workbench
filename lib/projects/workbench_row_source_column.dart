@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../commit/uncommitted_change_counts.dart';
 import '../commit/uncommitted_file_diff.dart';
-import '../ui/widgets/e_action_cluster.dart';
+import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_action_accents.dart';
 
 /// SOURCE column: Line age over Commit for the project's git repo.
@@ -17,11 +17,11 @@ class const WorkbenchRowSourceColumn({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return EActionCluster(
-      arrangement: EActionClusterArrangement.stacked,
+    return WorkbenchActionCluster(
+      arrangement: WorkbenchActionClusterArrangement.stacked,
       cells: [
         if (showLineAge)
-          EActionClusterCell(
+          WorkbenchActionClusterCell(
             icon: Icons.bar_chart_rounded,
             title: 'Line age',
             accent: WorkbenchActionAccents.lineAge,
@@ -49,8 +49,8 @@ class const WorkbenchRowFolderDiffColumn({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return EActionCluster(
-      arrangement: EActionClusterArrangement.stacked,
+    return WorkbenchActionCluster(
+      arrangement: WorkbenchActionClusterArrangement.stacked,
       cells: [
         _UncommittedChangesCell.of(
           folderChanges,
@@ -65,7 +65,7 @@ class const WorkbenchRowFolderDiffColumn({
 
 abstract final class _UncommittedChangesCell() {
   /// `+12 / -3` in diff colors; disabled while counts are unknown or clean.
-  static EActionClusterCell of(
+  static WorkbenchActionClusterCell of(
     UncommittedChangeCounts? counts, {
     required IconData icon,
     required String title,
@@ -73,7 +73,7 @@ abstract final class _UncommittedChangesCell() {
   }) {
     final String caption = counts?.caption ?? '…';
     final bool hasChanges = counts != null && !counts.isClean;
-    return EActionClusterCell(
+    return WorkbenchActionClusterCell(
       icon: icon,
       title: title,
       detail: caption,

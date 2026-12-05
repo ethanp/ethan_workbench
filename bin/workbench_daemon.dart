@@ -4,6 +4,6 @@ import 'dart:io';
 void main() {
   stderr.writeln(
     'Start the workbench daemon with:\n'
-    '  Flutter/ethan_workbench/scripts/workbench daemon start',
+    '  Flutter/workbench/scripts/workbench daemon start',
   );
 }

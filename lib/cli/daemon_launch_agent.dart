@@ -9,7 +9,7 @@ class DaemonLaunchAgent({
   required final WorkbenchPackage workbenchPackage,
   required final String homeDirectory,
 }) {
-  static const label = 'com.ethan.ethanWorkbench.daemon';
+  static const label = 'com.ethan.workbench.daemon';
   static const _flutterSdk = '/opt/homebrew/share/flutter/bin/flutter';
 
   File get plistFile =>

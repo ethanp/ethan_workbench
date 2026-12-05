@@ -73,6 +73,7 @@ class ActiveDeploySlot({
     _console.updateStatusWithoutNewLog(
       job.copyWith(
         status: DeployJobStatus.running,
+        startedAt: startedAt,
         checklist: DeployChecklist.activateFirst(job.checklist, at: startedAt),
       ),
     );

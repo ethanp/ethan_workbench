@@ -22,7 +22,7 @@ class WorkbenchDaemonClient({
 }) {
   static const daemonDownHint =
       'Workbench daemon is not running. Start it with:\n'
-      '  Flutter/ethan_workbench/scripts/workbench daemon start';
+      '  Flutter/workbench/scripts/workbench daemon start';
 
   int get port =>
       int.tryParse(workbenchPackage.env('SERVER_PORT') ?? '') ?? 8787;

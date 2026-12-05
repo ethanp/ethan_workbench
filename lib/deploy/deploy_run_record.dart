@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
 
@@ -12,6 +14,10 @@ class const DeployRunRecord({
   required final DateTime startedAt,
   final DateTime? finishedAt,
   final int? exitCode,
+
+  /// Wall time of each stage that completed, by checklist stage id; empty for
+  /// runs recorded before stage times were kept.
+  final Map<String, Duration> stageDurations = const {},
 }) {
   /// Wall time from start to finish, or to now while still running.
   Duration get elapsed {
@@ -33,7 +39,25 @@ class const DeployRunRecord({
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),
       exitCode: row['exit_code'] as int?,
+      stageDurations: stageDurationsFromJson(row['stage_durations'] as String?),
     );
+  }
+
+  /// `{"building": 41000, ...}` (milliseconds per stage id), or empty.
+  static Map<String, Duration> stageDurationsFromJson(String? json) {
+    if (json == null || json.isEmpty) return const {};
+    final stageMilliseconds = jsonDecode(json) as Map<String, dynamic>;
+    return {
+      for (final entry in stageMilliseconds.entries)
+        entry.key: Duration(milliseconds: entry.value as int),
+    };
+  }
+
+  static String stageDurationsToJson(Map<String, Duration> stageDurations) {
+    return jsonEncode({
+      for (final entry in stageDurations.entries)
+        entry.key: entry.value.inMilliseconds,
+    });
   }
 
   factory fromJson(Map<String, dynamic> json) {
@@ -49,6 +73,7 @@ class const DeployRunRecord({
           ? null
           : DateTime.parse(json['finishedAt'] as String),
       exitCode: json['exitCode'] as int?,
+      stageDurations: stageDurationsFromJson(json['stageDurations'] as String?),
     );
   }
 
@@ -62,5 +87,6 @@ class const DeployRunRecord({
     'startedAt': startedAt.toIso8601String(),
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
+    'stageDurations': stageDurationsToJson(stageDurations),
   };
 }

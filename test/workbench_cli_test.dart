@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ethan_workbench/cli/daemon_launch_agent.dart';
-import 'package:ethan_workbench/cli/deploy_commands.dart';
-import 'package:ethan_workbench/cli/local_run_commands.dart';
-import 'package:ethan_workbench/cli/workbench_daemon_client.dart';
-import 'package:ethan_workbench/cli/workbench_package.dart';
+import 'package:workbench/cli/daemon_launch_agent.dart';
+import 'package:workbench/cli/deploy_commands.dart';
+import 'package:workbench/cli/local_run_commands.dart';
+import 'package:workbench/cli/workbench_daemon_client.dart';
+import 'package:workbench/cli/workbench_package.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -125,12 +125,12 @@ void main() {
       final request = DeployRequest.parse([
         'weather',
         '--macos',
-        'book_track',
+        'books',
         '--force',
         '--wait',
       ]);
 
-      expect(request.projectIds, ['weather', 'book_track']);
+      expect(request.projectIds, ['weather', 'books']);
       expect(request.platform, 'macos');
       expect(request.force, isTrue);
       expect(request.wait, isTrue);

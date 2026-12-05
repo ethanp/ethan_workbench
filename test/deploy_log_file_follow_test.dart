@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/deploy/deploy_log_file_follow.dart';
+import 'package:workbench/deploy/deploy_log_file_follow.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

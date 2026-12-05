@@ -87,7 +87,11 @@ class _BackupsScreenState() extends State<BackupsScreen> {
   Widget _body() {
     if (_loading) return const Center(child: CircularProgressIndicator());
     if (_errorMessage != null) {
-      return _message('Could not load backups', _errorMessage!);
+      return ELoadErrorView(
+        screenName: 'Backups',
+        error: _errorMessage!,
+        onRetry: () => unawaited(_loadBackups()),
+      );
     }
     if (_projectPerDatabase.isEmpty) {
       return _message(

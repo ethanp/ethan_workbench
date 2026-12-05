@@ -1,16 +1,16 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
-import 'package:ethan_workbench/projects/workbench_repo_group.dart';
-import 'package:ethan_workbench/projects/project_workbench_row.dart';
-import 'package:ethan_workbench/projects/workbench_column_headers.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/projects/workbench_row_deploy_column.dart';
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
-import 'package:ethan_workbench/projects/workbench_row_run_column.dart';
-import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/projects/workbench_repo_group.dart';
+import 'package:workbench/projects/project_workbench_row.dart';
+import 'package:workbench/projects/workbench_column_headers.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/projects/workbench_row_deploy_column.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/projects/workbench_row_run_column.dart';
+import 'package:workbench/projects/workbench_row_source_column.dart';
+import 'package:workbench/run/local_run_state.dart';
+import 'package:workbench/run/flutter_run_device.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,9 +24,9 @@ void main() {
     showSource: true,
   );
   const changedOnIos = WorkbenchProject(
-    projectId: 'spend_trends',
-    name: 'spend_trends',
-    path: '/tmp/spend_trends',
+    projectId: 'finances',
+    name: 'finances',
+    path: '/tmp/finances',
     platforms: {DeployPlatform.macos, DeployPlatform.ios},
     sourceStatus: {DeployPlatform.ios: DeploySourceStatus.changed},
   );
@@ -82,7 +82,7 @@ void main() {
   testWidgets('every row is the same height', (tester) async {
     await pumpList(tester);
     expect(
-      tester.getSize(find.byKey(const ValueKey('spend_trends'))).height,
+      tester.getSize(find.byKey(const ValueKey('finances'))).height,
       tester.getSize(find.byKey(const ValueKey('workouts'))).height,
     );
   });
@@ -95,7 +95,7 @@ void main() {
       ('SOURCE', WorkbenchRowSourceColumn),
     ]) {
       final double headerLeft = tester.getTopLeft(find.text(header)).dx;
-      for (final projectId in ['spend_trends', 'workouts']) {
+      for (final projectId in ['finances', 'workouts']) {
         final double columnLeft = tester
             .getTopLeft(inRow(projectId, find.byType(column)))
             .dx;
@@ -107,7 +107,7 @@ void main() {
   testWidgets('changed shows inside the iPhone deploy line', (tester) async {
     await pumpList(tester);
     final Finder deployColumn = inRow(
-      'spend_trends',
+      'finances',
       find.byType(WorkbenchRowDeployColumn),
     );
     final Rect iphoneLine = tester.getRect(
@@ -151,9 +151,9 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.binding.setSurfaceSize(const Size(1300, 600));
       const runningOnMac = WorkbenchProject(
-        projectId: 'ethan_workbench',
-        name: 'ethan_workbench',
-        path: '/tmp/ethan_workbench',
+        projectId: 'workbench',
+        name: 'workbench',
+        path: '/tmp/workbench',
         platforms: {DeployPlatform.macos, DeployPlatform.ios},
       );
       const macRunning = LocalRunState(
@@ -167,7 +167,7 @@ void main() {
             body: Column(
               children: [
                 ProjectWorkbenchRow(
-                  key: const ValueKey('ethan_workbench'),
+                  key: const ValueKey('workbench'),
                   project: runningOnMac,
                   columns: columns,
                   platforms: columns.platforms,
@@ -207,7 +207,7 @@ void main() {
       expect(truncated, isEmpty);
       expect(
         find.descendant(
-          of: inRow('ethan_workbench', find.byType(WorkbenchRowRunColumn)),
+          of: inRow('workbench', find.byType(WorkbenchRowRunColumn)),
           matching: find.text('Running'),
         ),
         findsOneWidget,
@@ -277,7 +277,7 @@ void main() {
           tester.getTopLeft(find.byType(WorkbenchRowSourceColumn)).dx,
       closeTo(8, 1),
     );
-    for (final projectId in ['spend_trends', 'workouts']) {
+    for (final projectId in ['finances', 'workouts']) {
       expect(
         sourceHeaderLeft -
             tester

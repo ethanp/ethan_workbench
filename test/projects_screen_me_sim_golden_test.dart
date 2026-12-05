@@ -1,8 +1,8 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/projects_screen.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/projects_screen.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/run/flutter_run_device.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -39,58 +39,62 @@ List<WorkbenchProject> _deployedWithChanges(List<WorkbenchProject> projects) {
 void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
 
-  testWidgets('projects screen fits the meSim screen without cutting off text', (
-    tester,
-  ) async {
-    tester.view.devicePixelRatio = 3;
-    tester.view.physicalSize = _meSimScreenSize * 3;
-    addTearDown(tester.view.reset);
-    final SampleCheckouts checkouts = (await tester.runAsync(
-      SampleCheckouts.create,
-    ))!;
-    addTearDown(checkouts.delete);
-    final registry = StubLocalRunRegistry([
-      runningControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
-        device: FlutterRunDevice.meSim,
-      ),
-      runningControls(
-        projectId: 'spend_trends',
-        projectName: 'spend_trends',
-        device: FlutterRunDevice.iphone,
-      ),
-    ]);
-    addTearDown(registry.dispose);
+  testWidgets(
+    'projects screen fits the meSim screen without cutting off text',
+    (tester) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = _meSimScreenSize * 3;
+      addTearDown(tester.view.reset);
+      final SampleCheckouts checkouts = (await tester.runAsync(
+        SampleCheckouts.create,
+      ))!;
+      addTearDown(checkouts.delete);
+      final registry = StubLocalRunRegistry([
+        runningControls(
+          projectId: 'books',
+          projectName: 'books',
+          device: FlutterRunDevice.meSim,
+        ),
+        runningControls(
+          projectId: 'finances',
+          projectName: 'finances',
+          device: FlutterRunDevice.iphone,
+        ),
+      ]);
+      addTearDown(registry.dispose);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ETheme.material3Dark,
-        debugShowCheckedModeBanner: false,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
-          child: child!,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ETheme.material3Dark,
+          debugShowCheckedModeBanner: false,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
+            child: child!,
+          ),
+          home: ProjectsScreen(
+            monitorsMacPower: false,
+            trigger: sampleDeployTrigger(
+              _deployedWithChanges(checkouts.projects),
+            ),
+            localRunRegistry: registry,
+          ),
         ),
-        home: ProjectsScreen(
-          trigger: sampleDeployTrigger(_deployedWithChanges(checkouts.projects)),
-          localRunRegistry: registry,
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.pump(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
-    final List<String> truncated = [
-      for (final RenderParagraph paragraph in tester.renderObjectList(
-        find.byType(RichText),
-      ))
-        if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
-    ];
-    expect(truncated, isEmpty);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('../screenshots/projects-iphone14promax.png'),
-    );
-  });
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 2));
+      expect(tester.takeException(), isNull);
+      final List<String> truncated = [
+        for (final RenderParagraph paragraph in tester.renderObjectList(
+          find.byType(RichText),
+        ))
+          if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
+      ];
+      expect(truncated, isEmpty);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/projects-iphone14promax.png'),
+      );
+    },
+  );
 }

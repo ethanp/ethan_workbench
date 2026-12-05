@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/run/me_sim_iphone_simulator.dart';
+import 'package:workbench/run/me_sim_iphone_simulator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

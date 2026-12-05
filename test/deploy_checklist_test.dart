@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ethan_workbench/deploy/deploy_checklist.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/install.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_checklist.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/install.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 
 void main() {
   group('DeployChecklist.formatElapsed', () {
@@ -92,8 +92,8 @@ void main() {
   test('a failed install retries without rebuilding', () {
     final job = DeployJob(
       jobId: '1',
-      projectId: 'health_notes',
-      projectName: 'Health Notes',
+      projectId: 'health',
+      projectName: 'Health',
       platform: DeployPlatform.ios,
       force: false,
       status: DeployJobStatus.failed,

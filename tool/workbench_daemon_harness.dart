@@ -4,7 +4,7 @@ library;
 import 'dart:io';
 
 import 'package:ethan_sync/ethan_sync.dart';
-import 'package:ethan_workbench/cli/workbench_daemon_process.dart';
+import 'package:workbench/cli/workbench_daemon_process.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Headless daemon: Flutter test binding without a window.

@@ -1,4 +1,4 @@
--- PowerSync logical-replication publication for ethan_workbench.
+-- PowerSync logical-replication publication for workbench.
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'powersync') THEN

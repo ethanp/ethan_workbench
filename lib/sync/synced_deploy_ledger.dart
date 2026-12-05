@@ -22,7 +22,7 @@ class SyncedDeployLedger(final ProviderContainer _syncContainer) {
     DeployServer deployServer, {
     PowerSyncOpenFactory Function(String databasePath)? openFactory,
   }) async {
-    if (!ethanWorkbenchSyncConfigured()) {
+    if (!workbenchSyncConfigured()) {
       stdout.writeln(
         'Deploy history ledger skipped (PowerSync not configured in .env)',
       );
@@ -31,7 +31,7 @@ class SyncedDeployLedger(final ProviderContainer _syncContainer) {
     final syncContainer = ProviderContainer(
       overrides: [
         syncConfigProvider.overrideWith(
-          (ref) => buildEthanWorkbenchSyncConfig(openFactory: openFactory),
+          (ref) => buildWorkbenchSyncConfig(openFactory: openFactory),
         ),
       ],
       // A failed open must reach the catch below; retries never complete.

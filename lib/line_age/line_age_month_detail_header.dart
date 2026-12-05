@@ -26,8 +26,7 @@ class const LineAgeMonthDetailHeaderAction({
 
 class _LineAgeMonthDetailHeaderActionState()
     extends State<LineAgeMonthDetailHeaderAction> {
-  final OverlayPortalController _portal = OverlayPortalController();
-  final LayerLink _layerLink = LayerLink();
+  final EPopoverController _fileBreakdownPopover = EPopoverController();
 
   @override
   void initState() {
@@ -44,12 +43,11 @@ class _LineAgeMonthDetailHeaderActionState()
   void _showFileBreakdownWhenMonthSelected() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final shouldShow = widget.month != null;
-      if (shouldShow && !_portal.isShowing) {
-        _portal.show();
-      } else if (!shouldShow && _portal.isShowing) {
-        _portal.hide();
+      if (widget.month == null) {
+        _fileBreakdownPopover.hide();
+        return;
       }
+      _fileBreakdownPopover.show();
     });
   }
 
@@ -59,63 +57,45 @@ class _LineAgeMonthDetailHeaderActionState()
       constraints: const BoxConstraints(
         maxWidth: LineAgeMonthDetailHeaderAction.width,
       ),
-      child: OverlayPortal(
-        controller: _portal,
-        overlayChildBuilder: _fileBreakdownPopover,
-        child: CompositedTransformTarget(
-          link: _layerLink,
-          child: widget.month == null
-              ? _titleCaption(
-                  title: 'File breakdown',
-                  caption: 'Click a bar to show',
-                )
-              : _titleCaption(
-                  title: widget.month!.month,
-                  caption: _selectedMonthCaption(widget.month!),
-                ),
-        ),
+      child: EPopover(
+        controller: _fileBreakdownPopover,
+        triggerPaintsActive: true,
+        width: LineAgeMonthFileList.width,
+        onDismissed: widget.onDismissed,
+        trigger: (open, toggle) => widget.month == null
+            ? _titleCaption(
+                title: 'File breakdown',
+                caption: 'Click a bar to show',
+              )
+            : _titleCaption(
+                title: widget.month!.month,
+                caption: _selectedMonthCaption(widget.month!),
+              ),
+        panel: _fileBreakdownPanel(),
       ),
     );
   }
 
-  Widget _fileBreakdownPopover(BuildContext context) {
-    final month = widget.month;
+  Widget _fileBreakdownPanel() {
+    final LineAgeMonth? month = widget.month;
     if (month == null) return const SizedBox.shrink();
-    final maxHeight = (MediaQuery.sizeOf(context).height * 0.55).clamp(
-      240.0,
-      560.0,
-    );
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onDismissed,
-          ),
-          CompositedTransformFollower(
-            link: _layerLink,
-            showWhenUnlinked: false,
-            targetAnchor: Alignment.bottomRight,
-            followerAnchor: Alignment.topRight,
-            offset: const Offset(0, 16),
-            child: Material(
-              elevation: 8,
-              color: Colors.transparent,
-              shadowColor: Colors.black.withValues(alpha: 0.45),
-              borderRadius: ELayout.borderRadiusMd,
-              child: LineAgeMonthFileList(
-                report: widget.report,
-                legend: widget.legend,
-                month: month,
-                focusedFile: widget.focusedFile,
-                emphasizedDirectory: widget.emphasizedDirectory,
-                onFocusFile: widget.onFocusFile,
-                onHoverDirectory: widget.onHoverDirectory,
-                maxHeight: maxHeight,
-              ),
-            ),
-          ),
-        ],
+    return Material(
+      elevation: 8,
+      color: Colors.transparent,
+      shadowColor: Colors.black.withValues(alpha: 0.45),
+      borderRadius: ELayout.borderRadiusMd,
+      child: LineAgeMonthFileList(
+        report: widget.report,
+        legend: widget.legend,
+        month: month,
+        focusedFile: widget.focusedFile,
+        emphasizedDirectory: widget.emphasizedDirectory,
+        onFocusFile: widget.onFocusFile,
+        onHoverDirectory: widget.onHoverDirectory,
+        maxHeight: (MediaQuery.sizeOf(context).height * 0.55).clamp(
+          240.0,
+          560.0,
+        ),
       ),
     );
   }

@@ -44,19 +44,19 @@ abstract final class WorkbenchCursorDirs() {
   }
 
   static Directory? _resolveWorkspaceWorkbenchDir() {
-    final fromEnv = Platform.environment['ETHAN_WORKBENCH_ROOT'];
+    final fromEnv = Platform.environment['WORKBENCH_ROOT'];
     final packageRoots = <String>[
       if (fromEnv != null && fromEnv.isNotEmpty) fromEnv,
       Directory.current.path,
       if (Platform.environment['HOME'] case final home? when home.isNotEmpty)
-        path.join(home, 'code/my-code/Active/Flutter/ethan_workbench'),
+        path.join(home, 'code/my-code/Active/Flutter/workbench'),
     ];
 
     for (final packageRoot in packageRoots) {
       final pubspec = File(path.join(packageRoot, 'pubspec.yaml'));
       if (!pubspec.existsSync()) continue;
       final pubspecText = pubspec.readAsStringSync();
-      if (!pubspecText.contains('name: ethan_workbench')) continue;
+      if (!pubspecText.contains('name: workbench')) continue;
       return Directory(path.join(packageRoot, '.workbench'));
     }
     return null;

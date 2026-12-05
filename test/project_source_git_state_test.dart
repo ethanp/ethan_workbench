@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:ethan_workbench/line_age/project_source.dart';
-import 'package:ethan_workbench/line_age/project_source_git_state.dart';
+import 'package:workbench/line_age/project_source.dart';
+import 'package:workbench/line_age/project_source_git_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
@@ -49,10 +49,10 @@ void main() {
           .writeAsStringSync('class C {}\n');
 
       final currentGitState = await _readGitState(root);
-      expect(await currentGitState.pathsToReblameSince(analyzed, gitRoot: root.path), {
-        'lib/a.dart',
-        'lib/c.dart',
-      });
+      expect(
+        await currentGitState.pathsToReblameSince(analyzed, gitRoot: root.path),
+        {'lib/a.dart', 'lib/c.dart'},
+      );
     },
   );
 

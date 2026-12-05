@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

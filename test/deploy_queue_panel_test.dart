@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_queue_panel.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +18,7 @@ DeployJob _deployJob({required String jobId, required DeployJobStatus status}) {
 }
 
 void main() {
-  testWidgets('Up next jobs show drag handles; Now does not', (tester) async {
+  testWidgets('Up next rows reorder by drag; Now does not', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -38,7 +38,7 @@ void main() {
     );
 
     expect(find.byType(ReorderableListView), findsOneWidget);
-    expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(2));
+    expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
   });
 
   testWidgets('Now tile cancels the ongoing deploy', (tester) async {

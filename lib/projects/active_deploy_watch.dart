@@ -24,6 +24,10 @@ class ActiveDeployWatch({
   /// Median successful duration for [ongoing]'s project/platform, when known.
   Duration? ongoingTypicalDuration;
 
+  /// Median time of each stage for [ongoing]'s project/platform; empty until
+  /// stage times have been recorded for it.
+  Map<String, Duration> ongoingTypicalStageDurations = const {};
+
   Timer? _poll;
   var _refreshInFlight = false;
   StreamSubscription<DeployJob>? _jobSubscription;
@@ -37,11 +41,18 @@ class ActiveDeployWatch({
   /// Remaining wall time vs typical successful runs; null if no baseline yet.
   Duration? get ongoingRemainingEstimate {
     final job = ongoing;
+    if (job == null) return null;
+    final Duration? remainingFromStages =
+        DeployDurationEstimate.remainingFromStages(
+          job: job,
+          typicalStageDurations: ongoingTypicalStageDurations,
+        );
+    if (remainingFromStages != null) return remainingFromStages;
     final typical = ongoingTypicalDuration;
-    if (job == null || typical == null) return null;
+    if (typical == null) return null;
     return DeployDurationEstimate.remaining(
       typical: typical,
-      startedAt: job.createdAt,
+      startedAt: job.runStartedAt,
     );
   }
 
@@ -153,6 +164,7 @@ class ActiveDeployWatch({
       restartAfterQueue = queue.restartAfterQueue;
       if (next == null) {
         ongoingTypicalDuration = null;
+        ongoingTypicalStageDurations = const {};
         _typicalDurationCacheKey = null;
       } else {
         unawaited(_ensureTypicalDuration(next));
@@ -185,6 +197,7 @@ class ActiveDeployWatch({
   Future<void> _ensureTypicalDuration(DeployJob job) async {
     if (job.asDeploy.installStep.existingBuild) {
       ongoingTypicalDuration = null;
+      ongoingTypicalStageDurations = const {};
       _typicalDurationCacheKey =
           '${job.projectId}:${job.platform.name}:existingBuild';
       return;
@@ -199,6 +212,13 @@ class ActiveDeployWatch({
         platform: job.platform,
         force: job.force,
       );
+      ongoingTypicalStageDurations =
+          DeployDurationEstimate.typicalStageDurations(
+            runs: runs,
+            projectId: job.projectId,
+            platform: job.platform,
+            force: job.force,
+          );
       _typicalDurationCacheKey = cacheKey;
       if (ongoing?.jobId == job.jobId) onActiveDeployChanged();
     } catch (error, stackTrace) {

@@ -210,7 +210,12 @@ class _DeployQueueScreenState() extends State<DeployQueueScreen> {
 
   Widget _sectionLabel(String title, {int? count}) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(2, ELayout.spaceLg, 0, ELayout.spaceSm),
+      padding: const EdgeInsets.fromLTRB(
+        2,
+        ELayout.spaceLg,
+        0,
+        ELayout.spaceSm,
+      ),
       child: Row(
         children: [
           Text(

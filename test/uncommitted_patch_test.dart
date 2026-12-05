@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
-import 'package:ethan_workbench/commit/uncommitted_file_diff.dart';
-import 'package:ethan_workbench/commit/git_user_facing_output.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/git_user_facing_output.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -80,11 +80,11 @@ Enumerating objects: 12, done.
 Counting objects: 100% (12/12), done.
 Writing objects: 100% (6/6), 1.20 KiB | 1.20 MiB/s, done.
 remote: Resolving deltas: 100% (2/2), completed with 2 local objects.
-To github.com:ethan/ethan_workbench.git
+To github.com:ethan/workbench.git
    abc1234..def5678  main -> main
 ''';
     expect(GitUserFacingOutput.pushLines(stdout), [
-      'To github.com:ethan/ethan_workbench.git',
+      'To github.com:ethan/workbench.git',
       'abc1234..def5678  main -> main',
     ]);
   });

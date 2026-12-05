@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_domain_appearance.dart';
 import 'deploy_job.dart';
+import 'deploy_queue_strip.dart';
 import 'restart_after_queue_tile.dart';
 
 /// Right-rail queue: active deploy + FIFO wait list (+ optional detail).
@@ -189,10 +190,9 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
         final job = widget.waiting[index];
         return Padding(
           key: ValueKey(job.jobId),
-          padding: EdgeInsets.only(top: index == 0 ? 0 : ELayout.spaceSm),
-          child: _QueueJobTile(
+          padding: EdgeInsets.only(top: index == 0 ? 0 : 2),
+          child: _QueueJobRow(
             job: job,
-            position: index + 1,
             reorderIndex: index,
             onCancel: () => unawaited(widget.onCancelWaiting(job.jobId)),
             cancelTooltip: 'Remove from queue',
@@ -206,10 +206,10 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        DeployQueueStrip(ongoing: widget.ongoing, waiting: widget.waiting),
+        ELayout.vSpace.sm,
         if (widget.ongoing != null) ...[
-          Text('Now', style: EText.cardTitle),
-          ELayout.vSpace.sm,
-          _QueueJobTile(
+          _QueueJobRow(
             job: widget.ongoing!,
             onActivated: widget.onOpenOngoing,
             onCancel: () => unawaited(widget.onCancelOngoing()),
@@ -217,12 +217,8 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
             stageLabel: widget.ongoing!.activeStageLabel,
             remaining: widget.ongoingRemaining,
           ),
-          ELayout.vSpace.lg,
+          ELayout.vSpace.sm,
         ],
-        Text('Up next', style: EText.cardTitle),
-        ELayout.vSpace.sm,
-        if (widget.waiting.isEmpty && !widget.restartAfterQueue)
-          Text('Nothing queued', style: EText.caption),
       ],
     );
   }
@@ -247,9 +243,8 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
   }
 }
 
-class const _QueueJobTile({
+class const _QueueJobRow({
   required final DeployJob job,
-  final int? position,
   final int? reorderIndex,
   final VoidCallback? onActivated,
   final VoidCallback? onCancel,
@@ -257,76 +252,117 @@ class const _QueueJobTile({
   final String? stageLabel,
   final Duration? remaining,
 }) extends StatelessWidget {
+  bool get _isRunning => job.status.isActiveRunner;
+
   @override
   Widget build(BuildContext context) {
-    return ESurface(
-      kind: ESurfaceKind.tinted,
-      accent: job.platform.accent,
-      onActivated: onActivated,
-      padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
-      child: Row(
-        children: [
-          Expanded(child: _draggableOrStaticCaption()),
-          if (onCancel != null) _cancelButton(),
-        ],
+    return Material(
+      color: _isRunning ? job.platform.accentSoft : EColors.surfaceInset,
+      borderRadius: ELayout.borderRadiusSm,
+      child: InkWell(
+        borderRadius: ELayout.borderRadiusSm,
+        onTap: onActivated,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 5, 2, 5),
+          child: Row(
+            children: [
+              Expanded(child: _draggableOrStaticCaption()),
+              if (onCancel != null) _cancelButton(),
+            ],
+          ),
+        ),
       ),
     );
   }
 
   Widget _draggableOrStaticCaption() {
-    final dragIndex = reorderIndex;
+    final int? dragIndex = reorderIndex;
     if (dragIndex == null) return _jobCaptionRow();
     return ReorderableDragStartListener(
       index: dragIndex,
       child: MouseRegion(
         cursor: SystemMouseCursors.grab,
-        child: _jobCaptionRow(leading: _dragHandle()),
+        child: _jobCaptionRow(),
       ),
     );
   }
 
-  Widget _dragHandle() {
-    return const Tooltip(
-      message: 'Drag to reorder',
-      child: Icon(
-        Icons.drag_handle_rounded,
-        size: 18,
-        color: EColors.textMuted,
-      ),
-    );
-  }
-
-  Widget _jobCaptionRow({Widget? leading}) {
+  Widget _jobCaptionRow() {
     return Row(
       children: [
-        if (leading != null) ...[
-          leading,
-          ELayout.hSpace.sm,
-        ],
-        if (position != null) ...[
-          Text(
-            '$position',
-            style: EText.mono.copyWith(
-              color: EColors.textMuted,
-              fontSize: ELayout.typeSize(12),
-            ),
-          ),
-          ELayout.hSpace.sm,
-        ],
+        _statusPie(),
+        ELayout.hSpace.sm,
+        _projectTile(),
+        ELayout.hSpace.sm,
         Expanded(child: _titleAndStatus()),
+        ELayout.hSpace.sm,
+        Text(
+          job.force ? '${job.platform.label} · force' : job.platform.label,
+          style: EText.caption.copyWith(
+            color: job.platform.accent,
+            fontSize: ELayout.typeSize(11),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _statusPie() {
+    if (!_isRunning) {
+      return Container(
+        width: 14,
+        height: 14,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: EColors.textMuted, width: 1.5),
+        ),
+      );
+    }
+    return SizedBox(
+      width: 14,
+      height: 14,
+      child: CircularProgressIndicator(
+        value: job.checklistFraction,
+        strokeWidth: 2,
+        color: job.platform.accent,
+        backgroundColor: EColors.surfaceInset,
+      ),
+    );
+  }
+
+  Widget _projectTile() {
+    return Container(
+      width: 24,
+      height: 24,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: job.projectColor,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        job.projectName.substring(0, 1),
+        style: EText.label.medium.copyWith(color: EColors.textPrimary),
+      ),
     );
   }
 
   Widget _titleAndStatus() {
     final String? remainingCaption = job.timeLeftCaption(remaining);
     final String? statusCaption = remainingCaption ?? stageLabel;
-    if (statusCaption == null) return _titleAndPlatform();
+    final Widget projectName = Text(
+      job.projectName,
+      style: EText.label.medium.copyWith(
+        color: EColors.textPrimary,
+        letterSpacing: 0.2,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (statusCaption == null) return projectName;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _titleAndPlatform(),
-        const SizedBox(height: 2),
+        projectName,
         Text(
           statusCaption,
           style: EText.caption.copyWith(
@@ -340,31 +376,6 @@ class const _QueueJobTile({
     );
   }
 
-  Widget _titleAndPlatform() {
-    return Row(
-      children: [
-        Flexible(
-          child: Text(
-            job.projectName,
-            style: EText.label.medium.copyWith(
-              color: EColors.textPrimary,
-              letterSpacing: 0.2,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Icon(job.platform.icon, size: 12, color: job.platform.accent),
-        const SizedBox(width: 4),
-        Text(
-          job.force ? '${job.platform.label} · force' : job.platform.label,
-          style: EText.caption.copyWith(fontSize: ELayout.typeSize(11)),
-        ),
-      ],
-    );
-  }
-
   Widget _cancelButton() {
     return IconButton(
       tooltip: cancelTooltip,
@@ -372,10 +383,10 @@ class const _QueueJobTile({
       visualDensity: VisualDensity.compact,
       style: IconButton.styleFrom(
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: const Size(28, 28),
-        padding: const EdgeInsets.all(4),
+        minimumSize: const Size(24, 24),
+        padding: const EdgeInsets.all(2),
       ),
-      icon: const Icon(Icons.close_rounded, size: 18),
+      icon: const Icon(Icons.close_rounded, size: 16),
       color: EColors.textMuted,
     );
   }

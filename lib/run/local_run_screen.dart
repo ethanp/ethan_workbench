@@ -33,6 +33,12 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
   late LocalRunState _state;
   StreamSubscription<LocalRunState>? _subscription;
 
+  /// Cleared once the run is no longer reattached, so the next Workbench
+  /// restart shows the note again.
+  bool _reattachNoteDismissed = false;
+
+  bool get _showsReattachNote => _state.reattached && !_reattachNoteDismissed;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +49,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
   void didUpdateWidget(covariant LocalRunDetail oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (identical(oldWidget.session, widget.session)) return;
+    _reattachNoteDismissed = false;
     unawaited(_subscription?.cancel());
     _listenToSession();
   }
@@ -57,7 +64,10 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     _state = widget.session.state;
     _subscription = widget.session.updates.listen((state) {
       if (!mounted) return;
-      setState(() => _state = state);
+      setState(() {
+        _state = state;
+        if (!state.reattached) _reattachNoteDismissed = false;
+      });
     });
   }
 
@@ -193,7 +203,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     final flutterException = _state.flutterException;
     final bool hasNotice =
         flutterException != null ||
-        _state.reattached ||
+        _showsReattachNote ||
         _state.errorMessage != null ||
         _state.exitCode != null;
     if (!hasNotice) return const [];
@@ -205,16 +215,9 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (flutterException != null) _exceptionHighlight(flutterException),
-            if (_state.reattached) ...[
+            if (_showsReattachNote) ...[
               const SizedBox(height: 8),
-              Text(
-                _state.readyForKeyCommands
-                    ? 'Workbench restarted while this app was running — '
-                          'reattached; reload is available.'
-                    : 'Workbench restarted while this app was running. '
-                          'Attaching… if reload stays disabled, use Rebuild.',
-                style: EText.caption,
-              ),
+              _reattachNote(),
             ],
             if (_state.errorMessage != null) ...[
               const SizedBox(height: 8),
@@ -232,6 +235,35 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
       ),
       const SizedBox(height: 14),
     ];
+  }
+
+  Widget _reattachNote() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            _state.readyForKeyCommands
+                ? 'Workbench restarted while this app was running — '
+                      'reattached; reload is available.'
+                : 'Workbench restarted while this app was running. '
+                      'Attaching… if reload stays disabled, use Rebuild.',
+            style: EText.caption,
+          ),
+        ),
+        InkResponse(
+          onTap: () => setState(() => _reattachNoteDismissed = true),
+          radius: 12,
+          child: const Tooltip(
+            message: 'Dismiss',
+            child: Padding(
+              padding: EdgeInsets.only(left: 8),
+              child: Icon(Icons.close, size: 14, color: EColors.textMuted),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _exceptionHighlight(FlutterRunException flutterException) {

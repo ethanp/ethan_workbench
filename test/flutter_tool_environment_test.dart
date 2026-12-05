@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/tooling/flutter_tool_environment.dart';
+import 'package:workbench/tooling/flutter_tool_environment.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -30,7 +30,7 @@ void main() {
       'FLUTTER_TEST': 'true',
       'UNIT_TEST_ASSETS': '/tmp/unit_test_assets',
       'FONTCONFIG_FILE': '/tmp/fonts.conf',
-      'APP_NAME': 'ethan_workbench',
+      'APP_NAME': 'workbench',
       'SERVER_PORT': '59790',
     });
 

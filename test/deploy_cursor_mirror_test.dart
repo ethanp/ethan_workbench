@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ethan_workbench/cursor/workbench_cursor_dirs.dart';
-import 'package:ethan_workbench/deploy/deploy_cursor_mirror.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
+import 'package:workbench/cursor/workbench_cursor_dirs.dart';
+import 'package:workbench/deploy/deploy_cursor_mirror.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
@@ -16,7 +16,7 @@ void main() {
     originalWorkingDirectory = Directory.current;
     fakePackageRoot = await Directory.systemTemp.createTemp('deploy_status_');
     File(path.join(fakePackageRoot.path, 'pubspec.yaml'))
-        .writeAsStringSync('name: ethan_workbench\n');
+        .writeAsStringSync('name: workbench\n');
     Directory.current = fakePackageRoot;
     WorkbenchCursorDirs.resetForTest();
     DeployCursorMirror.resetForTest();

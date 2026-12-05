@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ethan_workbench/run/vm_service_endpoint.dart';
+import 'package:workbench/run/vm_service_endpoint.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

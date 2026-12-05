@@ -187,11 +187,10 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (_errorMessage != null && _runs.isEmpty) {
-      return _emptyMessage(
-        title: 'Could not load history',
-        detail: _errorMessage!,
-        actionLabel: 'Retry',
-        onAction: () => unawaited(_loadHistory()),
+      return ELoadErrorView(
+        screenName: 'Deploy history',
+        error: _errorMessage!,
+        onRetry: () => unawaited(_loadHistory()),
       );
     }
     if (_runs.isEmpty) {
@@ -290,12 +289,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     return '$where · $when$force';
   }
 
-  Widget _emptyMessage({
-    required String title,
-    required String detail,
-    String? actionLabel,
-    VoidCallback? onAction,
-  }) {
+  Widget _emptyMessage({required String title, required String detail}) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(36),
@@ -311,10 +305,6 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
             Text(title, style: EText.section, textAlign: TextAlign.center),
             const SizedBox(height: 10),
             Text(detail, style: EText.body.medium, textAlign: TextAlign.center),
-            if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 22),
-              FilledButton(onPressed: onAction, child: Text(actionLabel)),
-            ],
           ],
         ),
       ),

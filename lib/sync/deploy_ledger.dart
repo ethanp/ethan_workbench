@@ -21,10 +21,13 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       'force': job.force ? 1 : 0,
       'status': job.status.name,
       'source_hash': null,
-      'started_at': job.createdAt.millisecondsSinceEpoch,
+      'started_at': job.runStartedAt.millisecondsSinceEpoch,
       'finished_at': null,
       'exit_code': null,
       'log': truncatedLog(job.log),
+      'stage_durations': DeployRunRecord.stageDurationsToJson(
+        job.stageDurations,
+      ),
     });
   }
 
@@ -38,10 +41,13 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       'force': job.force ? 1 : 0,
       'status': job.status.name,
       'source_hash': null,
-      'started_at': job.createdAt.millisecondsSinceEpoch,
+      'started_at': job.runStartedAt.millisecondsSinceEpoch,
       'finished_at': job.finishedAt?.millisecondsSinceEpoch,
       'exit_code': job.exitCode,
       'log': truncatedLog(job.log),
+      'stage_durations': DeployRunRecord.stageDurationsToJson(
+        job.stageDurations,
+      ),
     });
   }
 
@@ -55,10 +61,13 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       'force': job.force ? 1 : 0,
       'status': job.status.name,
       'source_hash': sourceHash,
-      'started_at': job.createdAt.millisecondsSinceEpoch,
+      'started_at': job.runStartedAt.millisecondsSinceEpoch,
       'finished_at': finishedAt.millisecondsSinceEpoch,
       'exit_code': job.exitCode,
       'log': truncatedLog(job.log),
+      'stage_durations': DeployRunRecord.stageDurationsToJson(
+        job.stageDurations,
+      ),
     });
 
     final stateId = '${job.projectId}:${job.platform.name}';
@@ -88,7 +97,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
   Future<List<DeployRunRecord>> listRecentRuns({int limit = 100}) async {
     final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
-      'started_at, finished_at, exit_code '
+      'started_at, finished_at, exit_code, stage_durations '
       'FROM deploy_runs ORDER BY started_at DESC LIMIT ?',
       [limit],
     );
@@ -114,6 +123,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       status: DeployJobStatus.fromName(row['status'] as String),
       log: row.stringOrEmpty('log'),
       createdAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
+      startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
       finishedAt: finishedMillis == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),

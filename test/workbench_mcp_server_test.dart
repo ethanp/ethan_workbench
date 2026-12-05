@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ethan_workbench/cli/workbench_daemon_client.dart';
-import 'package:ethan_workbench/cli/workbench_mcp_server.dart';
-import 'package:ethan_workbench/cli/workbench_package.dart';
+import 'package:workbench/cli/workbench_daemon_client.dart';
+import 'package:workbench/cli/workbench_mcp_server.dart';
+import 'package:workbench/cli/workbench_package.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';

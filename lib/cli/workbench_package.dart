@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-/// The `ethan_workbench` checkout the CLI runs from, and its `.env`.
+/// The `workbench` checkout the CLI runs from, and its `.env`.
 ///
 /// Imports only `dart:io` and `package:path`: the CLI runs under plain
 /// `dart run`, where anything that pulls in Flutter fails to load.
@@ -10,14 +10,14 @@ class WorkbenchPackage(final Directory root) {
   late final Map<String, String> _envFileValues = _readEnvFile();
 
   /// Finds the checkout by walking up from the current directory until a
-  /// `pubspec.yaml` named `ethan_workbench`.
+  /// `pubspec.yaml` named `workbench`.
   factory locate() {
     var directory = Directory.current;
     for (var level = 0; level < 6; level++) {
       final pubspec = File(path.join(directory.path, 'pubspec.yaml'));
       if (pubspec.existsSync() &&
           pubspec.readAsStringSync().contains(
-            RegExp(r'^name:\s*ethan_workbench\s*$', multiLine: true),
+            RegExp(r'^name:\s*workbench\s*$', multiLine: true),
           )) {
         return WorkbenchPackage(directory);
       }

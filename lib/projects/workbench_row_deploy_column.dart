@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
-import '../ui/widgets/e_action_cluster.dart';
+import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'workbench_project.dart';
 
@@ -20,8 +20,8 @@ class const WorkbenchRowDeployColumn({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return EActionCluster(
-      arrangement: EActionClusterArrangement.stacked,
+    return WorkbenchActionCluster(
+      arrangement: WorkbenchActionClusterArrangement.stacked,
       cells: platforms.mapL(
         (platform) => project.supports(platform)
             ? _deployLine(platform)
@@ -30,12 +30,12 @@ class const WorkbenchRowDeployColumn({
     );
   }
 
-  EActionClusterCell _deployLine(DeployPlatform platform) {
+  WorkbenchActionClusterCell _deployLine(DeployPlatform platform) {
     final DeployJob? ongoing = ongoingDeploy;
     if (ongoing != null &&
         !ongoing.status.isTerminal &&
         ongoing.platform == platform) {
-      return EActionClusterCell(
+      return WorkbenchActionClusterCell(
         icon: platform.icon,
         actionName: 'Deploy to ${platform.deployTargetLabel}',
         accent: platform.accent,
@@ -49,7 +49,7 @@ class const WorkbenchRowDeployColumn({
     final DateTime? lastDeployedAt = project.lastDeployedAt[platform];
     final DeployJob? waitingDeploy = _waitingDeployFor(platform);
     final DeploySourceStatus sourceStatus = project.sourceStatusFor(platform);
-    return EActionClusterCell(
+    return WorkbenchActionClusterCell(
       icon: platform.icon,
       actionName: 'Deploy to ${platform.deployTargetLabel}',
       accent: platform.accent,
@@ -62,8 +62,8 @@ class const WorkbenchRowDeployColumn({
     );
   }
 
-  EActionClusterCell _unavailableLine(DeployPlatform platform) {
-    return EActionClusterCell(
+  WorkbenchActionClusterCell _unavailableLine(DeployPlatform platform) {
+    return WorkbenchActionClusterCell(
       icon: platform.icon,
       actionName: platform.deployTargetLabel,
       accent: EColors.textMuted,

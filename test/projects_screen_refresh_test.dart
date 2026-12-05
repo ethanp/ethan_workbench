@@ -1,11 +1,11 @@
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy.dart';
-import 'package:ethan_workbench/deploy/deploy_queue.dart';
-import 'package:ethan_workbench/deploy/deploy_run_record.dart';
-import 'package:ethan_workbench/deploy/deploy_trigger.dart';
-import 'package:ethan_workbench/projects/projects_screen.dart';
-import 'package:ethan_workbench/projects/source_changes_progress.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/projects/projects_screen.dart';
+import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,9 +15,9 @@ void main() {
   ) async {
     var sourceChangeEvaluations = 0;
     const project = WorkbenchProject(
-      projectId: 'book_track',
-      name: 'book_track',
-      path: '/tmp/book_track',
+      projectId: 'books',
+      name: 'books',
+      path: '/tmp/books',
       platforms: {DeployPlatform.ios},
     );
     final trigger = DeployTrigger(
@@ -41,7 +41,9 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(home: ProjectsScreen(trigger: trigger)),
+      MaterialApp(
+        home: ProjectsScreen(trigger: trigger, monitorsMacPower: false),
+      ),
     );
     await tester.pump();
     expect(sourceChangeEvaluations, 1);

@@ -124,7 +124,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
   }
 
   Widget _elapsedAndTimeLeft() {
-    final Duration elapsed = clock.now().difference(widget.job.createdAt);
+    final Duration elapsed = clock.now().difference(widget.job.runStartedAt);
     final String? timeLeft = widget.job.timeLeftCaption(widget.remaining);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,

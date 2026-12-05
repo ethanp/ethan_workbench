@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generates iOS + macOS app icons for Ethan Workbench from assets/icon/app_icon.png
+# Generates iOS + macOS app icons for Workbench from assets/icon/app_icon.png
 # Usage: ./scripts/generate_icon.sh
 
 set -euo pipefail

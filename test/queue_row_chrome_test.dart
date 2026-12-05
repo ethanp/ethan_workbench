@@ -1,16 +1,16 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/run/local_run_key.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/run/local_run_key.dart';
+import 'package:workbench/run/local_run_state.dart';
 
 void main() {
   test('DeployJob queue chrome ignores log growth', () {
     final running = DeployJob(
       jobId: 'job-1',
-      projectId: 'book_track',
-      projectName: 'book_track',
+      projectId: 'books',
+      projectName: 'books',
       platform: DeployPlatform.ios,
       force: false,
       status: DeployJobStatus.running,
@@ -31,7 +31,7 @@ void main() {
       status: LocalRunStatus.running,
       log: 'a',
       readyForKeyCommands: true,
-      projectId: 'book_track',
+      projectId: 'books',
       deviceKey: 'meSim',
     );
     expect(running.sameRowChromeAs(running.copyWith(log: 'ab')), isTrue);
@@ -39,9 +39,6 @@ void main() {
       running.sameRowChromeAs(running.copyWith(readyForKeyCommands: false)),
       isFalse,
     );
-    expect(
-      running.runKey,
-      LocalRunKey(projectId: 'book_track', deviceKey: 'meSim'),
-    );
+    expect(running.runKey, LocalRunKey(projectId: 'books', deviceKey: 'meSim'));
   });
 }

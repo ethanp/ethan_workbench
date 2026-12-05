@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/run/local_run_key.dart';
-import 'package:ethan_workbench/run/local_run_progress.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/run/local_run_key.dart';
+import 'package:workbench/run/local_run_progress.dart';
+import 'package:workbench/run/local_run_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -8,7 +8,7 @@ void main() {
     tester,
   ) async {
     final progress = LocalRunProgress(
-      runKey: LocalRunKey(projectId: 'book_track', deviceKey: 'meSim'),
+      runKey: LocalRunKey(projectId: 'books', deviceKey: 'meSim'),
     );
     addTearDown(progress.close);
     final snapshots = <LocalRunState>[];
@@ -26,7 +26,7 @@ void main() {
 
   testWidgets('emit publishes immediately with the latest log', (tester) async {
     final progress = LocalRunProgress(
-      runKey: LocalRunKey(projectId: 'book_track', deviceKey: 'meSim'),
+      runKey: LocalRunKey(projectId: 'books', deviceKey: 'meSim'),
     );
     addTearDown(progress.close);
     final snapshots = <LocalRunState>[];

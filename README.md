@@ -1,4 +1,4 @@
-# Ethan Workbench
+# Workbench
 
 Personal Flutter workbench for your app fleet: a **daemon** owns the LAN
 **server** that wraps `deploy.rb`, a macOS **companion** attaches as a client
@@ -61,7 +61,7 @@ Edit `.env`:
 | `SERVER_PORT` | Deploy server port (default `8787`) |
 | `SERVER_PASSWORD` | Shared password for the iOS client (required) |
 | `FLUTTER_ROOT` | Absolute path to the folder that contains your Flutter apps |
-| `DEPLOY_RB` | Optional. Defaults to `$FLUTTER_ROOT/ethan_workbench/deploy.rb` |
+| `DEPLOY_RB` | Optional. Defaults to `$FLUTTER_ROOT/workbench/deploy.rb` |
 
 Sync (optional but required for deploy history / ledger) needs `POWERSYNC_JWT_SECRET` in this `.env` and the home-server hosts in `../ethan_sync/home_server.env`.
 
@@ -73,31 +73,31 @@ flutter pub get
 
 | What | Where |
 |---|---|
-| Sync / server env | `Flutter/ethan_workbench/.env` (gitignored) |
+| Sync / server env | `Flutter/workbench/.env` (gitignored) |
 | PowerSync SQLite | `~/Documents/workbench_powersync.db` (`AppIdentity.localDatabaseStem`) |
-| macOS app support | `~/Library/Application Support/com.ethan.ethanWorkbench` |
-| Bundle id | `com.ethan.ethanWorkbench` |
+| macOS app support | `~/Library/Application Support/com.ethan.workbench` |
+| Bundle id | `com.ethan.workbench` |
 
-Server-side history lives in Postgres `ethan_workbench.deploy_runs` on the home server.
+Server-side history lives in Postgres `workbench.deploy_runs` on the home server.
 
 ## Run
 
 **1. Mac companion** (leave running — this is the server for the iOS client):
 
 ```bash
-cd ethan_workbench
+cd workbench
 flutter run -d macos
 ```
 
 **2. iPhone app** (same Wi‑Fi, phone unlocked, Developer Mode on):
 
 ```bash
-cd ethan_workbench
+cd workbench
 ruby deploy.rb ios --force
 # or: flutter run -d <your-iphone-id>
 ```
 
-Open Ethan Workbench on the phone, enter the shared `SERVER_PASSWORD`, then deploy projects from the list.
+Open Workbench on the phone, enter the shared `SERVER_PASSWORD`, then deploy projects from the list.
 
 On the Mac companion, projects with an `ios/` folder also get a **meSim** plate: boots the iPhone Simulator named `meSim` if needed, then `flutter run` on it (same hot reload / stop controls as macOS Run). Its **iPhone** Run cell does the same on the physical phone `flutter devices` finds (cable or Wi‑Fi, unlocked, Developer Mode on).
 
@@ -106,9 +106,9 @@ On the Mac companion, projects with an `ios/` folder also get a **meSim** plate:
 `deploy.rb` ships in this repo. From any Flutter app directory:
 
 ```bash
-ruby ../ethan_workbench/deploy.rb ios
-ruby ../ethan_workbench/deploy.rb ios --force
-ruby ../ethan_workbench/deploy.rb macos
+ruby ../workbench/deploy.rb ios
+ruby ../workbench/deploy.rb ios --force
+ruby ../workbench/deploy.rb macos
 ```
 
 ## Dependencies

@@ -1,7 +1,7 @@
 import 'package:powersync/powersync.dart';
 
 /// Client mirror of `db/init.sql`. PowerSync adds `id` automatically.
-final Schema ethanWorkbenchSchema = Schema([
+final Schema workbenchSchema = Schema([
   Table('deploy_runs', [
     Column.text('project_id'),
     Column.text('project_name'),
@@ -13,6 +13,7 @@ final Schema ethanWorkbenchSchema = Schema([
     Column.integer('finished_at'),
     Column.integer('exit_code'),
     Column.text('log'),
+    Column.text('stage_durations'),
   ]),
   Table('deploy_state', [
     Column.text('project_id'),

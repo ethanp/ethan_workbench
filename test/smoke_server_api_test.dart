@@ -4,15 +4,13 @@ import 'dart:io';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
-import 'package:ethan_workbench/server/deploy_server.dart';
-import 'package:ethan_workbench/server/server_config.dart';
+import 'package:workbench/server/deploy_server.dart';
+import 'package:workbench/server/server_config.dart';
 import 'package:shelf/shelf.dart';
 
 void main() {
   test('deploy server API requires shared password for projects', () async {
-    final fixtureRoot = Directory.systemTemp.createTempSync(
-      'ethan_workbench_smoke_',
-    );
+    final fixtureRoot = Directory.systemTemp.createTempSync('workbench_smoke_');
     addTearDown(() => fixtureRoot.deleteSync(recursive: true));
 
     final sampleAppDirectory = Directory(
@@ -85,7 +83,7 @@ DEPLOY_RB=$deployRbPath
 
   test('deploy server fails closed when SERVER_PASSWORD is empty', () async {
     final fixtureRoot = Directory.systemTemp.createTempSync(
-      'ethan_workbench_smoke_empty_pw_',
+      'workbench_smoke_empty_pw_',
     );
     addTearDown(() => fixtureRoot.deleteSync(recursive: true));
     final deployRbPath = path.join(fixtureRoot.path, 'deploy.rb');

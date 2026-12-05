@@ -1,8 +1,8 @@
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/homescreen_rail_selection.dart';
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/homescreen_rail_selection.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/run/flutter_run_device.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/projects_screen_sample.dart';

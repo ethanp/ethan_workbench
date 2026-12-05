@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:ethan_workbench/deploy/deploy_errors.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_pipeline.dart';
-import 'package:ethan_workbench/deploy/deploy.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/ruby_deploy_executor.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
+import 'package:workbench/deploy/deploy_errors.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_pipeline.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/ruby_deploy_executor.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _ControllableScriptRunner() extends DeployScriptRunner {

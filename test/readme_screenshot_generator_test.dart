@@ -1,13 +1,12 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/projects_screen.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/projects_screen.dart';
+import 'package:workbench/run/flutter_run_device.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/projects_screen_sample.dart';
-
-
 
 const _desktopSize = Size(1600, 900);
 
@@ -23,8 +22,8 @@ void main() {
     addTearDown(checkouts.delete);
 
     final bookTrack = runningControls(
-      projectId: 'book_track',
-      projectName: 'book_track',
+      projectId: 'books',
+      projectName: 'books',
       device: FlutterRunDevice.macos,
     );
     final registry = StubLocalRunRegistry([
@@ -35,13 +34,13 @@ void main() {
         device: FlutterRunDevice.macos,
       ),
       idleControls(
-        projectId: 'spend_trends',
-        projectName: 'spend_trends',
+        projectId: 'finances',
+        projectName: 'finances',
         device: FlutterRunDevice.macos,
       ),
       idleControls(
-        projectId: 'health_notes',
-        projectName: 'health_notes',
+        projectId: 'health',
+        projectName: 'health',
         device: FlutterRunDevice.macos,
       ),
     ]);
@@ -52,6 +51,7 @@ void main() {
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
         home: ProjectsScreen(
+          monitorsMacPower: false,
           trigger: sampleDeployTrigger(
             checkouts.projects,
             activeJob: DeployJob(

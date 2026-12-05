@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
-import 'package:ethan_workbench/line_age/project_source.dart';
+import 'package:workbench/line_age/project_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 

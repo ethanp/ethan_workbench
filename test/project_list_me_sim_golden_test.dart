@@ -1,13 +1,13 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/project_workbench_row.dart';
-import 'package:ethan_workbench/projects/workbench_column_headers.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
-import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/project_workbench_row.dart';
+import 'package:workbench/projects/workbench_column_headers.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/projects/workbench_row_source_column.dart';
+import 'package:workbench/run/flutter_run_device.dart';
+import 'package:workbench/run/local_run_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -93,14 +93,14 @@ void main() {
               const WorkbenchColumnHeaders(columns: columns),
               row(
                 project(
-                  'book_track',
+                  'books',
                   platforms: {DeployPlatform.ios},
                   sourceStatus: DeploySourceStatus.changed,
                 ),
               ),
               row(
                 project(
-                  'ethan_workbench',
+                  'workbench',
                   platforms: {DeployPlatform.ios, DeployPlatform.macos},
                   sourceStatus: DeploySourceStatus.changed,
                 ),
@@ -108,7 +108,7 @@ void main() {
               ),
               row(
                 project(
-                  'stock_compare',
+                  'stocks',
                   platforms: {DeployPlatform.ios, DeployPlatform.macos},
                   sourceStatus: DeploySourceStatus.unchanged,
                 ),

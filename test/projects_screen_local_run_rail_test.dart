@@ -2,25 +2,25 @@ import 'dart:async';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_queue.dart';
-import 'package:ethan_workbench/deploy/deploy_queue_panel.dart';
-import 'package:ethan_workbench/deploy/deploy_run_record.dart';
-import 'package:ethan_workbench/deploy/deploy_trigger.dart';
-import 'package:ethan_workbench/deploy/job_screen.dart';
-import 'package:ethan_workbench/projects/projects_screen.dart';
-import 'package:ethan_workbench/projects/source_changes_progress.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/run/flutter_run_device.dart';
-import 'package:ethan_workbench/run/local_run_controls.dart';
-import 'package:ethan_workbench/run/local_run_key.dart';
-import 'package:ethan_workbench/run/local_run_registry.dart';
-import 'package:ethan_workbench/run/local_run_screen.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_queue_panel.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/deploy/job_screen.dart';
+import 'package:workbench/projects/projects_screen.dart';
+import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/run/flutter_run_device.dart';
+import 'package:workbench/run/local_run_controls.dart';
+import 'package:workbench/run/local_run_key.dart';
+import 'package:workbench/run/local_run_registry.dart';
+import 'package:workbench/run/local_run_screen.dart';
+import 'package:workbench/run/local_run_state.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:ethan_workbench/run/local_run_switcher.dart';
+import 'package:workbench/run/local_run_switcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -29,8 +29,8 @@ void main() {
   ) async {
     final registry = _StubLocalRunRegistry([
       _runningControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.macos,
       ),
     ]);
@@ -39,7 +39,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          trigger: _trigger([_macosProject('book_track')]),
+          monitorsMacPower: false,
+          trigger: _trigger([_macosProject('books')]),
           localRunRegistry: registry,
         ),
       ),
@@ -48,20 +49,20 @@ void main() {
 
     expect(find.byType(LocalRunDetail), findsOneWidget);
     expect(find.byType(LocalRunScreen), findsNothing);
-    expect(_runTile('book_track'), findsOneWidget);
+    expect(_runTile('books'), findsOneWidget);
   });
 
   testWidgets('tapping Run on a wide homescreen opens that run in the pane', (
     tester,
   ) async {
     final bookTrack = _runningControls(
-      projectId: 'book_track',
-      projectName: 'book_track',
+      projectId: 'books',
+      projectName: 'books',
       device: FlutterRunDevice.macos,
     );
     final spendTrends = _idleControls(
-      projectId: 'spend_trends',
-      projectName: 'spend_trends',
+      projectId: 'finances',
+      projectName: 'finances',
       device: FlutterRunDevice.macos,
     );
     final registry = _StubLocalRunRegistry([bookTrack, spendTrends]);
@@ -70,31 +71,32 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
+          monitorsMacPower: false,
           trigger: _trigger([
-            _macosProject('book_track'),
-            _macosProject('spend_trends'),
+            _macosProject('books'),
+            _macosProject('finances'),
           ]),
           localRunRegistry: registry,
         ),
       ),
     );
     await tester.pump();
-    expect(_runTile('book_track'), findsOneWidget);
-    expect(find.byKey(const ValueKey<String>('spend_trends')), findsOneWidget);
+    expect(_runTile('books'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('finances')), findsOneWidget);
 
-    await tester.tap(_runCellForProject('spend_trends', running: false));
+    await tester.tap(_runCellForProject('finances', running: false));
     await tester.pump();
 
     expect(spendTrends.startCount, 1);
-    expect(_runTile('spend_trends'), findsOneWidget);
+    expect(_runTile('finances'), findsOneWidget);
     expect(find.byType(LocalRunScreen), findsNothing);
   });
 
   testWidgets('compact homescreen still pushes the run screen', (tester) async {
     final registry = _StubLocalRunRegistry([
       _runningControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.macos,
       ),
     ]);
@@ -109,7 +111,8 @@ void main() {
           );
         },
         home: ProjectsScreen(
-          trigger: _trigger([_macosProject('book_track')]),
+          monitorsMacPower: false,
+          trigger: _trigger([_macosProject('books')]),
           localRunRegistry: registry,
         ),
       ),
@@ -117,9 +120,9 @@ void main() {
     await tester.pump();
 
     expect(find.byType(LocalRunDetail), findsNothing);
-    expect(find.byKey(const ValueKey<String>('book_track')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('books')), findsOneWidget);
 
-    await tester.tap(_runCellForProject('book_track', running: true));
+    await tester.tap(_runCellForProject('books', running: true));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
@@ -132,8 +135,8 @@ void main() {
 
     final registry = _StubLocalRunRegistry([
       _runningControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.macos,
       ),
     ]);
@@ -142,8 +145,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
+          monitorsMacPower: false,
           trigger: _trigger([
-            _macosProject('book_track'),
+            _macosProject('books'),
           ], activeJob: _runningIosJob('workouts')),
           localRunRegistry: registry,
         ),
@@ -152,7 +156,7 @@ void main() {
     await tester.pump();
 
     expect(find.byType(LocalRunDetail), findsOneWidget);
-    expect(_runTile('book_track'), findsOneWidget);
+    expect(_runTile('books'), findsOneWidget);
     expect(find.byType(DeployQueuePanel), findsOneWidget);
     expect(find.text('workouts'), findsOneWidget);
   });
@@ -165,16 +169,16 @@ void main() {
 
     final registry = _StubLocalRunRegistry([
       _runningControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.macos,
-        log: 'book_track vm is up',
+        log: 'books vm is up',
       ),
       _runningControls(
-        projectId: 'spend_trends',
-        projectName: 'spend_trends',
+        projectId: 'finances',
+        projectName: 'finances',
         device: FlutterRunDevice.macos,
-        log: 'spend_trends vm is up',
+        log: 'finances vm is up',
       ),
     ]);
     addTearDown(registry.dispose);
@@ -182,9 +186,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
+          monitorsMacPower: false,
           trigger: _trigger([
-            _macosProject('book_track'),
-            _macosProject('spend_trends'),
+            _macosProject('books'),
+            _macosProject('finances'),
           ]),
           localRunRegistry: registry,
         ),
@@ -192,16 +197,16 @@ void main() {
     );
     await tester.pump();
 
-    expect(_runTile('book_track'), findsOneWidget);
-    expect(_runTile('spend_trends'), findsOneWidget);
-    expect(find.text('book_track vm is up'), findsOneWidget);
-    expect(find.text('spend_trends vm is up'), findsNothing);
+    expect(_runTile('books'), findsOneWidget);
+    expect(_runTile('finances'), findsOneWidget);
+    expect(find.text('books vm is up'), findsOneWidget);
+    expect(find.text('finances vm is up'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey<String>('spend_trends__macos')));
+    await tester.tap(find.byKey(const ValueKey<String>('finances__macos')));
     await tester.pump();
 
-    expect(find.text('spend_trends vm is up'), findsOneWidget);
-    expect(find.text('book_track vm is up'), findsNothing);
+    expect(find.text('finances vm is up'), findsOneWidget);
+    expect(find.text('books vm is up'), findsNothing);
     expect(find.byType(LocalRunScreen), findsNothing);
   });
 
@@ -211,12 +216,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final liveDeploy = _LiveDeploy(_runningIosJob('book_track'));
+    final liveDeploy = _LiveDeploy(_runningIosJob('books'));
     addTearDown(liveDeploy.dispose);
     final registry = _StubLocalRunRegistry([
       _idleControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.meSim,
       ),
     ]);
@@ -225,9 +230,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          trigger: _trigger([
-            _iosProject('book_track'),
-          ], liveDeploy: liveDeploy),
+          monitorsMacPower: false,
+          trigger: _trigger([_iosProject('books')], liveDeploy: liveDeploy),
           localRunRegistry: registry,
         ),
       ),
@@ -257,12 +261,12 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final liveDeploy = _LiveDeploy(_runningIosJob('book_track'));
+    final liveDeploy = _LiveDeploy(_runningIosJob('books'));
     addTearDown(liveDeploy.dispose);
     final registry = _StubLocalRunRegistry([
       _idleControls(
-        projectId: 'book_track',
-        projectName: 'book_track',
+        projectId: 'books',
+        projectName: 'books',
         device: FlutterRunDevice.meSim,
       ),
     ]);
@@ -271,9 +275,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          trigger: _trigger([
-            _iosProject('book_track'),
-          ], liveDeploy: liveDeploy),
+          monitorsMacPower: false,
+          trigger: _trigger([_iosProject('books')], liveDeploy: liveDeploy),
           localRunRegistry: registry,
         ),
       ),

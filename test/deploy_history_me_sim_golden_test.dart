@@ -1,8 +1,8 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_history_screen.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_history_screen.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,20 +51,20 @@ void main() {
       const [],
       deployHistory: [
         deploy(
-          'spend_trends',
+          'finances',
           DeployPlatform.macos,
           startedAgo: const Duration(minutes: 25),
           took: const Duration(minutes: 1, seconds: 58),
         ),
         deploy(
-          'ethan_workbench',
+          'workbench',
           DeployPlatform.macos,
           startedAgo: const Duration(minutes: 25),
           took: const Duration(minutes: 1, seconds: 26),
           force: true,
         ),
         deploy(
-          'ethan_workbench',
+          'workbench',
           DeployPlatform.ios,
           startedAgo: const Duration(minutes: 26),
           took: const Duration(minutes: 1, seconds: 17),

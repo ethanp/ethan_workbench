@@ -350,29 +350,39 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // The checklist grows a row per deploy step; in short viewports
-            // let the status panel scroll within half the height instead of
-            // overflowing and starving the log console.
+            // let everything above the log (status, notices, "Build log"
+            // title) scroll within half the height instead of overflowing
+            // and starving the log console.
             ConstrainedBox(
               constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
-              child: SingleChildScrollView(child: _statusHeader()),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _statusHeader(),
+                    if (_installRetriesInLog.isNotEmpty) ...[
+                      ELayout.vSpace.md,
+                      DeployInstallRetryNotice(
+                        retry: _installRetriesInLog.first,
+                        jobStatus: _job.status,
+                      ),
+                    ],
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        _errorMessage!,
+                        style: EText.body.medium.copyWith(
+                          color: EColors.danger,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    Text('Build log', style: EText.sectionTitle),
+                    const SizedBox(height: 8),
+                  ],
+                ),
+              ),
             ),
-            if (_installRetriesInLog.isNotEmpty) ...[
-              ELayout.vSpace.md,
-              DeployInstallRetryNotice(
-                retry: _installRetriesInLog.first,
-                jobStatus: _job.status,
-              ),
-            ],
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 10),
-              Text(
-                _errorMessage!,
-                style: EText.body.medium.copyWith(color: EColors.danger),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Text('Build log', style: EText.sectionTitle),
-            const SizedBox(height: 8),
             Expanded(
               child: LogConsole(
                 log: _job.log,

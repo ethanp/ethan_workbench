@@ -27,6 +27,32 @@ class const ServerRequestException(
   bool get isUnauthorized => statusCode == 401;
 }
 
+/// Turns a refused connection into [ServerRequestException] so every snackbar
+/// that shows the error says the daemon is not running, instead of the raw
+/// `ClientException with SocketException: Connection refused (errno = 61)`.
+/// Matches on the message because `package:http` flattens the underlying
+/// `SocketException` into a string.
+class _DaemonUnreachableAwareClient(
+  final http.Client _inner, {
+  required final String daemonUrl,
+}) extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      return await _inner.send(request);
+    } on http.ClientException catch (error) {
+      if (!error.message.contains('Connection refused')) rethrow;
+      throw ServerRequestException(
+        'Workbench daemon is not running (nothing is listening at $daemonUrl). '
+        'Start it with: Flutter/workbench/scripts/workbench daemon install',
+      );
+    }
+  }
+
+  @override
+  void close() => _inner.close();
+}
+
 /// HTTP client for the Mac LAN deploy server (projects, deploys, local runs).
 class DeployServerClient({
   String? baseUrl,
@@ -37,7 +63,10 @@ class DeployServerClient({
     RegExp(r'/+$'),
     '',
   );
-  final http.Client _httpClient = httpClient ?? http.Client();
+  final http.Client _httpClient = _DaemonUnreachableAwareClient(
+    httpClient ?? http.Client(),
+    daemonUrl: baseUrl ?? serverBaseUrl,
+  );
   http.Client? _jobEventsClient;
   http.Client? _runEventsClient;
 

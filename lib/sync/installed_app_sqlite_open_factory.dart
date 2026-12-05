@@ -14,7 +14,7 @@ import 'package:powersync/sqlite_async.dart';
 class InstalledAppSqliteOpenFactory({required super.path})
     extends PowerSyncOpenFactory {
   static const _frameworksPath =
-      '/Applications/ethan_workbench.app/Contents/Frameworks';
+      '/Applications/workbench.app/Contents/Frameworks';
 
   @override
   String getLibraryForPlatform({String? path}) =>

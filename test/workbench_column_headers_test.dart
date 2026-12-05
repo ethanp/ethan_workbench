@@ -1,7 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/workbench_column_headers.dart';
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/workbench_column_headers.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

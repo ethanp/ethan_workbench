@@ -1,7 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
-import 'package:ethan_workbench/line_age/line_age_directory_groups.dart';
-import 'package:ethan_workbench/line_age/line_age_repo_groups.dart';
-import 'package:ethan_workbench/line_age/line_age_report.dart';
+import 'package:workbench/line_age/line_age_directory_groups.dart';
+import 'package:workbench/line_age/line_age_repo_groups.dart';
+import 'package:workbench/line_age/line_age_report.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

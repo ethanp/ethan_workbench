@@ -1,4 +1,4 @@
-import 'package:ethan_workbench/deploy/deploy_log_error_summary.dart';
+import 'package:workbench/deploy/deploy_log_error_summary.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

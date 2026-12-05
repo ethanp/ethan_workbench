@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
-import '../ui/widgets/e_action_cluster.dart';
+import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'workbench_project.dart';
 
@@ -19,8 +19,8 @@ class const WorkbenchRowRunColumn({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return EActionCluster(
-      arrangement: EActionClusterArrangement.sideBySide,
+    return WorkbenchActionCluster(
+      arrangement: WorkbenchActionClusterArrangement.sideBySide,
       cells: [
         for (final platform in platforms)
           for (final runDevice in platform.runDevices)
@@ -31,7 +31,7 @@ class const WorkbenchRowRunColumn({
     );
   }
 
-  EActionClusterCell _runTile(
+  WorkbenchActionClusterCell _runTile(
     DeployPlatform platform,
     FlutterRunDevice runDevice,
   ) {
@@ -41,7 +41,7 @@ class const WorkbenchRowRunColumn({
         : null;
     final bool runHasException =
         activeStatus != null && runState.flutterException != null;
-    return EActionClusterCell(
+    return WorkbenchActionClusterCell(
       icon: runDevice.icon,
       title: runDevice.runTileLabel,
       actionName: 'Run on ${runDevice.runTileLabel}',
@@ -58,11 +58,11 @@ class const WorkbenchRowRunColumn({
     );
   }
 
-  EActionClusterCell _unavailableTile(
+  WorkbenchActionClusterCell _unavailableTile(
     DeployPlatform platform,
     FlutterRunDevice runDevice,
   ) {
-    return EActionClusterCell(
+    return WorkbenchActionClusterCell(
       icon: runDevice.icon,
       title: runDevice.runTileLabel,
       accent: EColors.textMuted,

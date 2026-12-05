@@ -1,6 +1,6 @@
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/deploy/deploy_wait_queue.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_wait_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DeployJob _waitingJob(String id) {

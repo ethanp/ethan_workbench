@@ -1,12 +1,12 @@
 import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/line_age/line_age_histogram_emphasis.dart';
-import 'package:ethan_workbench/line_age/line_age_histogram_geometry.dart';
-import 'package:ethan_workbench/line_age/line_age_month_range_scrubber.dart';
-import 'package:ethan_workbench/line_age/line_age_repo_groups.dart';
-import 'package:ethan_workbench/line_age/line_age_report.dart';
-import 'package:ethan_workbench/line_age/repo_share_panes.dart';
-import 'package:ethan_workbench/line_age/repo_shares_chart.dart';
+import 'package:workbench/line_age/line_age_histogram_emphasis.dart';
+import 'package:workbench/line_age/line_age_histogram_geometry.dart';
+import 'package:workbench/line_age/line_age_month_range_scrubber.dart';
+import 'package:workbench/line_age/line_age_repo_groups.dart';
+import 'package:workbench/line_age/line_age_report.dart';
+import 'package:workbench/line_age/repo_share_panes.dart';
+import 'package:workbench/line_age/repo_shares_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

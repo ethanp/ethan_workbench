@@ -1,5 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/ui/widgets/e_action_cluster.dart';
+import 'package:workbench/ui/widgets/workbench_action_cluster.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,10 +10,10 @@ void main() {
         home: Center(
           child: SizedBox(
             width: width,
-            child: EActionCluster(
-              arrangement: EActionClusterArrangement.stacked,
+            child: WorkbenchActionCluster(
+              arrangement: WorkbenchActionClusterArrangement.stacked,
               cells: [
-                EActionClusterCell(
+                WorkbenchActionClusterCell(
                   icon: Icons.phone_iphone_rounded,
                   title: 'iPhone',
                   actionName: 'Deploy to iPhone',
@@ -23,7 +23,7 @@ void main() {
                   statusTone: EStatusTone.warning,
                   onActivated: () {},
                 ),
-                EActionClusterCell(
+                WorkbenchActionClusterCell(
                   icon: Icons.desktop_mac_rounded,
                   title: 'Mac',
                   accent: EColors.accent,

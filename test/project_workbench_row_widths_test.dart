@@ -1,11 +1,11 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/commit/uncommitted_change_counts.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
-import 'package:ethan_workbench/projects/project_workbench_row.dart';
-import 'package:ethan_workbench/projects/workbench_row_source_column.dart';
-import 'package:ethan_workbench/projects/workbench_project.dart';
-import 'package:ethan_workbench/projects/workbench_row_layout.dart';
-import 'package:ethan_workbench/run/local_run_state.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/project_workbench_row.dart';
+import 'package:workbench/projects/workbench_row_source_column.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/run/local_run_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,9 +22,9 @@ void main() {
     showSource: true,
   );
   final changedBoth = WorkbenchProject(
-    projectId: 'ethan_workbench',
-    name: 'ethan_workbench',
-    path: '/tmp/ethan_workbench',
+    projectId: 'workbench',
+    name: 'workbench',
+    path: '/tmp/workbench',
     platforms: const {DeployPlatform.macos, DeployPlatform.ios},
     lastDeployedAt: {
       DeployPlatform.ios: DateTime.now().subtract(const Duration(hours: 4)),
@@ -36,9 +36,9 @@ void main() {
     },
   );
   final iosOnlyChanged = WorkbenchProject(
-    projectId: 'health_notes',
-    name: 'health_notes',
-    path: '/tmp/health_notes',
+    projectId: 'health',
+    name: 'health',
+    path: '/tmp/health',
     platforms: const {DeployPlatform.ios},
     lastDeployedAt: {
       DeployPlatform.ios: DateTime.now().subtract(const Duration(days: 1)),

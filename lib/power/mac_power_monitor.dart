@@ -10,7 +10,8 @@ import 'mac_power_reading.dart';
 const _log = ELogger('MacPowerMonitor');
 
 /// Streams `powermetrics` sampled every 15 seconds (each reading is the
-/// average over that window) and publishes the latest reading.
+/// average over that window) and publishes the latest reading, with the
+/// CPU speed limit from `pmset -g therm` polled on the same interval.
 ///
 /// Needs the sudoers entry from `scripts/install_powermetrics_sudoers.sh`;
 /// without it `sudo -n` exits at once and [reading] carries the reason.
@@ -19,6 +20,7 @@ class MacPowerMonitor() {
     const MacPowerReading(),
   );
   Process? _powermetricsProcess;
+  Timer? _speedLimitTimer;
 
   Future<void> start() async {
     final Process powermetricsProcess = await Process.start('sudo', [
@@ -30,6 +32,11 @@ class MacPowerMonitor() {
       '15000',
     ]);
     _powermetricsProcess = powermetricsProcess;
+    _speedLimitTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => unawaited(_readCpuSpeedLimit()),
+    );
+    unawaited(_readCpuSpeedLimit());
     final StringBuffer errorOutput = StringBuffer();
     powermetricsProcess.stderr
         .transform(utf8.decoder)
@@ -43,10 +50,23 @@ class MacPowerMonitor() {
     final String reason =
         'powermetrics exited ($exitCode): ${errorOutput.toString().trim()}';
     _log.log(reason);
+    _speedLimitTimer?.cancel();
     reading.value = MacPowerReading(unavailableReason: reason);
   }
 
+  Future<void> _readCpuSpeedLimit() async {
+    final ProcessResult pmsetResult = await Process.run('pmset', [
+      '-g',
+      'therm',
+    ]);
+    if (_powermetricsProcess == null) return;
+    reading.value = reading.value.afterPmsetOutput(
+      pmsetResult.stdout as String,
+    );
+  }
+
   void dispose() {
+    _speedLimitTimer?.cancel();
     _powermetricsProcess?.kill();
     _powermetricsProcess = null;
     reading.dispose();

@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ethan_workbench/tooling/homebrew_ruby.dart';
+import 'package:workbench/tooling/homebrew_ruby.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 

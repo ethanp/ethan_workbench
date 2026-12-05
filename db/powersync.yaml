@@ -1,33 +1,33 @@
-# PowerSync Open Edition Configuration for ethan_workbench
+# PowerSync Open Edition Configuration for workbench
 
 replication:
   connections:
     - type: postgresql
       hostname: postgres
       port: 5432
-      database: ethan_workbench
-      username: ethan_workbench
+      database: workbench
+      username: workbench
       password: !env PS_PG_PASSWORD
       sslmode: disable
-      id: ethan_workbench
+      id: workbench
 
 storage:
   type: postgresql
   hostname: postgres
   port: 5432
-  database: ethan_workbench
-  username: ethan_workbench
+  database: workbench
+  username: workbench
   password: !env PS_PG_PASSWORD
   sslmode: disable
 
 # PS_JWT_KEY is the base64url-encoded HMAC key (the JWK `k`); it must match the
-# raw secret the app signs with (POWERSYNC_JWT_SECRET in Flutter/ethan_workbench/.env,
+# raw secret the app signs with (POWERSYNC_JWT_SECRET in Flutter/workbench/.env,
 # base64-encoded).
 client_auth:
   jwks:
     keys:
       - kty: oct
-        kid: ethan-workbench-dev-key
+        kid: workbench-dev-key
         k: !env PS_JWT_KEY
         alg: HS256
   audience:
@@ -36,7 +36,7 @@ client_auth:
 sync_rules:
   content: |
     bucket_definitions:
-      ethan_workbench_global:
+      workbench_global:
         priority: 0
         data:
           - SELECT * FROM deploy_runs

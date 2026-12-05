@@ -13,7 +13,7 @@ import 'local_run_state.dart';
 
 /// Mirrors live local-run logs for Cursor (and other tools) to read on disk.
 ///
-/// Writes under `{ethan_workbench}/.workbench/local_runs/` and the application
+/// Writes under `{workbench}/.workbench/local_runs/` and the application
 /// support `cursor/local_runs/` fallback.
 abstract final class LocalRunCursorMirror() {
   static final Map<LocalRunKey, Timer> _statusDebounce = {};

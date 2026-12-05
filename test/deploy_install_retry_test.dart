@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_workbench/cursor/workbench_cursor_dirs.dart';
-import 'package:ethan_workbench/deploy/deploy_cursor_mirror.dart';
-import 'package:ethan_workbench/deploy/deploy_install_retry.dart';
-import 'package:ethan_workbench/deploy/deploy_install_retry_notice.dart';
-import 'package:ethan_workbench/deploy/deploy_job.dart';
-import 'package:ethan_workbench/deploy/deploy_platform.dart';
+import 'package:workbench/cursor/workbench_cursor_dirs.dart';
+import 'package:workbench/deploy/deploy_cursor_mirror.dart';
+import 'package:workbench/deploy/deploy_install_retry.dart';
+import 'package:workbench/deploy/deploy_install_retry_notice.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
@@ -97,7 +97,7 @@ void main() {
       originalWorkingDirectory = Directory.current;
       fakePackageRoot = await Directory.systemTemp.createTemp('install_retry_');
       File(path.join(fakePackageRoot.path, 'pubspec.yaml'))
-          .writeAsStringSync('name: ethan_workbench\n');
+          .writeAsStringSync('name: workbench\n');
       Directory.current = fakePackageRoot;
       WorkbenchCursorDirs.resetForTest();
       DeployCursorMirror.resetForTest();

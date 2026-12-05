@@ -15,7 +15,7 @@ import 'deploy_log_error_summary.dart';
 /// Mirrors the live/last-failed deploy log for Cursor to read on disk.
 ///
 /// Writes under:
-/// - `{ethan_workbench}/.workbench/` when that package root can be resolved
+/// - `{workbench}/.workbench/` when that package root can be resolved
 /// - application support `cursor/` (always), as a fallback path
 ///
 /// Prefer [lastFailedLogFileName] when debugging a finished failure.
@@ -200,6 +200,7 @@ abstract final class DeployCursorMirror() {
       'status': job.status.name,
       'exitCode': job.exitCode,
       'createdAt': job.createdAt.toIso8601String(),
+      'startedAt': job.startedAt?.toIso8601String(),
       'finishedAt': job.finishedAt?.toIso8601String(),
       'logFile': logFileOverride ?? logFileName,
       'logLength': job.log.length,

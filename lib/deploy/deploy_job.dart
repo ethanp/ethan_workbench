@@ -49,6 +49,9 @@ class const DeployJob({
   required final DeployJobStatus status,
   required final String log,
   required final DateTime createdAt,
+
+  /// When the job began running; null while it waits in the queue.
+  final DateTime? startedAt,
   final DateTime? finishedAt,
   final int? exitCode,
   final List<DeployChecklistItem> checklist = const [],
@@ -79,6 +82,9 @@ class const DeployJob({
       status: DeployJobStatus.fromName(json['status'] as String),
       log: json['log'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
+      startedAt: json['startedAt'] == null
+          ? null
+          : DateTime.parse(json['startedAt'] as String),
       finishedAt: json['finishedAt'] == null
           ? null
           : DateTime.parse(json['finishedAt'] as String),
@@ -102,6 +108,7 @@ class const DeployJob({
     'status': status.name,
     'log': log,
     'createdAt': createdAt.toIso8601String(),
+    'startedAt': startedAt?.toIso8601String(),
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'checklist': checklist.map((item) => item.toJson()).toList(),
@@ -110,6 +117,7 @@ class const DeployJob({
   DeployJob copyWith({
     DeployJobStatus? status,
     String? log,
+    DateTime? startedAt,
     DateTime? finishedAt,
     int? exitCode,
     List<DeployChecklistItem>? checklist,
@@ -124,11 +132,17 @@ class const DeployJob({
       status: status ?? this.status,
       log: log ?? this.log,
       createdAt: createdAt,
+      startedAt: startedAt ?? this.startedAt,
       finishedAt: finishedAt ?? this.finishedAt,
       exitCode: exitCode ?? this.exitCode,
       checklist: checklist ?? this.checklist,
     );
   }
+
+  /// Where elapsed and run duration are measured from: when the job began
+  /// running, else when it was enqueued. Never use [createdAt] for either, since
+  /// it includes time spent waiting behind other deploys.
+  DateTime get runStartedAt => startedAt ?? createdAt;
 
   /// Queue / row chrome: job id, status, checklist. Ignores log text.
   bool sameQueueChromeAs(DeployJob other) {
@@ -170,6 +184,29 @@ class const DeployJob({
     }
     if (status == DeployJobStatus.queued) return 'Starting…';
     return null;
+  }
+
+  /// Wall time of each stage that ran to completion, by checklist stage id.
+  /// Stages that never started, were skipped, or failed are left out.
+  Map<String, Duration> get stageDurations => {
+    for (final item in checklist)
+      if (item.status == DeployChecklistItemStatus.done &&
+          item.startedAt != null &&
+          item.finishedAt != null)
+        item.id: item.finishedAt!.difference(item.startedAt!),
+  };
+
+  /// Share of checklist steps finished; null until the checklist exists.
+  double? get checklistFraction {
+    if (checklist.isEmpty) return null;
+    final int finishedSteps = checklist
+        .where(
+          (item) =>
+              item.status == DeployChecklistItemStatus.done ||
+              item.status == DeployChecklistItemStatus.skipped,
+        )
+        .length;
+    return finishedSteps / checklist.length;
   }
 
   /// Time-left line for a running job given [remaining] vs typical runs, or

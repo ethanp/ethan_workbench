@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ethan_workbench/deploy/deploy_install_retry.dart';
+import 'package:workbench/deploy/deploy_install_retry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
