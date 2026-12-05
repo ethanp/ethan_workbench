@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,50 @@ void main() {
     fixture.writeDevToolSource('dev tool changed\n');
 
     expect(await fixture.dartHash(), originalHash);
+  });
+
+  test('unimported library file does not change the hash', () async {
+    final String originalHash = await fixture.dartHash();
+
+    fixture.writeUnimportedDirectSource('unimported changed\n');
+
+    expect(await fixture.dartHash(), originalHash);
+  });
+
+  test('library test file does not change the hash', () async {
+    final String originalHash = await fixture.dartHash();
+
+    fixture.writeDirectTest('test changed\n');
+
+    expect(await fixture.dartHash(), originalHash);
+  });
+
+  test('conditionally imported library file changes the hash', () async {
+    final String originalHash = await fixture.dartHash();
+
+    fixture.writeConditionalDirectSource('conditional changed\n');
+
+    expect(await fixture.dartHash(), isNot(originalHash));
+  });
+
+  test('library asset still changes the hash', () async {
+    final String originalHash = await fixture.dartHash();
+
+    fixture.writeDirectAsset('asset changed\n');
+
+    expect(await fixture.dartHash(), isNot(originalHash));
+  });
+
+  test('without package_config every library file counts', () async {
+    File(
+      path.join(fixture.appDirectory.path, '.dart_tool', 'package_config.json'),
+    ).deleteSync();
+    final String originalHash = await fixture.dartHash();
+
+    fixture.writeUnimportedDirectSource('unimported changed\n');
+
+    expect(await fixture.dartHash(), isNot(originalHash));
+    expect(await fixture.dartHash(), await fixture.rubyHash());
   });
 
   test('dependency cycles terminate with each package included once', () async {
@@ -116,6 +161,22 @@ class _DeployHashFixture(final Directory fixtureDirectory) {
     _writeFile(directPackageDirectory, 'lib/direct.dart', contents);
   }
 
+  void writeUnimportedDirectSource(String contents) {
+    _writeFile(directPackageDirectory, 'lib/unimported.dart', contents);
+  }
+
+  void writeConditionalDirectSource(String contents) {
+    _writeFile(directPackageDirectory, 'lib/io_variant.dart', contents);
+  }
+
+  void writeDirectTest(String contents) {
+    _writeFile(directPackageDirectory, 'test/direct_test.dart', contents);
+  }
+
+  void writeDirectAsset(String contents) {
+    _writeFile(directPackageDirectory, 'lib/assets/greeting.txt', contents);
+  }
+
   void writeTransitiveSource(String contents) {
     _writeFile(transitivePackageDirectory, 'lib/transitive.dart', contents);
   }
@@ -141,7 +202,16 @@ dev_dependencies:
     path: ../packages/dev_tool
 ''');
     _writeFile(appDirectory, 'pubspec.lock', 'lock\n');
-    _writeFile(appDirectory, 'lib/main.dart', 'void main() {}\n');
+    _writeFile(
+      appDirectory,
+      'lib/main.dart',
+      "import 'package:direct/direct.dart';\nvoid main() {}\n",
+    );
+    _writeFile(
+      appDirectory,
+      '.dart_tool/package_config.json',
+      _packageConfig(),
+    );
     _writeFile(appDirectory, 'macos/Runner/App.swift', 'struct App {}\n');
     _writeFile(
       appDirectory,
@@ -154,7 +224,16 @@ dependencies:
   transitive:
     path: ../transitive
 ''');
-    writeDirectSource('direct\n');
+    writeDirectSource(
+      "import 'web_variant.dart' if (dart.library.io) 'io_variant.dart';\n"
+      "import 'package:transitive/transitive.dart';\n"
+      'direct\n',
+    );
+    _writeFile(directPackageDirectory, 'lib/web_variant.dart', 'web\n');
+    writeConditionalDirectSource('io\n');
+    writeUnimportedDirectSource('unimported\n');
+    writeDirectTest('test\n');
+    writeDirectAsset('asset\n');
     _writeFile(
       directPackageDirectory,
       '.dart_tool/noise.txt',
@@ -172,6 +251,15 @@ dependencies:
     _writeFile(_devToolPackageDirectory, 'pubspec.yaml', 'name: dev_tool\n');
     writeDevToolSource('dev tool\n');
   }
+
+  String _packageConfig() => jsonEncode({
+    'configVersion': 2,
+    'packages': [
+      for (final String name in ['direct', 'transitive'])
+        {'name': name, 'rootUri': '../../packages/$name', 'packageUri': 'lib/'},
+      {'name': 'sample', 'rootUri': '../', 'packageUri': 'lib/'},
+    ],
+  });
 
   void _writeFile(
     Directory packageDirectory,

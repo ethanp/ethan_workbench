@@ -226,6 +226,8 @@ class const HomescreenDeployPane({
       waiting: activeDeploy.waiting,
       restartAfterQueue: activeDeploy.restartAfterQueue,
       ongoingRemaining: activeDeploy.ongoingRemainingEstimate,
+      queueEstimate: activeDeploy.queueEstimate,
+      waitingTypicalDurations: activeDeploy.waitingTypicalDurations,
       width: width,
       detail: inlineJob == null
           ? null

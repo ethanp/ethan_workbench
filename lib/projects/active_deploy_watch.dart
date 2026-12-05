@@ -4,6 +4,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 
 import '../deploy/deploy_duration_estimate.dart';
 import '../deploy/deploy_job.dart';
+import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 
@@ -21,38 +22,96 @@ class ActiveDeployWatch({
   List<DeployJob> waiting = const [];
   bool restartAfterQueue = false;
 
-  /// Median successful duration for [ongoing]'s project/platform, when known.
-  Duration? ongoingTypicalDuration;
-
-  /// Median time of each stage for [ongoing]'s project/platform; empty until
-  /// stage times have been recorded for it.
-  Map<String, Duration> ongoingTypicalStageDurations = const {};
+  /// Past deploys that estimates are built from; empty until first loaded.
+  List<DeployRunRecord> _deployHistory = const [];
+  var _deployHistoryLoaded = false;
+  var _deployHistoryLoadInFlight = false;
 
   Timer? _poll;
   var _refreshInFlight = false;
   StreamSubscription<DeployJob>? _jobSubscription;
   StreamSubscription<List<DeployJob>>? _queueSubscription;
-  String? _typicalDurationCacheKey;
   String? _finishedJobId;
 
   bool get hasQueuePanelContent =>
       ongoing != null || waiting.isNotEmpty || restartAfterQueue;
 
   /// Remaining wall time vs typical successful runs; null if no baseline yet.
+  /// Past a step's (or the run's) typical time it counts down to the longest
+  /// time seen instead of stopping at zero.
   Duration? get ongoingRemainingEstimate {
     final job = ongoing;
-    if (job == null) return null;
+    if (job == null || job.asDeploy.installStep.existingBuild) return null;
+    final stageSpreads = DeployDurationEstimate.stageSpreads(
+      runs: _deployHistory,
+      projectId: job.projectId,
+      platform: job.platform,
+      force: job.force,
+    );
     final Duration? remainingFromStages =
         DeployDurationEstimate.remainingFromStages(
           job: job,
-          typicalStageDurations: ongoingTypicalStageDurations,
+          typicalStageDurations: {
+            for (final entry in stageSpreads.entries)
+              entry.key: entry.value.typical,
+          },
+          longestStageDurations: {
+            for (final entry in stageSpreads.entries)
+              entry.key: entry.value.longest,
+          },
         );
     if (remainingFromStages != null) return remainingFromStages;
-    final typical = ongoingTypicalDuration;
-    if (typical == null) return null;
+    final DurationSpread? wholeRunSpread = _wholeRunSpreadOf(job);
+    if (wholeRunSpread == null) return null;
     return DeployDurationEstimate.remaining(
-      typical: typical,
+      typical: wholeRunSpread.typical,
+      longest: wholeRunSpread.longest,
       startedAt: job.runStartedAt,
+    );
+  }
+
+  /// Shortest, typical and longest whole-run time for [job]: its own past
+  /// successful deploys, else those of any app on its platform. Null for an
+  /// install of an existing build, or with no successful deploy on the
+  /// platform yet.
+  DurationSpread? _wholeRunSpreadOf(DeployJob job) {
+    if (job.asDeploy.installStep.existingBuild) return null;
+    return DeployDurationEstimate.wholeRunSpreadWithPlatformFallback(
+      runs: _deployHistory,
+      projectId: job.projectId,
+      platform: job.platform,
+      force: job.force,
+    );
+  }
+
+  /// Typical run time of each waiting job by job id; jobs with no baseline
+  /// are absent.
+  Map<String, Duration> get waitingTypicalDurations => {
+    for (final job in waiting)
+      if (_wholeRunSpreadOf(job) != null)
+        job.jobId: _wholeRunSpreadOf(job)!.typical,
+  };
+
+  /// Time left until the whole queue is done: the ongoing job's remaining
+  /// time plus each waiting job's typical time. Null when nothing queued has
+  /// an estimate.
+  DeployQueueEstimate? get queueEstimate {
+    var total = Duration.zero;
+    var jobsEstimated = 0;
+    final Duration? ongoingRemaining = ongoingRemainingEstimate;
+    if (ongoingRemaining != null) {
+      total += ongoingRemaining;
+      jobsEstimated++;
+    }
+    for (final typical in waitingTypicalDurations.values) {
+      total += typical;
+      jobsEstimated++;
+    }
+    if (jobsEstimated == 0) return null;
+    final int jobsInQueue = (ongoing == null ? 0 : 1) + waiting.length;
+    return DeployQueueEstimate(
+      remaining: total,
+      isPartial: jobsEstimated < jobsInQueue,
     );
   }
 
@@ -80,12 +139,6 @@ class ActiveDeployWatch({
     if (job.status.isWaiting) return;
     final previous = ongoing;
     ongoing = job.status.isTerminal ? null : job;
-    if (ongoing == null) {
-      ongoingTypicalDuration = null;
-      _typicalDurationCacheKey = null;
-    } else {
-      unawaited(_ensureTypicalDuration(ongoing!));
-    }
     _notifyIfFinished(job);
     if (_sameQueueChrome(previous, ongoing)) return;
     _log.log(
@@ -99,6 +152,7 @@ class ActiveDeployWatch({
     if (!job.status.isTerminal) return;
     if (_finishedJobId == job.jobId) return;
     _finishedJobId = job.jobId;
+    unawaited(_loadDeployHistory());
     onDeployFinished?.call(job);
   }
 
@@ -118,12 +172,6 @@ class ActiveDeployWatch({
   void remember(DeployJob job) {
     if (job.status.isWaiting) return;
     ongoing = job.status.isTerminal ? null : job;
-    if (ongoing == null) {
-      ongoingTypicalDuration = null;
-      _typicalDurationCacheKey = null;
-    } else {
-      unawaited(_ensureTypicalDuration(ongoing!));
-    }
     _log.log('remember ${ongoing?.debugSummary ?? 'none'}');
     onActiveDeployChanged();
   }
@@ -162,13 +210,7 @@ class ActiveDeployWatch({
       ongoing = next;
       waiting = List.unmodifiable(queue.waiting);
       restartAfterQueue = queue.restartAfterQueue;
-      if (next == null) {
-        ongoingTypicalDuration = null;
-        ongoingTypicalStageDurations = const {};
-        _typicalDurationCacheKey = null;
-      } else {
-        unawaited(_ensureTypicalDuration(next));
-      }
+      if (!_deployHistoryLoaded) unawaited(_loadDeployHistory());
       if (was != now) {
         _log.log('refresh $was → $now waiting=${queue.waiting.length}');
       }
@@ -194,35 +236,17 @@ class ActiveDeployWatch({
     }
   }
 
-  Future<void> _ensureTypicalDuration(DeployJob job) async {
-    if (job.asDeploy.installStep.existingBuild) {
-      ongoingTypicalDuration = null;
-      ongoingTypicalStageDurations = const {};
-      _typicalDurationCacheKey =
-          '${job.projectId}:${job.platform.name}:existingBuild';
-      return;
-    }
-    final cacheKey = '${job.projectId}:${job.platform.name}:${job.force}';
-    if (cacheKey == _typicalDurationCacheKey) return;
+  Future<void> _loadDeployHistory() async {
+    if (_deployHistoryLoadInFlight) return;
+    _deployHistoryLoadInFlight = true;
     try {
-      final runs = await trigger.listDeployHistory();
-      ongoingTypicalDuration = DeployDurationEstimate.medianSuccessful(
-        runs: runs,
-        projectId: job.projectId,
-        platform: job.platform,
-        force: job.force,
-      );
-      ongoingTypicalStageDurations =
-          DeployDurationEstimate.typicalStageDurations(
-            runs: runs,
-            projectId: job.projectId,
-            platform: job.platform,
-            force: job.force,
-          );
-      _typicalDurationCacheKey = cacheKey;
-      if (ongoing?.jobId == job.jobId) onActiveDeployChanged();
+      _deployHistory = await trigger.listDeployHistory();
+      _deployHistoryLoaded = true;
+      onActiveDeployChanged();
     } catch (error, stackTrace) {
-      _log.warn('typical duration lookup failed', error, stackTrace);
+      _log.warn('deploy history lookup failed', error, stackTrace);
+    } finally {
+      _deployHistoryLoadInFlight = false;
     }
   }
 

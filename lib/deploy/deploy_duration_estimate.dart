@@ -18,6 +18,50 @@ abstract final class DeployDurationEstimate() {
     bool? force,
     int maxSamples = 12,
   }) {
+    return _wholeRunSpreadOfApp(
+      runs: runs,
+      projectId: projectId,
+      platform: platform,
+      force: force,
+      maxSamples: maxSamples,
+    )?.typical;
+  }
+
+  /// Shortest, typical and longest whole-run time for the app, or when it
+  /// has no successful deploy yet (new or renamed app), for the platform's
+  /// most recent successful deploys of any app.
+  static DurationSpread? wholeRunSpreadWithPlatformFallback({
+    required List<DeployRunRecord> runs,
+    required String projectId,
+    required DeployPlatform platform,
+    bool? force,
+    int maxSamples = 12,
+  }) {
+    final DurationSpread? ownSpread = _wholeRunSpreadOfApp(
+      runs: runs,
+      projectId: projectId,
+      platform: platform,
+      force: force,
+      maxSamples: maxSamples,
+    );
+    if (ownSpread != null) return ownSpread;
+    final platformElapsed = [
+      for (final run in runs)
+        if (run.platform == platform &&
+            run.status == DeployJobStatus.succeeded &&
+            run.finishedAt != null)
+          run.elapsed,
+    ];
+    return DurationSpread.from(platformElapsed.take(maxSamples).toList());
+  }
+
+  static DurationSpread? _wholeRunSpreadOfApp({
+    required List<DeployRunRecord> runs,
+    required String projectId,
+    required DeployPlatform platform,
+    required bool? force,
+    required int maxSamples,
+  }) {
     final samples = _recentSuccessfulRuns(
       runs: runs,
       projectId: projectId,
@@ -25,14 +69,35 @@ abstract final class DeployDurationEstimate() {
       force: force,
       maxSamples: maxSamples,
     );
-    return _median(samples.mapL((run) => run.elapsed));
+    return DurationSpread.from(samples.mapL((run) => run.elapsed));
   }
 
   /// Median wall time of each stage (by checklist stage id) over the same
-  /// recent successful runs as [medianSuccessful]. A stage a run never
-  /// completed (skipped, or recorded before stage times were kept) adds no
-  /// sample, so stages with no history are absent.
+  /// recent successful runs as [medianSuccessful].
   static Map<String, Duration> typicalStageDurations({
+    required List<DeployRunRecord> runs,
+    required String projectId,
+    required DeployPlatform platform,
+    bool? force,
+    int maxSamples = 12,
+  }) {
+    final spreads = stageSpreads(
+      runs: runs,
+      projectId: projectId,
+      platform: platform,
+      force: force,
+      maxSamples: maxSamples,
+    );
+    return {
+      for (final entry in spreads.entries) entry.key: entry.value.typical,
+    };
+  }
+
+  /// Shortest, typical and longest wall time of each stage (by checklist
+  /// stage id) over the same recent successful runs as [medianSuccessful]. A
+  /// stage a run never completed (skipped, or recorded before stage times
+  /// were kept) adds no sample, so stages with no history are absent.
+  static Map<String, DurationSpread> stageSpreads({
     required List<DeployRunRecord> runs,
     required String projectId,
     required DeployPlatform platform,
@@ -49,7 +114,7 @@ abstract final class DeployDurationEstimate() {
     final stageIds = {for (final run in samples) ...run.stageDurations.keys};
     return {
       for (final stageId in stageIds)
-        stageId: _median([
+        stageId: DurationSpread.from([
           for (final run in samples)
             if (run.stageDurations[stageId] != null)
               run.stageDurations[stageId]!,
@@ -61,9 +126,14 @@ abstract final class DeployDurationEstimate() {
   /// time minus what it has used (never below zero), plus the typical time
   /// of every stage still to come. Null when a stage still to run has no
   /// typical time yet, so the caller can fall back to a whole-run estimate.
+  ///
+  /// A running stage already past its typical time counts down to its
+  /// [longestStageDurations] entry instead (zero once past that too), since
+  /// a slow install is usually still short of the slowest one seen.
   static Duration? remainingFromStages({
     required DeployJob job,
     required Map<String, Duration> typicalStageDurations,
+    Map<String, Duration> longestStageDurations = const {},
     DateTime? now,
   }) {
     if (typicalStageDurations.isEmpty || job.checklist.isEmpty) return null;
@@ -80,8 +150,16 @@ abstract final class DeployDurationEstimate() {
         remaining += typical;
         continue;
       }
-      final Duration left = typical - at.difference(item.startedAt ?? at);
-      if (!left.isNegative) remaining += left;
+      final Duration used = at.difference(item.startedAt ?? at);
+      final Duration left = typical - used;
+      if (!left.isNegative) {
+        remaining += left;
+        continue;
+      }
+      final Duration? longest = longestStageDurations[item.id];
+      if (longest == null) continue;
+      final Duration leftOfLongest = longest - used;
+      if (!leftOfLongest.isNegative) remaining += leftOfLongest;
     }
     return remaining;
   }
@@ -112,27 +190,54 @@ abstract final class DeployDurationEstimate() {
     return samples.take(maxSamples).toList();
   }
 
-  static Duration? _median(List<Duration> durations) {
-    if (durations.isEmpty) return null;
-    final sorted = [...durations]..sort((left, right) => left.compareTo(right));
-    final middle = sorted.length ~/ 2;
-    if (sorted.length.isOdd) return sorted[middle];
-    return Duration(
-      microseconds:
-          (sorted[middle - 1].inMicroseconds + sorted[middle].inMicroseconds) ~/
-          2,
-    );
-  }
-
-  /// Typical duration minus elapsed since [startedAt]; zero when overdue.
+  /// Typical duration minus elapsed since [startedAt]. When overdue, counts
+  /// down to [longest] if given; zero once past that too.
   static Duration? remaining({
     required Duration typical,
     required DateTime startedAt,
+    Duration? longest,
     DateTime? now,
   }) {
     final elapsed = (now ?? DateTime.now()).difference(startedAt);
     final left = typical - elapsed;
-    if (left.isNegative) return Duration.zero;
-    return left;
+    if (!left.isNegative) return left;
+    if (longest == null) return Duration.zero;
+    final leftOfLongest = longest - elapsed;
+    if (leftOfLongest.isNegative) return Duration.zero;
+    return leftOfLongest;
+  }
+}
+
+/// Time left until the whole deploy queue finishes.
+class const DeployQueueEstimate({
+  required final Duration remaining,
+
+  /// True when some queued deploy has no estimate, so [remaining] is a floor.
+  required final bool isPartial,
+});
+
+/// Shortest, typical (median) and longest of a set of observed durations.
+class const DurationSpread({
+  required final Duration shortest,
+  required final Duration typical,
+  required final Duration longest,
+}) {
+  /// Null when [durations] is empty.
+  static DurationSpread? from(List<Duration> durations) {
+    if (durations.isEmpty) return null;
+    final sorted = [...durations]..sort((left, right) => left.compareTo(right));
+    final middle = sorted.length ~/ 2;
+    return DurationSpread(
+      shortest: sorted.first,
+      typical: sorted.length.isOdd
+          ? sorted[middle]
+          : Duration(
+              microseconds:
+                  (sorted[middle - 1].inMicroseconds +
+                      sorted[middle].inMicroseconds) ~/
+                  2,
+            ),
+      longest: sorted.last,
+    );
   }
 }

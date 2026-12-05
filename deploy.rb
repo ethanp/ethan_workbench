@@ -10,10 +10,94 @@ Encoding.default_internal = Encoding::UTF_8
 require 'digest'
 require 'fileutils'
 require 'find'
+require 'json'
 require 'open3'
+require 'uri'
 require 'yaml'
 
 require_relative 'xcodebuild_error_capture'
+
+# Finds the Dart files of local path packages that an app can compile, by
+# following import / export / part directives from the app's own sources.
+# Mirrors lib/projects/dart_import_reachability.dart: both must pick the same
+# files or the deploy skip check and the Workbench "Changed" status disagree.
+class DartImportReachability
+  DIRECTIVE = /^\s*(?:import|export|part)\s+r?['"]([^'"]+)['"]([^;]*);/
+  CONDITIONAL_URI = /\bif\s*\([^)]*\)\s*['"]([^'"]+)['"]/
+
+  def initialize(app_package_root, local_dependency_roots)
+    @app_package_root = app_package_root
+    @followable_roots = [app_package_root] + local_dependency_roots
+  end
+
+  # Absolute paths of every Dart file reachable from entry_file_paths, or nil
+  # when the app never ran pub get (no package_config.json): callers then
+  # treat every Dart file as reachable.
+  def reachable_from(entry_file_paths)
+    library_directory_by_package_name = read_library_directories
+    return nil unless library_directory_by_package_name
+
+    reachable_file_paths = {}
+    pending_file_paths = entry_file_paths.dup
+    until pending_file_paths.empty?
+      file_path = pending_file_paths.pop
+      next if reachable_file_paths.key?(file_path)
+      reachable_file_paths[file_path] = true
+      directive_uris_in(file_path).each do |directive_uri|
+        imported = resolve(directive_uri, file_path, library_directory_by_package_name)
+        next unless imported && within_followable_root?(imported)
+        pending_file_paths << imported
+      end
+    end
+    reachable_file_paths.keys
+  end
+
+  private
+
+  def within_followable_root?(file_path)
+    @followable_roots.any? { |root| file_path.start_with?("#{root}#{File::SEPARATOR}") }
+  end
+
+  def directive_uris_in(file_path)
+    source = File.binread(file_path).force_encoding(Encoding::UTF_8).scrub
+    source.scan(DIRECTIVE).flat_map do |directive_uri, tail|
+      [directive_uri] + tail.scan(CONDITIONAL_URI).flatten
+    end
+  rescue SystemCallError
+    []
+  end
+
+  def resolve(directive_uri, importing_file_path, library_directory_by_package_name)
+    return nil if directive_uri.start_with?("dart:")
+    if directive_uri.start_with?("package:")
+      package_name, *segments = directive_uri.delete_prefix("package:").split("/")
+      library_directory = library_directory_by_package_name[package_name]
+      return nil unless library_directory
+      return File.expand_path(File.join(library_directory, *segments))
+    end
+    return nil if directive_uri.match?(/\A[a-z][a-z0-9+.-]*:/i)
+    File.expand_path(directive_uri, File.dirname(importing_file_path))
+  end
+
+  def read_library_directories
+    config_file = File.join(@app_package_root, ".dart_tool", "package_config.json")
+    return nil unless File.exist?(config_file)
+    config_directory = File.dirname(config_file)
+    JSON.parse(File.read(config_file)).fetch("packages").to_h do |package_entry|
+      root_uri = package_entry.fetch("rootUri")
+      package_root =
+        if root_uri.start_with?("file://")
+          URI.decode_www_form_component(URI.parse(root_uri).path)
+        else
+          File.expand_path(URI.decode_www_form_component(root_uri), config_directory)
+        end
+      [
+        package_entry.fetch("name"),
+        File.expand_path(File.join(package_root, package_entry.fetch("packageUri", ""))),
+      ]
+    end
+  end
+end
 
 class LocalPathDependencyClosure
   def initialize(root_package_path)
@@ -198,8 +282,15 @@ class Deployer
     app_source_files = source_search_paths.flat_map do |source_path|
       files_under(File.expand_path(source_path), package_root: File.expand_path("."))
     end
+    reachable_dart_files = DartImportReachability.new(
+      File.expand_path("."), local_dependency_roots
+    ).reachable_from(app_source_files.select { |file_path| file_path.end_with?(".dart") })
     dependency_source_files = local_dependency_roots.flat_map do |package_root|
-      files_under(package_root, package_root: package_root)
+      files_under(package_root, package_root: package_root).select do |file_path|
+        reachable_dart_files.nil? ||
+          !file_path.end_with?(".dart") ||
+          reachable_dart_files.include?(file_path)
+      end
     end
     (app_source_files + dependency_source_files).uniq.sort
   end

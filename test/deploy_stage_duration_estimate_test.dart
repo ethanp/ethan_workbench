@@ -161,4 +161,40 @@ void main() {
       isNull,
     );
   });
+
+  test('an overdue stage counts down to its longest time seen', () {
+    final DeployJob job = _jobWith([
+      _stage('installing', DeployChecklistItemStatus.active, startedSecond: 0),
+      _stage('done', DeployChecklistItemStatus.pending),
+    ]);
+
+    Duration? remainingAfter(int seconds) =>
+        DeployDurationEstimate.remainingFromStages(
+          job: job,
+          typicalStageDurations: {
+            'installing': const Duration(seconds: 30),
+            'done': const Duration(seconds: 2),
+          },
+          longestStageDurations: {'installing': const Duration(seconds: 100)},
+          now: _start.add(Duration(seconds: seconds)),
+        );
+
+    expect(remainingAfter(60), const Duration(seconds: 42));
+    expect(remainingAfter(120), const Duration(seconds: 2));
+  });
+
+  test('stage spreads hold shortest, typical and longest per stage', () {
+    final spreads = DeployDurationEstimate.stageSpreads(
+      runs: [
+        _run({'installing': 10}),
+        _run({'installing': 90}),
+        _run({'installing': 30}),
+      ],
+      projectId: 'books',
+      platform: DeployPlatform.ios,
+    );
+    expect(spreads['installing']!.shortest, const Duration(seconds: 10));
+    expect(spreads['installing']!.typical, const Duration(seconds: 30));
+    expect(spreads['installing']!.longest, const Duration(seconds: 90));
+  });
 }

@@ -78,4 +78,39 @@ void main() {
       Duration.zero,
     );
   });
+
+  test('whole-run spread falls back to platform runs for an app with none', () {
+    final spread = DeployDurationEstimate.wholeRunSpreadWithPlatformFallback(
+      runs: [
+        _run(projectId: 'a', elapsed: const Duration(seconds: 30)),
+        _run(projectId: 'b', elapsed: const Duration(seconds: 90)),
+        _run(
+          projectId: 'c',
+          elapsed: const Duration(seconds: 500),
+          platform: DeployPlatform.ios,
+        ),
+      ],
+      projectId: 'new_app',
+      platform: DeployPlatform.macos,
+    );
+    expect(spread!.shortest, const Duration(seconds: 30));
+    expect(spread.typical, const Duration(seconds: 60));
+    expect(spread.longest, const Duration(seconds: 90));
+  });
+
+  test('an overdue run counts down to the longest seen, then zero', () {
+    final started = DateTime(2026, 1, 1, 12);
+    Duration? remainingAfter(Duration elapsed) =>
+        DeployDurationEstimate.remaining(
+          typical: const Duration(minutes: 1),
+          longest: const Duration(minutes: 3),
+          startedAt: started,
+          now: started.add(elapsed),
+        );
+    expect(
+      remainingAfter(const Duration(minutes: 2)),
+      const Duration(minutes: 1),
+    );
+    expect(remainingAfter(const Duration(minutes: 4)), Duration.zero);
+  });
 }

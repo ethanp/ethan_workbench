@@ -163,7 +163,13 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
         }
         return;
       }
+      if (error.isNotFound) _stopWatchingMissingJob();
       setState(() => _errorMessage = error.message);
+    } on DeployJobNotFound catch (error) {
+      if (!mounted) return;
+      _log.warn('poll refresh failed: $error');
+      _stopWatchingMissingJob();
+      setState(() => _errorMessage = error.toString());
     } on TimeoutException catch (error, stackTrace) {
       if (!mounted) return;
       _log.warn('status poll timed out', error, stackTrace);
@@ -174,6 +180,14 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     } finally {
       _refreshInFlight = false;
     }
+  }
+
+  /// The daemon no longer knows this job (not active, queued, or in the
+  /// ledger), so no later poll or stream event can ever find it.
+  void _stopWatchingMissingJob() {
+    _pollTimer?.cancel();
+    unawaited(_jobUpdatesSubscription?.cancel());
+    _jobUpdatesSubscription = null;
   }
 
   void _showJobAndStickLogToBottom(DeployJob job) {

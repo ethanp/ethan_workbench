@@ -5,6 +5,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_domain_appearance.dart';
+import 'deploy_checklist.dart';
+import 'deploy_duration_estimate.dart';
 import 'deploy_job.dart';
 import 'deploy_queue_strip.dart';
 import 'restart_after_queue_tile.dart';
@@ -30,6 +32,13 @@ class const DeployQueuePanel({
 
   /// Estimated time left for [ongoing] vs typical successful runs.
   final Duration? ongoingRemaining,
+
+  /// Time left for the whole queue; null when no queued deploy has an estimate.
+  final DeployQueueEstimate? queueEstimate,
+
+  /// Typical run time of each waiting job by job id; jobs with no baseline
+  /// are absent.
+  final Map<String, Duration> waitingTypicalDurations = const {},
 
   /// Live deploy or run detail shown under the queue (Mac workbench).
   final Widget? detail,
@@ -196,6 +205,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
             reorderIndex: index,
             onCancel: () => unawaited(widget.onCancelWaiting(job.jobId)),
             cancelTooltip: 'Remove from queue',
+            typicalDuration: widget.waitingTypicalDurations[job.jobId],
           ),
         );
       },
@@ -206,7 +216,11 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DeployQueueStrip(ongoing: widget.ongoing, waiting: widget.waiting),
+        DeployQueueStrip(
+          ongoing: widget.ongoing,
+          waiting: widget.waiting,
+          queueEstimate: widget.queueEstimate,
+        ),
         ELayout.vSpace.sm,
         if (widget.ongoing != null) ...[
           _QueueJobRow(
@@ -251,6 +265,9 @@ class const _QueueJobRow({
   final String cancelTooltip = 'Cancel deploy',
   final String? stageLabel,
   final Duration? remaining,
+
+  /// Typical run time of a waiting job, shown as its estimate.
+  final Duration? typicalDuration,
 }) extends StatelessWidget {
   bool get _isRunning => job.status.isActiveRunner;
 
@@ -258,12 +275,19 @@ class const _QueueJobRow({
   Widget build(BuildContext context) {
     return Material(
       color: _isRunning ? job.platform.accentSoft : EColors.surfaceInset,
-      borderRadius: ELayout.borderRadiusSm,
+      shape: RoundedRectangleBorder(
+        borderRadius: ELayout.borderRadiusSm,
+        side: BorderSide(
+          color: _isRunning
+              ? job.platform.accent.withValues(alpha: 0.7)
+              : EColors.border,
+        ),
+      ),
       child: InkWell(
         borderRadius: ELayout.borderRadiusSm,
         onTap: onActivated,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 5, 2, 5),
+          padding: const EdgeInsets.fromLTRB(8, 7, 2, 7),
           child: Row(
             children: [
               Expanded(child: _draggableOrStaticCaption()),
@@ -348,7 +372,11 @@ class const _QueueJobRow({
 
   Widget _titleAndStatus() {
     final String? remainingCaption = job.timeLeftCaption(remaining);
-    final String? statusCaption = remainingCaption ?? stageLabel;
+    final Duration? typical = typicalDuration;
+    final String? statusCaption =
+        remainingCaption ??
+        stageLabel ??
+        (typical == null ? null : '~${DeployChecklist.formatElapsed(typical)}');
     final Widget projectName = Text(
       job.projectName,
       style: EText.label.medium.copyWith(
@@ -365,8 +393,10 @@ class const _QueueJobRow({
         projectName,
         Text(
           statusCaption,
-          style: EText.caption.copyWith(
-            color: remainingCaption != null ? EColors.accentGlow : null,
+          style: EText.mono.copyWith(
+            color: remainingCaption != null
+                ? EColors.accentGlow
+                : EColors.textTertiary,
             fontSize: ELayout.typeSize(11),
           ),
           maxLines: 1,

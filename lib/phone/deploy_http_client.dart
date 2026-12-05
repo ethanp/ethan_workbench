@@ -25,6 +25,8 @@ class const ServerRequestException(
   String toString() => message;
 
   bool get isUnauthorized => statusCode == 401;
+
+  bool get isNotFound => statusCode == 404;
 }
 
 /// Turns a refused connection into [ServerRequestException] so every snackbar

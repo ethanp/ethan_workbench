@@ -13,10 +13,8 @@ import 'workbench_project.dart';
 
 /// One row per sync app database: when its newest nightly dump reached this
 /// Mac, problems first and then oldest first so a stale backup is at the top.
-class const BackupsScreen({
-  super.key,
-  required final DeployTrigger trigger,
-}) extends StatefulWidget {
+class const BackupsScreen({super.key, required final DeployTrigger trigger})
+    extends StatefulWidget {
   @override
   State<BackupsScreen> createState() => _BackupsScreenState();
 }
@@ -111,8 +109,7 @@ class _BackupsScreenState() extends State<BackupsScreen> {
         itemCount: _projectPerDatabase.length,
         separatorBuilder: (context, index) =>
             const SizedBox(height: ELayout.spaceMd + 2),
-        itemBuilder: (context, index) =>
-            _backupRow(_projectPerDatabase[index]),
+        itemBuilder: (context, index) => _backupRow(_projectPerDatabase[index]),
       ),
     );
   }
@@ -130,7 +127,11 @@ class _BackupsScreenState() extends State<BackupsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(backup.databaseName, style: EText.projectName, maxLines: 1),
+                Text(
+                  backup.databaseName,
+                  style: EText.projectName,
+                  maxLines: 1,
+                ),
                 const SizedBox(height: 4),
                 _newestDumpLine(backup),
                 ..._dumpRunProblemLines(backup),

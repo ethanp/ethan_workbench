@@ -210,20 +210,13 @@ class const DeployJob({
   }
 
   /// Time-left line for a running job given [remaining] vs typical runs, or
-  /// null without an estimate. Past the typical wall time it says
-  /// "Wrapping up…" on late stages and "Taking longer than usual" otherwise.
+  /// null without an estimate. Past the typical wall time it says "Taking
+  /// longer than usual": the install step alone can run a minute or more, so
+  /// a late step is never reported as nearly done.
   String? timeLeftCaption(Duration? remaining) {
     if (remaining == null) return null;
     if (remaining > Duration.zero) {
       return '~${DeployChecklist.formatElapsed(remaining)} left';
-    }
-    for (final item in checklist) {
-      if (item.status != DeployChecklistItemStatus.active) continue;
-      if (item.id == 'installing' ||
-          item.id == 'recording' ||
-          item.id == 'done') {
-        return 'Wrapping up…';
-      }
     }
     return 'Taking longer than usual';
   }

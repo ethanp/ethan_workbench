@@ -34,7 +34,8 @@ class const SyncDatabaseBackup({
       DateTime.now().difference(lastBackupAt!) > staleAfter;
 
   bool get hasProblem =>
-      dumpRunProblems.isNotEmpty || (restoreCheck != null && !restoreCheck!.passed);
+      dumpRunProblems.isNotEmpty ||
+      (restoreCheck != null && !restoreCheck!.passed);
 
   bool get needsAttention => isStale || hasProblem;
 

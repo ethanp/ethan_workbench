@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
 import '../deploy/deploy_platform.dart';
+import 'dart_import_reachability.dart';
 import 'workbench_project.dart';
 import 'local_path_dependency_closure.dart';
 
@@ -60,6 +61,9 @@ abstract final class DeploySourceHasher() {
   }
 
   /// Same inputs and ordering as `Deployer#source_hash` in deploy.rb.
+  ///
+  /// A local dependency's Dart files count only when the app's import graph
+  /// reaches them (see [DartImportReachability]); its other files always count.
   static Future<String> sourceHash({
     required String projectPath,
     required DeployPlatform platform,
@@ -110,16 +114,29 @@ abstract final class DeploySourceHasher() {
     final localDependencyRoots = await LocalPathDependencyClosure(
       normalizedProjectPath,
     ).resolve();
+    final Set<String>? reachableDartFilePaths = await DartImportReachability(
+      appPackageRoot: normalizedProjectPath,
+      localDependencyRoots: localDependencyRoots,
+      hashMemo: hashMemo,
+    ).reachableFrom(sourceFilePaths.where(_isDartFile));
     for (final localDependencyRoot in localDependencyRoots) {
+      final List<String> dependencyFilePaths = await hashMemo.filesUnder(
+        packageRoot: localDependencyRoot,
+        relativeRoot: '.',
+      );
       sourceFilePaths.addAll(
-        await hashMemo.filesUnder(
-          packageRoot: localDependencyRoot,
-          relativeRoot: '.',
+        dependencyFilePaths.where(
+          (filePath) =>
+              reachableDartFilePaths == null ||
+              !_isDartFile(filePath) ||
+              reachableDartFilePaths.contains(filePath),
         ),
       );
     }
     return sourceFilePaths.toList()..sort();
   }
+
+  static bool _isDartFile(String filePath) => filePath.endsWith('.dart');
 
   static String _platformDirectory(DeployPlatform platform) =>
       switch (platform) {
@@ -141,6 +158,7 @@ abstract final class DeploySourceHasher() {
 class DeploySourceHashMemo() {
   final Map<String, List<String>> _filesByRoot = {};
   final Map<String, Uint8List> _bytesByFile = {};
+  final Map<String, List<String>> directiveUrisByFile = {};
 
   Future<Uint8List> bytesFor(String filePath) async {
     final cachedBytes = _bytesByFile[filePath];
