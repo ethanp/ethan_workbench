@@ -1,5 +1,6 @@
 import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:workbench/deploy/deploy_checklist.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -12,11 +13,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/projects_screen_sample.dart';
-
-/// The meSim simulator's screen in logical points, at the text size the
-/// simulator is set to.
-const _meSimScreenSize = Size(430, 932);
-const _meSimTextScaler = TextScaler.linear(1.235);
 
 final DateTime _now = DateTime(2026, 11, 29, 14, 30, 40);
 
@@ -91,17 +87,11 @@ Future<void> _pumpQueueScreen(
   WidgetTester tester,
   DeployTrigger trigger,
 ) async {
-  tester.view.devicePixelRatio = 3;
-  tester.view.physicalSize = _meSimScreenSize * 3;
-  addTearDown(tester.view.reset);
+  EScreenFixture.ethansIphone.apply(tester);
   await tester.pumpWidget(
     MaterialApp(
       theme: ETheme.material3Dark,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
-        child: child!,
-      ),
       home: _QueueScreenHarness(trigger: trigger),
     ),
   );

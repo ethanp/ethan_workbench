@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:workbench/deploy/deploy_history_screen.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -8,11 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'support/projects_screen_sample.dart';
-
-/// The meSim simulator's screen in logical points (1290x2796 at 3x), with the
-/// text size the simulator is set to.
-const _meSimScreenSize = Size(430, 932);
-const _meSimTextScaler = TextScaler.linear(1.235);
 
 /// The History tab as it opens on the phone: no text may be cut off, and the
 /// golden shows how it looks.
@@ -43,9 +39,7 @@ void main() {
   testWidgets('history fits the meSim screen without cutting off text', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 3;
-    tester.view.physicalSize = _meSimScreenSize * 3;
-    addTearDown(tester.view.reset);
+    EScreenFixture.ethansIphone.apply(tester);
 
     final trigger = sampleDeployTrigger(
       const [],
@@ -89,10 +83,6 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
-          child: child!,
-        ),
         home: DeployHistoryScreen(trigger: trigger),
       ),
     );

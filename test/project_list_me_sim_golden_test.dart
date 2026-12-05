@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
@@ -11,11 +12,6 @@ import 'package:workbench/run/local_run_state.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-
-/// The meSim simulator's screen in logical points (1290x2796 at 3x), with the
-/// text size the simulator is set to.
-const _meSimScreenSize = Size(430, 932);
-const _meSimTextScaler = TextScaler.linear(1.235);
 
 /// Nothing in the project list may be cut off on the phone, so this renders
 /// the list at the meSim screen size and compares it with a golden.
@@ -76,17 +72,11 @@ void main() {
   testWidgets('project list fits the meSim screen without cutting off text', (
     tester,
   ) async {
-    tester.view.devicePixelRatio = 3;
-    tester.view.physicalSize = _meSimScreenSize * 3;
-    addTearDown(tester.view.reset);
+    EScreenFixture.ethansIphone.apply(tester);
     await tester.pumpWidget(
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
-          child: child!,
-        ),
         home: Scaffold(
           body: Column(
             children: [

@@ -70,7 +70,14 @@ void main() {
       onNotice: (notice) => notices.add(notice.text),
     );
 
-    final remoteLog = await _git(remote, ['log', '-1', '--pretty=%s']);
+    // A bare repository must be named explicitly: git refuses to guess one
+    // where safe.bareRepository is 'explicit', as in Ethan's global config.
+    final remoteLog = await _git(remote, [
+      '--git-dir=${remote.path}',
+      'log',
+      '-1',
+      '--pretty=%s',
+    ]);
     expect(remoteLog.trim(), 'Add class B');
     expect(notices.join('\n'), contains('Pushed'));
   });
