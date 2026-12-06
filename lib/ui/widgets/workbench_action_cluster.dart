@@ -1,37 +1,23 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 abstract final class _DenseFusedWellSizing() {
-  static const oneLineCellHeight = 30.0;
+  static const oneLineCellHeight = 26.0;
   static const cellPadH = 8.0;
-  static const condensedPadH = 4.0;
   static const iconSize = 14.0;
   static const statusEdgeWidth = 3.0;
 
   /// The leading slot fits the icon or a live cell's stop control.
   static const leadingWidth = 18.0;
   static const iconGap = 6.0;
-
-  /// A cell shorter than this puts its detail beside its title.
-  static const twoLineMinHeight = 40.0;
 }
 
-/// How an [WorkbenchActionCluster] lays out its cells inside the well.
-enum WorkbenchActionClusterArrangement() {
-  /// One cell per line, each at the well's full width.
-  stacked,
-
-  /// Tiles in a row, each at the well's full height.
-  sideBySide,
-}
-
-/// One tappable cell inside an [WorkbenchActionCluster] well.
+/// One tappable cell inside an [WorkbenchActionCluster] well. It draws
+/// exactly the text it is given; the column decides what to leave out.
 class const WorkbenchActionClusterCell({
   required final IconData icon,
 
-  /// Names the target beside the icon. Null when the icon alone names it;
-  /// [actionName] then names it in the tooltip.
+  /// Names the target beside the icon. Null when the icon alone names it.
   final String? title,
 
   /// Null disables the cell.
@@ -40,40 +26,53 @@ class const WorkbenchActionClusterCell({
   /// Tints the icon, title, and live fill.
   required final Color accent,
 
-  /// The tooltip's name for the action when [title] names only its target
-  /// (`Run on Simulator` for a `Simulator` tile).
-  final String? actionName,
+  /// Everything the cell stands for (`Deploy to iPhone · 20h ago ·
+  /// Changed`), including what it leaves out.
+  required final String tooltip,
 
-  /// Muted detail after or under the title (`3h ago`, `Debug`).
+  /// Muted detail after or under the title (`3h ago`, `10.8k`).
   final String? detail,
 
-  /// Styled text drawn in place of [detail]; [detail] still feeds the
-  /// tooltip.
+  /// Styled text drawn in place of [detail].
   final TextSpan? styledDetail,
 
-  /// Icon + this label when the title would not fit.
-  final String? condensedLabel,
-
-  /// Status inside the cell. The cell itself takes [statusTone]: a tinted
-  /// fill and a left edge, plus the label as toned text (the second line of a
-  /// two-line tile, or trailing a one-line cell when it fits).
+  /// Toned word trailing the line, or under a lone cell's title.
   final String? statusLabel,
+
+  /// Tints the cell's fill and left edge, with or without [statusLabel].
   final EStatusTone? statusTone,
 
   /// Drawn in place of the icon while the action is live (a stop control).
+  /// A cell with no text then draws its icon after it, so the target stays
+  /// named.
   final Widget? liveControl,
   final bool live = false,
+
+  /// Crosses out the title: the target does not exist for this project.
+  final bool struckThrough = false,
 });
 
-/// Inset well of action cells, all at one shared [wellHeight] so wells
-/// line up across a row and across rows.
+/// Inset well of action cells, one per line, all at one shared [wellHeight]
+/// so wells line up across a row and across rows.
 class const WorkbenchActionCluster({
   super.key,
-  required final WorkbenchActionClusterArrangement arrangement,
   required final List<WorkbenchActionClusterCell> cells,
 }) extends StatelessWidget {
-  /// Two one-line cells and the hairline between them.
-  static const wellHeight = _DenseFusedWellSizing.oneLineCellHeight * 2 + 1;
+  /// Three one-line cells (the Debug Run column's Simulator, iPhone, Mac)
+  /// and the two hairlines between them.
+  static const wellHeight = _DenseFusedWellSizing.oneLineCellHeight * 3 + 2;
+
+  /// Narrowest cell showing [textWidth] of text beside its icon.
+  static double widthForText(double textWidth) =>
+      _DenseFusedWellSizing.cellPadH * 2 +
+      _DenseFusedWellSizing.leadingWidth +
+      _DenseFusedWellSizing.iconGap +
+      textWidth;
+
+  /// Narrowest cell with no text: room for a live cell's stop control and
+  /// the target icon after it.
+  static double get iconOnlyWidth =>
+      widthForText(_DenseFusedWellSizing.iconSize);
 
   @override
   Widget build(BuildContext context) {
@@ -84,13 +83,7 @@ class const WorkbenchActionCluster({
       child: ESurface(
         kind: ESurfaceKind.inset,
         borderRadius: radius,
-        child: ClipRRect(
-          borderRadius: radius,
-          child: switch (arrangement) {
-            WorkbenchActionClusterArrangement.stacked => _cellsStacked(),
-            WorkbenchActionClusterArrangement.sideBySide => _cellsSideBySide(),
-          },
-        ),
+        child: ClipRRect(borderRadius: radius, child: _cellsStacked()),
       ),
     );
   }
@@ -106,43 +99,32 @@ class const WorkbenchActionCluster({
               thickness: 1,
               color: EColors.border.withValues(alpha: 0.85),
             ),
-          Expanded(child: _Cell(cell: cells[index])),
-        ],
-      ],
-    );
-  }
-
-  Widget _cellsSideBySide() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var index = 0; index < cells.length; index++) ...[
-          if (index > 0)
-            VerticalDivider(
-              width: 1,
-              thickness: 1,
-              color: EColors.border.withValues(alpha: 0.85),
+          Expanded(
+            // A lone cell has the whole well's height, so it puts its title
+            // over its detail.
+            child: _Cell(
+              cell: cells[index],
+              titleOverDetail: cells.length == 1 && cells[index].title != null,
             ),
-          Expanded(child: _Cell(cell: cells[index])),
+          ),
         ],
       ],
     );
   }
 }
 
-class const _Cell({required final WorkbenchActionClusterCell cell})
-    extends StatelessWidget {
+class const _Cell({
+  required final WorkbenchActionClusterCell cell,
+  required final bool titleOverDetail,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final String? tooltipDetail = cell.statusLabel ?? cell.detail;
     return Material(
       color: _statusColor == null
           ? Colors.transparent
           : _statusColor!.withValues(alpha: 0.07),
       child: Tooltip(
-        message: tooltipDetail == null || tooltipDetail.isEmpty
-            ? cell.actionName ?? cell.title ?? ''
-            : '${cell.actionName ?? cell.title ?? ''} · $tooltipDetail',
+        message: cell.tooltip,
         child: InkWell(
           onTap: cell.onActivated,
           splashColor: cell.accent.withValues(alpha: 0.14),
@@ -158,56 +140,16 @@ class const _Cell({required final WorkbenchActionClusterCell cell})
                       ),
                     ),
             ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final bool twoLines =
-                    constraints.maxHeight >=
-                    _DenseFusedWellSizing.twoLineMinHeight;
-                if (constraints.maxWidth <
-                    _widthForFullText(context, twoLines: twoLines)) {
-                  return _iconAndCondensedLabel(
-                    context,
-                    cellWidth: constraints.maxWidth,
-                  );
-                }
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: _DenseFusedWellSizing.cellPadH,
-                  ),
-                  child: !twoLines
-                      ? _titleBesideDetail(
-                          context,
-                          lineWidth:
-                              constraints.maxWidth -
-                              _DenseFusedWellSizing.cellPadH * 2,
-                        )
-                      : _titleOverStatus(),
-                );
-              },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _DenseFusedWellSizing.cellPadH,
+              ),
+              child: titleOverDetail ? _titleOverStatus() : _oneLine(),
             ),
           ),
         ),
       ),
     );
-  }
-
-  /// Below this the title (or, on a two-line tile, the status or detail
-  /// under it) would truncate, so the cell shows its icon and condensed
-  /// label instead.
-  double _widthForFullText(BuildContext context, {required bool twoLines}) {
-    final double titleWidth = (cell.title ?? '').laidOutWidthIn(
-      context,
-      _titleStyle,
-    );
-    final double secondLineWidth = !twoLines
-        ? 0
-        : cell.statusLabel != null
-        ? cell.statusLabel!.laidOutWidthIn(context, _statusLineStyle)
-        : _detailSpan.laidOutWidthIn(context, style: _detailStyle);
-    return _DenseFusedWellSizing.cellPadH * 2 +
-        _DenseFusedWellSizing.leadingWidth +
-        _DenseFusedWellSizing.iconGap +
-        (titleWidth > secondLineWidth ? titleWidth : secondLineWidth);
   }
 
   /// What the cell's fill and left edge take: its status, else the accent
@@ -223,6 +165,8 @@ class const _Cell({required final WorkbenchActionClusterCell cell})
     color: _titleColor,
     letterSpacing: 0.2,
     height: 1.15,
+    decoration: cell.struckThrough ? TextDecoration.lineThrough : null,
+    decorationColor: _titleColor,
   );
 
   TextStyle get _detailStyle =>
@@ -231,62 +175,42 @@ class const _Cell({required final WorkbenchActionClusterCell cell})
   TextStyle get _statusLineStyle =>
       _detailStyle.copyWith(fontWeight: FontWeight.w600);
 
+  Icon get _targetIcon =>
+      Icon(cell.icon, size: _DenseFusedWellSizing.iconSize, color: _titleColor);
+
   Widget get _leading => SizedBox(
     width: _DenseFusedWellSizing.leadingWidth,
-    child: Center(
-      child:
-          cell.liveControl ??
-          Icon(
-            cell.icon,
-            size: _DenseFusedWellSizing.iconSize,
-            color: _titleColor,
-          ),
-    ),
+    child: Center(child: cell.liveControl ?? _targetIcon),
   );
 
-  /// One line: icon, title, muted detail, then the status chip. Short of
-  /// room, the title goes first (the icon and tooltip still name the
-  /// target), then the detail, so the status chip always reads whole.
-  Widget _titleBesideDetail(BuildContext context, {required double lineWidth}) {
+  bool get _hasDetail => cell.detail != null || cell.styledDetail != null;
+
+  /// Icon, title, muted detail, then the status word at the line's end.
+  Widget _oneLine() {
     final String? statusLabel = cell.statusLabel;
     final EStatusTone? statusTone = cell.statusTone;
-    final _StatusLabel? status = statusLabel == null || statusTone == null
-        ? null
-        : _StatusLabel(label: statusLabel, tone: statusTone);
-    final double textWidth =
-        lineWidth -
-        _DenseFusedWellSizing.leadingWidth -
-        _DenseFusedWellSizing.iconGap -
-        (statusLabel == null || status == null
-            ? 0
-            : ELayout.spaceXs +
-                  _StatusLabel.laidOutWidthIn(context, statusLabel));
-    final bool titleFits =
-        cell.title != null &&
-        _titleAndDetailSpan(showTitle: true)
-                .laidOutWidthIn(context, style: _detailStyle) <=
-            textWidth;
-    final bool detailFits =
-        _detailSpan.laidOutWidthIn(context, style: _detailStyle) <= textWidth;
-    final bool showsText = titleFits || detailFits;
+    final bool hasText = cell.title != null || _hasDetail;
     return Row(
       children: [
         _leading,
         const SizedBox(width: _DenseFusedWellSizing.iconGap),
-        if (showsText) ...[
+        if (hasText)
           Expanded(
             child: Text.rich(
-              _titleAndDetailSpan(showTitle: titleFits || !detailFits),
+              _titleAndDetailSpan,
               style: _detailStyle,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
-          ),
-          if (status != null) ...[ELayout.hSpace.xs, status],
-        ] else
-          Expanded(
-            child: Align(alignment: Alignment.centerRight, child: status),
-          ),
+          )
+        else ...[
+          if (cell.liveControl != null) _targetIcon,
+          const Spacer(),
+        ],
+        if (statusLabel != null && statusTone != null) ...[
+          ELayout.hSpace.xs,
+          _StatusLabel(label: statusLabel, tone: statusTone),
+        ],
       ],
     );
   }
@@ -295,14 +219,14 @@ class const _Cell({required final WorkbenchActionClusterCell cell})
       cell.styledDetail ??
       TextSpan(text: cell.detail ?? '', style: _detailStyle);
 
-  TextSpan _titleAndDetailSpan({required bool showTitle}) {
+  TextSpan get _titleAndDetailSpan {
     return TextSpan(
       children: [
-        if (showTitle && cell.title != null) ...[
+        if (cell.title != null) ...[
           TextSpan(text: cell.title, style: _titleStyle),
-          TextSpan(text: '  ', style: _detailStyle),
+          if (_hasDetail) TextSpan(text: '  ', style: _detailStyle),
         ],
-        _detailSpan,
+        if (_hasDetail) _detailSpan,
       ],
     );
   }
@@ -339,69 +263,17 @@ class const _Cell({required final WorkbenchActionClusterCell cell})
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 )
-              else if (cell.detail != null || cell.styledDetail != null)
-                _detailText(),
+              else if (_hasDetail)
+                Text.rich(
+                  _detailSpan,
+                  style: _detailStyle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
             ],
           ),
         ),
       ],
-    );
-  }
-
-  Widget _detailText() {
-    return Text.rich(
-      _detailSpan,
-      style: _detailStyle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-  }
-
-  /// The icon alone when even the condensed label would not fit; the
-  /// tooltip still names the target. A live cell's stop control replaces its
-  /// icon, so without the label it keeps the target icon beside the stop.
-  Widget _iconAndCondensedLabel(
-    BuildContext context, {
-    required double cellWidth,
-  }) {
-    final String? condensedLabel = cell.condensedLabel;
-    final TextStyle condensedStyle = _titleStyle.copyWith(
-      fontSize: ELayout.typeSize(11),
-      color: cell.statusTone?.foreground ?? _titleColor,
-    );
-    const double labelGap = 3;
-    final bool labelFits =
-        condensedLabel != null &&
-        condensedLabel.laidOutWidthIn(context, condensedStyle) <=
-            cellWidth -
-                _DenseFusedWellSizing.condensedPadH * 2 -
-                _DenseFusedWellSizing.leadingWidth -
-                labelGap;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: _DenseFusedWellSizing.condensedPadH,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (cell.liveControl != null &&
-              !labelFits &&
-              cellWidth >=
-                  _DenseFusedWellSizing.condensedPadH * 2 +
-                      _DenseFusedWellSizing.iconSize +
-                      _DenseFusedWellSizing.leadingWidth)
-            Icon(
-              cell.icon,
-              size: _DenseFusedWellSizing.iconSize,
-              color: _titleColor,
-            ),
-          _leading,
-          if (labelFits) ...[
-            const SizedBox(width: labelGap),
-            Text(condensedLabel, style: condensedStyle, maxLines: 1),
-          ],
-        ],
-      ),
     );
   }
 }
@@ -418,9 +290,6 @@ class const _StatusLabel({
     height: 1.0,
     fontWeight: FontWeight.w700,
   );
-
-  static double laidOutWidthIn(BuildContext context, String label) =>
-      label.laidOutWidthIn(context, _labelStyle);
 
   @override
   Widget build(BuildContext context) {

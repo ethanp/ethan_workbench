@@ -208,7 +208,7 @@ void main() {
       expect(
         find.descendant(
           of: inRow('workbench', find.byType(WorkbenchRowRunColumn)),
-          matching: find.text('Running'),
+          matching: find.byTooltip('Running on Mac'),
         ),
         findsOneWidget,
       );

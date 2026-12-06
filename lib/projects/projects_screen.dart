@@ -483,6 +483,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           totalWidth: constraints.maxWidth,
           compact: compact,
           rowColumns: _rowColumns,
+          textScale: MediaQuery.textScalerOf(context).scale(1),
           hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
         );
         return HomescreenSideRails(
@@ -634,9 +635,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             gitRootOf: LineAgeAnalyzer.findGitRoot,
           )
         : _catalog.projects.mapL(SingleProjectEntry.new);
-    return RefreshIndicator(
-      color: EColors.accentGlow,
-      backgroundColor: EColors.surface,
+    return EPullToRefresh(
       onRefresh: () => _reload(evaluateChanges: true),
       child: ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),

@@ -146,7 +146,16 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       contentMaxWidth: showJobRail
           ? double.infinity
           : ELayout.feedContentMaxWidth,
-      appBar: EAppHeader(eyebrow: AppIdentity.displayName, title: 'History'),
+      appBar: EAppHeader(
+        eyebrow: AppIdentity.displayName,
+        title: 'History',
+        actions: [
+          TextButton(
+            onPressed: () => unawaited(_loadHistory(showSpinner: false)),
+            child: const Text('Refresh'),
+          ),
+        ],
+      ),
       body: showJobRail ? _bodyWithJobRail(selectedRunJob) : _body(),
     );
   }

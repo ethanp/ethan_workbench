@@ -297,7 +297,7 @@ void main() {
 Finder _runCellForProject(String projectId, {required bool running}) {
   return find.descendant(
     of: find.byKey(ValueKey<String>(projectId)),
-    matching: find.byTooltip(running ? 'Run on Mac · Running' : 'Run on Mac'),
+    matching: find.byTooltip(running ? 'Running on Mac' : 'Run on Mac'),
   );
 }
 

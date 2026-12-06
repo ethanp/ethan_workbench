@@ -36,7 +36,7 @@ void main() {
     expect(find.text('test/goldens/day_pace.png'), findsOneWidget);
     expect(find.text('updated image'), findsOneWidget);
     expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
-    expect(find.byTooltip('Fade'), findsOneWidget);
+    expect(find.byTooltip('Side By Side'), findsOneWidget);
     expect(find.byType(Image), findsNWidgets(2));
     expect(find.text('Binary file'), findsNothing);
   });

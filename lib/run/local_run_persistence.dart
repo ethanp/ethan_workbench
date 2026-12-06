@@ -105,7 +105,11 @@ class LocalRunPersistence() {
         }
       } catch (error, stackTrace) {
         // One corrupt record must not hide the other runs.
-        _log.warn('Skipping unreadable run record ${entity.path}', error, stackTrace);
+        _log.warn(
+          'Skipping unreadable run record ${entity.path}',
+          error,
+          stackTrace,
+        );
       }
     }
     return records;

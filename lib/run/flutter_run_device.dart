@@ -9,11 +9,8 @@ class const FlutterRunDevice._({
   /// Short label for plates and status copy.
   required final String label,
 
-  /// The Run tile's title (`Mac`, `Simulator`, `iPhone`).
-  required final String runTileLabel,
-
-  /// The Run tile's word when the tile is too narrow for its title.
-  required final String runTileShortLabel,
+  /// The device's name in the RUN column (`Mac`, `Simulator`, `iPhone`).
+  required final String runColumnName,
 
   /// Argument for `flutter run -d` when [prepareDeviceId] is null.
   required final String flutterDeviceId,
@@ -28,16 +25,14 @@ class const FlutterRunDevice._({
   static const macos = FlutterRunDevice._(
     key: 'macos',
     label: 'macOS',
-    runTileLabel: 'Mac',
-    runTileShortLabel: 'Mac',
+    runColumnName: 'Mac',
     flutterDeviceId: 'macos',
   );
 
   static final meSim = FlutterRunDevice._(
     key: MeSimIphoneSimulator.simulatorName,
     label: MeSimIphoneSimulator.simulatorName,
-    runTileLabel: 'Simulator',
-    runTileShortLabel: 'Sim',
+    runColumnName: 'Simulator',
     flutterDeviceId: MeSimIphoneSimulator.simulatorName,
     vmServiceIsForwarded: true,
     prepareDeviceId: MeSimIphoneSimulator.ensureBootedDeviceId,
@@ -46,8 +41,7 @@ class const FlutterRunDevice._({
   static final iphone = FlutterRunDevice._(
     key: 'iphone',
     label: 'iPhone',
-    runTileLabel: 'iPhone',
-    runTileShortLabel: 'iPhone',
+    runColumnName: 'iPhone',
     flutterDeviceId: 'iphone',
     vmServiceIsForwarded: true,
     prepareDeviceId: ConnectedIphone.deviceId,

@@ -49,10 +49,7 @@ class const CommitComposer({
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (notices.isNotEmpty) ...[
-          _noticeLines(),
-          ELayout.vSpace.md,
-        ],
+        if (notices.isNotEmpty) ...[_noticeLines(), ELayout.vSpace.md],
         _messageField(),
       ],
     );

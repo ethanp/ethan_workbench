@@ -34,7 +34,9 @@ class const ProjectSizePane({
     final label = TextPainter(
       text: TextSpan(
         text: caption,
-        style: EText.label.large.copyWith(color: WorkbenchActionAccents.lineAge),
+        style: EText.label.large.copyWith(
+          color: WorkbenchActionAccents.lineAge,
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

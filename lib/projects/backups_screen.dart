@@ -77,7 +77,16 @@ class _BackupsScreenState() extends State<BackupsScreen> {
   Widget build(BuildContext context) {
     return EScaffoldShell(
       contentMaxWidth: ELayout.feedContentMaxWidth,
-      appBar: EAppHeader(eyebrow: AppIdentity.displayName, title: 'Backups'),
+      appBar: EAppHeader(
+        eyebrow: AppIdentity.displayName,
+        title: 'Backups',
+        actions: [
+          TextButton(
+            onPressed: () => unawaited(_loadBackups()),
+            child: const Text('Refresh'),
+          ),
+        ],
+      ),
       body: _body(),
     );
   }
@@ -97,7 +106,7 @@ class _BackupsScreenState() extends State<BackupsScreen> {
         'Apps with a db/powersync.yaml show their database backup here.',
       );
     }
-    return RefreshIndicator(
+    return EPullToRefresh(
       onRefresh: _loadBackups,
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(

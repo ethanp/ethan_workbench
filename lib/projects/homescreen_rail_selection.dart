@@ -59,6 +59,7 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
     required double totalWidth,
     required bool compact,
     required WorkbenchRowColumns rowColumns,
+    required double textScale,
     required bool hasQueuePanelContent,
   }) {
     final deployMin = deployPaneMinWidth(
@@ -75,7 +76,8 @@ class HomescreenRailSelection({required final void Function() onChanged}) {
     }
     final listPadH = compact ? 6.0 : ELayout.spaceXl;
     final saturatedListWidth =
-        listPadH * 2 + rowColumns.saturatedRowWidth(compact: compact);
+        listPadH * 2 +
+        rowColumns.saturatedRowWidth(compact: compact, textScale: textScale);
     final surplus = math.max(
       0.0,
       totalWidth - saturatedListWidth - deployMin - runMin,

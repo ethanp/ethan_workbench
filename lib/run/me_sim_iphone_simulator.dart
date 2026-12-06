@@ -100,7 +100,8 @@ abstract final class MeSimIphoneSimulator() {
       );
     }
 
-    final payload = jsonDecode(simctlListResult.stdout as String) as Map<String, dynamic>;
+    final payload =
+        jsonDecode(simctlListResult.stdout as String) as Map<String, dynamic>;
     final devicesByRuntime =
         payload['devices'] as Map<String, dynamic>? ?? const {};
     for (final runtimeDevices in devicesByRuntime.values) {

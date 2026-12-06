@@ -14,10 +14,11 @@ class const UncommittedChangeCounts({
 
   bool get hasLineEdits => added > 0 || removed > 0;
 
-  /// Row caption: `+104 / -502`, `changed`, or `clean`.
+  /// Row caption: `+104 / -502`, `binary-only` (changes with no text lines,
+  /// such as a modified screenshot), or `clean`.
   String get caption {
     if (isClean) return 'clean';
-    if (!hasLineEdits) return 'changed';
+    if (!hasLineEdits) return 'binary-only';
     return '+${added.asCompactCount} / -${removed.asCompactCount}';
   }
 }

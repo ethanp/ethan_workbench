@@ -5,7 +5,10 @@ import 'dart:io';
 abstract final class ConnectedIphone() {
   /// The phone's `flutter run -d` id. Throws when no phone is reachable.
   static Future<String> deviceId() async {
-    final devicesListing = await Process.run('flutter', ['devices', '--machine']);
+    final devicesListing = await Process.run('flutter', [
+      'devices',
+      '--machine',
+    ]);
     if (devicesListing.exitCode != 0) {
       final stderrText = (devicesListing.stderr as String).trim();
       throw StateError(

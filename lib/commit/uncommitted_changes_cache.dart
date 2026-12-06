@@ -89,9 +89,8 @@ class UncommittedChangesCache._() extends ChangeNotifier {
       final countChangesOverride = _countChangesOverride;
       _countsByFolder[folder] = countChangesOverride != null
           ? await countChangesOverride(gitRoot, withinFolder: withinFolder)
-          : await GitWorkingTree.at(
-              gitRoot,
-            ).changeCounts(withinFolder: withinFolder);
+          : await GitWorkingTree.at(gitRoot)
+                .changeCounts(withinFolder: withinFolder);
     } catch (error, stackTrace) {
       _log.warn('Uncommitted counts failed for $folder', error, stackTrace);
     }

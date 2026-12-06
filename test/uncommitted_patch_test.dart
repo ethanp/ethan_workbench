@@ -17,13 +17,13 @@ void main() {
     expect(UncommittedChangeCounts.clean.caption, 'clean');
   });
 
-  test('caption is changed when dirty without line counts', () {
+  test('caption says binary-only when dirty without line counts', () {
     const counts = UncommittedChangeCounts(
       added: 0,
       removed: 0,
       isClean: false,
     );
-    expect(counts.caption, 'changed');
+    expect(counts.caption, 'binary-only');
   });
 
   test('unified diff parser buckets insertions and deletions by file', () {

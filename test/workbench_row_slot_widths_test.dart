@@ -1,54 +1,61 @@
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/workbench_row_detail.dart';
 import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/ui/widgets/workbench_action_cluster.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  WorkbenchRowSlotWidths allocate(double maxWidth, {bool showSource = true}) =>
-      WorkbenchRowSlotWidths.allocate(
-        maxWidth: maxWidth,
-        runDeviceCount: 3,
-        platformCount: 2,
-        compact: false,
-        showSource: showSource,
-      );
+  const columns = WorkbenchRowColumns(
+    platforms: [DeployPlatform.ios, DeployPlatform.macos],
+    canRunLocally: true,
+    showSource: true,
+  );
 
-  test('a wide row gives every column its preferred width', () {
-    final WorkbenchRowSlotWidths widths = allocate(1400);
-    expect(widths.identity, WorkbenchRowLayout.identityMaxWidth);
-    expect(
-      widths.run,
-      WorkbenchRowLayout.runWidth(
-        runDeviceCount: 3,
-        tile: WorkbenchRowLayout.runTileWidth,
-      ),
-    );
-    expect(widths.deploy, WorkbenchRowLayout.deployWidth);
-    expect(widths.source, WorkbenchRowLayout.sourceWidth);
-  });
+  WorkbenchRowSlotWidths widthsAt(double maxWidth) =>
+      columns.widthsFor(maxWidth, compact: false, textScale: 1);
 
-  test('RUN and DEPLOY narrow before SOURCE hides', () {
-    final WorkbenchRowSlotWidths preferred = allocate(1400);
-    final WorkbenchRowSlotWidths narrower = allocate(
-      preferred.occupied(columnGap: WorkbenchRowLayout.columnGap) - 60,
-    );
-    expect(narrower.source, WorkbenchRowLayout.sourceWidth);
-    expect(narrower.identity, WorkbenchRowLayout.identityMaxWidth);
-    expect(narrower.run, lessThan(preferred.run));
-    expect(narrower.deploy, lessThan(preferred.deploy));
-  });
+  double boundaryOf(WorkbenchRowDetails details) =>
+      columns.rowWidthShowing(details, compact: false, textScale: 1);
 
-  test('allocated slots never occupy more than the inner width', () {
-    const budgets = [120.0, 200.0, 280.0, 400.0, 600.0, 800.0, 1400.0];
-    for (final maxWidth in budgets) {
-      for (final showSource in [true, false]) {
-        expect(
-          allocate(
-            maxWidth,
-            showSource: showSource,
-          ).occupied(columnGap: WorkbenchRowLayout.columnGap),
-          lessThanOrEqualTo(maxWidth),
-          reason: 'maxWidth=$maxWidth showSource=$showSource',
-        );
-      }
+  test('each level shows from its boundary; one pixel under, the next', () {
+    final List<WorkbenchRowDetails> levels = WorkbenchRowDetails.narrowing;
+    for (var index = 0; index < levels.length - 1; index++) {
+      final WorkbenchRowDetails details = levels[index];
+      expect(boundaryOf(levels[index + 1]), lessThan(boundaryOf(details)));
+      expect(widthsAt(boundaryOf(details)).details, details);
+      expect(widthsAt(boundaryOf(details) - 1).details, levels[index + 1]);
     }
+  });
+
+  test('a level never occupies more than its boundary', () {
+    for (final WorkbenchRowDetails details in WorkbenchRowDetails.narrowing) {
+      final double boundary = boundaryOf(details);
+      expect(
+        widthsAt(boundary).occupied(columnGap: WorkbenchRowLayout.columnGap),
+        lessThanOrEqualTo(boundary),
+      );
+    }
+  });
+
+  test('SOURCE outlasts RUN names, status words, and DEPLOY ages', () {
+    final WorkbenchRowDetails iconsBesideSource = WorkbenchRowDetails.narrowing
+        .firstWhere((details) => !details.shows(WorkbenchRowDetail.deployAges));
+    final WorkbenchRowSlotWidths widths = widthsAt(
+      boundaryOf(iconsBesideSource),
+    );
+    expect(widths.source, greaterThan(0));
+    expect(widths.run, WorkbenchActionCluster.iconOnlyWidth);
+    expect(widths.deploy, WorkbenchActionCluster.iconOnlyWidth);
+  });
+
+  test('without its spare room the identity is at its minimum', () {
+    final WorkbenchRowDetails snugIdentity = WorkbenchRowDetails.narrowing
+        .firstWhere(
+          (details) => !details.shows(WorkbenchRowDetail.identitySpareRoom),
+        );
+    expect(
+      widthsAt(boundaryOf(snugIdentity)).identity,
+      WorkbenchRowLayout.identityMinWidth,
+    );
   });
 }

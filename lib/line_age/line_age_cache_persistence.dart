@@ -62,7 +62,11 @@ class LineAgeCachePersistence({final Directory? _directoryOverride}) {
       } catch (error, stackTrace) {
         // One unreadable cache file must not hide the others; the project is
         // re-analyzed on the next run.
-        _log.warn('Skipping unreadable Line age cache ${entity.path}', error, stackTrace);
+        _log.warn(
+          'Skipping unreadable Line age cache ${entity.path}',
+          error,
+          stackTrace,
+        );
       }
     }
     return records;

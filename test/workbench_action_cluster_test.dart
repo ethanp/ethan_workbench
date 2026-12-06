@@ -4,62 +4,86 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  Future<void> pumpDeployLine(WidgetTester tester, {required double width}) {
+  Future<void> pumpCells(
+    WidgetTester tester,
+    List<WorkbenchActionClusterCell> cells, {
+    double width = 240,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
         home: Center(
           child: SizedBox(
             width: width,
-            child: WorkbenchActionCluster(
-              arrangement: WorkbenchActionClusterArrangement.stacked,
-              cells: [
-                WorkbenchActionClusterCell(
-                  icon: Icons.phone_iphone_rounded,
-                  title: 'iPhone',
-                  actionName: 'Deploy to iPhone',
-                  accent: EColors.accent,
-                  detail: '4h ago',
-                  statusLabel: 'Changed',
-                  statusTone: EStatusTone.warning,
-                  onActivated: () {},
-                ),
-                WorkbenchActionClusterCell(
-                  icon: Icons.desktop_mac_rounded,
-                  title: 'Mac',
-                  accent: EColors.accent,
-                  detail: 'Never',
-                  onActivated: () {},
-                ),
-              ],
-            ),
+            child: WorkbenchActionCluster(cells: cells),
           ),
         ),
       ),
     );
   }
 
-  /// The iPhone line's title-and-age text; its chip is a separate Text.
-  String deployLineText(WidgetTester tester) => tester
+  String lineText(WidgetTester tester, String containing) => tester
       .widgetList<RichText>(find.byType(RichText))
       .map((richText) => richText.text.toPlainText())
-      .firstWhere((text) => text.contains('ago'));
+      .firstWhere((text) => text.contains(containing));
 
-  testWidgets('a wide deploy line shows target, age, and status', (
-    tester,
-  ) async {
-    await pumpDeployLine(tester, width: 360);
-    expect(deployLineText(tester), contains('iPhone  4h ago'));
+  testWidgets('a line draws exactly the text it is given', (tester) async {
+    await pumpCells(tester, [
+      WorkbenchActionClusterCell(
+        icon: Icons.phone_iphone_rounded,
+        tooltip: 'Deploy to iPhone · 4h ago · Changed',
+        accent: EColors.accent,
+        detail: '4h ago',
+        statusLabel: 'Changed',
+        statusTone: EStatusTone.warning,
+        onActivated: () {},
+      ),
+      WorkbenchActionClusterCell(
+        icon: Icons.desktop_mac_rounded,
+        tooltip: 'Deploy to Mac · Never',
+        accent: EColors.accent,
+        statusTone: EStatusTone.warning,
+        onActivated: () {},
+      ),
+    ]);
+    expect(lineText(tester, 'ago'), '4h ago');
     expect(find.text('Changed'), findsOneWidget);
+    expect(find.textContaining('Never'), findsNothing);
+    expect(find.byTooltip('Deploy to Mac · Never'), findsOneWidget);
   });
 
-  testWidgets('a narrow deploy line drops the target before the age', (
-    tester,
-  ) async {
-    await pumpDeployLine(tester, width: 220);
-    final String lineText = deployLineText(tester);
-    expect(lineText, isNot(contains('iPhone')));
-    expect(lineText, contains('4h ago'));
-    expect(find.text('Changed'), findsOneWidget);
-    expect(tester.takeException(), isNull);
+  testWidgets(
+    'a live line with no text keeps its target icon beside the stop',
+    (tester) async {
+      await pumpCells(width: WorkbenchActionCluster.iconOnlyWidth, tester, [
+        WorkbenchActionClusterCell(
+          icon: Icons.phone_iphone_rounded,
+          tooltip: 'Running on iPhone',
+          accent: EColors.accent,
+          live: true,
+          liveControl: const Icon(Icons.stop_circle_rounded, size: 18),
+          onActivated: () {},
+        ),
+      ]);
+      expect(find.byIcon(Icons.stop_circle_rounded), findsOneWidget);
+      expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a lone cell puts its title over its detail', (tester) async {
+    await pumpCells(tester, [
+      WorkbenchActionClusterCell(
+        icon: Icons.difference_rounded,
+        title: 'Diff',
+        tooltip: 'Diff · +12 / -3',
+        accent: EColors.accent,
+        detail: '+12 / -3',
+        onActivated: () {},
+      ),
+    ]);
+    expect(
+      tester.getTopLeft(find.text('+12 / -3')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Diff')).dy - 1),
+    );
   });
 }

@@ -7,9 +7,14 @@ import '../run/local_run_state.dart';
 import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'workbench_project.dart';
+import 'workbench_row_detail.dart';
+import 'workbench_row_layout.dart';
 
-/// RUN column: a tile per local `flutter run` device of every preferred
-/// platform, so tiles line up across rows.
+/// RUN column: a line per local `flutter run` device of every preferred
+/// platform, so lines line up across rows. Shows the row's
+/// [WorkbenchRowDetails]: device names drop as it narrows. A line never
+/// spells out its run's state: the stop control, tint, and left edge (red on
+/// an exception) carry it, and the tooltip names it.
 class const WorkbenchRowRunColumn({
   required final WorkbenchProject project,
   required final List<DeployPlatform> platforms,
@@ -17,24 +22,41 @@ class const WorkbenchRowRunColumn({
   required final ValueChanged<FlutterRunDevice> onRun,
   required final ValueChanged<FlutterRunDevice> onStopRun,
 }) extends StatelessWidget {
+  /// `Simulator`, the widest device name.
+  static const _nameTextWidth = 66.0;
+
+  /// The column's width at [details]: device names, else icons alone.
+  static double widthShowing(
+    WorkbenchRowDetails details, {
+    required double textScale,
+  }) {
+    if (!details.shows(WorkbenchRowDetail.runDeviceNames)) {
+      return WorkbenchActionCluster.iconOnlyWidth;
+    }
+    return WorkbenchActionCluster.widthForText(
+      WorkbenchRowLayout.textWidth(_nameTextWidth, textScale),
+    ).ceilToDouble();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final WorkbenchRowDetails details = WorkbenchRowDetails.of(context);
     return WorkbenchActionCluster(
-      arrangement: WorkbenchActionClusterArrangement.sideBySide,
       cells: [
         for (final platform in platforms)
           for (final runDevice in platform.runDevices)
             project.supports(platform)
-                ? _runTile(platform, runDevice)
-                : _unavailableTile(platform, runDevice),
+                ? _runLine(runDevice, platform: platform, details: details)
+                : _unavailableLine(runDevice, details: details),
       ],
     );
   }
 
-  WorkbenchActionClusterCell _runTile(
-    DeployPlatform platform,
-    FlutterRunDevice runDevice,
-  ) {
+  WorkbenchActionClusterCell _runLine(
+    FlutterRunDevice runDevice, {
+    required DeployPlatform platform,
+    required WorkbenchRowDetails details,
+  }) {
     final LocalRunState runState = runStateFor(runDevice);
     final LocalRunStatus? activeStatus = runState.status.isActive
         ? runState.status
@@ -43,11 +65,14 @@ class const WorkbenchRowRunColumn({
         activeStatus != null && runState.flutterException != null;
     return WorkbenchActionClusterCell(
       icon: runDevice.icon,
-      title: runDevice.runTileLabel,
-      actionName: 'Run on ${runDevice.runTileLabel}',
+      title: details.shows(WorkbenchRowDetail.runDeviceNames)
+          ? runDevice.runColumnName
+          : null,
+      tooltip: activeStatus == null
+          ? 'Run on ${runDevice.runColumnName}'
+          : '${runHasException ? 'Exception' : activeStatus.chipLabel} on '
+                '${runDevice.runColumnName}',
       accent: platform.accent,
-      condensedLabel: runDevice.runTileShortLabel,
-      statusLabel: runHasException ? 'Exception' : activeStatus?.chipLabel,
       statusTone: runHasException ? EStatusTone.danger : activeStatus?.chipTone,
       live: activeStatus != null,
       liveControl: WorkbenchRunStopControl.maybe(
@@ -58,16 +83,18 @@ class const WorkbenchRowRunColumn({
     );
   }
 
-  WorkbenchActionClusterCell _unavailableTile(
-    DeployPlatform platform,
-    FlutterRunDevice runDevice,
-  ) {
+  WorkbenchActionClusterCell _unavailableLine(
+    FlutterRunDevice runDevice, {
+    required WorkbenchRowDetails details,
+  }) {
     return WorkbenchActionClusterCell(
       icon: runDevice.icon,
-      title: runDevice.runTileLabel,
+      title: details.shows(WorkbenchRowDetail.runDeviceNames)
+          ? runDevice.runColumnName
+          : null,
+      tooltip: '${runDevice.runColumnName} · No target',
       accent: EColors.textMuted,
-      detail: 'No target',
-      condensedLabel: runDevice.runTileShortLabel,
+      struckThrough: true,
       onActivated: null,
     );
   }

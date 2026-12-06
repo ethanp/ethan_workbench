@@ -137,11 +137,14 @@ class const _ColumnLabel(final String label) extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: indent),
+      // An icons-only column can be narrower than its label; the label runs
+      // on into the gap rather than truncating to `DE…`.
       child: Text(
         label,
         style: textStyle,
         maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        softWrap: false,
+        overflow: TextOverflow.visible,
       ),
     );
   }

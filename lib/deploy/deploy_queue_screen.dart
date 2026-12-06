@@ -78,7 +78,16 @@ class _DeployQueueScreenState() extends State<DeployQueueScreen> {
   Widget build(BuildContext context) {
     return EScaffoldShell(
       contentMaxWidth: ELayout.feedContentMaxWidth,
-      appBar: EAppHeader(eyebrow: AppIdentity.displayName, title: 'Queue'),
+      appBar: EAppHeader(
+        eyebrow: AppIdentity.displayName,
+        title: 'Queue',
+        actions: [
+          TextButton(
+            onPressed: () => unawaited(widget.activeDeploy.refresh()),
+            child: const Text('Refresh'),
+          ),
+        ],
+      ),
       body: widget.activeDeploy.hasQueuePanelContent
           ? _nowAndUpNext()
           : _idleMessage(),

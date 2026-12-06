@@ -1,12 +1,14 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'workbench_row_detail.dart';
 import 'workbench_row_layout.dart';
 
 /// Row chrome and slot allocation shared by project rows and repo group
 /// headers: identity, then RUN / DEPLOY / SOURCE wells at the widths every
 /// row allocates from [columns], so wells line up under the column headers.
-/// A null well keeps its slot blank.
+/// A null well keeps its slot blank. The wells read the row's
+/// [WorkbenchRowDetails] to leave out what no longer fits.
 class const WorkbenchRowSurface({
   super.key,
   required final WorkbenchRowColumns columns,
@@ -65,14 +67,17 @@ class const WorkbenchRowSurface({
       if (wells.isNotEmpty) wells.add(SizedBox(width: columnGap));
       wells.add(SizedBox(width: width, child: well));
     }
-    return Row(
-      children: [
-        if (widths.identity > 0) ...[
-          SizedBox(width: widths.identity, child: identity),
-          if (wells.isNotEmpty) ELayout.hSpace.md,
+    return WorkbenchRowDetailsScope(
+      details: widths.details,
+      child: Row(
+        children: [
+          if (widths.identity > 0) ...[
+            SizedBox(width: widths.identity, child: identity),
+            if (wells.isNotEmpty) ELayout.hSpace.md,
+          ],
+          ...wells,
         ],
-        ...wells,
-      ],
+      ),
     );
   }
 }

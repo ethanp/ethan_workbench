@@ -1,29 +1,15 @@
 import 'package:ethan_ui/theme/e_layout.dart';
 
 import '../deploy/deploy_platform.dart';
+import 'workbench_row_deploy_column.dart';
+import 'workbench_row_detail.dart';
 import 'workbench_row_run_column.dart';
+import 'workbench_row_source_column.dart';
 
-/// Preferred and narrowest widths for the identity and RUN / DEPLOY / SOURCE
-/// columns, shared by every row and the column headers above them.
+/// Gaps, padding, and identity widths shared by every row and the column
+/// headers above them. Each column owns its own width at each level of
+/// detail (`widthShowing`).
 abstract final class WorkbenchRowLayout() {
-  /// Fits a live tile's stop control beside `Mac` over `Exception`.
-  static double get runTileWidth =>
-      (8.0 * 2 + 18 + 6 + 62.0 * ELayout.typeScale).ceilToDouble();
-
-  /// Icon and short label (`Sim`).
-  static const runTileFloor = 52.0;
-
-  /// Fits `🚀 iPhone  12h ago  [Changed]` on one line.
-  /// The narrowest deploy cell is its icon and the widest status chip, which
-  /// grows with the user's text size.
-  static const deployWidth = 210.0;
-  static double deployFloorAt(double textScale) =>
-      8.0 * 2 + 18 + 6 + 64.0 * textScale;
-
-  /// Fits `Commit  +1.2k / -502` on one line.
-  static double get sourceWidth =>
-      (8.0 * 2 + 14 + 6 * 2 + 118.0 * ELayout.typeScale).ceilToDouble();
-
   static const columnGap = 10.0;
   static const compactColumnGap = 6.0;
 
@@ -31,16 +17,18 @@ abstract final class WorkbenchRowLayout() {
   static const identityMaxWidth = 140.0;
   static const compactIdentityMaxWidth = 112.0;
 
-  /// Identity keeps at least this much; the row must always say which app
-  /// it is.
+  /// Identity without its spare room: the narrowest that still names the
+  /// app. Past this it hides.
   static const identityMinWidth = 76.0;
 
   static const rowPadH = 14.0;
   static const compactRowPadH = 8.0;
   static const rowPadV = 12.0;
 
-  static double runWidth({required int runDeviceCount, required double tile}) =>
-      runDeviceCount == 0 ? 0 : runDeviceCount * tile + (runDeviceCount - 1);
+  /// [phoneWidth] of text, measured at the phone's type size, as laid out
+  /// here: grown by the app's type scale and the user's [textScale].
+  static double textWidth(double phoneWidth, double textScale) =>
+      phoneWidth * ELayout.typeScale * textScale;
 }
 
 /// Which columns the project list shows. Every row and the column headers
@@ -51,173 +39,138 @@ class const WorkbenchRowColumns({
   required final bool canRunLocally,
   required final bool showSource,
 }) {
-  int get runDeviceCount => canRunLocally
-      ? platforms.fold(
-          0,
-          (count, platform) => count + platform.runDevices.length,
-        )
-      : 0;
+  bool get _hasRunColumn =>
+      canRunLocally &&
+      platforms.any((platform) => platform.runDevices.isNotEmpty);
 
+  /// The slots for a row [maxWidth] wide: the most detailed level whose
+  /// boundary ([rowWidthShowing]) fits. Past the last boundary the identity
+  /// hides, then RUN and DEPLOY shrink to share what is left.
   WorkbenchRowSlotWidths widthsFor(
     double maxWidth, {
     required bool compact,
     required double textScale,
-  }) => WorkbenchRowSlotWidths.allocate(
-    maxWidth: maxWidth,
-    textScale: textScale,
-    runDeviceCount: runDeviceCount,
-    platformCount: platforms.length,
-    compact: compact,
-    showSource: showSource,
-  );
+  }) {
+    if (!maxWidth.isFinite || maxWidth <= 0) return WorkbenchRowSlotWidths.none;
+    final WorkbenchRowDetails? fittingDetails = WorkbenchRowDetails.narrowing
+        .where(
+          (details) =>
+              rowWidthShowing(
+                details,
+                compact: compact,
+                textScale: textScale,
+              ) <=
+              maxWidth,
+        )
+        .firstOrNull;
+    if (fittingDetails != null) {
+      return _widthsShowing(
+        fittingDetails,
+        compact: compact,
+        textScale: textScale,
+      );
+    }
+    final double columnGap = compact
+        ? WorkbenchRowLayout.compactColumnGap
+        : WorkbenchRowLayout.columnGap;
+    final WorkbenchRowSlotWidths noIdentity = _widthsShowing(
+      WorkbenchRowDetails.narrowing.last,
+      compact: compact,
+      textScale: textScale,
+    ).withIdentity(0);
+    if (noIdentity.occupied(columnGap: columnGap) <= maxWidth) {
+      return noIdentity;
+    }
+    return noIdentity._scaledToFit(maxWidth, columnGap);
+  }
 
-  /// Width at which every slot sits at its preferred width; further width is
-  /// blank inside the row (list padding is not included).
-  double saturatedRowWidth({required bool compact}) {
-    final double rowPadH = compact
-        ? WorkbenchRowLayout.compactRowPadH
-        : WorkbenchRowLayout.rowPadH;
-    return rowPadH * 2 +
-        WorkbenchRowSlotWidths.preferred(
-          runDeviceCount: runDeviceCount,
-          platformCount: platforms.length,
-          compact: compact,
-          showSource: showSource,
-        ).occupied(
-          columnGap: compact
-              ? WorkbenchRowLayout.compactColumnGap
-              : WorkbenchRowLayout.columnGap,
-        );
+  /// The boundary of [details]: the narrowest row (inside its padding) that
+  /// shows them. A row this wide or wider shows them; narrower, it drops the
+  /// next [WorkbenchRowDetail].
+  double rowWidthShowing(
+    WorkbenchRowDetails details, {
+    required bool compact,
+    required double textScale,
+  }) =>
+      _widthsShowing(details, compact: compact, textScale: textScale).occupied(
+        columnGap: compact
+            ? WorkbenchRowLayout.compactColumnGap
+            : WorkbenchRowLayout.columnGap,
+      );
+
+  /// Width at which the row shows every detail; further width is blank
+  /// inside the row (list padding is not included).
+  double saturatedRowWidth({
+    required bool compact,
+    required double textScale,
+  }) =>
+      (compact
+              ? WorkbenchRowLayout.compactRowPadH
+              : WorkbenchRowLayout.rowPadH) *
+          2 +
+      rowWidthShowing(
+        WorkbenchRowDetails.all,
+        compact: compact,
+        textScale: textScale,
+      );
+
+  WorkbenchRowSlotWidths _widthsShowing(
+    WorkbenchRowDetails details, {
+    required bool compact,
+    required double textScale,
+  }) {
+    return WorkbenchRowSlotWidths(
+      details: details,
+      identity: !details.shows(WorkbenchRowDetail.identitySpareRoom)
+          ? WorkbenchRowLayout.identityMinWidth
+          : compact
+          ? WorkbenchRowLayout.compactIdentityMaxWidth
+          : WorkbenchRowLayout.identityMaxWidth,
+      run: _hasRunColumn
+          ? WorkbenchRowRunColumn.widthShowing(details, textScale: textScale)
+          : 0,
+      deploy: platforms.isNotEmpty
+          ? WorkbenchRowDeployColumn.widthShowing(details, textScale: textScale)
+          : 0,
+      source: showSource
+          ? WorkbenchRowSourceColumn.widthShowing(details, textScale: textScale)
+          : 0,
+    );
   }
 }
 
-/// Widths of a row's slots; a zero width hides that slot.
+/// Widths of a row's slots and the details they leave room for; a zero
+/// width hides that slot.
 class const WorkbenchRowSlotWidths({
+  required final WorkbenchRowDetails details,
   required final double identity,
   required final double run,
   required final double deploy,
   required final double source,
 }) {
-  /// Every column at its preferred width when it fits. Otherwise RUN and
-  /// DEPLOY narrow toward their floors, then SOURCE hides, then identity
-  /// narrows to its minimum, then hides.
-  factory allocate({
-    required double maxWidth,
-    required int runDeviceCount,
-    required int platformCount,
-    required bool compact,
-    required bool showSource,
-    double textScale = 1.0,
-  }) {
-    const hidden = WorkbenchRowSlotWidths(
-      identity: 0,
-      run: 0,
-      deploy: 0,
-      source: 0,
-    );
-    if (!maxWidth.isFinite || maxWidth <= 0) return hidden;
-
-    final double columnGap = compact
-        ? WorkbenchRowLayout.compactColumnGap
-        : WorkbenchRowLayout.columnGap;
-    final preferred = WorkbenchRowSlotWidths.preferred(
-      runDeviceCount: runDeviceCount,
-      platformCount: platformCount,
-      compact: compact,
-      showSource: showSource,
-    );
-    final narrowest = WorkbenchRowSlotWidths(
-      identity: preferred.identity,
-      run: WorkbenchRowLayout.runWidth(
-        runDeviceCount: runDeviceCount,
-        tile: WorkbenchRowLayout.runTileFloor,
-      ),
-      deploy: platformCount > 0
-          ? WorkbenchRowLayout.deployFloorAt(textScale)
-          : 0,
-      source: preferred.source,
-    );
-    for (final double source in {preferred.source, 0.0}) {
-      final WorkbenchRowSlotWidths fitted = narrowest
-          .withSource(source)
-          ._widenedToward(preferred.withSource(source), maxWidth, columnGap);
-      if (fitted.occupied(columnGap: columnGap) <= maxWidth) return fitted;
-    }
-
-    final WorkbenchRowSlotWidths noIdentity = narrowest
-        .withSource(0)
-        .withIdentity(0);
-    final double identityBudget =
-        maxWidth - noIdentity.occupied(columnGap: columnGap) - ELayout.spaceMd;
-    if (identityBudget >= WorkbenchRowLayout.identityMinWidth) {
-      return noIdentity.withIdentity(identityBudget);
-    }
-    return noIdentity._scaledToFit(maxWidth, columnGap);
-  }
-
-  factory preferred({
-    required int runDeviceCount,
-    required int platformCount,
-    required bool compact,
-    required bool showSource,
-  }) {
-    return WorkbenchRowSlotWidths(
-      identity: compact
-          ? WorkbenchRowLayout.compactIdentityMaxWidth
-          : WorkbenchRowLayout.identityMaxWidth,
-      run: WorkbenchRowLayout.runWidth(
-        runDeviceCount: runDeviceCount,
-        tile: WorkbenchRowLayout.runTileWidth,
-      ),
-      deploy: platformCount > 0 ? WorkbenchRowLayout.deployWidth : 0,
-      source: showSource ? WorkbenchRowLayout.sourceWidth : 0,
-    );
-  }
-
-  WorkbenchRowSlotWidths withSource(double sourceWidth) =>
-      WorkbenchRowSlotWidths(
-        identity: identity,
-        run: run,
-        deploy: deploy,
-        source: sourceWidth,
-      );
+  static final none = WorkbenchRowSlotWidths(
+    details: WorkbenchRowDetails.narrowing.last,
+    identity: 0,
+    run: 0,
+    deploy: 0,
+    source: 0,
+  );
 
   WorkbenchRowSlotWidths withIdentity(double identityWidth) =>
       WorkbenchRowSlotWidths(
+        details: details,
         identity: identityWidth,
         run: run,
         deploy: deploy,
         source: source,
       );
 
-  /// RUN and DEPLOY grow from these widths toward [preferred] by the same
-  /// fraction until the row is full.
-  WorkbenchRowSlotWidths _widenedToward(
-    WorkbenchRowSlotWidths preferred,
-    double maxWidth,
-    double columnGap,
-  ) {
-    final double narrowestWidth = occupied(columnGap: columnGap);
-    final double growth =
-        preferred.occupied(columnGap: columnGap) - narrowestWidth;
-    if (growth <= 0) return this;
-    final double fraction = ((maxWidth - narrowestWidth) / growth).clamp(
-      0.0,
-      1.0,
-    );
-    return WorkbenchRowSlotWidths(
-      identity: identity,
-      run: (run + (preferred.run - run) * fraction).floorToDouble(),
-      deploy: (deploy + (preferred.deploy - deploy) * fraction).floorToDouble(),
-      source: source,
-    );
-  }
-
-  /// Too narrow for even the floors: RUN and DEPLOY share what is left.
+  /// Too narrow for even the icons: RUN and DEPLOY share what is left.
   WorkbenchRowSlotWidths _scaledToFit(double maxWidth, double columnGap) {
     final double gap = run > 0 && deploy > 0 ? columnGap : 0;
     final double scale = ((maxWidth - gap) / (run + deploy)).clamp(0.0, 1.0);
     return WorkbenchRowSlotWidths(
+      details: details,
       identity: 0,
       run: (run * scale).floorToDouble(),
       deploy: (deploy * scale).floorToDouble(),

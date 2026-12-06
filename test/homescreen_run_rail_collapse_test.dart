@@ -29,6 +29,7 @@ void main() {
     final widths = rails.paneWidths(
       totalWidth: 1600,
       compact: false,
+      textScale: 1,
       rowColumns: columns,
       hasQueuePanelContent: false,
     );
@@ -41,6 +42,7 @@ void main() {
     final widths = rails.paneWidths(
       totalWidth: 1600,
       compact: false,
+      textScale: 1,
       rowColumns: columns,
       hasQueuePanelContent: true,
     );
@@ -58,6 +60,7 @@ void main() {
     final widths = rails.paneWidths(
       totalWidth: 1600,
       compact: false,
+      textScale: 1,
       rowColumns: columns,
       hasQueuePanelContent: false,
     );
@@ -72,6 +75,7 @@ void main() {
     final widths = rails.paneWidths(
       totalWidth: 1600,
       compact: false,
+      textScale: 1,
       rowColumns: columns,
       hasQueuePanelContent: true,
     );
