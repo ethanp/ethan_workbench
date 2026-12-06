@@ -1,73 +1,106 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:workbench/deploy/deploy_platform.dart';
-import 'package:workbench/commit/uncommitted_change_counts.dart';
-import 'package:workbench/projects/workbench_repo_group.dart';
-import 'package:workbench/projects/project_workbench_row.dart';
-import 'package:workbench/projects/workbench_column_headers.dart';
-import 'package:workbench/projects/workbench_project.dart';
-import 'package:workbench/projects/workbench_row_deploy_column.dart';
-import 'package:workbench/projects/workbench_row_layout.dart';
-import 'package:workbench/projects/workbench_row_run_column.dart';
-import 'package:workbench/projects/workbench_row_source_column.dart';
-import 'package:workbench/run/local_run_state.dart';
-import 'package:workbench/run/flutter_run_device.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/project_list_entry.dart';
+import 'package:workbench/projects/project_workbench_row.dart';
+import 'package:workbench/projects/workbench_column_headers.dart';
+import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/projects/workbench_repo_group.dart';
+import 'package:workbench/projects/workbench_row_cell.dart';
+import 'package:workbench/projects/workbench_row_source_column.dart';
+import 'package:workbench/run/flutter_run_device.dart';
+import 'package:workbench/run/local_run_state.dart';
+
+import 'support/workbench_test_list.dart';
 
 void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
-  const columns = WorkbenchRowColumns(
-    platforms: [DeployPlatform.ios, DeployPlatform.macos],
-    canRunLocally: true,
-    showSource: true,
-  );
-  const changedOnIos = WorkbenchProject(
+  const finances = WorkbenchProject(
     projectId: 'finances',
     name: 'finances',
     path: '/tmp/finances',
     platforms: {DeployPlatform.macos, DeployPlatform.ios},
     sourceStatus: {DeployPlatform.ios: DeploySourceStatus.changed},
   );
-  const iosOnly = WorkbenchProject(
+  const workouts = WorkbenchProject(
     projectId: 'workouts',
     name: 'workouts',
     path: '/tmp/workouts',
     platforms: {DeployPlatform.ios},
   );
-
-  Widget row(WorkbenchProject project) => ProjectWorkbenchRow(
-    key: ValueKey(project.projectId),
-    project: project,
-    columns: columns,
-    platforms: columns.platforms,
-    runStateFor: (_) => LocalRunState.idle,
-    source: const WorkbenchRowSourceColumn(
-      showLineAge: true,
-      lineAgeSubtitle: '…',
-      onLineAge: _noop,
-      showCommit: true,
-      uncommittedChanges: null,
-      onCommit: null,
-    ),
-    onDeploy: (_) {},
-    onRun: (_) {},
-    onStopRun: (_) {},
-    onOpenOngoingDeploy: () {},
+  const group = RepoGroupEntry(
+    gitRoot: '/tmp/monorepo',
+    projects: [finances, workouts],
   );
 
-  Future<void> pumpList(WidgetTester tester) async {
+  WorkbenchRowSourceColumn source(bool grouped) => WorkbenchRowSourceColumn(
+    changesScope: grouped
+        ? WorkbenchSourceChangesScope.appFolder
+        : WorkbenchSourceChangesScope.repo,
+    changes: const UncommittedChangeCounts(
+      added: 12,
+      removed: 3,
+      isClean: false,
+    ),
+    lineAgeSubtitle: grouped ? null : '40k',
+    onChangesSelected: () {},
+    onLineAge: () {},
+  );
+
+  Widget row(WorkbenchProject project, [WorkbenchRepoGroupGuide? guide]) =>
+      ProjectWorkbenchRow(
+        key: ValueKey(project.projectId),
+        project: project,
+        repoGroupGuide: guide,
+        platforms: WorkbenchTestList.platforms,
+        runStateFor: (device) => device == FlutterRunDevice.macos
+            ? const LocalRunState(
+                status: LocalRunStatus.running,
+                readyForKeyCommands: true,
+                log: '',
+              )
+            : LocalRunState.idle,
+        source: source(guide != null),
+        ongoingDeployRemaining: () => null,
+        onDeploy: (_) {},
+        onRun: (_) {},
+        onStopRun: (_) {},
+        onOpenOngoingDeploy: () {},
+      );
+
+  Future<void> pump(
+    WidgetTester tester, {
+    required bool grouped,
+    required double width,
+  }) async {
+    await tester.binding.setSurfaceSize(Size(width, 1000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(1300, 600));
     await tester.pumpWidget(
       MaterialApp(
+        theme: ETheme.material3Dark,
         home: Scaffold(
-          body: Column(
+          body: WorkbenchTestList(
+            entries: grouped
+                ? const [group]
+                : const [
+                    SingleProjectEntry(finances),
+                    SingleProjectEntry(workouts),
+                  ],
             children: [
-              const WorkbenchColumnHeaders(columns: columns),
-              row(changedOnIos),
-              row(iosOnly),
+              const WorkbenchColumnHeaders(),
+              if (grouped)
+                WorkbenchRepoGroup(
+                  repoGroup: group,
+                  repoSource: source(false),
+                  appRow: row,
+                )
+              else ...[
+                row(finances),
+                row(workouts),
+              ],
             ],
           ),
         ),
@@ -76,222 +109,83 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  Finder inRow(String projectId, Finder matching) =>
-      find.descendant(of: find.byKey(ValueKey(projectId)), matching: matching);
+  Finder cells(String project) => find.descendant(
+    of: find.byKey(ValueKey(project)),
+    matching: find.byType(WorkbenchRowCell),
+  );
 
-  testWidgets('every row is the same height', (tester) async {
-    await pumpList(tester);
-    expect(
-      tester.getSize(find.byKey(const ValueKey('finances'))).height,
-      tester.getSize(find.byKey(const ValueKey('workouts'))).height,
-    );
-  });
+  Finder target(String project, String tooltip) => find.descendant(
+    of: find.byKey(ValueKey(project)), matching: find.byWidgetPredicate(
+      (w) => w is WorkbenchRowCell && w.tooltip.startsWith(tooltip)));
 
-  testWidgets('each header sits over its column in every row', (tester) async {
-    await pumpList(tester);
-    for (final (String header, Type column) in [
-      ('DEBUG RUN', WorkbenchRowRunColumn),
-      ('DEPLOY', WorkbenchRowDeployColumn),
-      ('SOURCE', WorkbenchRowSourceColumn),
-    ]) {
-      final double headerLeft = tester.getTopLeft(find.text(header)).dx;
-      for (final projectId in ['finances', 'workouts']) {
-        final double columnLeft = tester
-            .getTopLeft(inRow(projectId, find.byType(column)))
-            .dx;
-        expect(headerLeft - columnLeft, closeTo(8, 1), reason: header);
-      }
-    }
-  });
-
-  testWidgets('changed shows inside the iPhone deploy line', (tester) async {
-    await pumpList(tester);
-    final Finder deployColumn = inRow(
-      'finances',
-      find.byType(WorkbenchRowDeployColumn),
-    );
-    final Rect iphoneLine = tester.getRect(
-      find.descendant(
-        of: deployColumn,
-        matching: find.byIcon(Icons.phone_iphone_rounded),
-      ),
-    );
-    final Rect changedChip = tester.getRect(
-      find.descendant(of: deployColumn, matching: find.text('Changed')),
-    );
-    expect(tester.getRect(deployColumn).contains(changedChip.center), isTrue);
-    expect(changedChip.center.dy, closeTo(iphoneLine.center.dy, 2));
-  });
-
-  testWidgets('an unsupported platform keeps a disabled placeholder', (
+  testWidgets('target columns align with each header, including grouped apps', (
     tester,
   ) async {
-    await pumpList(tester);
-    expect(
-      find.descendant(
-        of: inRow('workouts', find.byType(WorkbenchRowDeployColumn)),
-        matching: find.byTooltip('Mac · No target'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: inRow('workouts', find.byType(WorkbenchRowRunColumn)),
-        matching: find.textContaining('Mac'),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets(
-    'no row text truncates on the Mac: long name, live run, missing target',
-    (tester) async {
-      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.binding.setSurfaceSize(const Size(1300, 600));
-      const runningOnMac = WorkbenchProject(
-        projectId: 'workbench',
-        name: 'workbench',
-        path: '/tmp/workbench',
-        platforms: {DeployPlatform.macos, DeployPlatform.ios},
+    for (final grouped in [false, true]) {
+      await pump(tester, grouped: grouped, width: 1300);
+      for (final project in [finances, workouts]) {
+        final id = project.projectId;
+        final iphone = target(id,'Deploy to iPhone');
+        for (final (cell, header) in [
+          (iphone, 'DEPLOY'),
+          (target(id,'Run on iPhone'), 'DEBUG RUN'),
+          (target(id,grouped ? 'Diff' : 'Commit'), 'SOURCE'),
+        ]) {
+          expect(tester.getTopLeft(cell).dx + WorkbenchRowCell.contentInset,
+              tester.getTopLeft(find.text(header)).dx);
+        }
+        expect(tester.getCenter(iphone).dy, tester.getCenter(target(id,'Run on iPhone')).dy);
+      }
+      if (grouped) {
+        expect(find.text('2 apps'), findsOneWidget);
+        expect(find.text('Diff'), findsNWidgets(2));
+        expect(
+          tester.getTopLeft(find.text('Commit')).dx,
+          tester.getTopLeft(find.text('Diff').first).dx,
+        );
+      }
+      expect(
+        tester.getSize(cells('finances').first),
+        tester.getSize(cells('workouts').first),
       );
-      const macRunning = LocalRunState(
-        status: LocalRunStatus.running,
-        log: '',
-        readyForKeyCommands: true,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Column(
-              children: [
-                ProjectWorkbenchRow(
-                  key: const ValueKey('workbench'),
-                  project: runningOnMac,
-                  columns: columns,
-                  platforms: columns.platforms,
-                  runStateFor: (device) => device == FlutterRunDevice.macos
-                      ? macRunning
-                      : LocalRunState.idle,
-                  source: const WorkbenchRowSourceColumn(
-                    showLineAge: true,
-                    lineAgeSubtitle: '…',
-                    onLineAge: _noop,
-                    showCommit: true,
-                    uncommittedChanges: null,
-                    onCommit: null,
-                  ),
-                  onDeploy: (_) {},
-                  onRun: (_) {},
-                  onStopRun: (_) {},
-                  onOpenOngoingDeploy: () {},
-                ),
-                row(iosOnly),
-              ],
-            ),
-          ),
-        ),
-      );
-      expect(tester.takeException(), isNull);
-
-      final List<String> truncated = [
-        for (final RenderParagraph paragraph in tester.renderObjectList(
-          find.descendant(
-            of: find.byType(ProjectWorkbenchRow),
-            matching: find.byType(RichText),
-          ),
-        ))
-          if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
-      ];
-      expect(truncated, isEmpty);
+      expect(find.byTooltip('Running on Mac'), findsOneWidget);
+      expect(target('workouts', 'Run on Mac'), findsNothing);
+      expect(target('workouts', 'Deploy to Mac'), findsNothing);
+      expect(tester.getSize(find.byKey(const ValueKey('workouts'))).height,
+          lessThan(tester.getSize(find.byKey(const ValueKey('finances'))).height));
       expect(
         find.descendant(
-          of: inRow('workbench', find.byType(WorkbenchRowRunColumn)),
-          matching: find.byTooltip('Running on Mac'),
+          of: cells('finances').first,
+          matching: find.text('Changed'),
         ),
         findsOneWidget,
       );
-    },
-  );
-
-  testWidgets('a repo group keeps every column under its header', (
-    tester,
-  ) async {
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.binding.setSurfaceSize(const Size(1300, 600));
-    Widget appRow(WorkbenchProject project, int appIndex) =>
-        ProjectWorkbenchRow(
-          key: ValueKey(project.projectId),
-          project: project,
-          columns: columns,
-          platforms: columns.platforms,
-          runStateFor: (_) => LocalRunState.idle,
-          borderRadius: WorkbenchRepoGroup.appRowRadius(appIndex, appCount: 2),
-          source: WorkbenchRowFolderDiffColumn(
-            folderChanges: const UncommittedChangeCounts(
-              added: 12,
-              removed: 3,
-              isClean: false,
-            ),
-            onShowFolderDiff: () {},
-          ),
-          onDeploy: (_) {},
-          onRun: (_) {},
-          onStopRun: (_) {},
-          onOpenOngoingDeploy: () {},
-        );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Column(
-            children: [
-              const WorkbenchColumnHeaders(columns: columns),
-              WorkbenchRepoGroup(
-                columns: columns,
-                repoName: 'monorepo',
-                repoSource: const WorkbenchRowSourceColumn(
-                  showLineAge: true,
-                  lineAgeSubtitle: '40k',
-                  onLineAge: _noop,
-                  showCommit: true,
-                  uncommittedChanges: UncommittedChangeCounts(
-                    added: 20,
-                    removed: 5,
-                    isClean: false,
-                  ),
-                  onCommit: _noop,
-                ),
-                appRows: [appRow(changedOnIos, 0), appRow(iosOnly, 1)],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
-
-    final double sourceHeaderLeft = tester.getTopLeft(find.text('SOURCE')).dx;
-    expect(
-      sourceHeaderLeft -
-          tester.getTopLeft(find.byType(WorkbenchRowSourceColumn)).dx,
-      closeTo(8, 1),
-    );
-    for (final projectId in ['finances', 'workouts']) {
       expect(
-        sourceHeaderLeft -
-            tester
-                .getTopLeft(
-                  inRow(projectId, find.byType(WorkbenchRowFolderDiffColumn)),
-                )
-                .dx,
-        closeTo(8, 1),
+        tester
+            .renderObjectList<RenderParagraph>(find.byType(RichText))
+            .where((p) => p.didExceedMaxLines),
+        isEmpty,
       );
     }
-    expect(find.text('2 apps'), findsOneWidget);
-    expect(find.byType(WorkbenchRowFolderDiffColumn), findsNWidgets(2));
-    expect(find.byType(WorkbenchRowSourceColumn), findsOneWidget);
   });
-}
 
-void _noop() {}
+  testWidgets(
+    'narrow rows keep the same labels and put SOURCE directly below DEPLOY',
+    (tester) async {
+      await pump(tester, grouped: false, width: 320);
+      for (final project in [finances, workouts]) {
+        final id = project.projectId;
+        final deploy = target(id, 'Deploy to iPhone');
+        final run = target(id, 'Run on iPhone');
+        final source = target(id, 'Commit');
+        final lastDeploy = project.supports(DeployPlatform.macos)
+            ? target(id, 'Deploy to Mac') : deploy;
+        expect(tester.getTopLeft(source).dx, tester.getTopLeft(deploy).dx);
+        expect(tester.getTopLeft(source).dy, greaterThan(tester.getBottomLeft(lastDeploy).dy));
+        expect(tester.getTopLeft(source).dy, lessThan(tester.getBottomLeft(target(id, 'Run on Simulator')).dy));
+        expect(tester.getCenter(run).dy, tester.getCenter(deploy).dy);
+        expect(tester.widget<WorkbenchRowCell>(deploy).title, isNull);
+      }
+    },
+  );
+}

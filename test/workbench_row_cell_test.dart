@@ -1,12 +1,12 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:workbench/ui/widgets/workbench_action_cluster.dart';
+import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   Future<void> pumpCells(
     WidgetTester tester,
-    List<WorkbenchActionClusterCell> cells, {
+    List<WorkbenchRowCell> cells, {
     double width = 240,
   }) {
     return tester.pumpWidget(
@@ -14,7 +14,7 @@ void main() {
         home: Center(
           child: SizedBox(
             width: width,
-            child: WorkbenchActionCluster(cells: cells),
+            child: Column(mainAxisSize: MainAxisSize.min, children: cells),
           ),
         ),
       ),
@@ -28,16 +28,16 @@ void main() {
 
   testWidgets('a line draws exactly the text it is given', (tester) async {
     await pumpCells(tester, [
-      WorkbenchActionClusterCell(
+      WorkbenchRowCell(
         icon: Icons.phone_iphone_rounded,
         tooltip: 'Deploy to iPhone · 4h ago · Changed',
         accent: EColors.accent,
-        detail: '4h ago',
-        statusLabel: 'Changed',
+        value: const TextSpan(text: '4h ago'),
+        statusWord: 'Changed',
         statusTone: EStatusTone.warning,
         onActivated: () {},
       ),
-      WorkbenchActionClusterCell(
+      WorkbenchRowCell(
         icon: Icons.desktop_mac_rounded,
         tooltip: 'Deploy to Mac · Never',
         accent: EColors.accent,
@@ -54,36 +54,42 @@ void main() {
   testWidgets(
     'a live line with no text keeps its target icon beside the stop',
     (tester) async {
-      await pumpCells(width: WorkbenchActionCluster.iconOnlyWidth, tester, [
-        WorkbenchActionClusterCell(
-          icon: Icons.phone_iphone_rounded,
-          tooltip: 'Running on iPhone',
-          accent: EColors.accent,
-          live: true,
-          liveControl: const Icon(Icons.stop_circle_rounded, size: 18),
-          onActivated: () {},
+      await pumpCells(
+        width: WorkbenchRowCell.widthFor(
+          textScaler: TextScaler.noScaling,
+          hasTrailingControl: true, minimumTargetSize: kMinInteractiveDimension,
         ),
-      ]);
+        tester,
+        [
+          WorkbenchRowCell(
+            icon: Icons.phone_iphone_rounded,
+            tooltip: 'Running on iPhone',
+            accent: EColors.accent,
+            trailingControl: const Icon(Icons.stop_circle_rounded, size: 18),
+            onActivated: () {},
+          ),
+        ],
+      );
       expect(find.byIcon(Icons.stop_circle_rounded), findsOneWidget);
       expect(find.byIcon(Icons.phone_iphone_rounded), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('a lone cell puts its title over its detail', (tester) async {
+  testWidgets('a lone cell puts its title beside its value', (tester) async {
     await pumpCells(tester, [
-      WorkbenchActionClusterCell(
+      WorkbenchRowCell(
         icon: Icons.difference_rounded,
         title: 'Diff',
         tooltip: 'Diff · +12 / -3',
         accent: EColors.accent,
-        detail: '+12 / -3',
+        value: const TextSpan(text: '+12 / -3'),
         onActivated: () {},
       ),
     ]);
     expect(
-      tester.getTopLeft(find.text('+12 / -3')).dy,
-      greaterThan(tester.getBottomLeft(find.text('Diff')).dy - 1),
+      tester.getTopLeft(find.text('+12 / -3')).dx,
+      greaterThan(tester.getTopRight(find.text('Diff')).dx - 1),
     );
   });
 }

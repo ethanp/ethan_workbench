@@ -4,58 +4,63 @@ import 'package:material_ui/material_ui.dart';
 import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
-import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_domain_appearance.dart';
-import 'workbench_project.dart';
+import 'workbench_row_cell.dart';
 import 'workbench_row_detail.dart';
 import 'workbench_row_layout.dart';
 
-/// RUN column: a line per local `flutter run` device of every preferred
-/// platform, so lines line up across rows. Shows the row's
-/// [WorkbenchRowDetails]: device names drop as it narrows. A line never
-/// spells out its run's state: the stop control, tint, and left edge (red on
-/// an exception) carry it, and the tooltip names it.
+/// RUN: a cell per local `flutter run` device of every preferred platform,
+/// stacked in the same order in every row. A cell never spells out its
+/// run's state: its tint carries it (red on an exception), the stop control
+/// shows while the run can be stopped, and the tooltip names it.
 class const WorkbenchRowRunColumn({
-  required final WorkbenchProject project,
+  /// Supported install targets in the list's preferred order.
   required final List<DeployPlatform> platforms,
   required final LocalRunState Function(FlutterRunDevice device) runStateFor,
   required final ValueChanged<FlutterRunDevice> onRun,
   required final ValueChanged<FlutterRunDevice> onStopRun,
-}) extends StatelessWidget {
-  /// `Simulator`, the widest device name.
-  static const _nameTextWidth = 66.0;
-
-  /// The column's width at [details]: device names, else icons alone.
-  static double widthShowing(
-    WorkbenchRowDetails details, {
-    required double textScale,
+}) {
+  /// The column at [details]: every device's name when shown, and room for
+  /// the stop control in every cell so a run starting never resizes it.
+  static WorkbenchColumnWidths measure(
+    List<DeployPlatform> platforms, {
+    required WorkbenchRowDetails details,
+    required TextScaler textScaler,
+    required double minimumTargetSize,
   }) {
-    if (!details.shows(WorkbenchRowDetail.runDeviceNames)) {
-      return WorkbenchActionCluster.iconOnlyWidth;
-    }
-    return WorkbenchActionCluster.widthForText(
-      WorkbenchRowLayout.textWidth(_nameTextWidth, textScale),
-    ).ceilToDouble();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final WorkbenchRowDetails details = WorkbenchRowDetails.of(context);
-    return WorkbenchActionCluster(
-      cells: [
-        for (final platform in platforms)
-          for (final runDevice in platform.runDevices)
-            project.supports(platform)
-                ? _runLine(runDevice, platform: platform, details: details)
-                : _unavailableLine(runDevice, details: details),
-      ],
+    final List<String> titles = details.shows(WorkbenchRowDetail.runDeviceNames)
+        ? [
+            for (final (_, device) in platforms.runTargets) device.runColumnName,
+          ]
+        : const [];
+    return WorkbenchColumnWidths(
+      width: WorkbenchRowCell.widthFor(
+        textScaler: textScaler,
+        titles: titles,
+        hasTrailingControl: true,
+        minimumTargetSize: minimumTargetSize,
+      ),
+      titleWidth: WorkbenchRowCell.titleWidthFor(
+        titles,
+        textScaler: textScaler,
+      ),
     );
   }
 
-  WorkbenchActionClusterCell _runLine(
+  List<Widget> cells(WorkbenchRowLayout layout) {
+    final bool showsNames = layout.details.shows(
+      WorkbenchRowDetail.runDeviceNames,
+    );
+    return [
+      for (final (platform, device) in platforms.runTargets)
+        _runCell(device, platform: platform, showsName: showsNames),
+    ];
+  }
+
+  Widget _runCell(
     FlutterRunDevice runDevice, {
     required DeployPlatform platform,
-    required WorkbenchRowDetails details,
+    required bool showsName,
   }) {
     final LocalRunState runState = runStateFor(runDevice);
     final LocalRunStatus? activeStatus = runState.status.isActive
@@ -63,79 +68,53 @@ class const WorkbenchRowRunColumn({
         : null;
     final bool runHasException =
         activeStatus != null && runState.flutterException != null;
-    return WorkbenchActionClusterCell(
+    return WorkbenchRowCell(
       icon: runDevice.icon,
-      title: details.shows(WorkbenchRowDetail.runDeviceNames)
-          ? runDevice.runColumnName
-          : null,
+      accent: platform.accent,
+      title: showsName ? runDevice.runColumnName : null,
       tooltip: activeStatus == null
           ? 'Run on ${runDevice.runColumnName}'
           : '${runHasException ? 'Exception' : activeStatus.chipLabel} on '
                 '${runDevice.runColumnName}',
-      accent: platform.accent,
-      statusTone: runHasException ? EStatusTone.danger : activeStatus?.chipTone,
-      live: activeStatus != null,
-      liveControl: WorkbenchRunStopControl.maybe(
-        runStatus: activeStatus,
-        onStop: () => onStopRun(runDevice),
-      ),
+      tint: runHasException ? EStatusTone.danger : activeStatus?.chipTone,
+      trailingControl:
+          activeStatus == LocalRunStatus.starting ||
+              activeStatus == LocalRunStatus.running
+          ? WorkbenchRunStopControl(onStop: () => onStopRun(runDevice))
+          : null,
       onActivated: () => onRun(runDevice),
     );
   }
+}
 
-  WorkbenchActionClusterCell _unavailableLine(
-    FlutterRunDevice runDevice, {
-    required WorkbenchRowDetails details,
-  }) {
-    return WorkbenchActionClusterCell(
-      icon: runDevice.icon,
-      title: details.shows(WorkbenchRowDetail.runDeviceNames)
-          ? runDevice.runColumnName
-          : null,
-      tooltip: '${runDevice.runColumnName} · No target',
-      accent: EColors.textMuted,
-      struckThrough: true,
-      onActivated: null,
-    );
+/// Keep physical devices opposite their install targets. Simulator has no
+/// install counterpart, so it follows every physical device.
+extension on List<DeployPlatform> {
+  Iterable<(DeployPlatform, FlutterRunDevice)> get runTargets sync* {
+    for (final platform in this) {
+      yield (platform, switch (platform) {
+        DeployPlatform.macos => FlutterRunDevice.macos,
+        DeployPlatform.ios => FlutterRunDevice.iphone,
+      });
+    }
+    if (contains(DeployPlatform.ios)) yield (DeployPlatform.ios, FlutterRunDevice.meSim);
   }
 }
 
-extension DeployPlatformRunDevices on DeployPlatform {
-  List<FlutterRunDevice> get runDevices => switch (this) {
-    DeployPlatform.ios => [FlutterRunDevice.meSim, FlutterRunDevice.iphone],
-    DeployPlatform.macos => [FlutterRunDevice.macos],
-  };
-}
-
-/// Stop control drawn in place of a live Run tile's play icon.
+/// Stops a live run from its RUN cell.
 class const WorkbenchRunStopControl({required final VoidCallback onStop})
     extends StatelessWidget {
-  static Widget? maybe({
-    required LocalRunStatus? runStatus,
-    required VoidCallback onStop,
-  }) {
-    if (runStatus != LocalRunStatus.starting &&
-        runStatus != LocalRunStatus.running) {
-      return null;
-    }
-    return WorkbenchRunStopControl(onStop: onStop);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Tooltip(
       message: 'Stop run',
-      child: InkWell(
+      child: InkResponse(
         onTap: onStop,
-        customBorder: const CircleBorder(),
-        child: const SizedBox(
-          width: 18,
-          height: 18,
-          child: Icon(
-            Icons.stop_circle_rounded,
-            size: 18,
-            color: EColors.danger,
-          ),
+        radius: WorkbenchRowCell.trailingControlSize,
+        child: Icon(
+          Icons.stop_rounded,
+          size: WorkbenchRowCell.trailingControlSize,
+          color: EColors.danger,
         ),
       ),
     );

@@ -1,12 +1,13 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
-import 'package:workbench/commit/uncommitted_change_counts.dart';
+
+import 'support/workbench_test_list.dart';
+
+import 'package:workbench/projects/project_list_entry.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
 import 'package:workbench/projects/workbench_column_headers.dart';
 import 'package:workbench/projects/workbench_project.dart';
-import 'package:workbench/projects/workbench_row_layout.dart';
-import 'package:workbench/projects/workbench_row_source_column.dart';
 import 'package:workbench/run/flutter_run_device.dart';
 import 'package:workbench/run/local_run_state.dart';
 import 'package:flutter/rendering.dart';
@@ -17,12 +18,6 @@ import 'package:material_ui/material_ui.dart';
 /// the list at the meSim screen size and compares it with a golden.
 void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
-
-  const columns = WorkbenchRowColumns(
-    platforms: [DeployPlatform.ios, DeployPlatform.macos],
-    canRunLocally: true,
-    showSource: false,
-  );
 
   WorkbenchProject project(
     String name, {
@@ -45,8 +40,7 @@ void main() {
   Widget row(WorkbenchProject workbenchProject, {FlutterRunDevice? runningOn}) {
     return ProjectWorkbenchRow(
       project: workbenchProject,
-      columns: columns,
-      platforms: columns.platforms,
+      platforms: WorkbenchTestList.platforms,
       runStateFor: (device) => device == runningOn
           ? const LocalRunState(
               status: LocalRunStatus.running,
@@ -54,14 +48,8 @@ void main() {
               readyForKeyCommands: true,
             )
           : LocalRunState.idle,
-      source: WorkbenchRowSourceColumn(
-        showLineAge: false,
-        lineAgeSubtitle: '',
-        onLineAge: () {},
-        showCommit: false,
-        uncommittedChanges: UncommittedChangeCounts.clean,
-        onCommit: () {},
-      ),
+      source: null,
+      ongoingDeployRemaining: () => null,
       onDeploy: (_) {},
       onRun: (_) {},
       onStopRun: (_) {},
@@ -73,37 +61,42 @@ void main() {
     tester,
   ) async {
     EScreenFixture.ethansIphone.apply(tester);
+    final projects = [
+      project(
+        'books',
+        platforms: {DeployPlatform.ios},
+        sourceStatus: DeploySourceStatus.changed,
+      ),
+      project(
+        'workbench',
+        platforms: {DeployPlatform.ios, DeployPlatform.macos},
+        sourceStatus: DeploySourceStatus.changed,
+      ),
+      project(
+        'stocks',
+        platforms: {DeployPlatform.ios, DeployPlatform.macos},
+        sourceStatus: DeploySourceStatus.unchanged,
+      ),
+    ];
     await tester.pumpWidget(
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
         home: Scaffold(
-          body: Column(
+          body: WorkbenchTestList(
+            showSource: false,
+            entries: projects.map(SingleProjectEntry.new).toList(),
             children: [
-              const WorkbenchColumnHeaders(columns: columns),
-              row(
-                project(
-                  'books',
-                  platforms: {DeployPlatform.ios},
-                  sourceStatus: DeploySourceStatus.changed,
+              const WorkbenchColumnHeaders(),
+              for (final (index, app) in projects.indexed)
+                row(
+                  app,
+                  runningOn: [
+                    null,
+                    FlutterRunDevice.meSim,
+                    FlutterRunDevice.iphone,
+                  ][index],
                 ),
-              ),
-              row(
-                project(
-                  'workbench',
-                  platforms: {DeployPlatform.ios, DeployPlatform.macos},
-                  sourceStatus: DeploySourceStatus.changed,
-                ),
-                runningOn: FlutterRunDevice.meSim,
-              ),
-              row(
-                project(
-                  'stocks',
-                  platforms: {DeployPlatform.ios, DeployPlatform.macos},
-                  sourceStatus: DeploySourceStatus.unchanged,
-                ),
-                runningOn: FlutterRunDevice.iphone,
-              ),
             ],
           ),
         ),

@@ -27,10 +27,12 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once idle; LaunchAgent brings it back |
-| RUN / DEPLOY / SOURCE | The project list's three columns, named once in headers above the rows. RUN has a line per local run device (Simulator, iPhone, Mac); DEPLOY a line per install target (iPhone, Mac); SOURCE the project's git repo (Line age, Commit) |
-| detail order | What the project list drops, first to last, as the window narrows: SOURCE titles, RUN device names, DEPLOY status words, DEPLOY ages, identity's spare room, then the SOURCE column. Every row drops the same details at the same width. `WorkbenchRowDetail` is that order |
+| DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
+| table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card stacks SOURCE under DEPLOY with RUN alongside. Every entry shares the measured widths. |
+| detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, DEPLOY status words, RUN device names, and finally DEPLOY ages. Target icons, source values and tooltips remain available. |
+| side panel | The deploy queue, job log, and selected run share one panel. An incidental queue uses space left by the list. Job and run details can share the window with a full-detail list or open on their own screen. |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
-| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). Its age is the badge on the app icon |
+| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). Its age sits at the trailing edge of the project's name line |
 
 ### Screenshots
 

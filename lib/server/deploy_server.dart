@@ -6,7 +6,6 @@ import 'daemon_restart_after_queue.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
-import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
@@ -65,7 +64,6 @@ class DeployServer({
     title: 'Deploy',
     showLineAgeAnalysis: true,
     flutterRoots: _config.flutterRoots,
-    preferredPlatforms: const [DeployPlatform.macos, DeployPlatform.ios],
     listProjects: listProjects,
     evaluateSourceChanges: evaluateSourceChanges,
     startDeploy: startDeploy,

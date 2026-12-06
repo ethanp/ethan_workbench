@@ -47,13 +47,20 @@ class const DeployQueuePanel({
   /// [detail] is open.
   final VoidCallback? onDismissDetail,
 
-  /// Collapses the rail to an edge strip; its header shows the button when set.
-  final VoidCallback? onCollapse,
+  /// Folds the panel to its title bar; its header shows the button when set.
+  final VoidCallback? onFold,
+
+  /// Without a [detail], takes only the height the queue needs (up to the
+  /// incoming maximum), so a section under it gets the rest.
+  final bool heightFitsContent = false,
 
   /// Rail title when [detail] is open.
   final String detailTitle = 'Deploy',
-  final double width = 260,
+  final double width = queueOnlyWidth,
 }) extends StatefulWidget {
+  /// Narrowest the queue reads well at, without a [detail].
+  static const queueOnlyWidth = 260.0;
+
   @override
   State<DeployQueuePanel> createState() => _DeployQueuePanelState();
 }
@@ -83,9 +90,10 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
       title: widget.detail == null ? 'Queue' : widget.detailTitle,
       width: widget.width,
       onDismiss: widget.detail == null ? null : widget.onDismissDetail,
-      onCollapse: widget.onCollapse,
+      onFold: widget.onFold,
+      heightFitsContent: widget.heightFitsContent && widget.detail == null,
       child: widget.detail == null
-          ? _queueList(shrinkWrap: false)
+          ? _queueList(shrinkWrap: widget.heightFitsContent)
           : _queueAndDetailSplit(),
     );
   }
@@ -341,6 +349,10 @@ class const _QueueJobRow({
           border: Border.all(color: EColors.textMuted, width: 1.5),
         ),
       );
+    }
+    if (job.checklistFraction == null) {
+      return Icon(Icons.play_arrow_rounded, size: 14, color: job.platform.accent,
+          semanticLabel: job.status.pillLabel);
     }
     return SizedBox(
       width: 14,

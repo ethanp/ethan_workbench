@@ -1,89 +1,219 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'project_app_icon_tile.dart';
+import 'project_list_entry.dart';
+import 'workbench_project.dart';
+import 'workbench_row_cell.dart';
+import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
-import 'workbench_row_surface.dart';
+import 'workbench_row_source_column.dart';
 
-/// Projects that share one git repo, joined into one block: a header row
-/// for the repo (its Line age and Commit in SOURCE), then each app's row.
+/// Projects that share one git repo: the repo's header row, then each app's
+/// row hanging off it on a guide line. The guide runs from under the
+/// header's folder down the icon column to the last app's branch.
 class const WorkbenchRepoGroup({
   super.key,
-  required final WorkbenchRowColumns columns,
-  required final String repoName,
+  required final RepoGroupEntry repoGroup,
 
-  /// The repo's Line age and Commit.
-  required final Widget repoSource,
+  /// The repo's Commit and Line age; null when the list has no SOURCE.
+  required final WorkbenchRowSourceColumn? repoSource,
 
-  /// [ProjectWorkbenchRow]s, each built with [appRowRadius].
-  required final List<Widget> appRows,
+  /// A [ProjectWorkbenchRow] for [project], given its place on the guide.
+  required final Widget Function(
+    WorkbenchProject project,
+    WorkbenchRepoGroupGuide guide,
+  )
+  appRow,
 }) extends StatelessWidget {
-  static const _joinGap = 2.0;
-  static const _outerRadius = Radius.circular(ELayout.radiusMd);
-  static const _innerRadius = Radius.circular(3);
+  /// How far an app's name line sits in from its group header's.
+  static double appIndent(double cellHeight) =>
+      cellHeight / 2 + ELayout.typeSize(12);
 
   @override
   Widget build(BuildContext context) {
+    final List<WorkbenchProject> projects = repoGroup.projects;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _repoHeaderRow(),
-        for (final appRow in appRows) ...[
-          const SizedBox(height: _joinGap),
-          appRow,
-        ],
+        WorkbenchRepoGroupHeader(repoGroup: repoGroup, source: repoSource),
+        for (final (index, project) in projects.indexed)
+          appRow(
+            project,
+            index == projects.length - 1
+                ? WorkbenchRepoGroupGuide.endsAtApp
+                : WorkbenchRepoGroupGuide.branchesToApp,
+          ),
       ],
     );
   }
+}
 
-  /// Only the last app row rounds the block's bottom corners.
-  static BorderRadius appRowRadius(int appIndex, {required int appCount}) =>
-      appIndex == appCount - 1
-      ? const BorderRadius.vertical(top: _innerRadius, bottom: _outerRadius)
-      : const BorderRadius.all(_innerRadius);
+/// The part of a repo group's guide line a row draws. Rows differ in
+/// height, so each draws its own stretch and the stretches meet.
+enum WorkbenchRepoGroupGuide() {
+  /// The group's header: from under its folder to the row's bottom.
+  startsUnderFolder,
 
-  Widget _repoHeaderRow() {
-    return WorkbenchRowSurface(
-      columns: columns,
-      borderRadius: const BorderRadius.vertical(
-        top: _outerRadius,
-        bottom: _innerRadius,
+  /// An app with more after it: through the whole row, with a branch to
+  /// the app's icon.
+  branchesToApp,
+
+  /// The group's last app: from the row's top to the branch to its icon.
+  endsAtApp,
+}
+
+/// Draws [guide]'s stretch of the guide line behind [row], down the icon
+/// column of the list's layout.
+class const WorkbenchRepoGroupGuideLine({
+  required final WorkbenchRepoGroupGuide guide,
+  required final Widget row,
+}) extends StatelessWidget {
+  static Color get _guideColor => EColors.borderStrong.withValues(alpha: 0.7);
+
+  @override
+  Widget build(BuildContext context) {
+    final double cellHeight = WorkbenchRowLayout.of(context).cellHeight;
+    return CustomPaint(
+      painter: _RepoGroupGuidePainter(
+        guide: guide,
+        guideX: WorkbenchRowLayout.rowPadH + cellHeight / 2,
+        nameLineTop: WorkbenchRowLayout.rowPadV,
+        cellHeight: cellHeight,
+        branchEndX:
+            WorkbenchRowLayout.rowPadH +
+            WorkbenchRepoGroup.appIndent(cellHeight) -
+            ELayout.typeSize(4),
+        color: _guideColor,
       ),
-      identity: _repoIdentity(),
-      source: repoSource,
+      child: row,
+    );
+  }
+}
+
+class const _RepoGroupGuidePainter({
+  required final WorkbenchRepoGroupGuide guide,
+  required final double guideX,
+  required final double nameLineTop,
+  required final double cellHeight,
+  required final double branchEndX,
+  required final Color color,
+}) extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint guidePaint = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    final double nameLineCenter = nameLineTop + cellHeight / 2;
+    final bool startsUnderFolder =
+        guide == WorkbenchRepoGroupGuide.startsUnderFolder;
+    canvas.drawLine(
+      Offset(guideX, startsUnderFolder ? nameLineTop + cellHeight + 2 : 0),
+      Offset(
+        guideX,
+        guide == WorkbenchRepoGroupGuide.endsAtApp
+            ? nameLineCenter
+            : size.height,
+      ),
+      guidePaint,
+    );
+    if (startsUnderFolder) return;
+    canvas.drawLine(
+      Offset(guideX, nameLineCenter),
+      Offset(branchEndX, nameLineCenter),
+      guidePaint,
     );
   }
 
-  Widget _repoIdentity() {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+  @override
+  bool shouldRepaint(_RepoGroupGuidePainter oldDelegate) =>
+      oldDelegate.guide != guide ||
+      oldDelegate.guideX != guideX ||
+      oldDelegate.nameLineTop != nameLineTop ||
+      oldDelegate.cellHeight != cellHeight ||
+      oldDelegate.branchEndX != branchEndX ||
+      oldDelegate.color != color;
+}
+
+/// A repo group's own row: the repo's folder and name, and in SOURCE its
+/// Commit and Line age. DEPLOY and RUN stay blank: those belong to its
+/// apps.
+class const WorkbenchRepoGroupHeader({
+  required final RepoGroupEntry repoGroup,
+  required final WorkbenchRowSourceColumn? source,
+}) extends StatelessWidget {
+  static TextStyle get _appCountStyle =>
+      EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
+
+  /// Room the header's name line needs: folder, repo name and app count.
+  static double identityWidthNeeded(
+    RepoGroupEntry repoGroup, {
+    required TextScaler textScaler,
+  }) =>
+      WorkbenchRowCell.heightFor(textScaler) +
+      WorkbenchRowIdentity.leadGap +
+      repoGroup.repoName.laidOutWidth(
+        WorkbenchRowIdentity.nameStyle,
+        textScaler: textScaler,
+      ) +
+      WorkbenchRowIdentity.leadGap +
+      _appCount(repoGroup).laidOutWidth(_appCountStyle, textScaler: textScaler);
+
+  static String _appCount(RepoGroupEntry repoGroup) =>
+      '${repoGroup.projects.length} apps';
+
+  @override
+  Widget build(BuildContext context) {
+    final WorkbenchRowLayout layout = WorkbenchRowLayout.of(context);
+    return WorkbenchRepoGroupGuideLine(
+      guide: WorkbenchRepoGroupGuide.startsUnderFolder,
+      row: layout.arrange(
+        identity: _folderThenRepoName(layout.cellHeight),
+        cells: {
+          if (source != null) WorkbenchColumn.source: source!.cells(layout),
+        },
+      ),
+    );
+  }
+
+  Widget _folderThenRepoName(double cellHeight) {
+    return Row(
       children: [
-        Icon(
-          Icons.folder_rounded,
-          size: ELayout.listRowIcon,
-          color: EColors.textMuted,
-        ),
-        ELayout.vSpace.xs,
-        FittedBox(
-          fit: BoxFit.scaleDown,
+        _folderTile(cellHeight),
+        SizedBox(width: WorkbenchRowIdentity.leadGap),
+        Flexible(
           child: Text(
-            repoName,
+            repoGroup.repoName,
+            style: WorkbenchRowIdentity.nameStyle,
             maxLines: 1,
-            style: EText.caption.copyWith(
-              color: EColors.textPrimary,
-              fontWeight: FontWeight.w600,
-              height: 1.15,
-            ),
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        Text(
-          '${appRows.length} apps',
-          maxLines: 1,
-          style: EText.body.tiny.copyWith(
-            color: EColors.textMuted,
-            height: 1.1,
-          ),
-        ),
+        SizedBox(width: WorkbenchRowIdentity.leadGap),
+        Text(_appCount(repoGroup), maxLines: 1, style: _appCountStyle),
       ],
+    );
+  }
+
+  /// The same square as an app icon, so the group's folder and its apps'
+  /// icons read as one family.
+  Widget _folderTile(double cellHeight) {
+    return Container(
+      width: cellHeight,
+      height: cellHeight,
+      decoration: BoxDecoration(
+        color: EColors.surfaceInset,
+        borderRadius: BorderRadius.circular(
+          ProjectAppIconTile.iosCornerRadius(cellHeight),
+        ),
+        border: Border.all(color: EColors.border),
+      ),
+      child: Icon(
+        Icons.folder_rounded,
+        size: cellHeight * 0.55,
+        color: EColors.textMuted,
+      ),
     );
   }
 }

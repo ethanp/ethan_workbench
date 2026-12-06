@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import '../deploy/deploy_job.dart';
-import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy.dart';
@@ -52,7 +51,6 @@ class WorkbenchLanSession({
       showSignOut: showSignOut,
       showLineAgeAnalysis: showLineAgeAnalysis,
       flutterRoots: flutterRoots,
-      preferredPlatforms: const [DeployPlatform.macos, DeployPlatform.ios],
       unreachableHint:
           unreachableHint ??
           'Is the workbench daemon running at $loopbackServerBaseUrl?',

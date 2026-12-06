@@ -106,7 +106,6 @@ void main() {
       await catalog.load(evaluateChanges: false);
 
       expect(catalog.projects, const [library]);
-      expect(catalog.platformsFor(library), isEmpty);
       catalog.dispose();
     },
   );
@@ -131,10 +130,6 @@ void main() {
     await catalog.load(evaluateChanges: false);
 
     expect(catalog.projects, const [app]);
-    expect(catalog.platformsFor(app), const [
-      DeployPlatform.ios,
-      DeployPlatform.macos,
-    ]);
     catalog.dispose();
   });
 }

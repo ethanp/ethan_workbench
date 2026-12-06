@@ -220,4 +220,19 @@ class const DeployJob({
     }
     return 'Taking longer than usual';
   }
+
+  /// [timeLeftCaption] for a narrow cell: whole minutes rounded up
+  /// (`~13m left`), seconds under a minute (`~40s left`), and `Overdue`
+  /// past the typical wall time. Null without an estimate.
+  static String? compactTimeLeftCaption(Duration? remaining) {
+    if (remaining == null) return null;
+    if (remaining <= Duration.zero) return 'Overdue';
+    if (remaining < const Duration(minutes: 1)) {
+      return '~${remaining.inSeconds}s left';
+    }
+    final Duration wholeMinutes = Duration(
+      minutes: (remaining.inSeconds / 60).ceil(),
+    );
+    return '~${DeployChecklist.formatElapsed(wholeMinutes)} left';
+  }
 }

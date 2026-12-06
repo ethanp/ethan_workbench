@@ -65,12 +65,14 @@ void main() {
             monitorsMacPower: false,
             trigger: sampleDeployTrigger(
               _deployedWithChanges(checkouts.projects),
+              showLineAgeAnalysis: false,
             ),
             localRunRegistry: registry,
           ),
         ),
       );
       await tester.pump();
+      await checkouts.precacheIcons(tester);
       await tester.pump(const Duration(milliseconds: 50));
       await tester.pump(const Duration(seconds: 2));
       expect(tester.takeException(), isNull);

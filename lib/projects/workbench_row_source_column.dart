@@ -1,119 +1,109 @@
+import 'dart:math' as math;
+
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../commit/uncommitted_change_counts.dart';
 import '../commit/uncommitted_file_diff.dart';
-import '../ui/widgets/workbench_action_cluster.dart';
 import '../ui/workbench_action_accents.dart';
+import 'workbench_row_cell.dart';
 import 'workbench_row_detail.dart';
 import 'workbench_row_layout.dart';
 
-/// SOURCE column: Line age over Commit for the project's git repo. Shows the
-/// row's [WorkbenchRowDetails]: the titles drop first, the values stay until
-/// the column itself goes.
+/// What a SOURCE changes cell counts and opens.
+enum WorkbenchSourceChangesScope({
+  required final IconData icon,
+  required final String title,
+}) {
+  /// The whole repo's uncommitted changes; opens Commit.
+  repo(icon: Icons.commit_rounded, title: 'Commit'),
+
+  /// One app's folder inside a repo group; opens its diff.
+  appFolder(icon: Icons.difference_rounded, title: 'Diff'),
+}
+
+/// SOURCE: the uncommitted changes (`+12 / -3`), then the repo's Line age
+/// under them. A repo group's app rows show their folder's diff and leave
+/// Line age to the group's header.
 class const WorkbenchRowSourceColumn({
-  required final bool showLineAge,
-  required final String lineAgeSubtitle,
-  required final VoidCallback onLineAge,
-  required final bool showCommit,
-  required final UncommittedChangeCounts? uncommittedChanges,
-  required final VoidCallback? onCommit,
-}) extends StatelessWidget {
-  /// `Commit  +12.4k / -4.5k`, the widest titled value.
-  static const _titledValueTextWidth = 150.0;
+  /// Null leaves the changes line blank: the folder is in no git repo.
+  required final WorkbenchSourceChangesScope? changesScope,
 
-  /// `+12.4k / -4.5k` alone.
-  static const _valueTextWidth = 104.0;
+  /// Null while not yet counted.
+  required final UncommittedChangeCounts? changes,
+  required final VoidCallback onChangesSelected,
 
-  /// The SOURCE slot's width at [details], for this column and a repo
-  /// group's [WorkbenchRowFolderDiffColumn] alike. Zero hides it.
-  static double widthShowing(
-    WorkbenchRowDetails details, {
-    required double textScale,
+  /// The repo's size (`10.8k`, `…` while counting). Null leaves out the
+  /// Line age line.
+  required final String? lineAgeSubtitle,
+  final VoidCallback? onLineAge,
+}) {
+  /// The column at [details]: sized for the widest title and caption either
+  /// cell can show.
+  static WorkbenchColumnWidths measure({
+    required WorkbenchRowDetails details,
+    required TextScaler textScaler,
   }) {
-    if (!details.shows(WorkbenchRowDetail.sourceColumn)) return 0;
-    return WorkbenchActionCluster.widthForText(
-      WorkbenchRowLayout.textWidth(
-        details.shows(WorkbenchRowDetail.sourceTitles)
-            ? _titledValueTextWidth
-            : _valueTextWidth,
-        textScale,
-      ),
-    ).ceilToDouble();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final bool showsTitles = WorkbenchRowDetails.of(context)
-        .shows(WorkbenchRowDetail.sourceTitles);
-    return WorkbenchActionCluster(
-      cells: [
-        if (showLineAge)
-          WorkbenchActionClusterCell(
-            icon: Icons.bar_chart_rounded,
-            title: showsTitles ? 'Line age' : null,
-            tooltip: 'Line age · $lineAgeSubtitle',
-            accent: WorkbenchActionAccents.lineAge,
-            detail: lineAgeSubtitle,
-            onActivated: onLineAge,
-          ),
-        if (showCommit)
-          _UncommittedChangesCell.of(
-            uncommittedChanges,
-            icon: Icons.commit_rounded,
-            title: 'Commit',
-            showsTitle: showsTitles,
-            onActivated: onCommit,
-          ),
+    final bool showsTitles = details.shows(WorkbenchRowDetail.sourceTitles);
+    final changesTitles = [
+      if (showsTitles) ...WorkbenchSourceChangesScope.values.map((scope) => scope.title),
+    ];
+    final changesWidth = WorkbenchRowCell.widthFor(
+      textScaler: textScaler, titles: changesTitles,
+      values: [
+        const UncommittedChangeCounts(added: 888800000, removed: 888800000, isClean: false).caption,
+        const UncommittedChangeCounts(added: 0, removed: 0, isClean: false).caption,
+        UncommittedChangeCounts.clean.caption,
       ],
     );
+    final ageWidth = WorkbenchRowCell.widthFor(textScaler: textScaler,
+      titles: [if (showsTitles) _lineAgeTitle], values: [888800000.asCompactCount]);
+    return WorkbenchColumnWidths(width: math.max(changesWidth, ageWidth),
+      titleWidth: WorkbenchRowCell.titleWidthFor(changesTitles, textScaler: textScaler));
   }
-}
 
-/// SOURCE column for one app of a repo group: the uncommitted diff under the
-/// app's own folder. Commit and Line age sit on the group header instead.
-class const WorkbenchRowFolderDiffColumn({
-  required final UncommittedChangeCounts? folderChanges,
-  required final VoidCallback onShowFolderDiff,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return WorkbenchActionCluster(
-      cells: [
-        _UncommittedChangesCell.of(
-          folderChanges,
-          icon: Icons.difference_rounded,
-          title: 'Diff',
-          showsTitle: WorkbenchRowDetails.of(context)
-              .shows(WorkbenchRowDetail.sourceTitles),
-          onActivated: onShowFolderDiff,
+  static const _lineAgeTitle = 'Line age';
+
+  List<Widget?> cells(WorkbenchRowLayout layout) {
+    final bool showsTitles = layout.details.shows(
+      WorkbenchRowDetail.sourceTitles,
+    );
+    final double? titleWidth = layout.titleWidthIn(WorkbenchColumn.source);
+    final String? lineAge = lineAgeSubtitle;
+    return [
+      _changesCell(showsTitle: showsTitles, titleWidth: titleWidth),
+      if (lineAge != null)
+        WorkbenchRowCell(
+          icon: Icons.bar_chart_rounded,
+          accent: WorkbenchActionAccents.lineAge,
+          title: showsTitles ? _lineAgeTitle : null,
+          value: TextSpan(text: lineAge),
+          tooltip: '$_lineAgeTitle · $lineAge',
+          onActivated: onLineAge,
         ),
-      ],
-    );
+    ];
   }
-}
 
-abstract final class _UncommittedChangesCell() {
-  /// `+12 / -3` in diff colors; disabled while counts are unknown or clean.
-  static WorkbenchActionClusterCell of(
-    UncommittedChangeCounts? counts, {
-    required IconData icon,
-    required String title,
+  /// `+12 / -3` in diff colors; disabled while unknown or clean.
+  Widget? _changesCell({
     required bool showsTitle,
-    required VoidCallback? onActivated,
+    required double? titleWidth,
   }) {
+    final WorkbenchSourceChangesScope? scope = changesScope;
+    if (scope == null) return null;
+    final UncommittedChangeCounts? counts = changes;
     final String caption = counts?.caption ?? '…';
     final bool hasChanges = counts != null && !counts.isClean;
-    return WorkbenchActionClusterCell(
-      icon: icon,
-      title: showsTitle ? title : null,
-      tooltip: '$title · $caption',
-      detail: caption,
-      styledDetail: hasChanges && counts.hasLineEdits
-          ? _addedAndRemovedLines(counts)
-          : null,
+    return WorkbenchRowCell(
+      icon: scope.icon,
       accent: WorkbenchActionAccents.commit,
-      onActivated: hasChanges ? onActivated : null,
+      title: showsTitle ? scope.title : null,
+      titleWidth: titleWidth,
+      value: hasChanges && counts.hasLineEdits
+          ? _addedAndRemovedLines(counts)
+          : TextSpan(text: caption),
+      tooltip: '${scope.title} · $caption',
+      onActivated: hasChanges ? onChangesSelected : null,
     );
   }
 

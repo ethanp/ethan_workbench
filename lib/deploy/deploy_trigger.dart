@@ -47,7 +47,7 @@ class const DeployTrigger({
   final String title = 'Deploy',
   final String? unreachableHint,
   final List<DeployPlatform> preferredPlatforms = const [
-    DeployPlatform.ios,
     DeployPlatform.macos,
+    DeployPlatform.ios,
   ],
 });

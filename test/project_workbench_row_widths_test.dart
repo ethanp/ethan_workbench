@@ -7,6 +7,13 @@ import 'package:workbench/projects/workbench_row_source_column.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/projects/workbench_row_detail.dart';
 import 'package:workbench/projects/workbench_row_layout.dart';
+import 'package:workbench/projects/workbench_row_columns.dart';
+import 'package:workbench/projects/workbench_row_cell.dart';
+import 'package:workbench/projects/project_list_entry.dart';
+import 'package:workbench/projects/sync_database_backup.dart';
+
+import 'support/workbench_test_list.dart';
+
 import 'package:workbench/run/flutter_run_device.dart';
 import 'package:workbench/run/flutter_run_exception.dart';
 import 'package:workbench/run/local_run_state.dart';
@@ -20,11 +27,6 @@ const _meSimTextScaler = TextScaler.linear(1.235);
 void main() {
   setUpAll(ETheme.loadFontsForWidgetTests);
 
-  const columns = WorkbenchRowColumns(
-    platforms: [DeployPlatform.ios, DeployPlatform.macos],
-    canRunLocally: true,
-    showSource: true,
-  );
   final changedBoth = WorkbenchProject(
     projectId: 'workbench',
     name: 'workbench',
@@ -55,21 +57,21 @@ void main() {
     UncommittedChangeCounts? counts,
     LocalRunState Function(FlutterRunDevice device)? runStateFor,
     DeployJob? ongoingDeploy,
+    Duration? ongoingDeployRemaining,
     List<DeployJob> waitingDeploys = const [],
   }) => ProjectWorkbenchRow(
     project: project,
-    columns: columns,
-    platforms: columns.platforms,
+    platforms: WorkbenchTestList.platforms,
     runStateFor: runStateFor ?? (_) => LocalRunState.idle,
     ongoingDeploy: ongoingDeploy,
+    ongoingDeployRemaining: () => ongoingDeployRemaining,
     waitingDeploys: waitingDeploys,
     source: WorkbenchRowSourceColumn(
-      showLineAge: true,
       lineAgeSubtitle: '26.1k',
       onLineAge: () {},
-      showCommit: true,
-      uncommittedChanges: counts ?? UncommittedChangeCounts.clean,
-      onCommit: () {},
+      changesScope: WorkbenchSourceChangesScope.repo,
+      changes: counts ?? UncommittedChangeCounts.clean,
+      onChangesSelected: () {},
     ),
     onDeploy: (_) {},
     onRun: (_) {},
@@ -77,17 +79,20 @@ void main() {
     onOpenOngoingDeploy: () {},
   );
 
-  DeployJob deployJob(DeployPlatform platform, DeployJobStatus status) =>
-      DeployJob(
-        jobId: '${platform.name}-${status.name}',
-        projectId: changedBoth.projectId,
-        projectName: changedBoth.name,
-        platform: platform,
-        force: false,
-        status: status,
-        log: '',
-        createdAt: DateTime(2026),
-      );
+  DeployJob deployJob(
+    DeployPlatform platform,
+    DeployJobStatus status, {
+    String projectId = 'books',
+  }) => DeployJob(
+    jobId: '${platform.name}-${status.name}',
+    projectId: projectId,
+    projectName: projectId,
+    platform: platform,
+    force: false,
+    status: status,
+    log: '',
+    createdAt: DateTime(2026),
+  );
 
   /// Renders [rows] at the boundary of every level of detail (its
   /// narrowest width) at the meSim text size, and fails on any line of row
@@ -99,60 +104,151 @@ void main() {
   ) async {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
-    final double textScale = _meSimTextScaler.scale(1);
+    final entries = [
+      for (final row in rows.cast<ProjectWorkbenchRow>())
+        SingleProjectEntry(row.project),
+    ];
+    final columns = WorkbenchRowColumns(
+      minimumTargetSize: kMinInteractiveDimension,
+      platforms: WorkbenchTestList.platforms,
+      canRunLocally: true,
+      showSource: true,
+      entries: entries,
+    );
     final Set<WorkbenchRowDetails> levelsTested = {};
-    for (final bool compact in [false, true]) {
-      for (final WorkbenchRowDetails details in WorkbenchRowDetails.narrowing) {
-        final double rowPadH = compact
-            ? WorkbenchRowLayout.compactRowPadH
-            : WorkbenchRowLayout.rowPadH;
-        final double windowWidth =
-            columns.rowWidthShowing(
-              details,
-              compact: compact,
-              textScale: textScale,
-            ) +
-            rowPadH * 2;
-        tester.view.physicalSize = Size(windowWidth, 900) * 3;
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: ETheme.material3Dark,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: _meSimTextScaler),
-              child: child!,
-            ),
-            home: Scaffold(body: Column(children: rows)),
+    var previousWidth = double.infinity;
+    for (final candidate in columns.layouts(_meSimTextScaler)) {
+      if (candidate.contentWidth >= previousWidth) continue;
+      previousWidth = candidate.contentWidth;
+      final windowWidth =
+          candidate.contentWidth +
+          WorkbenchRowLayout.listChromeWidth(compact: true);
+      tester.view.physicalSize = Size(windowWidth, 3000) * 3;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ETheme.material3Dark,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: _meSimTextScaler),
+            child: child!,
           ),
-        );
-        final WorkbenchRowDetails shown = tester
-            .widget<WorkbenchRowDetailsScope>(
-              find.byType(WorkbenchRowDetailsScope).first,
-            )
-            .details;
-        // At this width the screen is the other width class.
-        if (shown != details) continue;
-        levelsTested.add(details);
-        expect(tester.takeException(), isNull, reason: '$details');
-        final List<String> truncated = [
-          for (final RenderParagraph paragraph in tester.renderObjectList(
-            find.byType(RichText),
-          ))
-            if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
-        ];
-        expect(truncated, isEmpty, reason: '$details');
-      }
+          home: Scaffold(
+            body: WorkbenchTestList(entries: entries, children: rows),
+          ),
+        ),
+      );
+      final details = tester
+          .widget<WorkbenchRowLayoutScope>(find.byType(WorkbenchRowLayoutScope))
+          .layout
+          .details;
+      expect(details, candidate.details);
+      levelsTested.add(details);
+      expect(tester.takeException(), isNull, reason: '$details');
+      final List<String> truncated = [
+        for (final RenderParagraph paragraph in tester.renderObjectList(
+          find.byType(RichText),
+        ))
+          if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
+      ];
+      expect(truncated, isEmpty, reason: '$details');
     }
-    expect(levelsTested, WorkbenchRowDetails.narrowing.toSet());
+    expect(levelsTested.length, greaterThan(1));
   }
+
+  testWidgets(
+    'deploy, run, backup age and change counts keep the same cell bounds',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final width in [1500.0, 700.0, 430.0, 320.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        List<Rect>? idle;
+        for (final active in [false, true, false]) {
+          final project = WorkbenchProject(
+            projectId: changedBoth.projectId,
+            path: changedBoth.path,
+            name: changedBoth.name,
+            platforms: changedBoth.platforms,
+            sourceStatus: changedBoth.sourceStatus,
+            lastDeployedAt: {
+              DeployPlatform.ios: DateTime.now().subtract(
+                active ? const Duration(days: 330) : const Duration(hours: 2),
+              ),
+            },
+            syncDatabaseBackup: SyncDatabaseBackup(
+              databaseName: 'workbench',
+              lastBackupAt: DateTime.now().subtract(
+                active ? const Duration(days: 20) : const Duration(hours: 2),
+              ),
+            ),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ETheme.material3Dark,
+              home: Scaffold(
+                body: WorkbenchTestList(
+                  entries: [
+                    SingleProjectEntry(project),
+                    SingleProjectEntry(iosOnlyChanged),
+                  ],
+                  children: [
+                    row(
+                      project,
+                      counts: active
+                          ? const UncommittedChangeCounts(
+                              added: 888800000,
+                              removed: 888800000,
+                              isClean: false,
+                            )
+                          : UncommittedChangeCounts.clean,
+                      runStateFor: (_) => active
+                          ? const LocalRunState(
+                              status: LocalRunStatus.running,
+                              log: '',
+                              readyForKeyCommands: true,
+                            )
+                          : LocalRunState.idle,
+                      ongoingDeploy: active
+                          ? deployJob(
+                              DeployPlatform.ios,
+                              DeployJobStatus.running,
+                              projectId: project.projectId,
+                            )
+                          : null,
+                      ongoingDeployRemaining: const Duration(
+                        hours: 1,
+                        minutes: 58,
+                      ),
+                    ),
+                    row(iosOnlyChanged),
+                  ],
+                ),
+              ),
+            ),
+          );
+          final bounds = [
+            for (final box in tester.renderObjectList<RenderBox>(
+              find.byType(WorkbenchRowCell),
+            ))
+              box.localToGlobal(Offset.zero) & box.size,
+          ];
+          idle ??= bounds;
+          expect(bounds, idle);
+          expect(
+            find.byTooltip('Stop run'),
+            active ? findsWidgets : findsNothing,
+          );
+          expect(tester.takeException(), isNull);
+        }
+      }
+    },
+  );
 
   testWidgets('no row text truncates at any level of detail', (tester) async {
     await expectNoRowTextTruncatesAtAnyLevel(tester, [
       row(
         changedBoth,
         counts: const UncommittedChangeCounts(
-          added: 758,
-          removed: 2104,
+          added: 888800000,
+          removed: 888800000,
           isClean: false,
         ),
       ),
@@ -181,8 +277,8 @@ void main() {
         flutterException: FlutterRunException(),
       ),
     };
-    // `11mo ago` is the widest age; beside it sits the widest word that can
-    // follow an age (`Changed`).
+    // `11mo ago` and `~58m left` are the widest ages; beside them sit the
+    // widest words that can follow one (`Changed`, `Running`).
     final deployedElevenMonthsAgo = WorkbenchProject(
       projectId: 'books',
       name: 'books',
@@ -204,7 +300,18 @@ void main() {
             deployedElevenMonthsAgo,
             runStateFor: (device) => runStates[device]!,
             ongoingDeploy: deployJob(DeployPlatform.ios, status),
+            ongoingDeployRemaining: const Duration(minutes: 57, seconds: 1),
           ),
+      row(
+        deployedElevenMonthsAgo,
+        ongoingDeploy: deployJob(DeployPlatform.ios, DeployJobStatus.running),
+        ongoingDeployRemaining: const Duration(hours: 23, minutes: 59),
+      ),
+      row(
+        deployedElevenMonthsAgo,
+        ongoingDeploy: deployJob(DeployPlatform.ios, DeployJobStatus.running),
+        ongoingDeployRemaining: Duration.zero,
+      ),
       row(
         deployedElevenMonthsAgo,
         waitingDeploys: [
@@ -213,12 +320,17 @@ void main() {
       ),
     ];
 
-    tester.view.physicalSize = const Size(1600, 900) * 3;
+    tester.view.physicalSize = const Size(1600, 1800) * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: Column(children: rows)),
+        home: Scaffold(
+          body: WorkbenchTestList(
+            entries: [SingleProjectEntry(deployedElevenMonthsAgo)],
+            children: rows,
+          ),
+        ),
       ),
     );
     for (final String statusWord in [
@@ -226,6 +338,9 @@ void main() {
       'Queued',
       'Running',
       '11mo ago',
+      '~58m left',
+      '~23h 59m left',
+      'Overdue',
       'Changed',
     ]) {
       expect(

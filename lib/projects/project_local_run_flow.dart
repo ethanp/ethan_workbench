@@ -11,11 +11,11 @@ import '../run/local_run_registry.dart';
 import '../run/local_run_screen.dart';
 import 'workbench_project.dart';
 
-/// Start / stop a Mac-side local run and show [LocalRunDetail] (rail or screen).
+/// Start / stop a Mac-side local run and show [LocalRunDetail] (side panel or screen).
 class const ProjectLocalRunFlow({
-  /// When set (Mac wide workbench), show the run in the side rail instead of
+  /// When set (Mac wide workbench), show the run in the side panel instead of
   /// pushing [LocalRunScreen].
-  final void Function(LocalRunControls controls)? showRunInSideRailOrRunScreen,
+  final void Function(LocalRunControls controls)? showRunInSidePanelOrRunScreen,
 }) {
   Future<void> startOrShowLocalRun(
     BuildContext context, {
@@ -60,9 +60,9 @@ class const ProjectLocalRunFlow({
   }
 
   void _showLocalRun(BuildContext context, LocalRunControls controls) {
-    final showInRailOrRunScreen = showRunInSideRailOrRunScreen;
-    if (showInRailOrRunScreen != null) {
-      showInRailOrRunScreen(controls);
+    final showInSidePanelOrRunScreen = showRunInSidePanelOrRunScreen;
+    if (showInSidePanelOrRunScreen != null) {
+      showInSidePanelOrRunScreen(controls);
       return;
     }
     unawaited(

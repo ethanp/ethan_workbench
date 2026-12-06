@@ -11,7 +11,6 @@ import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
 import '../commit/uncommitted_changes_cache.dart';
 import '../deploy/deploy_job.dart';
-import '../ui/workbench_domain_appearance.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
@@ -29,18 +28,22 @@ import '../run/local_run_registry.dart';
 import '../run/local_run_screen.dart';
 import '../run/local_run_state.dart';
 import 'active_deploy_watch.dart';
-import 'homescreen_rail_selection.dart';
+import 'homescreen_layout.dart';
+import 'homescreen_side_panel.dart';
+import 'homescreen_side_panel_selection.dart';
 import 'homescreen_source_cache.dart';
 import 'project_deploy_flow.dart';
 import 'project_list_entry.dart';
 import 'project_local_run_flow.dart';
 import 'project_workbench_row.dart';
-import 'workbench_column_headers.dart';
 import 'workbench_repo_group.dart';
+import 'workbench_list_toolbar.dart';
+import 'workbench_project_list.dart';
 import 'workbench_row_layout.dart';
+import 'workbench_row_columns.dart';
+import 'workbench_row_cell.dart';
 import 'workbench_row_source_column.dart';
 import 'projects_catalog.dart';
-import 'source_changes_progress.dart';
 import 'workbench_project.dart';
 
 class const ProjectsScreen({
@@ -61,7 +64,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectDeployFlow _deployFlow;
   late final ProjectLocalRunFlow _localRunFlow;
   late final HomescreenSourceCache _sourceCache;
-  late final HomescreenRailSelection _rails;
+  late final HomescreenSidePanelSelection _sidePanel;
   MacPowerMonitor? _macPowerMonitor;
 
   Timer? _sourceChangesRefreshTimer;
@@ -85,7 +88,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         if (mounted) setState(() {});
       },
     );
-    _rails = HomescreenRailSelection(
+    _sidePanel = HomescreenSidePanelSelection(
       onChanged: () {
         if (mounted) setState(() {});
       },
@@ -102,17 +105,19 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       trigger: widget.trigger,
       onActiveDeployChanged: () {
         if (!mounted) return;
-        setState(() => _rails.keepBuildLogOnNowJob(_activeDeploy.ongoing));
+        setState(
+          () => _sidePanel.keepJobLogOnOngoingJob(_activeDeploy.ongoing),
+        );
       },
       onDeployFinished: _refreshAfterDeployFinished,
     );
     _deployFlow = ProjectDeployFlow(
       trigger: widget.trigger,
       activeDeploy: _activeDeploy,
-      showJobInSideRailOrJobScreen: _showJobInSideRailOrJobScreen,
+      showJobInSidePanelOrJobScreen: _showJobInSidePanelOrJobScreen,
     );
     _localRunFlow = ProjectLocalRunFlow(
-      showRunInSideRailOrRunScreen: _showRunInSideRailOrRunScreen,
+      showRunInSidePanelOrRunScreen: _showRunInSidePanelOrRunScreen,
     );
 
     _sourceChangesRefreshTimer = Timer.periodic(_changesRecheckInterval, (_) {
@@ -123,11 +128,11 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     final localRunRegistry = widget.localRunRegistry;
     if (localRunRegistry != null) {
       _rememberRowChrome(localRunRegistry.knownStates);
-      _rails.adoptRestoredActiveRunInRail(localRunRegistry);
+      _sidePanel.adoptRestoredActiveRun(localRunRegistry);
       _localRunSubscription = localRunRegistry.stateUpdates.listen((runState) {
         if (!mounted) return;
         if (!_rowChromeChanged(runState)) return;
-        setState(() => _rails.adoptRestoredActiveRunInRail(localRunRegistry));
+        setState(() => _sidePanel.adoptRestoredActiveRun(localRunRegistry));
       });
     }
 
@@ -231,14 +236,22 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     unawaited(_reload(evaluateChanges: true));
   }
 
-  void _showJobInSideRailOrJobScreen(DeployJob job) {
+  void _showJobInSidePanelOrJobScreen(DeployJob job) {
     if (!mounted) return;
-    if (EWidthClass.of(context).isCompact) {
+    if (!_sidePanelFits(HomescreenSidePanelSelection.jobWidths)) {
       unawaited(_pushJobScreen(job));
       return;
     }
-    _rails.showJobInSideRail(job);
+    _sidePanel.showJob(job);
   }
+
+  /// A job's log or a run fits in the side panel beside the list.
+  bool _sidePanelFits(BoxConstraints widths) => _homescreenLayout(
+    _rowColumns(_listEntries),
+    availableWidth: context.size!.width,
+    detailOpen: true,
+    sidePanelWidths: widths,
+  ).showsSidePanel;
 
   Future<void> _pushJobScreen(DeployJob job) async {
     await Navigator.of(context).push(
@@ -251,13 +264,13 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   void _closeInlineJob() {
-    _rails.closeInlineJob();
+    _sidePanel.closeJob();
     unawaited(_afterJobScreenClosed());
   }
 
-  void _showRunInSideRailOrRunScreen(LocalRunControls controls) {
+  void _showRunInSidePanelOrRunScreen(LocalRunControls controls) {
     if (!mounted) return;
-    if (EWidthClass.of(context).isCompact) {
+    if (!_sidePanelFits(HomescreenSidePanelSelection.runWidths)) {
       unawaited(
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -267,13 +280,13 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       );
       return;
     }
-    _rails.showRunInSideRail(controls, ongoingDeploy: _activeDeploy.ongoing);
+    _sidePanel.showRun(controls, ongoingDeploy: _activeDeploy.ongoing);
   }
 
   void _selectRunInPane(LocalRunKey runKey) {
     final registry = widget.localRunRegistry;
     if (registry == null) return;
-    _showRunInSideRailOrRunScreen(registry.controlsFor(runKey));
+    _showRunInSidePanelOrRunScreen(registry.controlsFor(runKey));
   }
 
   Future<void> _showOngoingJobScreen() async {
@@ -330,12 +343,12 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  WorkbenchColumnHeaderAction get _deployChangedAction {
+  WorkbenchListAction get _deployChangedAction {
     var changedCount = 0;
     for (final project in _catalog.projects) {
       changedCount += project.changedPlatforms.length;
     }
-    return WorkbenchColumnHeaderAction(
+    return WorkbenchListAction(
       icon: Icons.rocket_launch_rounded,
       title: 'Deploy',
       detail: changedCount == 0 ? 'none changed' : '$changedCount changed',
@@ -352,15 +365,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  WorkbenchColumnHeaderAction get _flutterLineAgeAction =>
-      WorkbenchColumnHeaderAction(
-        icon: Icons.bar_chart_rounded,
-        title: 'Line age',
-        detail: FlutterLineAge(flutterRoots: widget.trigger.flutterRoots)
-            .cachedSlocSubtitle(),
-        accent: WorkbenchActionAccents.lineAge,
-        onActivated: _showFlutterLineAgeScreen,
-      );
+  WorkbenchListAction get _flutterLineAgeAction => WorkbenchListAction(
+    icon: Icons.bar_chart_rounded,
+    title: 'Line age',
+    detail: FlutterLineAge(flutterRoots: widget.trigger.flutterRoots)
+        .cachedSlocSubtitle(),
+    accent: WorkbenchActionAccents.lineAge,
+    onActivated: _showFlutterLineAgeScreen,
+  );
 
   void _showLineAgeScreen(String folderPath) {
     final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath) ?? folderPath;
@@ -407,14 +419,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final compact = EWidthClass.of(context).isCompact;
-    final showSideRail = _rails.showSideRail(
-      compact: compact,
-      hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
-    );
-
+    final List<ProjectListEntry> entries = _listEntries;
     return EScaffoldShell(
-      contentMaxWidth: showSideRail ? double.infinity : ELayout.contentMaxWidth,
+      // The homescreen layout sizes the list; the shell must not.
+      contentMaxWidth: double.infinity,
       appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: widget.trigger.title,
@@ -429,286 +437,162 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             ),
         ],
       ),
-      body: showSideRail ? _bodyWithSideRail(compact: compact) : _body(),
+      body: LayoutBuilder(
+        builder: (context, constraints) =>
+            _projectListWithPanel(entries, constraints.maxWidth),
+      ),
     );
   }
 
-  Widget _runPane(double width) {
-    final LocalRunControls inlineRun = _rails.inlineRun!;
-    if (_rails.runRailCollapsed) {
-      return HomescreenCollapsedRail(
-        title: 'Run',
-        statusColor: inlineRun.state.status.chipTone.foreground,
-        onExpand: _rails.expandRunRail,
-      );
-    }
-    return HomescreenRunPane(
-      width: width,
-      inlineRun: inlineRun,
-      sessions: _rails.runPaneSessions(widget.localRunRegistry),
-      onSessionSelected: _selectRunInPane,
-      onDismiss: _rails.closeInlineRun,
-      onCollapse: _rails.collapseRunRail,
+  Widget _projectListWithPanel(
+    List<ProjectListEntry> entries,
+    double availableWidth,
+  ) {
+    final HomescreenLayout layout = _homescreenLayout(
+      _rowColumns(entries),
+      availableWidth: availableWidth,
+      sidePanelWidths: _sidePanel.widths(
+        hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
+      ),
+      detailOpen: _sidePanel.detailOpen,
     );
-  }
-
-  Widget _deployPane(double width) {
-    if (_rails.deployRailCollapsed) {
-      final DeployJob? ongoing = _activeDeploy.ongoing;
-      return HomescreenCollapsedRail(
-        title: _rails.inlineJob == null ? 'Queue' : 'Deploy',
-        statusColor: ongoing == null
-            ? EColors.textMuted
-            : ongoing.status.statusTone.foreground,
-        count: (ongoing == null ? 0 : 1) + _activeDeploy.waiting.length,
-        onExpand: _rails.expandDeployRail,
-      );
-    }
-    return HomescreenDeployPane(
-      width: width,
-      activeDeploy: _activeDeploy,
-      trigger: widget.trigger,
-      inlineJob: _rails.inlineJob,
-      onShowJob: _showJobInSideRailOrJobScreen,
-      onDismiss: _closeInlineJob,
-      onOpenOngoing: () => unawaited(_showOngoingJobScreen()),
-      onCollapse: _rails.collapseDeployRail,
-    );
-  }
-
-  Widget _bodyWithSideRail({required bool compact}) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final paneWidths = _rails.paneWidths(
-          totalWidth: constraints.maxWidth,
-          compact: compact,
-          rowColumns: _rowColumns,
-          textScale: MediaQuery.textScalerOf(context).scale(1),
-          hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
-        );
-        return HomescreenSideRails(
-          list: _body(),
-          paneWidths: paneWidths,
-          deployPane: paneWidths.deploy > 0
-              ? _deployPane(paneWidths.deploy)
-              : null,
-          runPane: paneWidths.run > 0 ? _runPane(paneWidths.run) : null,
-        );
-      },
-    );
-  }
-
-  /// When changed status was last checked and how often it rechecks on its
-  /// own; a click checks now.
-  /// How often changed status rechecks on its own, then when it last did
-  /// (dropped whole when the column is too narrow); a click checks now.
-  Widget _changesCheckedCaption() {
-    return ValueListenableBuilder<SourceChangesProgress?>(
-      valueListenable: _catalog.changesProgress,
-      builder: (context, progress, _) {
-        final bool checkingShown =
-            _catalog.evaluatingChanges && _refreshBusyRevealed;
-        final bool isBusy = _catalog.loading || _catalog.evaluatingChanges;
-        final String recheckInterval =
-            'rechecks every ${_changesRecheckInterval.formattedSeconds}';
-        final DateTime? lastCheckedAt = _catalog.lastChangesCheckedAt;
-        final String? checkedAgo = lastCheckedAt == null
-            ? null
-            : 'checked ${lastCheckedAt.relativeTimeAgo()}';
-        return Tooltip(
-          message: [
-            'Changed status $recheckInterval',
-            ?checkedAgo,
-            'click to check now',
-          ].join(' · '),
-          child: InkWell(
-            onTap: isBusy
-                ? null
-                : () => unawaited(_reload(evaluateChanges: true)),
-            borderRadius: ELayout.borderRadiusPill,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              child: LayoutBuilder(
-                builder: (context, constraints) => Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (checkingShown) ...[
-                      SizedBox(
-                        width: 10,
-                        height: 10,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.5,
-                          value: progress?.fraction,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                    ],
-                    Flexible(
-                      child: Text(
-                        _longestCaptionThatFits(
-                          context,
-                          width:
-                              constraints.maxWidth - (checkingShown ? 14 : 0),
-                          captions: checkingShown
-                              ? [?progress?.caption, 'checking']
-                              : [
-                                  if (checkedAgo != null)
-                                    '$recheckInterval · $checkedAgo',
-                                  recheckInterval,
-                                ],
-                        ),
-                        style: _changesCheckedCaptionStyle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: layout.listWidth,
+          child: _body(entries, rows: layout.rows),
+        ),
+        if (layout.showsSidePanel)
+          HomescreenSidePanel(
+            width: layout.sidePanelWidth,
+            selection: _sidePanel,
+            activeDeploy: _activeDeploy,
+            trigger: widget.trigger,
+            localRunRegistry: widget.localRunRegistry,
+            onShowJob: _showJobInSidePanelOrJobScreen,
+            onCloseJob: _closeInlineJob,
+            onOpenOngoingDeploy: () => unawaited(_showOngoingJobScreen()),
+            onRunSelected: _selectRunInPane,
           ),
-        );
-      },
+        const Spacer(),
+      ],
     );
   }
 
-  static TextStyle get _changesCheckedCaptionStyle => EText.caption.copyWith(
-    color: EColors.textMuted,
-    fontSize: ELayout.typeSize(10.5),
-    height: 1.1,
-  );
-
-  /// The first of [captions] (longest first) that fits [width]; none at all
-  /// when even the shortest would truncate.
-  String _longestCaptionThatFits(
-    BuildContext context, {
-    required double width,
-    required List<String> captions,
+  HomescreenLayout _homescreenLayout(
+    WorkbenchRowColumns columns, {
+    required double availableWidth,
+    required BoxConstraints sidePanelWidths,
+    required bool detailOpen,
   }) {
-    for (final caption in captions) {
-      if (caption.laidOutWidthIn(context, _changesCheckedCaptionStyle) <=
-          width) {
-        return caption;
-      }
-    }
-    return '';
+    final bool compact = EWidthClass.of(context).isCompact;
+    final TextScaler textScaler = MediaQuery.textScalerOf(context);
+    return HomescreenLayout.of(
+      screenWidth: availableWidth,
+      columns: columns,
+      compact: compact,
+      textScaler: textScaler,
+      detailOpen: detailOpen,
+      sidePanelWidths: sidePanelWidths,
+    );
   }
 
-  Widget _body() {
+  Widget _body(
+    List<ProjectListEntry> entries, {
+    required WorkbenchRowLayout rows,
+  }) {
     if (_catalog.loading && !_catalog.hasProjects) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_catalog.errorMessage != null && !_catalog.hasProjects) {
       return _emptyState();
     }
-
-    final compact = EWidthClass.of(context).isCompact;
-    final listPadH = compact ? 6.0 : ELayout.spaceXl;
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(
-            listPadH,
-            ELayout.spaceMd,
-            listPadH,
-            ELayout.spaceSm,
-          ),
-          child: WorkbenchColumnHeaders(
-            columns: _rowColumns,
-            deployAction: _deployChangedAction,
-            deployChangesCheckedCaption: _changesCheckedCaption(),
-            sourceAction: widget.trigger.showLineAgeAnalysis
-                ? _flutterLineAgeAction
-                : null,
-          ),
+    return WorkbenchProjectList(
+      layout: rows,
+      toolbar: WorkbenchListToolbar(
+        changesCheck: WorkbenchChangesCheckStatus(
+          changesProgress: _catalog.changesProgress,
+          checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
+          busy: _catalog.loading || _catalog.evaluatingChanges,
+          lastCheckedAt: _catalog.lastChangesCheckedAt,
+          recheckInterval: _changesRecheckInterval,
+          onCheckNow: () => unawaited(_reload(evaluateChanges: true)),
         ),
-        Expanded(child: _projectList(listPadH: listPadH)),
-      ],
-    );
-  }
-
-  Widget _projectList({required double listPadH}) {
-    // Repo groups need this Mac's checkouts; the phone lists projects flat.
-    final List<ProjectListEntry> entries = widget.trigger.showLineAgeAnalysis
-        ? ProjectListEntry.groupedByRepo(
-            _catalog.projects,
-            gitRootOf: LineAgeAnalyzer.findGitRoot,
-          )
-        : _catalog.projects.mapL(SingleProjectEntry.new);
-    return EPullToRefresh(
-      onRefresh: () => _reload(evaluateChanges: true),
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          listPadH,
-          0,
-          listPadH,
-          ELayout.spaceXl + 8,
-        ),
-        itemCount: entries.length,
-        separatorBuilder: (context, index) => ELayout.vSpace.md,
-        itemBuilder: (context, index) => switch (entries[index]) {
-          SingleProjectEntry(:final project) => _projectRow(
-            project,
-            source: _repoSource(project.path),
-          ),
-          final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
-        },
+        actions: [
+          _deployChangedAction,
+          if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction,
+        ],
       ),
+      entryCount: entries.length,
+      entryBuilder: (index) => switch (entries[index]) {
+        SingleProjectEntry(:final project) => _projectRow(
+          project,
+          source: _repoSource(project.path),
+        ),
+        final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
+      },
+      onRefresh: () => _reload(evaluateChanges: true),
     );
   }
+
+  /// Repo groups need this Mac's checkouts; the phone lists projects flat.
+  List<ProjectListEntry> get _listEntries => widget.trigger.showLineAgeAnalysis
+      ? ProjectListEntry.groupedByRepo(
+          _catalog.projects,
+          gitRootOf: LineAgeAnalyzer.findGitRoot,
+        )
+      : _catalog.projects.mapL(SingleProjectEntry.new);
 
   Widget _repoGroup(RepoGroupEntry repoGroup) {
     return WorkbenchRepoGroup(
       key: ValueKey(repoGroup.gitRoot),
-      columns: _rowColumns,
-      repoName: repoGroup.repoName,
+      repoGroup: repoGroup,
       repoSource: _repoSource(repoGroup.gitRoot),
-      appRows: [
-        for (final (int appIndex, WorkbenchProject project)
-            in repoGroup.projects.indexed)
-          _projectRow(
-            project,
-            borderRadius: WorkbenchRepoGroup.appRowRadius(
-              appIndex,
-              appCount: repoGroup.projects.length,
-            ),
-            source: WorkbenchRowFolderDiffColumn(
-              folderChanges: UncommittedChangesCache.instance.countsForFolder(
-                project.path,
-              ),
-              onShowFolderDiff: () => unawaited(
-                _showFolderDiffScreen(project, gitRoot: repoGroup.gitRoot),
-              ),
-            ),
-          ),
-      ],
+      appRow: (project, guide) => _projectRow(
+        project,
+        repoGroupGuide: guide,
+        source: widget.trigger.showLineAgeAnalysis
+            ? WorkbenchRowSourceColumn(
+                changesScope: WorkbenchSourceChangesScope.appFolder,
+                changes: UncommittedChangesCache.instance.countsForFolder(
+                  project.path,
+                ),
+                onChangesSelected: () => unawaited(
+                  _showFolderDiffScreen(project, gitRoot: repoGroup.gitRoot),
+                ),
+                lineAgeSubtitle: null,
+              )
+            : null,
+      ),
     );
   }
 
-  /// Line age and Commit for the whole repo holding [folderPath].
-  Widget _repoSource(String folderPath) {
+  /// Commit and Line age for the whole repo holding [folderPath]; null when
+  /// the list has no SOURCE column.
+  WorkbenchRowSourceColumn? _repoSource(String folderPath) {
+    if (!widget.trigger.showLineAgeAnalysis) return null;
     return WorkbenchRowSourceColumn(
-      showLineAge: _rowColumns.showSource,
+      changesScope: LineAgeAnalyzer.findGitRoot(folderPath) == null
+          ? null
+          : WorkbenchSourceChangesScope.repo,
+      changes: UncommittedChangesCache.instance.countsForRepoOf(folderPath),
+      onChangesSelected: () => unawaited(_showCommitScreen(folderPath)),
       lineAgeSubtitle: LineAgeCache.instance.slocSubtitleForRepoPath(
         folderPath,
       ),
       onLineAge: () => _showLineAgeScreen(folderPath),
-      showCommit:
-          widget.trigger.showLineAgeAnalysis &&
-          LineAgeAnalyzer.findGitRoot(folderPath) != null,
-      uncommittedChanges: UncommittedChangesCache.instance.countsForRepoOf(
-        folderPath,
-      ),
-      onCommit: () => unawaited(_showCommitScreen(folderPath)),
     );
   }
 
-  WorkbenchRowColumns get _rowColumns => WorkbenchRowColumns(
-    platforms: widget.trigger.preferredPlatforms,
-    canRunLocally: widget.localRunRegistry != null,
-    showSource: widget.trigger.showLineAgeAnalysis,
-  );
+  WorkbenchRowColumns _rowColumns(List<ProjectListEntry> entries) =>
+      WorkbenchRowColumns(
+        platforms: widget.trigger.preferredPlatforms,
+        canRunLocally: widget.localRunRegistry != null,
+        minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
+        showSource: widget.trigger.showLineAgeAnalysis,
+        entries: entries,
+      );
 
   Widget _emptyState() {
     return Center(
@@ -747,15 +631,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   Widget _projectRow(
     WorkbenchProject project, {
-    required Widget source,
-    BorderRadius? borderRadius,
+    required WorkbenchRowSourceColumn? source,
+    WorkbenchRepoGroupGuide? repoGroupGuide,
   }) {
     return ProjectWorkbenchRow(
       key: ValueKey(project.projectId),
       project: project,
-      columns: _rowColumns,
-      platforms: _catalog.platformsFor(project),
-      borderRadius: borderRadius,
+      platforms: widget.trigger.preferredPlatforms,
+      repoGroupGuide: repoGroupGuide,
       runStateFor: (device) {
         final registry = widget.localRunRegistry;
         if (registry == null) return LocalRunState.idle;
@@ -765,6 +648,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       },
       source: source,
       ongoingDeploy: _activeDeploy.forProject(project.projectId),
+      ongoingDeployRemaining: () => _activeDeploy.ongoingRemainingEstimate,
       waitingDeploys: _activeDeploy.waiting,
       onDeploy: (platform) => unawaited(_deploy(project, platform)),
       onRun: (device) => unawaited(_run(project, device)),

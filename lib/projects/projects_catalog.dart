@@ -2,7 +2,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_job.dart';
-import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import 'source_changes_progress.dart';
@@ -124,12 +123,5 @@ class ProjectsCatalog({
       onCatalogChanged?.call();
       return ProjectsCatalogLoadOutcome.failed;
     }
-  }
-
-  List<DeployPlatform> platformsFor(WorkbenchProject project) {
-    if (!project.isDeployable) return const [];
-    // Always reserve a slot per preferred platform so rows align; unsupported
-    // platforms render as a muted placeholder in [ProjectWorkbenchRow].
-    return List<DeployPlatform>.of(trigger.preferredPlatforms);
   }
 }

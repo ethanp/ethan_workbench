@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -15,8 +18,10 @@ import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/sync_database_backup.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/run/flutter_run_device.dart';
+import 'package:workbench/run/flutter_run_exception.dart';
 import 'package:workbench/run/local_run_controls.dart';
 import 'package:workbench/run/local_run_key.dart';
 import 'package:workbench/run/local_run_registry.dart';
@@ -29,28 +34,146 @@ class const UncommittedEdit({
   required final int removed,
 });
 
-/// Fixture checkouts: a `.git` folder marks each repo root, since repo groups
-/// and SOURCE find roots on disk. Four apps with a repo each, plus two apps
-/// sharing one monorepo. No git process runs: uncommitted +/- counts and Line
-/// age totals are stubbed fixed values, so SOURCE shows numbers.
-class SampleCheckouts(final Directory flutterRoot) {
-  static const _singleRepoApps = ['books', 'workouts', 'finances', 'health'];
-  static const _monorepoApps = ['ios_app', 'macos_app'];
+/// One app of the sample fleet, as the project list shows it: where it
+/// installs, how long ago each platform was deployed and whether its source
+/// changed since, and how old its newest database backup is (null: not a
+/// sync app).
+class const SampleApp({
+  /// Path under the Flutter root; also the project id.
+  required final String folder,
+  final Set<DeployPlatform> platforms = const {},
+  final Map<DeployPlatform, Duration> deployedAgo = const {},
+  final Map<DeployPlatform, DeploySourceStatus> sourceStatus = const {},
+  final Duration? backupAgo,
+  final UncommittedEdit uncommitted = const UncommittedEdit(
+    added: 0,
+    removed: 0,
+  ),
+});
 
-  static const _uncommittedEditsByFolder = {
-    'books': UncommittedEdit(added: 12, removed: 3),
-    'finances': UncommittedEdit(added: 48, removed: 20),
-    'monorepo/apps/ios_app': UncommittedEdit(added: 31, removed: 7),
-    'monorepo/apps/macos_app': UncommittedEdit(added: 6, removed: 2),
-    'monorepo': UncommittedEdit(added: 37, removed: 9),
-  };
+/// Fixture checkouts of a fleet that looks like the real one: apps on both
+/// platforms, iPhone-only apps, a shared package with no platform, and a
+/// monorepo whose apps install on one platform each. A `.git` folder marks
+/// each repo root, since repo groups and SOURCE find roots on disk. No git
+/// process runs: uncommitted +/- counts and Line age totals are stubbed.
+class SampleCheckouts(final Directory flutterRoot) {
+
+  static const apps = [
+    SampleApp(
+      folder: 'books',
+      platforms: {DeployPlatform.ios},
+      deployedAgo: {DeployPlatform.ios: Duration(hours: 7)},
+      sourceStatus: {DeployPlatform.ios: DeploySourceStatus.changed},
+      backupAgo: Duration(hours: 9),
+      uncommitted: UncommittedEdit(added: 12, removed: 3),
+    ),
+    SampleApp(
+      folder: 'ethan_ui',
+      uncommitted: UncommittedEdit(added: 210, removed: 88),
+    ),
+    SampleApp(
+      folder: 'finances',
+      platforms: {DeployPlatform.ios, DeployPlatform.macos},
+      deployedAgo: {
+        DeployPlatform.ios: Duration(days: 2),
+        DeployPlatform.macos: Duration(days: 3),
+      },
+      sourceStatus: {
+        DeployPlatform.ios: DeploySourceStatus.unchanged,
+        DeployPlatform.macos: DeploySourceStatus.changed,
+      },
+      backupAgo: Duration(hours: 9),
+      uncommitted: UncommittedEdit(added: 48, removed: 20),
+    ),
+    SampleApp(
+      folder: 'health',
+      platforms: {DeployPlatform.ios},
+      sourceStatus: {DeployPlatform.ios: DeploySourceStatus.neverDeployed},
+      backupAgo: Duration(days: 5),
+    ),
+    SampleApp(
+      folder: 'stocks',
+      platforms: {DeployPlatform.ios, DeployPlatform.macos},
+      deployedAgo: {
+        DeployPlatform.ios: Duration(days: 12),
+        DeployPlatform.macos: Duration(days: 12),
+      },
+      sourceStatus: {
+        DeployPlatform.ios: DeploySourceStatus.unchanged,
+        DeployPlatform.macos: DeploySourceStatus.unchanged,
+      },
+    ),
+    SampleApp(
+      folder: 'weather',
+      platforms: {DeployPlatform.ios, DeployPlatform.macos},
+      deployedAgo: {DeployPlatform.ios: Duration(days: 40)},
+      uncommitted: UncommittedEdit(added: 3, removed: 1),
+    ),
+    SampleApp(
+      folder: 'workbench',
+      platforms: {DeployPlatform.ios, DeployPlatform.macos},
+      deployedAgo: {
+        DeployPlatform.ios: Duration(hours: 4),
+        DeployPlatform.macos: Duration(hours: 4),
+      },
+      sourceStatus: {
+        DeployPlatform.ios: DeploySourceStatus.changed,
+        DeployPlatform.macos: DeploySourceStatus.changed,
+      },
+      backupAgo: Duration(hours: 9),
+      uncommitted: UncommittedEdit(added: 758, removed: 2104),
+    ),
+    SampleApp(
+      folder: 'workouts',
+      platforms: {DeployPlatform.ios},
+      deployedAgo: {DeployPlatform.ios: Duration(days: 33)},
+      sourceStatus: {DeployPlatform.ios: DeploySourceStatus.unchanged},
+      backupAgo: Duration(hours: 9),
+    ),
+    SampleApp(folder: 'monorepo/packages/core'),
+    SampleApp(
+      folder: 'monorepo/apps/ios_app',
+      platforms: {DeployPlatform.ios},
+      deployedAgo: {DeployPlatform.ios: Duration(days: 3)},
+      sourceStatus: {DeployPlatform.ios: DeploySourceStatus.changed},
+      uncommitted: UncommittedEdit(added: 31, removed: 7),
+    ),
+    SampleApp(
+      folder: 'monorepo/apps/macos_app',
+      platforms: {DeployPlatform.macos},
+      sourceStatus: {DeployPlatform.macos: DeploySourceStatus.neverDeployed},
+      uncommitted: UncommittedEdit(added: 6, removed: 2),
+    ),
+  ];
+
+  static const _monorepoUncommitted = UncommittedEdit(added: 37, removed: 9);
+
   static const _lineAgeTotalByRepo = {
     'books': 10800,
-    'workouts': 24600,
+    'ethan_ui': 41300,
     'finances': 31200,
     'health': 18900,
+    'stocks': 8400,
+    'weather': 6200,
+    'workbench': 33000,
+    'workouts': 24600,
     'monorepo': 52400,
   };
+
+  /// The app's real launcher icon, for apps that have one in
+  /// `test/support/app_icons/`; the rest show the placeholder tile.
+  final Map<String, Uint8List> _iconPngBytesByFolder = {
+    for (final SampleApp app in apps)
+      if (File(_iconPath(app.folder)).existsSync())
+        app.folder: File(_iconPath(app.folder)).readAsBytesSync(),
+  };
+
+  static String _iconPath(String folder) => path.join(
+    'test',
+    'support',
+    'app_icons',
+    '${path.basename(folder)}.png',
+  );
 
   static Future<SampleCheckouts> create() async {
     final checkouts = SampleCheckouts(
@@ -65,9 +188,9 @@ class SampleCheckouts(final Directory flutterRoot) {
       Directory(path.join(checkouts.flutterRoot.path, repoName, '.git'))
           .createSync(recursive: true);
     }
-    for (final appName in _monorepoApps) {
+    for (final SampleApp app in apps) {
       Directory(
-        path.join(checkouts.flutterRoot.path, 'monorepo', 'apps', appName),
+        path.join(checkouts.flutterRoot.path, app.folder),
       ).createSync(recursive: true);
     }
     const stubbedGitState = ProjectSourceGitState(
@@ -94,15 +217,20 @@ class SampleCheckouts(final Directory flutterRoot) {
         ),
       );
     }
+    final uncommittedByFolder = <String, UncommittedEdit>{
+      for (final SampleApp app in apps) app.folder: app.uncommitted,
+      'monorepo': _monorepoUncommitted,
+    };
     UncommittedChangesCache.instance.resetForTest(
       countChangesOverride: (gitRoot, {withinFolder}) async {
+        final String repoFolder = path.relative(
+          gitRoot,
+          from: checkouts.flutterRoot.path,
+        );
         final UncommittedEdit edit =
-            _uncommittedEditsByFolder[withinFolder == null
-                ? path.relative(gitRoot, from: checkouts.flutterRoot.path)
-                : path.join(
-                    path.relative(gitRoot, from: checkouts.flutterRoot.path),
-                    withinFolder,
-                  )] ??
+            uncommittedByFolder[withinFolder == null
+                ? repoFolder
+                : path.join(repoFolder, withinFolder)] ??
             const UncommittedEdit(added: 0, removed: 0);
         return UncommittedChangeCounts(
           added: edit.added,
@@ -117,40 +245,144 @@ class SampleCheckouts(final Directory flutterRoot) {
     return checkouts;
   }
 
-  List<WorkbenchProject> get projects => [
-    for (final appName in _singleRepoApps)
-      _macosProject(
-        projectId: appName,
-        appPath: path.join(flutterRoot.path, appName),
+  List<WorkbenchProject> get projects {
+    final DateTime now = DateTime.now();
+    return apps.mapL(
+      (app) => WorkbenchProject(
+        projectId: app.folder,
+        name: path.basename(app.folder),
+        path: path.join(flutterRoot.path, app.folder),
+        platforms: app.platforms,
+        lastDeployedAt: {
+          for (final MapEntry(key: platform, value: ago)
+              in app.deployedAgo.entries)
+            platform: now.subtract(ago),
+        },
+        sourceStatus: app.sourceStatus,
+        iconPngBytes: _iconPngBytesByFolder[app.folder],
+        syncDatabaseBackup: app.backupAgo == null
+            ? null
+            : SyncDatabaseBackup(
+                databaseName: path.basename(app.folder),
+                lastBackupAt: now.subtract(app.backupAgo!),
+              ),
       ),
-    for (final appName in _monorepoApps)
-      _macosProject(
-        projectId: 'monorepo/apps/$appName',
-        appPath: path.join(flutterRoot.path, 'monorepo', 'apps', appName),
-      ),
-  ];
+    );
+  }
 
   void delete() => flutterRoot.parent.deleteSync(recursive: true);
 
-  WorkbenchProject _macosProject({
-    required String projectId,
-    required String appPath,
-  }) => WorkbenchProject(
-    projectId: projectId,
-    name: path.basename(appPath),
-    path: appPath,
-    platforms: {DeployPlatform.macos, DeployPlatform.ios},
+  /// Decodes every app icon so a golden shows them on its first frame.
+  Future<void> precacheIcons(WidgetTester tester) async {
+    final BuildContext context = tester.element(find.byType(Navigator).first);
+    await tester.runAsync(() async {
+      for (final Uint8List iconPngBytes in _iconPngBytesByFolder.values) {
+        await precacheImage(MemoryImage(iconPngBytes), context);
+      }
+    });
+    await tester.pump();
+  }
+}
+
+/// A fleet mid-session: the finances iPhone deploy running a few minutes
+/// before its typical finish, books queued behind it, books running on the
+/// Simulator, weather starting on the Mac, stocks hitting an exception on
+/// the Mac.
+abstract final class SampleFleetActivity() {
+  static DeployJob ongoingDeploy() => DeployJob(
+    jobId: 'job-finances-ios',
+    projectId: 'finances',
+    projectName: 'finances',
+    platform: DeployPlatform.ios,
+    force: false,
+    status: DeployJobStatus.running,
+    log: 'building…',
+    createdAt: DateTime.now().subtract(const Duration(minutes: 2, seconds: 30)),
+  );
+
+  static DeployQueue deployQueue() => DeployQueue(
+    waiting: [
+      DeployJob(
+        jobId: 'job-books-ios',
+        projectId: 'books',
+        projectName: 'books',
+        platform: DeployPlatform.ios,
+        force: false,
+        status: DeployJobStatus.waiting,
+        log: '',
+        createdAt: DateTime.now(),
+      ),
+    ],
+  );
+
+  /// Six-minute finances iPhone deploys, the baseline for time left.
+  static List<DeployRunRecord> deployHistory() {
+    final DateTime now = DateTime.now();
+    return [
+      for (var daysAgo = 1; daysAgo <= 3; daysAgo++)
+        DeployRunRecord(
+          runId: 'run-$daysAgo',
+          projectId: 'finances',
+          projectName: 'finances',
+          platform: DeployPlatform.ios,
+          force: false,
+          status: DeployJobStatus.succeeded,
+          startedAt: now.subtract(Duration(days: daysAgo)),
+          finishedAt: now
+              .subtract(Duration(days: daysAgo))
+              .add(const Duration(minutes: 6)),
+        ),
+    ];
+  }
+
+  static StubLocalRunRegistry runRegistry() => StubLocalRunRegistry([
+    runningControls(
+      projectId: 'books',
+      projectName: 'books',
+      device: FlutterRunDevice.meSim,
+    ),
+    controlsWithStatus(
+      LocalRunStatus.starting,
+      projectId: 'weather',
+      projectName: 'weather',
+      device: FlutterRunDevice.macos,
+    ),
+    controlsWithStatus(
+      LocalRunStatus.running,
+      projectId: 'stocks',
+      projectName: 'stocks',
+      device: FlutterRunDevice.macos,
+      flutterException: const FlutterRunException(
+        library: 'widgets library',
+        assertion: 'A RenderFlex overflowed by 12 pixels on the right.',
+      ),
+    ),
+  ]);
+
+  /// [showLineAgeAnalysis] false is the phone's trigger: no SOURCE, no
+  /// repo groups.
+  static DeployTrigger trigger(
+    List<WorkbenchProject> projects, {
+    bool showLineAgeAnalysis = true,
+  }) => sampleDeployTrigger(
+    projects,
+    showLineAgeAnalysis: showLineAgeAnalysis,
+    activeJob: ongoingDeploy(),
+    deployQueue: deployQueue(),
+    deployHistory: deployHistory(),
   );
 }
 
 DeployTrigger sampleDeployTrigger(
   List<WorkbenchProject> projects, {
+  bool showLineAgeAnalysis = true,
   DeployJob? activeJob,
   List<DeployRunRecord> deployHistory = const [],
   DeployQueue deployQueue = const DeployQueue(),
 }) {
   return DeployTrigger(
-    showLineAgeAnalysis: true,
+    showLineAgeAnalysis: showLineAgeAnalysis,
+    showSignOut: !showLineAgeAnalysis,
     listProjects: () async => projects,
     evaluateSourceChanges:
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -175,38 +407,45 @@ StubLocalRunControls runningControls({
   required String projectId,
   required String projectName,
   required FlutterRunDevice device,
-}) {
-  return StubLocalRunControls(
-    LocalRunState(
-      status: LocalRunStatus.running,
-      log: 'A Dart VM Service on ${device.label} is available',
-      readyForKeyCommands: true,
-      projectId: projectId,
-      projectName: projectName,
-      projectPath: '/tmp/$projectId',
-      deviceKey: device.key,
-      deviceLabel: device.label,
-      flutterDeviceId: device.flutterDeviceId,
-    ),
-  );
-}
+}) => controlsWithStatus(
+  LocalRunStatus.running,
+  projectId: projectId,
+  projectName: projectName,
+  device: device,
+);
 
 StubLocalRunControls idleControls({
   required String projectId,
   required String projectName,
   required FlutterRunDevice device,
+}) => controlsWithStatus(
+  LocalRunStatus.idle,
+  projectId: projectId,
+  projectName: projectName,
+  device: device,
+);
+
+StubLocalRunControls controlsWithStatus(
+  LocalRunStatus status, {
+  required String projectId,
+  required String projectName,
+  required FlutterRunDevice device,
+  FlutterRunException? flutterException,
 }) {
   return StubLocalRunControls(
     LocalRunState(
-      status: LocalRunStatus.idle,
-      log: '',
-      readyForKeyCommands: false,
+      status: status,
+      log: status == LocalRunStatus.running
+          ? 'A Dart VM Service on ${device.label} is available'
+          : '',
+      readyForKeyCommands: status == LocalRunStatus.running,
       projectId: projectId,
       projectName: projectName,
       projectPath: '/tmp/$projectId',
       deviceKey: device.key,
       deviceLabel: device.label,
       flutterDeviceId: device.flutterDeviceId,
+      flutterException: flutterException,
     ),
   );
 }

@@ -5,110 +5,123 @@ import 'package:material_ui/material_ui.dart';
 import 'project_app_icon_tile.dart';
 import 'sync_database_backup.dart';
 import 'workbench_project.dart';
+import 'workbench_row_cell.dart';
+import 'workbench_row_layout.dart';
 
+/// A project's app icon, as tall as the row's cells, then its name. The
+/// age of its database backup, when it has one, sits at the column's
+/// trailing edge so backup ages line up down the list.
 class const WorkbenchRowIdentity({required final WorkbenchProject project})
     extends StatelessWidget {
-  /// Larger than a plain list row's icon: the row is as tall as its
-  /// stacked clusters.
-  static double get _appIconEdge => ELayout.listRowIcon * 1.25;
+  /// Between the leading icon and the name, here and on a repo group's
+  /// header.
+  static double get leadGap => ELayout.typeSize(8);
+
+  static TextStyle get nameStyle => EText.label.medium.copyWith(
+    color: EColors.textPrimary,
+    fontWeight: FontWeight.w600,
+    height: 1.2,
+  );
+
+  /// Room [project] needs: icon, the whole name, and its backup age.
+  static double widthNeeded(
+    WorkbenchProject project, {
+    required TextScaler textScaler,
+  }) =>
+      WorkbenchRowCell.heightFor(textScaler) +
+      leadGap +
+      project.name.laidOutWidth(nameStyle, textScaler: textScaler) +
+      (project.syncDatabaseBackup == null
+          ? 0
+          : leadGap + WorkbenchBackupAge.widthFor(textScaler));
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _appIconWithBackupAge(),
-        ELayout.vSpace.xs,
-        _nameShrunkToFit(context),
-      ],
-    );
-  }
-
-  /// One line at full line height; a long name scales down rather than
-  /// truncating, and the row keeps its height.
-  Widget _nameShrunkToFit(BuildContext context) {
-    final TextStyle nameStyle = EText.caption.copyWith(
-      color: EColors.textPrimary,
-      fontWeight: FontWeight.w600,
-      height: 1.15,
-    );
-    return SizedBox(
-      height:
-          MediaQuery.textScalerOf(context).scale(nameStyle.fontSize!) *
-          nameStyle.height!,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(project.name, style: nameStyle, maxLines: 1),
-      ),
-    );
-  }
-
-  /// The backup age hangs off the icon's corner so the identity column keeps
-  /// its width and height.
-  Widget _appIconWithBackupAge() {
-    final iconTile = ProjectAppIconTile(
-      iconPngBytes: project.iconPngBytes,
-      size: _appIconEdge,
-    );
     final SyncDatabaseBackup? syncDatabaseBackup = project.syncDatabaseBackup;
-    if (syncDatabaseBackup == null) return iconTile;
-    return Stack(
-      clipBehavior: Clip.none,
+    return Row(
       children: [
-        iconTile,
-        Positioned(
-          right: -8,
-          bottom: -5,
-          child: WorkbenchBackupAgeBadge(
-            syncDatabaseBackup: syncDatabaseBackup,
+        ProjectAppIconTile(
+          iconPngBytes: project.iconPngBytes,
+          size: WorkbenchRowLayout.of(context).cellHeight,
+        ),
+        SizedBox(width: leadGap),
+        Expanded(
+          child: Text(
+            project.name,
+            style: nameStyle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (syncDatabaseBackup != null) ...[
+          SizedBox(width: leadGap),
+          WorkbenchBackupAge(syncDatabaseBackup: syncDatabaseBackup),
+        ],
       ],
     );
   }
 }
 
-/// Database glyph plus how long ago the newest backup on this Mac was made
-/// (`9h`); warning-toned with `none` or an old age.
-class const WorkbenchBackupAgeBadge({
+/// Database glyph, then how long ago the newest backup on this Mac was
+/// made (`9h`): muted while recent, warning-toned when old or missing.
+class const WorkbenchBackupAge({
   required final SyncDatabaseBackup syncDatabaseBackup,
 }) extends StatelessWidget {
+  static double get _iconSize => ELayout.typeSize(11);
+  static double get _iconGap => ELayout.typeSize(3);
+
+  static TextStyle get _ageStyle => EText.label.small.copyWith(
+    color: EColors.textMuted,
+    height: 1.15,
+  );
+
+  /// Every age takes this width, right-aligned, so ages line up down the
+  /// list whatever their unit.
+  static double widthFor(TextScaler textScaler) {
+    final DateTime now = DateTime.now();
+    final double widestAge = [
+      _noBackupCaption,
+      for (final Duration age in const [
+        Duration.zero,
+        Duration(minutes: 59),
+        Duration(hours: 23),
+        Duration(days: 6),
+        Duration(days: 29),
+        Duration(days: 364),
+        Duration(days: 3650),
+      ])
+        now.subtract(age).relativeTimeShort(),
+    ].widestLaidOutWidth(_ageStyle, textScaler: textScaler);
+    return (_iconSize + _iconGap + widestAge).ceilToDouble();
+  }
+
+  static const _noBackupCaption = 'none';
+
   @override
   Widget build(BuildContext context) {
-    final Color badgeForeground = syncDatabaseBackup.needsAttention
+    final Color ageColor = syncDatabaseBackup.needsAttention
         ? EColors.warning
         : EColors.textMuted;
     return Tooltip(
       message: _backupTooltip(),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: syncDatabaseBackup.needsAttention
-              ? EColors.warningSoft
-              : EColors.surfaceInset,
-          borderRadius: ELayout.borderRadiusSm,
-          border: Border.all(
-            color: badgeForeground.withValues(alpha: 0.45),
-            width: 0.8,
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(3, 1, 4, 1),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.storage_rounded, size: 9, color: badgeForeground),
-              const SizedBox(width: 2),
-              Text(
-                syncDatabaseBackup.lastBackupAt?.relativeTimeShort() ?? 'none',
-                style: EText.caption.copyWith(
-                  color: badgeForeground,
-                  fontSize: ELayout.typeSize(9.5),
-                  fontWeight: FontWeight.w600,
-                  height: 1.1,
-                ),
-              ),
-            ],
-          ),
+      child: SizedBox(
+        width: widthFor(MediaQuery.textScalerOf(context)),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Icon(
+              Icons.storage_rounded,
+              size: _iconSize,
+              color: ageColor.withValues(alpha: 0.8),
+            ),
+            SizedBox(width: _iconGap),
+            Text(
+              syncDatabaseBackup.lastBackupAt?.relativeTimeShort() ??
+                  _noBackupCaption,
+              maxLines: 1,
+              style: _ageStyle.copyWith(color: ageColor),
+            ),
+          ],
         ),
       ),
     );

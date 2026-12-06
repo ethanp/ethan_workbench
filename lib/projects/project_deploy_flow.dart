@@ -16,9 +16,9 @@ class ProjectDeployFlow({
   required final DeployTrigger trigger,
   required final ActiveDeployWatch activeDeploy,
 
-  /// When set (Mac wide workbench), show the job in the side rail instead of
+  /// When set (Mac wide workbench), show the job in the side panel instead of
   /// pushing [JobScreen].
-  final void Function(DeployJob job)? showJobInSideRailOrJobScreen,
+  final void Function(DeployJob job)? showJobInSidePanelOrJobScreen,
 }) {
   Future<void> showJobScreen(
     BuildContext context,
@@ -26,9 +26,9 @@ class ProjectDeployFlow({
     required Future<void> Function() afterJobScreenClosed,
   }) async {
     activeDeploy.remember(job);
-    final showInRailOrJobScreen = showJobInSideRailOrJobScreen;
-    if (showInRailOrJobScreen != null) {
-      showInRailOrJobScreen(job);
+    final showInSidePanelOrJobScreen = showJobInSidePanelOrJobScreen;
+    if (showInSidePanelOrJobScreen != null) {
+      showInSidePanelOrJobScreen(job);
       return;
     }
     await Navigator.of(context).push(

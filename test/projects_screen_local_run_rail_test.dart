@@ -1,5 +1,10 @@
 import 'dart:async';
 
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:workbench/projects/workbench_row_cell.dart';
+import 'package:workbench/projects/project_workbench_row.dart';
+import 'package:workbench/projects/workbench_project_list.dart';
+
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'package:workbench/deploy/deploy_job.dart';
@@ -24,9 +29,12 @@ import 'package:workbench/run/local_run_switcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  setUpAll(ETheme.loadFontsForWidgetTests);
   testWidgets('wide homescreen shows a restored run in the right pane', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final registry = _StubLocalRunRegistry([
       _runningControls(
         projectId: 'books',
@@ -65,6 +73,8 @@ void main() {
       projectName: 'finances',
       device: FlutterRunDevice.macos,
     );
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final registry = _StubLocalRunRegistry([bookTrack, spendTrends]);
     addTearDown(registry.dispose);
 
@@ -93,6 +103,8 @@ void main() {
   });
 
   testWidgets('compact homescreen still pushes the run screen', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     final registry = _StubLocalRunRegistry([
       _runningControls(
         projectId: 'books',
@@ -104,12 +116,6 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        builder: (context, child) {
-          return MediaQuery(
-            data: MediaQuery.of(context).copyWith(size: const Size(390, 844)),
-            child: child!,
-          );
-        },
         home: ProjectsScreen(
           monitorsMacPower: false,
           trigger: _trigger([_macosProject('books')]),
@@ -129,7 +135,65 @@ void main() {
     expect(find.byType(LocalRunScreen), findsOneWidget);
   });
 
-  testWidgets('run and deploy stay visible as separate panes', (tester) async {
+  testWidgets(
+    'queue appearing and clearing preserves list and cell rectangles',
+    (tester) async {
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final deploy = _LiveDeploy(_runningIosJob('books'))..activeJob = null;
+      addTearDown(deploy.dispose);
+      final registry = _StubLocalRunRegistry([]);
+      addTearDown(registry.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ETheme.material3Dark,
+          home: ProjectsScreen(
+            monitorsMacPower: false,
+            trigger: _trigger([
+              _iosProject('books'),
+              _macosProject('weather'),
+            ], liveDeploy: deploy),
+            localRunRegistry: registry,
+          ),
+        ),
+      );
+      await tester.pump();
+      List<Rect> listGeometry() => [
+        tester.getRect(find.byType(WorkbenchProjectList)),
+        for (final box in tester.renderObjectList<RenderBox>(
+          find.descendant(
+            of: find.byType(ProjectWorkbenchRow),
+            matching: find.byType(WorkbenchRowCell),
+          ),
+        ))
+          box.localToGlobal(Offset.zero) & box.size,
+      ];
+      for (final width in [1600.0, 700.0, 520.0]) {
+        await tester.binding.setSurfaceSize(Size(width, 1000));
+        await tester.pump();
+        final before = listGeometry();
+        expect(find.byType(DeployQueuePanel), findsNothing);
+        deploy.job = _runningIosJob('books');
+        deploy.activeJob = deploy.job;
+        deploy.updates.add(deploy.job);
+        await tester.pump();
+        await tester.pump();
+        expect(
+          find.byType(DeployQueuePanel),
+          width == 1600 ? findsOneWidget : findsNothing,
+        );
+        expect(listGeometry(), before);
+        deploy.succeed();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DeployQueuePanel), findsNothing);
+        expect(listGeometry(), before);
+      }
+    },
+  );
+
+  testWidgets('run and deploy stay visible in the shared side panel', (
+    tester,
+  ) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
