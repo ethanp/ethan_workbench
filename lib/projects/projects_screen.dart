@@ -456,12 +456,21 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       ),
       detailOpen: _sidePanel.detailOpen,
     );
+    final list = SizedBox(
+      width: layout.listContentWidth,
+      child: _body(entries, rows: layout.rows),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
           width: layout.listWidth,
-          child: _body(entries, rows: layout.rows),
+          child: layout.listContentWidth > layout.listWidth
+              ? SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: list,
+                )
+              : list,
         ),
         if (layout.showsSidePanel)
           HomescreenSidePanel(

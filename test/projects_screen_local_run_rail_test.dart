@@ -225,6 +225,52 @@ void main() {
     expect(find.text('workouts'), findsOneWidget);
   });
 
+  testWidgets('folding and unfolding shared sections restores their content', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final registry = _StubLocalRunRegistry([
+      _runningControls(
+        projectId: 'books',
+        projectName: 'books',
+        device: FlutterRunDevice.macos,
+      ),
+    ]);
+    addTearDown(registry.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        home: ProjectsScreen(
+          monitorsMacPower: false,
+          trigger: _trigger([
+            _macosProject('books'),
+          ], activeJob: _runningIosJob('weather')),
+          localRunRegistry: registry,
+        ),
+      ),
+    );
+    await tester.pump();
+    final list = tester.getRect(find.byType(WorkbenchProjectList));
+    await tester.tap(find.byTooltip('Fold Run'));
+    await tester.pump();
+    expect(find.byType(LocalRunDetail), findsNothing);
+    expect(
+      tester.getSize(find.byType(DeployQueuePanel)).width,
+      DeployQueuePanel.queueOnlyWidth,
+    );
+    await tester.tap(find.byTooltip('Fold Queue'));
+    await tester.pump();
+    expect(find.byType(DeployQueuePanel), findsNothing);
+    await tester.tap(find.byTooltip('Unfold Run'));
+    await tester.pump();
+    expect(find.byType(LocalRunDetail), findsOneWidget);
+    await tester.tap(find.byTooltip('Unfold Queue'));
+    await tester.pump();
+    expect(find.byType(DeployQueuePanel), findsOneWidget);
+    expect(tester.getRect(find.byType(WorkbenchProjectList)), list);
+  });
+
   testWidgets('run pane lists every live app and switches on tap', (
     tester,
   ) async {

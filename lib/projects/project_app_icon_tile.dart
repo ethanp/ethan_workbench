@@ -11,6 +11,21 @@ class const ProjectAppIconTile({
   /// Defaults to [ELayout.iconTile]; list rows should pass [ELayout.listRowIcon].
   final double? size,
 }) extends StatelessWidget {
+  // A catalog refresh can replace an icon. Keep its tint only while those
+  // bytes are in use, and share the measurement across row rebuilds.
+  static final _titleColors = Expando<Future<Color>>();
+
+  static Future<Color> titleColor(Uint8List bytes) =>
+      _titleColors[bytes] ??= _sampleTitleColor(bytes);
+
+  static Future<Color> _sampleTitleColor(Uint8List bytes) async {
+    final scheme = await ColorScheme.fromImageProvider(
+      provider: MemoryImage(bytes),
+      brightness: Brightness.dark,
+    );
+    return Color.lerp(EColors.textPrimary, scheme.primary, 0.65)!;
+  }
+
   /// iOS app-icon corner radius ≈ 22.37% of the icon edge (not a fixed theme radius).
   static double iosCornerRadius(double edge) => edge * 0.2237;
 

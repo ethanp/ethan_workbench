@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'workbench_row_detail.dart';
+import 'workbench_row_identity.dart';
 
 /// A column of the project list, in the order a row shows them. Each one
 /// stacks its cells, one target per line.
@@ -75,6 +76,7 @@ class const WorkbenchRowLayout({
   required final double identityWidth,
   required final double cellHeight,
   required final double minimumTargetSize,
+  final double cardIndent = 0,
 
   /// The shown columns, in row order.
   required final Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
@@ -117,12 +119,12 @@ class const WorkbenchRowLayout({
   double? titleWidthIn(WorkbenchColumn column) =>
       columnWidths[column]?.titleWidth;
 
-  /// Where the columns start: after the name column in a table; at the leading edge
-  /// beneath a card's identity.
+  /// The action columns start after the table identity or in the card's
+  /// available leading gutter.
   double get columnsIndent => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap,
-    WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
-      0,
+    WorkbenchRowComposition.card ||
+    WorkbenchRowComposition.tallCard => cardIndent,
   };
 
   List<List<WorkbenchColumn>> get _stacks =>
@@ -137,7 +139,35 @@ class const WorkbenchRowLayout({
 
   /// A card's identity has the whole first line. Use surplus to show its
   /// full name before giving space to an incidental queue.
-  double get naturalWidth => math.max(contentWidth, identityWidth);
+  double get naturalWidth => math.max(
+    identityWidth,
+    contentWidth +
+        (composition == WorkbenchRowComposition.table
+            ? 0
+            : _preferredCardIndent - cardIndent),
+  );
+
+  double get _preferredCardIndent => cellHeight + WorkbenchRowIdentity.leadGap;
+
+  /// Keep the app icon in a leading gutter. Give up this whitespace before
+  /// shortening a label or changing the arrangement.
+  WorkbenchRowLayout fitCardIndent(double rowWidth) {
+    if (composition == WorkbenchRowComposition.table) return this;
+    final indent = (rowWidth - contentWidth + cardIndent).clamp(
+      0.0,
+      _preferredCardIndent,
+    );
+    if (indent == cardIndent) return this;
+    return WorkbenchRowLayout(
+      composition: composition,
+      details: details,
+      identityWidth: identityWidth,
+      cellHeight: cellHeight,
+      minimumTargetSize: minimumTargetSize,
+      columnWidths: columnWidths,
+      cardIndent: indent,
+    );
+  }
 
   Widget arrange({
     required Widget identity,
@@ -244,6 +274,7 @@ class const WorkbenchRowLayout({
       other.identityWidth == identityWidth &&
       other.cellHeight == cellHeight &&
       other.minimumTargetSize == minimumTargetSize &&
+      other.cardIndent == cardIndent &&
       mapEquals(other.columnWidths, columnWidths);
 
   @override
@@ -253,6 +284,7 @@ class const WorkbenchRowLayout({
     identityWidth,
     cellHeight,
     minimumTargetSize,
+    cardIndent,
     Object.hashAll(columnWidths.entries.map((entry) => entry.value)),
   );
 }

@@ -10,6 +10,7 @@ import 'workbench_row_layout.dart';
 class const HomescreenLayout._({
   required final WorkbenchRowLayout rows,
   required final double listWidth,
+  required final double listContentWidth,
   required final double sidePanelWidth,
 }) {
   factory of({
@@ -23,9 +24,11 @@ class const HomescreenLayout._({
     final double chrome = WorkbenchRowLayout.listChromeWidth(compact: compact);
     final double besidePanel = screenWidth - sidePanelWidths.minWidth;
     WorkbenchRowLayout? preferred;
-    late WorkbenchRowLayout narrowest;
+    WorkbenchRowLayout? narrowest;
     for (final rows in columns.layouts(textScaler)) {
-      narrowest = rows;
+      if (narrowest == null || rows.contentWidth < narrowest.contentWidth) {
+        narrowest = rows;
+      }
       final double width = rows.contentWidth + chrome;
       if (width <= screenWidth) preferred ??= rows;
 
@@ -44,7 +47,7 @@ class const HomescreenLayout._({
       }
     }
     return HomescreenLayout._allocate(
-      preferred ?? narrowest,
+      preferred ?? narrowest!,
       chrome,
       screenWidth,
       screenWidth,
@@ -62,8 +65,9 @@ class const HomescreenLayout._({
     final double listWidth = math.min(rows.naturalWidth + chrome, listBudget);
     final double spare = screenWidth - listWidth;
     return HomescreenLayout._(
-      rows: rows,
+      rows: rows.fitCardIndent(listWidth - chrome),
       listWidth: listWidth,
+      listContentWidth: math.max(listWidth, rows.contentWidth + chrome),
       sidePanelWidth: spare >= panel.minWidth ? panel.constrainWidth(spare) : 0,
     );
   }

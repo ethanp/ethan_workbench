@@ -102,6 +102,44 @@ void main() {
               .map((p) => p.text.toPlainText()),
           isEmpty,
         );
+        if (fixture.platform == TargetPlatform.iOS) {
+          for (final cell in tester.renderObjectList<RenderBox>(
+            find.byType(WorkbenchRowCell),
+          )) {
+            expect(
+              cell.size.shortestSide,
+              greaterThanOrEqualTo(kMinInteractiveDimension),
+            );
+          }
+          for (final stop in tester.renderObjectList<RenderBox>(
+            find.byTooltip('Stop run'),
+          )) {
+            expect(
+              stop.size.shortestSide,
+              greaterThanOrEqualTo(kMinInteractiveDimension),
+            );
+          }
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is WorkbenchRowCell &&
+                  (w.title == 'Simulator' || w.title == 'Sim'),
+            ),
+            findsWidgets,
+          );
+          expect(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is WorkbenchRowCell &&
+                  (w.title == 'iPhone' || w.title == 'Phone') &&
+                  w.tooltip.contains('on iPhone'),
+            ),
+            findsWidgets,
+          );
+          if (activity.deploy) {
+            expect(find.text('Queued', findRichText: true), findsWidgets);
+          }
+        }
         if (_reviewDir.isEmpty) return;
         await expectLater(
           find.byType(MaterialApp),

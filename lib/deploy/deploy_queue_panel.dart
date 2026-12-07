@@ -8,7 +8,7 @@ import '../ui/workbench_domain_appearance.dart';
 import 'deploy_checklist.dart';
 import 'deploy_duration_estimate.dart';
 import 'deploy_job.dart';
-import 'deploy_queue_strip.dart';
+import 'deploy_queue_summary.dart';
 import 'restart_after_queue_tile.dart';
 
 /// Right-rail queue: active deploy + FIFO wait list (+ optional detail).
@@ -224,7 +224,7 @@ class _DeployQueuePanelState() extends State<DeployQueuePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DeployQueueStrip(
+        DeployQueueSummary(
           ongoing: widget.ongoing,
           waiting: widget.waiting,
           queueEstimate: widget.queueEstimate,
@@ -351,8 +351,12 @@ class const _QueueJobRow({
       );
     }
     if (job.checklistFraction == null) {
-      return Icon(Icons.play_arrow_rounded, size: 14, color: job.platform.accent,
-          semanticLabel: job.status.pillLabel);
+      return Icon(
+        Icons.play_arrow_rounded,
+        size: 14,
+        color: job.platform.accent,
+        semanticLabel: job.status.pillLabel,
+      );
     }
     return SizedBox(
       width: 14,

@@ -28,11 +28,9 @@ class const WorkbenchRowRunColumn({
     required TextScaler textScaler,
     required double minimumTargetSize,
   }) {
-    final List<String> titles = details.shows(WorkbenchRowDetail.runDeviceNames)
-        ? [
-            for (final (_, device) in platforms.runTargets) device.runColumnName,
-          ]
-        : const [];
+    final List<String> titles = [
+      for (final (_, device) in platforms.runTargets) ?_label(device, details),
+    ];
     return WorkbenchColumnWidths(
       width: WorkbenchRowCell.widthFor(
         textScaler: textScaler,
@@ -47,20 +45,25 @@ class const WorkbenchRowRunColumn({
     );
   }
 
-  List<Widget> cells(WorkbenchRowLayout layout) {
-    final bool showsNames = layout.details.shows(
-      WorkbenchRowDetail.runDeviceNames,
-    );
-    return [
-      for (final (platform, device) in platforms.runTargets)
-        _runCell(device, platform: platform, showsName: showsNames),
-    ];
+  static String? _label(FlutterRunDevice device, WorkbenchRowDetails details) {
+    if (!details.shows(WorkbenchRowDetail.runDeviceNames)) return null;
+    if (details.shows(WorkbenchRowDetail.fullRunDeviceNames)) {
+      return device.runColumnName;
+    }
+    if (device == FlutterRunDevice.meSim) return 'Sim';
+    if (device == FlutterRunDevice.iphone) return 'Phone';
+    return device.runColumnName;
   }
+
+  List<Widget> cells(WorkbenchRowLayout layout) => [
+    for (final (platform, device) in platforms.runTargets)
+      _runCell(device, platform: platform, details: layout.details),
+  ];
 
   Widget _runCell(
     FlutterRunDevice runDevice, {
     required DeployPlatform platform,
-    required bool showsName,
+    required WorkbenchRowDetails details,
   }) {
     final LocalRunState runState = runStateFor(runDevice);
     final LocalRunStatus? activeStatus = runState.status.isActive
@@ -71,7 +74,7 @@ class const WorkbenchRowRunColumn({
     return WorkbenchRowCell(
       icon: runDevice.icon,
       accent: platform.accent,
-      title: showsName ? runDevice.runColumnName : null,
+      title: _label(runDevice, details),
       tooltip: activeStatus == null
           ? 'Run on ${runDevice.runColumnName}'
           : '${runHasException ? 'Exception' : activeStatus.chipLabel} on '
@@ -92,12 +95,17 @@ class const WorkbenchRowRunColumn({
 extension on List<DeployPlatform> {
   Iterable<(DeployPlatform, FlutterRunDevice)> get runTargets sync* {
     for (final platform in this) {
-      yield (platform, switch (platform) {
-        DeployPlatform.macos => FlutterRunDevice.macos,
-        DeployPlatform.ios => FlutterRunDevice.iphone,
-      });
+      yield (
+        platform,
+        switch (platform) {
+          DeployPlatform.macos => FlutterRunDevice.macos,
+          DeployPlatform.ios => FlutterRunDevice.iphone,
+        },
+      );
     }
-    if (contains(DeployPlatform.ios)) yield (DeployPlatform.ios, FlutterRunDevice.meSim);
+    if (contains(DeployPlatform.ios)) {
+      yield (DeployPlatform.ios, FlutterRunDevice.meSim);
+    }
   }
 }
 

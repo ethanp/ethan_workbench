@@ -47,9 +47,11 @@ class const WorkbenchRowDeployColumn({
       width: WorkbenchRowCell.widthFor(
         textScaler: textScaler,
         titles: titles,
-        values: details.shows(WorkbenchRowDetail.deployAges)
-            ? _everyAgeCaption
-            : const [],
+        values: [
+          if (details.shows(WorkbenchRowDetail.deployAges)) ..._everyAgeCaption,
+          if (!details.shows(WorkbenchRowDetail.deployStatusWords))
+            ..._everyStatusWord,
+        ],
         statusWords: details.shows(WorkbenchRowDetail.deployStatusWords)
             ? _everyStatusWord
             : const [],
@@ -98,9 +100,8 @@ class const WorkbenchRowDeployColumn({
   /// A deploy of this project waiting behind another, by any job status.
   static const _queuedWord = 'Queued';
 
-  List<Widget> cells(WorkbenchRowLayout layout) => platforms.mapL(
-    (platform) => _deployCell(platform, layout: layout),
-  );
+  List<Widget> cells(WorkbenchRowLayout layout) =>
+      platforms.mapL((platform) => _deployCell(platform, layout: layout));
 
   static String? _titleOf(
     DeployPlatform platform,
@@ -136,6 +137,16 @@ class const WorkbenchRowDeployColumn({
         : sourceStatus.chipLabel;
     final EStatusTone? statusTone =
         waitingDeploy?.status.statusTone ?? sourceStatus.chipTone;
+    final bool showsStatus = details.shows(
+      WorkbenchRowDetail.deployStatusWords,
+    );
+    final String? caption = waitingDeploy != null && !showsStatus
+        ? _queuedWord
+        : details.shows(WorkbenchRowDetail.deployAges)
+        ? age
+        : sourceStatus == DeploySourceStatus.changed
+        ? statusWord
+        : null;
     return WorkbenchRowCell(
       icon: platform.icon,
       accent: platform.accent,
@@ -146,12 +157,8 @@ class const WorkbenchRowDeployColumn({
         age,
         ?statusWord,
       ].join(' · '),
-      value: details.shows(WorkbenchRowDetail.deployAges)
-          ? TextSpan(text: age)
-          : null,
-      statusWord: details.shows(WorkbenchRowDetail.deployStatusWords)
-          ? statusWord
-          : null,
+      value: caption == null ? null : TextSpan(text: caption),
+      statusWord: showsStatus ? statusWord : null,
       statusTone: statusTone,
       tint: waitingDeploy != null || sourceStatus == DeploySourceStatus.changed
           ? statusTone
@@ -206,6 +213,14 @@ class _OngoingDeployCellState() extends State<_OngoingDeployCell> {
     final DeployJob job = widget.job;
     final Duration? remaining = widget.remaining();
     final String? timeLeft = DeployJob.compactTimeLeftCaption(remaining);
+    final bool showsStatus = widget.details.shows(
+      WorkbenchRowDetail.deployStatusWords,
+    );
+    final String? estimate = widget.details.shows(WorkbenchRowDetail.deployAges)
+        ? timeLeft
+        : null;
+    final String? caption =
+        estimate ?? (showsStatus ? null : job.status.pillLabel);
     return WorkbenchRowCell(
       icon: job.platform.icon,
       accent: job.platform.accent,
@@ -216,14 +231,8 @@ class _OngoingDeployCellState() extends State<_OngoingDeployCell> {
         job.status.pillLabel,
         ?job.timeLeftCaption(remaining),
       ].join(' · '),
-      value:
-          timeLeft != null &&
-              widget.details.shows(WorkbenchRowDetail.deployAges)
-          ? TextSpan(text: timeLeft)
-          : null,
-      statusWord: widget.details.shows(WorkbenchRowDetail.deployStatusWords)
-          ? job.status.pillLabel
-          : null,
+      value: caption == null ? null : TextSpan(text: caption),
+      statusWord: showsStatus ? job.status.pillLabel : null,
       statusTone: job.status.statusTone,
       tint: job.status.statusTone,
       onActivated: widget.onActivated,

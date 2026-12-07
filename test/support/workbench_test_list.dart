@@ -12,7 +12,7 @@ class const WorkbenchTestList({
   required final List<Widget> children,
   final bool showSource = true,
 }) extends StatelessWidget {
-  static const platforms = [DeployPlatform.ios, DeployPlatform.macos];
+  static const platforms = DeployPlatform.targetOrder;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(

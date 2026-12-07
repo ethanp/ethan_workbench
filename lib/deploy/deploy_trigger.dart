@@ -46,8 +46,5 @@ class const DeployTrigger({
   final List<String> flutterRoots = const [],
   final String title = 'Deploy',
   final String? unreachableHint,
-  final List<DeployPlatform> preferredPlatforms = const [
-    DeployPlatform.macos,
-    DeployPlatform.ios,
-  ],
+  final List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
 });

@@ -18,6 +18,7 @@ import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
+import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/projects/sync_database_backup.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/run/flutter_run_device.dart';
@@ -57,7 +58,6 @@ class const SampleApp({
 /// each repo root, since repo groups and SOURCE find roots on disk. No git
 /// process runs: uncommitted +/- counts and Line age totals are stubbed.
 class SampleCheckouts(final Directory flutterRoot) {
-
   static const apps = [
     SampleApp(
       folder: 'books',
@@ -168,12 +168,8 @@ class SampleCheckouts(final Directory flutterRoot) {
         app.folder: File(_iconPath(app.folder)).readAsBytesSync(),
   };
 
-  static String _iconPath(String folder) => path.join(
-    'test',
-    'support',
-    'app_icons',
-    '${path.basename(folder)}.png',
-  );
+  static String _iconPath(String folder) =>
+      path.join('test', 'support', 'app_icons', '${path.basename(folder)}.png');
 
   static Future<SampleCheckouts> create() async {
     final checkouts = SampleCheckouts(
@@ -189,9 +185,8 @@ class SampleCheckouts(final Directory flutterRoot) {
           .createSync(recursive: true);
     }
     for (final SampleApp app in apps) {
-      Directory(
-        path.join(checkouts.flutterRoot.path, app.folder),
-      ).createSync(recursive: true);
+      Directory(path.join(checkouts.flutterRoot.path, app.folder))
+          .createSync(recursive: true);
     }
     const stubbedGitState = ProjectSourceGitState(
       headCommit: null,
@@ -242,6 +237,9 @@ class SampleCheckouts(final Directory flutterRoot) {
     await UncommittedChangesCache.instance.refreshAll(
       checkouts.projects.map((project) => project.path),
     );
+    await Future.wait(
+      checkouts._iconPngBytesByFolder.values.map(ProjectAppIconTile.titleColor),
+    );
     return checkouts;
   }
 
@@ -274,13 +272,16 @@ class SampleCheckouts(final Directory flutterRoot) {
 
   /// Decodes every app icon so a golden shows them on its first frame.
   Future<void> precacheIcons(WidgetTester tester) async {
+    final icons = find.descendant(of: find.byType(ProjectAppIconTile), matching: find.byType(Image));
+    final providers = tester.widgetList<Image>(icons).map((widget) => widget.image).toSet();
     final BuildContext context = tester.element(find.byType(Navigator).first);
-    await tester.runAsync(() async {
-      for (final Uint8List iconPngBytes in _iconPngBytesByFolder.values) {
-        await precacheImage(MemoryImage(iconPngBytes), context);
-      }
-    });
+    await tester.runAsync(() => Future.wait([
+      for (final provider in providers) precacheImage(provider, context),
+    ]));
     await tester.pump();
+    final decoded = tester.widgetList<RawImage>(find.descendant(of: icons, matching: find.byType(RawImage)));
+    expect(decoded, isNotEmpty);
+    expect(decoded.every((image) => image.image != null), isTrue);
   }
 }
 

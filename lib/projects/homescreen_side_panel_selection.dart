@@ -12,7 +12,9 @@ import '../run/local_run_state.dart';
 class HomescreenSidePanelSelection({required final void Function() onChanged}) {
   /// A deploy checklist and its log need more space than compact run controls.
   static const jobWidths = BoxConstraints(minWidth: 440);
-  static const runWidths = BoxConstraints(minWidth: DeployQueuePanel.queueOnlyWidth);
+  static const runWidths = BoxConstraints(
+    minWidth: DeployQueuePanel.queueOnlyWidth,
+  );
 
   /// The panel with every section folded: a strip at the screen's edge.
   static const foldedWidth = 44.0;
@@ -48,7 +50,9 @@ class HomescreenSidePanelSelection({required final void Function() onChanged}) {
     }
     if (deployOpen && inlineJob != null) return jobWidths;
     if (runOpen) return runWidths;
-    return const BoxConstraints.tightFor(width: DeployQueuePanel.queueOnlyWidth);
+    return const BoxConstraints.tightFor(
+      width: DeployQueuePanel.queueOnlyWidth,
+    );
   }
 
   /// Follows the deploy queue: a job's log on show moves on to the job that

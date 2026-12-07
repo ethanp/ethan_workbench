@@ -6,7 +6,7 @@ import 'deploy_duration_estimate.dart';
 import 'deploy_job.dart';
 
 /// Queue status, waiting count, and the estimated time to drain it.
-class const DeployQueueStrip({
+class const DeployQueueSummary({
   super.key,
   required final DeployJob? ongoing,
   required final List<DeployJob> waiting,

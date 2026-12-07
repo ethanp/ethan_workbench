@@ -7,7 +7,8 @@ import 'workbench_row_layout.dart';
 
 /// The project list as one table: its toolbar, then a panel holding the
 /// column headers (pinned while the rows scroll under them) and a row per
-/// entry, hairlines between entries. Every row and the pinned header receive the homescreen’s chosen layout.
+/// entry, hairlines between entries. Every row and the pinned header
+/// receive the homescreen's chosen layout.
 class const WorkbenchProjectList({
   required final WorkbenchRowLayout layout,
   required final WorkbenchListToolbar toolbar,

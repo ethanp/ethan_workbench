@@ -46,20 +46,38 @@ class const WorkbenchRowSourceColumn({
   }) {
     final bool showsTitles = details.shows(WorkbenchRowDetail.sourceTitles);
     final changesTitles = [
-      if (showsTitles) ...WorkbenchSourceChangesScope.values.map((scope) => scope.title),
+      if (showsTitles)
+        ...WorkbenchSourceChangesScope.values.map((scope) => scope.title),
     ];
     final changesWidth = WorkbenchRowCell.widthFor(
-      textScaler: textScaler, titles: changesTitles,
+      textScaler: textScaler,
+      titles: changesTitles,
       values: [
-        const UncommittedChangeCounts(added: 888800000, removed: 888800000, isClean: false).caption,
-        const UncommittedChangeCounts(added: 0, removed: 0, isClean: false).caption,
+        const UncommittedChangeCounts(
+          added: 888800000,
+          removed: 888800000,
+          isClean: false,
+        ).caption,
+        const UncommittedChangeCounts(
+          added: 0,
+          removed: 0,
+          isClean: false,
+        ).caption,
         UncommittedChangeCounts.clean.caption,
       ],
     );
-    final ageWidth = WorkbenchRowCell.widthFor(textScaler: textScaler,
-      titles: [if (showsTitles) _lineAgeTitle], values: [888800000.asCompactCount]);
-    return WorkbenchColumnWidths(width: math.max(changesWidth, ageWidth),
-      titleWidth: WorkbenchRowCell.titleWidthFor(changesTitles, textScaler: textScaler));
+    final ageWidth = WorkbenchRowCell.widthFor(
+      textScaler: textScaler,
+      titles: [if (showsTitles) _lineAgeTitle],
+      values: [888800000.asCompactCount],
+    );
+    return WorkbenchColumnWidths(
+      width: math.max(changesWidth, ageWidth),
+      titleWidth: WorkbenchRowCell.titleWidthFor(
+        changesTitles,
+        textScaler: textScaler,
+      ),
+    );
   }
 
   static const _lineAgeTitle = 'Line age';

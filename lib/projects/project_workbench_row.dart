@@ -19,8 +19,7 @@ class const ProjectWorkbenchRow({
   super.key,
   required final WorkbenchProject project,
 
-  /// The screen's preferred platforms, not this project's: every row keeps
-  /// the same lines.
+  /// The screen's target order. Omit unsupported targets within that order.
   required final List<DeployPlatform> platforms,
   required final LocalRunState Function(FlutterRunDevice device) runStateFor,
 
@@ -66,12 +65,12 @@ class const ProjectWorkbenchRow({
             onOpenOngoingDeploy: onOpenOngoingDeploy,
           ).cells(layout),
           if (layout.columnWidths.containsKey(WorkbenchColumn.run))
-          WorkbenchColumn.run: WorkbenchRowRunColumn(
-            platforms: supported,
-            runStateFor: runStateFor,
-            onRun: onRun,
-            onStopRun: onStopRun,
-          ).cells(layout),
+            WorkbenchColumn.run: WorkbenchRowRunColumn(
+              platforms: supported,
+              runStateFor: runStateFor,
+              onRun: onRun,
+              onStopRun: onStopRun,
+            ).cells(layout),
         },
         if (source != null) WorkbenchColumn.source: source!.cells(layout),
       },

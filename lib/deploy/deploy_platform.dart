@@ -7,6 +7,9 @@ enum DeployPlatform({
   ios(label: 'iOS', deployTargetLabel: 'iPhone'),
   macos(label: 'macOS', deployTargetLabel: 'Mac');
 
+  /// Physical install and debug targets appear in this order in the project list.
+  static const targetOrder = [macos, ios];
+
   static DeployPlatform fromName(String name) {
     return DeployPlatform.values.firstWhere(
       (platform) => platform.name == name,

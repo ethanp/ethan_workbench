@@ -19,7 +19,7 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
 
   static TextStyle get nameStyle => EText.label.medium.copyWith(
     color: EColors.textPrimary,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w700,
     height: 1.2,
   );
 
@@ -45,19 +45,27 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
           size: WorkbenchRowLayout.of(context).cellHeight,
         ),
         SizedBox(width: leadGap),
-        Expanded(
-          child: Text(
-            project.name,
-            style: nameStyle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        Expanded(child: _appName()),
         if (syncDatabaseBackup != null) ...[
           SizedBox(width: leadGap),
           WorkbenchBackupAge(syncDatabaseBackup: syncDatabaseBackup),
         ],
       ],
+    );
+  }
+
+  Widget _appName() {
+    final bytes = project.iconPngBytes;
+    Widget label(Color? color) => Text(
+      project.name,
+      style: nameStyle.copyWith(color: color),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (bytes == null) return label(null);
+    return FutureBuilder<Color>(
+      future: ProjectAppIconTile.titleColor(bytes),
+      builder: (context, snapshot) => label(snapshot.data),
     );
   }
 }
@@ -70,10 +78,8 @@ class const WorkbenchBackupAge({
   static double get _iconSize => ELayout.typeSize(11);
   static double get _iconGap => ELayout.typeSize(3);
 
-  static TextStyle get _ageStyle => EText.label.small.copyWith(
-    color: EColors.textMuted,
-    height: 1.15,
-  );
+  static TextStyle get _ageStyle =>
+      EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
 
   /// Every age takes this width, right-aligned, so ages line up down the
   /// list whatever their unit.

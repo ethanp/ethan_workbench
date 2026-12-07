@@ -56,10 +56,12 @@ void main() {
       final layout = at(width);
       expect(layout.listWidth, lessThanOrEqualTo(width));
       expect(layout.rows, candidate);
-      if (candidate.details == WorkbenchRowDetails.all)
+      if (candidate.details == WorkbenchRowDetails.all) {
         compositions.add(candidate.composition);
-      if (candidate != candidates.last)
+      }
+      if (candidate.contentWidth > candidates.last.contentWidth) {
         expect(at(width - 1).rows, isNot(candidate));
+      }
     }
     expect(compositions, WorkbenchRowComposition.values);
     expect(at(lastWidth).rows.widthOf(WorkbenchColumn.source), greaterThan(0));

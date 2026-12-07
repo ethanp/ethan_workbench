@@ -17,9 +17,11 @@ enum WorkbenchRowDetail() {
   /// DEPLOY's last install or remaining time. The tooltip keeps the age.
   deployAges,
 
-  /// Keep the physical iPhone distinguishable from Simulator while names fit.
-  runDeviceNames,
+  /// Shorten iPhone and Simulator to Phone and Sim before omitting names.
+  fullRunDeviceNames,
 
+  /// Keep a short RUN target label as long as the column can fit it.
+  runDeviceNames,
 }
 
 /// The [WorkbenchRowDetail]s a row shows: every detail from the first one

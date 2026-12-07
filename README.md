@@ -27,10 +27,11 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once idle; LaunchAgent brings it back |
-| DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
+| DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
+| project identity | The launcher icon leads the row. Its color lightly tints the project name. Backup age aligns at the end of the name line. |
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card stacks SOURCE under DEPLOY with RUN alongside. Every entry shares the measured widths. |
-| detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, DEPLOY status words, RUN device names, and finally DEPLOY ages. Target icons, source values and tooltips remain available. |
-| side panel | The deploy queue, job log, and selected run share one panel. An incidental queue uses space left by the list. Job and run details can share the window with a full-detail list or open on their own screen. |
+| detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, and DEPLOY ages. RUN keeps full device names, then short labels, then icons. Queued and running deploys keep a visible status or estimate. |
+| side panel | The deploy queue, job log, and selected run share one panel. A queue alone stays compact and uses spare space beside the list. Job and run details can share the window with a full-detail list or open on their own screen. |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
 | backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). Its age sits at the trailing edge of the project's name line |
 

@@ -45,7 +45,6 @@ class const WorkbenchRowCell({
   /// A control at the trailing edge, in a room every cell of its column
   /// keeps (a live run's stop).
   final Widget? trailingControl,
-
 }) extends StatelessWidget {
   /// Inside each edge, before the icon and after the trailing part.
   static double get contentInset => ELayout.typeSize(6);
@@ -58,7 +57,8 @@ class const WorkbenchRowCell({
   /// independently of viewport width and text scale.
   static double minimumTargetOf(BuildContext context) =>
       Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
-          ? kMinInteractiveDimension : 0;
+      ? kMinInteractiveDimension
+      : 0;
 
   /// Size of the glyph inside the stop target.
   static double get trailingControlSize => ELayout.typeSize(14);
@@ -123,7 +123,9 @@ class const WorkbenchRowCell({
     }
     if (statusWidth > 0) width += _partGap + statusWidth;
     width = math.max(width, minimumTargetSize);
-    if (hasTrailingControl) width += _partGap + math.max(trailingControlSize, minimumTargetSize);
+    if (hasTrailingControl) {
+      width += _partGap + math.max(trailingControlSize, minimumTargetSize);
+    }
     return width.ceilToDouble();
   }
 

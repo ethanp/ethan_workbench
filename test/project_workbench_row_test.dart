@@ -115,8 +115,11 @@ void main() {
   );
 
   Finder target(String project, String tooltip) => find.descendant(
-    of: find.byKey(ValueKey(project)), matching: find.byWidgetPredicate(
-      (w) => w is WorkbenchRowCell && w.tooltip.startsWith(tooltip)));
+    of: find.byKey(ValueKey(project)),
+    matching: find.byWidgetPredicate(
+      (w) => w is WorkbenchRowCell && w.tooltip.startsWith(tooltip),
+    ),
+  );
 
   testWidgets('target columns align with each header, including grouped apps', (
     tester,
@@ -125,16 +128,21 @@ void main() {
       await pump(tester, grouped: grouped, width: 1300);
       for (final project in [finances, workouts]) {
         final id = project.projectId;
-        final iphone = target(id,'Deploy to iPhone');
+        final iphone = target(id, 'Deploy to iPhone');
         for (final (cell, header) in [
           (iphone, 'DEPLOY'),
-          (target(id,'Run on iPhone'), 'DEBUG RUN'),
-          (target(id,grouped ? 'Diff' : 'Commit'), 'SOURCE'),
+          (target(id, 'Run on iPhone'), 'DEBUG RUN'),
+          (target(id, grouped ? 'Diff' : 'Commit'), 'SOURCE'),
         ]) {
-          expect(tester.getTopLeft(cell).dx + WorkbenchRowCell.contentInset,
-              tester.getTopLeft(find.text(header)).dx);
+          expect(
+            tester.getTopLeft(cell).dx + WorkbenchRowCell.contentInset,
+            tester.getTopLeft(find.text(header)).dx,
+          );
         }
-        expect(tester.getCenter(iphone).dy, tester.getCenter(target(id,'Run on iPhone')).dy);
+        expect(
+          tester.getCenter(iphone).dy,
+          tester.getCenter(target(id, 'Run on iPhone')).dy,
+        );
       }
       if (grouped) {
         expect(find.text('2 apps'), findsOneWidget);
@@ -151,11 +159,13 @@ void main() {
       expect(find.byTooltip('Running on Mac'), findsOneWidget);
       expect(target('workouts', 'Run on Mac'), findsNothing);
       expect(target('workouts', 'Deploy to Mac'), findsNothing);
-      expect(tester.getSize(find.byKey(const ValueKey('workouts'))).height,
-          lessThan(tester.getSize(find.byKey(const ValueKey('finances'))).height));
+      expect(
+        tester.getSize(find.byKey(const ValueKey('workouts'))).height,
+        lessThan(tester.getSize(find.byKey(const ValueKey('finances'))).height),
+      );
       expect(
         find.descendant(
-          of: cells('finances').first,
+          of: target('finances', 'Deploy to iPhone'),
           matching: find.text('Changed'),
         ),
         findsOneWidget,
@@ -178,11 +188,15 @@ void main() {
         final deploy = target(id, 'Deploy to iPhone');
         final run = target(id, 'Run on iPhone');
         final source = target(id, 'Commit');
-        final lastDeploy = project.supports(DeployPlatform.macos)
-            ? target(id, 'Deploy to Mac') : deploy;
         expect(tester.getTopLeft(source).dx, tester.getTopLeft(deploy).dx);
-        expect(tester.getTopLeft(source).dy, greaterThan(tester.getBottomLeft(lastDeploy).dy));
-        expect(tester.getTopLeft(source).dy, lessThan(tester.getBottomLeft(target(id, 'Run on Simulator')).dy));
+        expect(
+          tester.getTopLeft(source).dy,
+          greaterThan(tester.getBottomLeft(deploy).dy),
+        );
+        expect(
+          tester.getTopLeft(source).dy,
+          lessThan(tester.getBottomLeft(target(id, 'Run on Simulator')).dy),
+        );
         expect(tester.getCenter(run).dy, tester.getCenter(deploy).dy);
         expect(tester.widget<WorkbenchRowCell>(deploy).title, isNull);
       }

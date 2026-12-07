@@ -51,13 +51,9 @@ class const WorkbenchListToolbar({
           return SizedBox(
             height: WorkbenchRowLayout.of(context).actionHeight,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: changesCheck,
-                  ),
-                ),
+                Expanded(child: changesCheck),
                 for (final WorkbenchListAction action in actions) ...[
                   SizedBox(width: cellGap),
                   _actionCell(
@@ -83,7 +79,11 @@ class const WorkbenchListToolbar({
     (sum, action) =>
         sum +
         cellGap +
-        _actionCellWidth(action, showsTitle: showsTitles, textScaler: textScaler),
+        _actionCellWidth(
+          action,
+          showsTitle: showsTitles,
+          textScaler: textScaler,
+        ),
   );
 
   static double _actionCellWidth(
@@ -137,19 +137,16 @@ class const WorkbenchChangesCheckStatus({
   static double get _iconSize => ELayout.typeSize(12);
   static double get _iconGap => ELayout.typeSize(5);
 
-  static TextStyle get _captionStyle => EText.label.small.copyWith(
-    color: EColors.textMuted,
-    height: 1.15,
-  );
+  static TextStyle get _captionStyle =>
+      EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
 
   /// The status with its shortest caption (`checked 59m ago`).
   static double shortestCaptionWidth(TextScaler textScaler) =>
       _iconSize +
       _iconGap +
       WorkbenchRowCell.contentInset * 2 +
-      _checkedAgoCaption(
-        DateTime.now().subtract(const Duration(minutes: 59)),
-      ).laidOutWidth(_captionStyle, textScaler: textScaler);
+      _checkedAgoCaption(DateTime.now().subtract(const Duration(minutes: 59)))
+          .laidOutWidth(_captionStyle, textScaler: textScaler);
 
   static String _checkedAgoCaption(DateTime checkedAt) =>
       'checked ${checkedAt.relativeTimeAgo()}';
