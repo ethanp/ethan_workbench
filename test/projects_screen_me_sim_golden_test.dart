@@ -33,7 +33,7 @@ List<WorkbenchProject> _deployedWithChanges(List<WorkbenchProject> projects) {
 }
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   testWidgets(
     'projects screen fits the meSim screen without cutting off text',

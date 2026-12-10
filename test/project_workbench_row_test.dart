@@ -17,7 +17,7 @@ import 'package:workbench/run/local_run_state.dart';
 import 'support/workbench_test_list.dart';
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
   const finances = WorkbenchProject(
     projectId: 'finances',
     name: 'finances',

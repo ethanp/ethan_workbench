@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 /// Nothing in the project list may be cut off on the phone, so this renders
 /// the list at the meSim screen size and compares it with a golden.
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   WorkbenchProject project(
     String name, {

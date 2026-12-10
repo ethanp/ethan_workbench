@@ -29,7 +29,7 @@ import 'package:workbench/run/local_run_switcher.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
   testWidgets('wide homescreen shows a restored run in the right pane', (
     tester,
   ) async {

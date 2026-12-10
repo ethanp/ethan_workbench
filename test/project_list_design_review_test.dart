@@ -18,7 +18,7 @@ enum _Activity({required final bool deploy, required final bool run}) {
 }
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   final fixtures = <EScreenFixture>[
     EScreenFixture.ethansIphone,

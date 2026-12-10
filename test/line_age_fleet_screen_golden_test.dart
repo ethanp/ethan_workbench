@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 final _today = DateTime(2026, 9, 15);
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   Future<void> pumpFleetScreen(WidgetTester tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));

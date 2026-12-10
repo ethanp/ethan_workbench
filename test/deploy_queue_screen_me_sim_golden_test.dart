@@ -114,7 +114,7 @@ Future<void> _expectNoTruncatedText(WidgetTester tester) async {
 /// The Queue tab as it opens on the phone: no text may be cut off, and the
 /// goldens show how it looks.
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   testWidgets('queue with a running deploy and three waiting', (tester) async {
     await withClock(Clock.fixed(_now), () async {

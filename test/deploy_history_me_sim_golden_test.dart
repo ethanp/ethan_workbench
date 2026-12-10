@@ -13,7 +13,7 @@ import 'support/projects_screen_sample.dart';
 /// The History tab as it opens on the phone: no text may be cut off, and the
 /// golden shows how it looks.
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   DeployRunRecord deploy(
     String projectName,

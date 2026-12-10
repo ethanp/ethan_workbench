@@ -25,7 +25,7 @@ import 'package:material_ui/material_ui.dart';
 const _meSimTextScaler = TextScaler.linear(1.235);
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   final changedBoth = WorkbenchProject(
     projectId: 'workbench',

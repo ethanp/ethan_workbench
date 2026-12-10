@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/projects_screen_sample.dart';
 
 void main() {
-  setUpAll(ETheme.loadFontsForWidgetTests);
+  setUpAll(ETheme.loadAssetsForWidgetTests);
 
   testWidgets('writes projects homescreen for README', (tester) async {
     EScreenFixture.macWindow(

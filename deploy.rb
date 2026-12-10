@@ -333,12 +333,29 @@ class Deployer
     system(cmd) or raise "Command failed: #{cmd}"
   end
 
+  # Retries once when Xcode's build engine (SWBBuildService) crashed during the
+  # build. Xcode 27.2 segfaults opening build.db (a null error string in llbuild)
+  # and the next build succeeds; the crash report is the authoritative signal.
   def flutter_build!(cmd)
+    build_started_at = Time.now
+    return if flutter_build(cmd)
+    raise "Command failed: #{cmd}" unless xcode_build_service_crashed_since?(build_started_at)
+
+    puts "✗ Xcode build service (SWBBuildService) crashed; retrying build once"
+    raise "Command failed after Xcode build service crash: #{cmd}" unless flutter_build(cmd)
+  end
+
+  def flutter_build(cmd)
     XcodebuildErrorCapture.around do |capture, child_env|
       ok = system(child_env, cmd)
       capture.print_hidden_errors unless ok
-      raise "Command failed: #{cmd}" unless ok
+      ok
     end
+  end
+
+  def xcode_build_service_crashed_since?(time)
+    crash_reports = Dir.glob(File.expand_path('~/Library/Logs/DiagnosticReports/SWBBuildService-*.ips'))
+    crash_reports.any? { |crash_report| File.mtime(crash_report) >= time }
   end
 end
 
