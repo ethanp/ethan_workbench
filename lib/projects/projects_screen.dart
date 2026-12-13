@@ -18,6 +18,7 @@ import '../line_age/line_age_analyzer.dart';
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_screen.dart';
 import '../line_age/flutter_line_age.dart';
+import '../phone/server_unreachable_notice.dart';
 import '../power/mac_power_gauge.dart';
 import '../power/mac_power_monitor.dart';
 import '../ui/workbench_action_accents.dart';
@@ -514,8 +515,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     if (_catalog.loading && !_catalog.hasProjects) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_catalog.errorMessage != null && !_catalog.hasProjects) {
-      return _emptyState();
+    if (_catalog.loadError != null && !_catalog.hasProjects) {
+      return _projectsLoadFailure();
     }
     return WorkbenchProjectList(
       layout: rows,
@@ -603,38 +604,11 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         entries: entries,
       );
 
-  Widget _emptyState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(36),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.cloud_off_rounded,
-              size: 48,
-              color: EColors.textMuted,
-            ),
-            const SizedBox(height: 18),
-            Text(
-              'No projects available',
-              style: EText.section,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            SelectableText(
-              _catalog.errorMessage!,
-              style: EText.body.medium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 22),
-            FilledButton(
-              onPressed: () => unawaited(_reload(evaluateChanges: false)),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
+  Widget _projectsLoadFailure() {
+    return ServerLoadFailureView(
+      screenName: 'Projects',
+      error: _catalog.loadError!,
+      onRetry: () => unawaited(_reload(evaluateChanges: false)),
     );
   }
 

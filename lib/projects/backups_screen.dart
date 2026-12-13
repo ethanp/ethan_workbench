@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
 import '../deploy/deploy_trigger.dart';
+import '../phone/server_unreachable_notice.dart';
 import 'database_restore_check.dart';
 import 'project_app_icon_tile.dart';
 import 'sync_database_backup.dart';
@@ -22,7 +23,7 @@ class const BackupsScreen({super.key, required final DeployTrigger trigger})
 class _BackupsScreenState() extends State<BackupsScreen> {
   List<WorkbenchProject> _projectPerDatabase = const [];
   bool _loading = true;
-  String? _errorMessage;
+  Object? _loadError;
 
   @override
   void initState() {
@@ -45,13 +46,13 @@ class _BackupsScreenState() extends State<BackupsScreen> {
         _projectPerDatabase = projectByDatabaseName.values.toList()
           ..sort(_oldestBackupFirst);
         _loading = false;
-        _errorMessage = null;
+        _loadError = null;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = error.toString();
+        _loadError = error;
       });
     }
   }
@@ -93,10 +94,10 @@ class _BackupsScreenState() extends State<BackupsScreen> {
 
   Widget _body() {
     if (_loading) return const Center(child: CircularProgressIndicator());
-    if (_errorMessage != null) {
-      return ELoadErrorView(
+    if (_loadError != null) {
+      return ServerLoadFailureView(
         screenName: 'Backups',
-        error: _errorMessage!,
+        error: _loadError!,
         onRetry: () => unawaited(_loadBackups()),
       );
     }

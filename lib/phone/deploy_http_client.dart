@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../server/server_endpoint.dart';
 import '../deploy/deploy_errors.dart';
@@ -17,6 +19,10 @@ const _log = ELogger('DeployServerClient');
 
 const _statusPollTimeout = Duration(seconds: 5);
 
+/// A Mac that is off or off-network never answers the TCP handshake; without
+/// a bound the OS waits over a minute before failing.
+const _connectTimeout = Duration(seconds: 6);
+
 class const ServerRequestException(
   final String message, {
   final int? statusCode,
@@ -29,25 +35,71 @@ class const ServerRequestException(
   bool get isNotFound => statusCode == 404;
 }
 
-/// Turns a refused connection into [ServerRequestException] so every snackbar
-/// that shows the error says the daemon is not running, instead of the raw
-/// `ClientException with SocketException: Connection refused (errno = 61)`.
-/// Matches on the message because `package:http` flattens the underlying
-/// `SocketException` into a string.
-class _DaemonUnreachableAwareClient(
+/// Why the Mac's server could not be reached at all (no HTTP response).
+enum ServerUnreachableCause({
+  required final String message,
+  required final List<String> osErrorSigns,
+}) {
+  /// The host answered but nothing listens on the port: the Mac is on and
+  /// Workbench is not running.
+  workbenchNotRunning(
+    message: "Workbench isn't running on the Mac.",
+    osErrorSigns: ['Connection refused'],
+  ),
+
+  /// The host is off, asleep, off this network, or its `.local` name no
+  /// longer resolves.
+  macNotFound(
+    message: "Can't reach the Mac.",
+    osErrorSigns: [
+      'Failed host lookup',
+      'No route to host',
+      'Network is unreachable',
+      'Host is down',
+      'Connection timed out',
+      'Operation timed out',
+    ],
+  );
+
+  /// `package:http` flattens the underlying `SocketException` into the
+  /// [http.ClientException] message, so the cause is read off that text.
+  /// Null when the failure is something else.
+  static ServerUnreachableCause? fromClientErrorMessage(String message) {
+    for (final cause in values) {
+      if (cause.osErrorSigns.any(message.contains)) return cause;
+    }
+    return null;
+  }
+}
+
+/// The Mac's server could not be reached. Callers that only show
+/// [message] stay readable; screens that know about this type show the
+/// fuller [ServerUnreachableNotice].
+class ServerUnreachableException({
+  required final ServerUnreachableCause cause,
+  required final Uri address,
+}) extends ServerRequestException {
+  this : super(cause.message);
+
+  bool get isOnThisMac =>
+      address.host == 'localhost' || address.host == '127.0.0.1';
+}
+
+/// Turns an unreachable server into [ServerUnreachableException], instead of
+/// the raw `ClientException with SocketException: Failed host lookup …`.
+class _ServerUnreachableAwareClient(
   final http.Client _inner, {
-  required final String daemonUrl,
+  required final Uri address,
 }) extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     try {
       return await _inner.send(request);
     } on http.ClientException catch (error) {
-      if (!error.message.contains('Connection refused')) rethrow;
-      throw ServerRequestException(
-        'Workbench daemon is not running (nothing is listening at $daemonUrl). '
-        'Start it with: Flutter/workbench/scripts/workbench daemon install',
-      );
+      final ServerUnreachableCause? cause =
+          ServerUnreachableCause.fromClientErrorMessage(error.message);
+      if (cause == null) rethrow;
+      throw ServerUnreachableException(cause: cause, address: address);
     }
   }
 
@@ -65,9 +117,9 @@ class DeployServerClient({
     RegExp(r'/+$'),
     '',
   );
-  final http.Client _httpClient = _DaemonUnreachableAwareClient(
-    httpClient ?? http.Client(),
-    daemonUrl: baseUrl ?? serverBaseUrl,
+  final http.Client _httpClient = _ServerUnreachableAwareClient(
+    httpClient ?? IOClient(HttpClient()..connectionTimeout = _connectTimeout),
+    address: Uri.parse(baseUrl ?? serverBaseUrl),
   );
   http.Client? _jobEventsClient;
   http.Client? _runEventsClient;

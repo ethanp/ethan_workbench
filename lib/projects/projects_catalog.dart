@@ -25,7 +25,7 @@ class ProjectsCatalog({
   bool evaluatingChanges = false;
   final ValueNotifier<SourceChangesProgress?> changesProgress =
       ValueNotifier<SourceChangesProgress?>(null);
-  String? errorMessage;
+  Object? loadError;
   DateTime? lastChangesCheckedAt;
 
   /// User-facing message from the most recent failed load (for snackbars).
@@ -65,7 +65,7 @@ class ProjectsCatalog({
     loading = !keepShowingProjects;
     evaluatingChanges = evaluateChanges;
     changesProgress.value = null;
-    errorMessage = null;
+    loadError = null;
     lastFailureMessage = null;
     onCatalogChanged?.call();
 
@@ -105,10 +105,7 @@ class ProjectsCatalog({
       }
       _log.error('Project catalog load failed', error, stackTrace);
       lastFailureMessage = error.message;
-      final hint = trigger.unreachableHint;
-      errorMessage = evaluateChanges
-          ? error.message
-          : (hint == null ? error.message : '${error.message}\n\n$hint');
+      loadError = error;
       return ProjectsCatalogLoadOutcome.failed;
     } catch (error, stackTrace) {
       if (loadEpoch != _loadEpoch) {
@@ -119,7 +116,7 @@ class ProjectsCatalog({
       changesProgress.value = null;
       _log.error('Project catalog load failed', error, stackTrace);
       lastFailureMessage = error.toString();
-      errorMessage = error.toString();
+      loadError = error;
       onCatalogChanged?.call();
       return ProjectsCatalogLoadOutcome.failed;
     }

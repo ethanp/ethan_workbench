@@ -1,6 +1,5 @@
 import '../deploy/deploy_trigger.dart';
 import '../run/local_run_registry.dart';
-import '../server/server_endpoint.dart';
 import '../server/workbench_lan_session.dart';
 import 'deploy_http_client.dart';
 import 'server_password_store.dart';
@@ -11,10 +10,7 @@ class PhoneSession({
   ServerPasswordStore? passwordStore,
 }) {
   this {
-    _lanSession = WorkbenchLanSession(
-      deployServerClient: _deployServerClient,
-      unreachableHint: 'Is the Mac server running at $serverBaseUrl?',
-    );
+    _lanSession = WorkbenchLanSession(deployServerClient: _deployServerClient);
   }
 
   final DeployServerClient _deployServerClient =

@@ -13,6 +13,7 @@ import 'deploy_run_record.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
 import '../phone/deploy_http_client.dart';
+import '../phone/server_unreachable_notice.dart';
 import '../projects/project_app_icon_tile.dart';
 
 /// Activity list of past (and in-progress) deploys from the ledger / server.
@@ -30,7 +31,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   List<DeployRunRecord> _runs = const [];
   Map<String, Uint8List> _iconsByProjectId = const {};
   bool _loading = true;
-  String? _errorMessage;
+  Object? _loadError;
   StreamSubscription<DeployJob>? _jobUpdatesSubscription;
   Timer? _historyPoll;
 
@@ -66,7 +67,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     if (showSpinner) {
       setState(() {
         _loading = true;
-        _errorMessage = null;
+        _loadError = null;
       });
     }
     try {
@@ -79,7 +80,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
         _runs = runs;
         _iconsByProjectId = iconsByProjectId;
         _loading = false;
-        _errorMessage = null;
+        _loadError = null;
       });
     } on ServerRequestException catch (error) {
       if (!mounted) return;
@@ -90,13 +91,13 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       }
       setState(() {
         _loading = false;
-        if (_runs.isEmpty) _errorMessage = error.message;
+        if (_runs.isEmpty) _loadError = error;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        if (_runs.isEmpty) _errorMessage = error.toString();
+        if (_runs.isEmpty) _loadError = error;
       });
     }
   }
@@ -195,10 +196,10 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     if (_loading && _runs.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_errorMessage != null && _runs.isEmpty) {
-      return ELoadErrorView(
+    if (_loadError != null && _runs.isEmpty) {
+      return ServerLoadFailureView(
         screenName: 'Deploy history',
-        error: _errorMessage!,
+        error: _loadError!,
         onRetry: () => unawaited(_loadHistory()),
       );
     }

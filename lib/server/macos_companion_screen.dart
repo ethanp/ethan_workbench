@@ -104,8 +104,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     final daemonSession = WorkbenchLanSession(
       deployServerClient: DeployServerClient(baseUrl: loopbackServerBaseUrl)
         ..setBearerToken(serverPassword),
-      unreachableHint:
-          'Is the workbench daemon running at $loopbackServerBaseUrl?',
     );
     _daemonSession = daemonSession;
     daemonSession.startListening();

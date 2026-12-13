@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../server/server_endpoint.dart';
 import 'deploy_http_client.dart';
 import 'phone_session.dart';
+import 'server_unreachable_notice.dart';
 
 import 'package:ethan_ui/ethan_ui.dart';
 
@@ -20,7 +21,7 @@ class _ServerSignInScreenState() extends State<ServerSignInScreen> {
   final _passwordController = TextEditingController();
   bool _busy = false;
   bool _obscurePassword = true;
-  String? _errorMessage;
+  Object? _signInFailure;
 
   @override
   void dispose() {
@@ -32,28 +33,35 @@ class _ServerSignInScreenState() extends State<ServerSignInScreen> {
     final password = _passwordController.text.trim();
     if (password.isEmpty) {
       setState(
-        () => _errorMessage = 'Enter the shared password from the Mac .env',
+        () => _signInFailure = 'Enter the shared password from the Mac .env',
       );
       return;
     }
 
     setState(() {
       _busy = true;
-      _errorMessage = null;
+      _signInFailure = null;
     });
     try {
       await widget.session.signIn(password);
       if (!mounted) return;
       widget.onSignedIn();
-    } on ServerRequestException catch (error) {
-      if (!mounted) return;
-      setState(() => _errorMessage = error.message);
     } catch (error) {
       if (!mounted) return;
-      setState(() => _errorMessage = error.toString());
+      setState(() => _signInFailure = error);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _signInFailureMessage(Object failure) {
+    if (failure is ServerUnreachableException) {
+      return ServerUnreachableNotice(unreachable: failure);
+    }
+    return Text(
+      failure.toString(),
+      style: EText.body.medium.copyWith(color: EColors.danger),
+    );
   }
 
   @override
@@ -111,12 +119,9 @@ class _ServerSignInScreenState() extends State<ServerSignInScreen> {
             onPressed: _busy ? null : _signIn,
             child: Text(_busy ? 'Signing in…' : 'Sign in'),
           ),
-          if (_errorMessage != null) ...[
+          if (_signInFailure != null) ...[
             const SizedBox(height: 16),
-            Text(
-              _errorMessage!,
-              style: EText.body.medium.copyWith(color: EColors.danger),
-            ),
+            _signInFailureMessage(_signInFailure!),
           ],
         ],
       ),

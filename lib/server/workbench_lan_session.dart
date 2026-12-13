@@ -12,14 +12,12 @@ import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_registry.dart';
 import '../run/remote_local_run_registry.dart';
-import 'server_endpoint.dart';
 
 const _log = ELogger('WorkbenchLanSession');
 
 /// HTTP client session against a running [DeployServer] (daemon or companion).
 class WorkbenchLanSession({
   required final DeployServerClient deployServerClient,
-  final String? unreachableHint,
 }) {
   this {
     _localRunRegistry = RemoteLocalRunRegistry(server: deployServerClient);
@@ -51,9 +49,6 @@ class WorkbenchLanSession({
       showSignOut: showSignOut,
       showLineAgeAnalysis: showLineAgeAnalysis,
       flutterRoots: flutterRoots,
-      unreachableHint:
-          unreachableHint ??
-          'Is the workbench daemon running at $loopbackServerBaseUrl?',
       listProjects: listProjects,
       evaluateSourceChanges: evaluateSourceChanges,
       startDeploy: startDeploy,
