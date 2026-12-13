@@ -8,14 +8,17 @@ import 'workbench_project.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_layout.dart';
 
-/// A project's app icon, as tall as the row's cells, then its name. The
-/// age of its database backup, when it has one, sits at the column's
-/// trailing edge so backup ages line up down the list.
+/// A project's name. The age of its database backup, when it has one,
+/// sits at the column's trailing edge so backup ages line up down the
+/// list. The app icon beside it belongs to the row's layout.
 class const WorkbenchRowIdentity({required final WorkbenchProject project})
     extends StatelessWidget {
   /// Between the leading icon and the name, here and on a repo group's
   /// header.
   static double get leadGap => ELayout.typeSize(8);
+
+  /// Between a row's leading icon and the content beside it.
+  static double get iconGap => ELayout.typeSize(13);
 
   static TextStyle get nameStyle => EText.label.medium.copyWith(
     color: EColors.textPrimary,
@@ -23,13 +26,13 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
     height: 1.2,
   );
 
-  /// Room [project] needs: icon, the whole name, and its backup age.
+  /// Room [project] needs: its app icon, the whole name, and its backup age.
   static double widthNeeded(
     WorkbenchProject project, {
     required TextScaler textScaler,
   }) =>
-      WorkbenchRowCell.heightFor(textScaler) +
-      leadGap +
+      WorkbenchRowCell.heightFor(textScaler) * WorkbenchRowLayout.appIconCells +
+      iconGap +
       project.name.laidOutWidth(nameStyle, textScaler: textScaler) +
       (project.syncDatabaseBackup == null
           ? 0
@@ -40,11 +43,6 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
     final SyncDatabaseBackup? syncDatabaseBackup = project.syncDatabaseBackup;
     return Row(
       children: [
-        ProjectAppIconTile(
-          iconPngBytes: project.iconPngBytes,
-          size: WorkbenchRowLayout.of(context).cellHeight,
-        ),
-        SizedBox(width: leadGap),
         Expanded(child: _appName()),
         if (syncDatabaseBackup != null) ...[
           SizedBox(width: leadGap),

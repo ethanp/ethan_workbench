@@ -81,6 +81,14 @@ class WorkbenchDaemonClient({
     return response!;
   }
 
+  Future<http.Response> delete(String path) async {
+    final response = await _send(
+      () => httpClient.delete(Uri.parse('$baseUrl$path'), headers: _headers),
+      path: path,
+    );
+    return response!;
+  }
+
   /// [get] for a status that is polled until it settles: a timed-out poll
   /// is retried every 2s, reported through [onRetry]; real failures throw.
   Future<http.Response> getPolling(

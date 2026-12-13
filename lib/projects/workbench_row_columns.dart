@@ -48,6 +48,9 @@ class const WorkbenchRowColumns({
           identityWidth: identityWidth,
           cellHeight: cellHeight,
           minimumTargetSize: minimumTargetSize,
+          groupIndent: entries.any((entry) => entry is RepoGroupEntry)
+              ? WorkbenchRepoGroup.appIndent(cellHeight)
+              : 0,
           columnWidths: widths,
         );
       }

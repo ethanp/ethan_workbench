@@ -5,11 +5,13 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:powersync/powersync.dart';
 
+import '../app_identity.dart';
 import '../server/deploy_server.dart';
 import 'deploy_ledger.dart';
-import 'sync_config.dart';
+import 'powersync_schema.dart';
 
 const _logger = ELogger('SyncedDeployLedger');
+const _syncLog = ELogger('WorkbenchSync');
 
 /// The deploy history ledger and its PowerSync connection.
 ///
@@ -22,7 +24,7 @@ class SyncedDeployLedger(final ProviderContainer _syncContainer) {
     DeployServer deployServer, {
     PowerSyncOpenFactory Function(String databasePath)? openFactory,
   }) async {
-    if (!workbenchSyncConfigured()) {
+    if (!DotEnvSyncBootstrap.isConfigured()) {
       stdout.writeln(
         'Deploy history ledger skipped (PowerSync not configured in .env)',
       );
@@ -31,7 +33,21 @@ class SyncedDeployLedger(final ProviderContainer _syncContainer) {
     final syncContainer = ProviderContainer(
       overrides: [
         syncConfigProvider.overrideWith(
-          (ref) => buildWorkbenchSyncConfig(openFactory: openFactory),
+          (ref) => DotEnvSyncBootstrap.build(
+            // The daemon and companion must open the same ledger file.
+            databasePath: AppIdentity.resolveLocalDatabasePath,
+            appName: AppIdentity.syncAppName,
+            localDatabaseStem: AppIdentity.localDatabaseStem,
+            powersyncPort: 8084,
+            postgrestPort: 3007,
+            schema: workbenchSchema,
+            upload: UploadSettings(
+              strategy: CoalescingBatchUploadStrategy(),
+              conflictColumns: const {'deploy_state': 'project_id,platform'},
+            ),
+            onSyncError: _syncLog.warn,
+            openFactory: openFactory,
+          ),
         ),
       ],
       // A failed open must reach the catch below; retries never complete.

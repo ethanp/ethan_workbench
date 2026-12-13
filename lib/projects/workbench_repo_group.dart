@@ -74,13 +74,18 @@ class const WorkbenchRepoGroupGuideLine({
 
   @override
   Widget build(BuildContext context) {
-    final double cellHeight = WorkbenchRowLayout.of(context).cellHeight;
+    final WorkbenchRowLayout layout = WorkbenchRowLayout.of(context);
+    final double cellHeight = layout.cellHeight;
+    final bool startsUnderFolder =
+        guide == WorkbenchRepoGroupGuide.startsUnderFolder;
     return CustomPaint(
       painter: _RepoGroupGuidePainter(
         guide: guide,
         guideX: WorkbenchRowLayout.rowPadH + cellHeight / 2,
-        nameLineTop: WorkbenchRowLayout.rowPadV,
-        cellHeight: cellHeight,
+        folderBottom: WorkbenchRowLayout.rowPadV + cellHeight + 2,
+        iconCenterY: startsUnderFolder
+            ? WorkbenchRowLayout.rowPadV + cellHeight / 2
+            : null,
         branchEndX:
             WorkbenchRowLayout.rowPadH +
             WorkbenchRepoGroup.appIndent(cellHeight) -
@@ -95,8 +100,11 @@ class const WorkbenchRepoGroupGuideLine({
 class const _RepoGroupGuidePainter({
   required final WorkbenchRepoGroupGuide guide,
   required final double guideX,
-  required final double nameLineTop,
-  required final double cellHeight,
+  required final double folderBottom,
+
+  /// Where the branch meets the row's icon; null centers it on the row,
+  /// where an app's icon sits.
+  required final double? iconCenterY,
   required final double branchEndX,
   required final Color color,
 }) extends CustomPainter {
@@ -105,23 +113,21 @@ class const _RepoGroupGuidePainter({
     final Paint guidePaint = Paint()
       ..color = color
       ..strokeWidth = 1;
-    final double nameLineCenter = nameLineTop + cellHeight / 2;
+    final double branchY = iconCenterY ?? size.height / 2;
     final bool startsUnderFolder =
         guide == WorkbenchRepoGroupGuide.startsUnderFolder;
     canvas.drawLine(
-      Offset(guideX, startsUnderFolder ? nameLineTop + cellHeight + 2 : 0),
+      Offset(guideX, startsUnderFolder ? folderBottom : 0),
       Offset(
         guideX,
-        guide == WorkbenchRepoGroupGuide.endsAtApp
-            ? nameLineCenter
-            : size.height,
+        guide == WorkbenchRepoGroupGuide.endsAtApp ? branchY : size.height,
       ),
       guidePaint,
     );
     if (startsUnderFolder) return;
     canvas.drawLine(
-      Offset(guideX, nameLineCenter),
-      Offset(branchEndX, nameLineCenter),
+      Offset(guideX, branchY),
+      Offset(branchEndX, branchY),
       guidePaint,
     );
   }
@@ -130,8 +136,8 @@ class const _RepoGroupGuidePainter({
   bool shouldRepaint(_RepoGroupGuidePainter oldDelegate) =>
       oldDelegate.guide != guide ||
       oldDelegate.guideX != guideX ||
-      oldDelegate.nameLineTop != nameLineTop ||
-      oldDelegate.cellHeight != cellHeight ||
+      oldDelegate.folderBottom != folderBottom ||
+      oldDelegate.iconCenterY != iconCenterY ||
       oldDelegate.branchEndX != branchEndX ||
       oldDelegate.color != color;
 }
@@ -152,7 +158,7 @@ class const WorkbenchRepoGroupHeader({
     required TextScaler textScaler,
   }) =>
       WorkbenchRowCell.heightFor(textScaler) +
-      WorkbenchRowIdentity.leadGap +
+      WorkbenchRowIdentity.iconGap +
       repoGroup.repoName.laidOutWidth(
         WorkbenchRowIdentity.nameStyle,
         textScaler: textScaler,
@@ -169,7 +175,9 @@ class const WorkbenchRepoGroupHeader({
     return WorkbenchRepoGroupGuideLine(
       guide: WorkbenchRepoGroupGuide.startsUnderFolder,
       row: layout.arrange(
-        identity: _folderThenRepoName(layout.cellHeight),
+        icon: _folderTile(layout.cellHeight),
+        iconEdge: layout.cellHeight,
+        identity: _repoNameAndAppCount(),
         cells: {
           if (source != null) WorkbenchColumn.source: source!.cells(layout),
         },
@@ -177,11 +185,9 @@ class const WorkbenchRepoGroupHeader({
     );
   }
 
-  Widget _folderThenRepoName(double cellHeight) {
+  Widget _repoNameAndAppCount() {
     return Row(
       children: [
-        _folderTile(cellHeight),
-        SizedBox(width: WorkbenchRowIdentity.leadGap),
         Flexible(
           child: Text(
             repoGroup.repoName,

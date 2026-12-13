@@ -170,6 +170,55 @@ void main() {
 
       expect(lines.single, startsWith('job-1\tweather'));
     });
+
+    test('cancel with no id stops the active deploy', () async {
+      final requests = <String>[];
+      final deployCommands = DeployCommands(
+        writeLine: (_) {},
+        daemonClient: _daemonClient(workbenchPackage, (request) {
+          requests.add('${request.method} ${request.url.path}');
+          return http.Response(jsonEncode({'ok': true}), 200);
+        }),
+      );
+
+      await deployCommands.cancel(null);
+
+      expect(requests, ['DELETE /jobs/active']);
+    });
+
+    test('cancel removes a waiting job and stops a running one', () async {
+      final requests = <String>[];
+      String statusOf(String path) => path.endsWith('waiting-1')
+          ? 'waiting'
+          : path.endsWith('running-1')
+          ? 'running'
+          : 'succeeded';
+      final deployCommands = DeployCommands(
+        writeLine: (_) {},
+        daemonClient: _daemonClient(workbenchPackage, (request) {
+          requests.add('${request.method} ${request.url.path}');
+          return http.Response(
+            jsonEncode({'status': statusOf(request.url.path), 'ok': true}),
+            200,
+          );
+        }),
+      );
+
+      await deployCommands.cancel('waiting-1');
+      await deployCommands.cancel('running-1');
+      await expectLater(
+        deployCommands.cancel('done-1'),
+        throwsA(isA<CommandFailure>()),
+      );
+
+      expect(requests, [
+        'GET /jobs/waiting-1',
+        'DELETE /deploy/queue/waiting-1',
+        'GET /jobs/running-1',
+        'DELETE /jobs/active',
+        'GET /jobs/done-1',
+      ]);
+    });
   });
 }
 

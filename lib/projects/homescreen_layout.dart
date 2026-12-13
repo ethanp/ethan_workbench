@@ -62,10 +62,10 @@ class const HomescreenLayout._({
     double listBudget,
     BoxConstraints panel,
   ) {
-    final double listWidth = math.min(rows.naturalWidth + chrome, listBudget);
+    final double listWidth = math.min(rows.contentWidth + chrome, listBudget);
     final double spare = screenWidth - listWidth;
     return HomescreenLayout._(
-      rows: rows.fitCardIndent(listWidth - chrome),
+      rows: rows.fitIconToWidth(listWidth - chrome),
       listWidth: listWidth,
       listContentWidth: math.max(listWidth, rows.contentWidth + chrome),
       sidePanelWidth: spare >= panel.minWidth ? panel.constrainWidth(spare) : 0,

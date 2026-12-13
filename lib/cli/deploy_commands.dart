@@ -116,6 +116,31 @@ class DeployCommands({
     _printJob(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  /// Stops the active deploy, or removes a waiting job from the queue.
+  ///
+  /// With no [jobId] it stops the active deploy. The next waiting job still
+  /// starts, the same as after a failed deploy; a cancelled job ends as
+  /// `failed` with exit code 130.
+  Future<void> cancel(String? jobId) async {
+    if (jobId == null) {
+      await daemonClient.delete('/jobs/active');
+      writeLine('cancelled the active deploy');
+      return;
+    }
+    final response = await daemonClient.get('/jobs/$jobId');
+    final status = (jsonDecode(response.body) as Map<String, dynamic>)['status'];
+    switch (status) {
+      case 'waiting':
+        await daemonClient.delete('/deploy/queue/$jobId');
+        writeLine('removed $jobId from the queue');
+      case 'queued' || 'running':
+        await daemonClient.delete('/jobs/active');
+        writeLine('cancelled $jobId');
+      default:
+        throw CommandFailure('Job $jobId already $status');
+    }
+  }
+
   void _printJob(Map<String, dynamic> job) {
     writeLine(
       '${job['jobId']}\t${job['projectId']}\t${job['platform']}\t${job['status']}',

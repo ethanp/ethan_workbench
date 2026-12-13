@@ -76,12 +76,29 @@ class const WorkbenchRowLayout({
   required final double identityWidth,
   required final double cellHeight,
   required final double minimumTargetSize,
-  final double cardIndent = 0,
+
+  /// How far an app inside a repo group sits in from the group's header;
+  /// zero when the list has no repo group.
+  final double groupIndent = 0,
+
+  /// How many cells tall the app icon is: [appIconCells] unless
+  /// [fitIconToWidth] gave some of its gutter back. One cell is as small
+  /// as it gets, and a card then puts its columns under the name line
+  /// instead of beside the icon.
+  final double iconCells = appIconCells,
 
   /// The shown columns, in row order.
   required final Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
 }) {
   double get actionHeight => math.max(cellHeight, minimumTargetSize);
+
+  /// An app's icon is this many cells tall: most of the row's usual stack
+  /// of DEPLOY, RUN and SOURCE targets.
+  static const double appIconCells = 2.55;
+
+  double get appIconSize => cellHeight * iconCells;
+
+  bool get _columnsUnderIcon => iconCells <= 1;
 
   /// Between the name column and a column, and between columns.
   static double get columnGap => ELayout.typeSize(14);
@@ -119,12 +136,12 @@ class const WorkbenchRowLayout({
   double? titleWidthIn(WorkbenchColumn column) =>
       columnWidths[column]?.titleWidth;
 
-  /// The action columns start after the table identity or in the card's
-  /// available leading gutter.
+  /// Where a header's columns start: after the table's name column, or
+  /// beside a card's icon.
   double get columnsIndent => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap,
-    WorkbenchRowComposition.card ||
-    WorkbenchRowComposition.tallCard => cardIndent,
+    WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
+      _columnsUnderIcon ? 0 : appIconSize + WorkbenchRowIdentity.iconGap,
   };
 
   List<List<WorkbenchColumn>> get _stacks =>
@@ -133,43 +150,53 @@ class const WorkbenchRowLayout({
   double _stackWidth(List<WorkbenchColumn> stack) =>
       stack.map(widthOf).reduce(math.max);
 
-  double get contentWidth =>
-      columnsIndent +
+  /// Cells fill their stack, so SOURCE lines are as wide as the DEPLOY
+  /// lines above them.
+  double _cellWidth(WorkbenchColumn column) =>
+      _stackWidth(_stacks.firstWhere((stack) => stack.contains(column)));
+
+  double get _stacksWidth =>
       _stacks.map(_stackWidth).reduce((a, b) => a + columnGap + b);
 
-  /// A card's identity has the whole first line. Use surplus to show its
-  /// full name before giving space to an incidental queue.
-  double get naturalWidth => math.max(
-    identityWidth,
-    contentWidth +
-        (composition == WorkbenchRowComposition.table
-            ? 0
-            : _preferredCardIndent - cardIndent),
-  );
+  /// A card's name line and its columns share the room beside the icon.
+  double get contentWidth => switch (composition) {
+    WorkbenchRowComposition.table => identityWidth + columnGap + _stacksWidth,
+    WorkbenchRowComposition.card ||
+    WorkbenchRowComposition.tallCard => math.max(
+      identityWidth - (cellHeight * appIconCells - appIconSize),
+      (_columnsUnderIcon ? 0 : groupIndent) + columnsIndent + _stacksWidth,
+    ),
+  };
 
-  double get _preferredCardIndent => cellHeight + WorkbenchRowIdentity.leadGap;
-
-  /// Keep the app icon in a leading gutter. Give up this whitespace before
-  /// shortening a label or changing the arrangement.
-  WorkbenchRowLayout fitCardIndent(double rowWidth) {
+  /// Give up icon size before shortening a label or changing the
+  /// arrangement, down to an icon as tall as the name line. A table's
+  /// name column is fixed, so it keeps its icon.
+  WorkbenchRowLayout fitIconToWidth(double rowWidth) {
     if (composition == WorkbenchRowComposition.table) return this;
-    final indent = (rowWidth - contentWidth + cardIndent).clamp(
-      0.0,
-      _preferredCardIndent,
+    final double edge = (appIconSize - (contentWidth - rowWidth)).clamp(
+      cellHeight,
+      cellHeight * appIconCells,
     );
-    if (indent == cardIndent) return this;
+    if (edge == appIconSize) return this;
     return WorkbenchRowLayout(
       composition: composition,
       details: details,
       identityWidth: identityWidth,
       cellHeight: cellHeight,
       minimumTargetSize: minimumTargetSize,
+      groupIndent: groupIndent,
+      iconCells: edge / cellHeight,
       columnWidths: columnWidths,
-      cardIndent: indent,
     );
   }
 
+  /// [icon] is a square of [iconEdge] in the row's leading gutter,
+  /// pushed in by [indent]; the name line and the columns are centered
+  /// against it.
   Widget arrange({
+    required Widget icon,
+    required double iconEdge,
+    double indent = 0,
     required Widget identity,
     required Map<WorkbenchColumn, List<Widget?>> cells,
   }) {
@@ -178,14 +205,80 @@ class const WorkbenchRowLayout({
       final visible = _withoutTrailingBlanks(lines);
       if (visible.isNotEmpty) targets[column] = _cellStack(column, visible);
     }
+    final Widget nameLine = SizedBox(height: cellHeight, child: identity);
+    final Widget row = composition == WorkbenchRowComposition.table
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: identityWidth,
+                child: _besideIcon(icon, iconEdge, indent, nameLine),
+              ),
+              SizedBox(width: columnGap),
+              _centeredAgainst(iconEdge, _columns(targets)),
+            ],
+          )
+        : _columnsUnderIcon
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _besideIcon(icon, iconEdge, indent, nameLine),
+              if (targets.isNotEmpty) ...[
+                SizedBox(height: lineGap),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _columns(targets),
+                ),
+              ],
+            ],
+          )
+        : _besideIcon(
+            icon,
+            iconEdge,
+            indent,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                nameLine,
+                if (targets.isNotEmpty) ...[
+                  SizedBox(height: lineGap),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: _columns(targets),
+                  ),
+                ],
+              ],
+            ),
+          );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: rowPadH, vertical: rowPadV),
-      child: _nameAndTargets(
-        SizedBox(height: cellHeight, child: identity),
-        targets,
+      child: row,
+    );
+  }
+
+  Widget _besideIcon(
+    Widget icon,
+    double iconEdge,
+    double indent,
+    Widget content,
+  ) {
+    return Padding(
+      padding: EdgeInsets.only(left: indent),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(width: iconEdge, height: iconEdge, child: icon),
+          SizedBox(width: WorkbenchRowIdentity.iconGap),
+          Expanded(child: _centeredAgainst(iconEdge, content)),
+        ],
       ),
     );
   }
+
+  Widget _centeredAgainst(double iconEdge, Widget content) => ConstrainedBox(
+    constraints: BoxConstraints(minHeight: iconEdge),
+    child: Align(alignment: Alignment.centerLeft, child: content),
+  );
 
   Widget arrangeHeaderLabels({
     required Widget projectLabel,
@@ -199,7 +292,25 @@ class const WorkbenchRowLayout({
   );
 
   Widget _nameAndTargets(Widget? name, Map<WorkbenchColumn, Widget> targets) {
-    final columns = Row(
+    final Widget columns = _columns(targets);
+    if (composition == WorkbenchRowComposition.table) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: identityWidth, child: name),
+          SizedBox(width: columnGap),
+          columns,
+        ],
+      );
+    }
+    return Padding(
+      padding: EdgeInsets.only(left: columnsIndent),
+      child: columns,
+    );
+  }
+
+  Widget _columns(Map<WorkbenchColumn, Widget> targets) {
+    return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -213,33 +324,10 @@ class const WorkbenchRowLayout({
                 for (final (i, column)
                     in stack.where(targets.containsKey).indexed) ...[
                   if (i > 0) SizedBox(height: lineGap),
-                  SizedBox(width: widthOf(column), child: targets[column]),
+                  SizedBox(width: _cellWidth(column), child: targets[column]),
                 ],
               ],
             ),
-          ),
-        ],
-      ],
-    );
-    if (composition == WorkbenchRowComposition.table) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(width: identityWidth, child: name),
-          SizedBox(width: columnGap),
-          columns,
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ?name,
-        if (targets.isNotEmpty) ...[
-          if (name != null) SizedBox(height: lineGap),
-          Padding(
-            padding: EdgeInsets.only(left: columnsIndent),
-            child: columns,
           ),
         ],
       ],
@@ -252,7 +340,11 @@ class const WorkbenchRowLayout({
       children: [
         for (final (index, cell) in cells.indexed) ...[
           if (index > 0) SizedBox(height: cellGap),
-          SizedBox(width: widthOf(column), height: actionHeight, child: cell),
+          SizedBox(
+            width: _cellWidth(column),
+            height: actionHeight,
+            child: cell,
+          ),
         ],
       ],
     );
@@ -274,7 +366,8 @@ class const WorkbenchRowLayout({
       other.identityWidth == identityWidth &&
       other.cellHeight == cellHeight &&
       other.minimumTargetSize == minimumTargetSize &&
-      other.cardIndent == cardIndent &&
+      other.groupIndent == groupIndent &&
+      other.iconCells == iconCells &&
       mapEquals(other.columnWidths, columnWidths);
 
   @override
@@ -284,7 +377,8 @@ class const WorkbenchRowLayout({
     identityWidth,
     cellHeight,
     minimumTargetSize,
-    cardIndent,
+    groupIndent,
+    iconCells,
     Object.hashAll(columnWidths.entries.map((entry) => entry.value)),
   );
 }

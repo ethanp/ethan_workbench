@@ -4,6 +4,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
+import 'project_app_icon_tile.dart';
 import 'workbench_project.dart';
 import 'workbench_repo_group.dart';
 import 'workbench_row_deploy_column.dart';
@@ -45,14 +46,13 @@ class const ProjectWorkbenchRow({
     final WorkbenchRepoGroupGuide? guide = repoGroupGuide;
     final supported = platforms.where(project.supports).toList();
     final Widget row = layout.arrange(
-      identity: guide == null
-          ? WorkbenchRowIdentity(project: project)
-          : Padding(
-              padding: EdgeInsets.only(
-                left: WorkbenchRepoGroup.appIndent(layout.cellHeight),
-              ),
-              child: WorkbenchRowIdentity(project: project),
-            ),
+      icon: ProjectAppIconTile(
+        iconPngBytes: project.iconPngBytes,
+        size: layout.appIconSize,
+      ),
+      iconEdge: layout.appIconSize,
+      indent: guide == null ? 0 : layout.groupIndent,
+      identity: WorkbenchRowIdentity(project: project),
       cells: {
         if (supported.isNotEmpty) ...{
           WorkbenchColumn.deploy: WorkbenchRowDeployColumn(

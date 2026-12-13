@@ -24,6 +24,7 @@ Usage: workbench <command>
   projects
   deploy <projectId> [projectId ...] [--ios|--macos] [--force] [--wait]
   job [jobId]
+  cancel [jobId]
   runs
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
@@ -79,6 +80,8 @@ Usage: workbench <command>
         await deployCommands.deploy(rest);
       case 'job':
         await deployCommands.showJob(rest.firstOrNull);
+      case 'cancel':
+        await deployCommands.cancel(rest.firstOrNull);
       case 'runs':
         await localRunCommands.listRuns();
       case 'run':

@@ -182,6 +182,18 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       run: (arguments, writeLine) =>
           _deployCommands(writeLine).showJob(arguments['jobId'] as String?),
     ),
+    McpTool(
+      name: 'deploy_cancel',
+      description:
+          'Stop the active deploy, or remove a waiting job from the queue '
+          'when jobId is given. The next waiting deploy still starts.',
+      properties: {
+        'jobId': {'type': 'string'},
+      },
+      required: [],
+      run: (arguments, writeLine) =>
+          _deployCommands(writeLine).cancel(arguments['jobId'] as String?),
+    ),
     _tool('daemon_status', 'Whether the workbench daemon is running.', (
       arguments,
       writeLine,
