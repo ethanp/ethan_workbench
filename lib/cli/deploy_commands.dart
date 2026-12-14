@@ -127,17 +127,13 @@ class DeployCommands({
       writeLine('cancelled the active deploy');
       return;
     }
-    final response = await daemonClient.get('/jobs/$jobId');
-    final status = (jsonDecode(response.body) as Map<String, dynamic>)['status'];
-    switch (status) {
-      case 'waiting':
-        await daemonClient.delete('/deploy/queue/$jobId');
-        writeLine('removed $jobId from the queue');
-      case 'queued' || 'running':
-        await daemonClient.delete('/jobs/active');
-        writeLine('cancelled $jobId');
-      default:
-        throw CommandFailure('Job $jobId already $status');
+    final encodedId = Uri.encodeComponent(jobId);
+    final response = await daemonClient.delete('/jobs/$encodedId/cancel');
+    final result = jsonDecode(response.body) as Map<String, dynamic>;
+    if (result['removedFromQueue'] == true) {
+      writeLine('removed $jobId from the queue');
+    } else {
+      writeLine('cancelled $jobId');
     }
   }
 

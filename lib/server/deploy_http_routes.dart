@@ -35,6 +35,7 @@ class DeployHttpRoutes({
       ..delete('/jobs/active', _cancelOngoingDeploy)
       ..get('/jobs/events', _streamJobEvents)
       ..get('/jobs/<jobId>', _getJob)
+      ..delete('/jobs/<jobId>/cancel', _cancelJob)
       ..get('/jobs/<jobId>/log', _streamLog);
   }
 
@@ -162,6 +163,16 @@ class DeployHttpRoutes({
       return jsonError('No active job', status: 404);
     }
     return jsonOk({'ok': true});
+  }
+
+  Future<Response> _cancelJob(Request request, String jobId) async {
+    if (deployPipeline.cancelWaiting(jobId)) {
+      return jsonOk({'ok': true, 'removedFromQueue': true});
+    }
+    if (await deployPipeline.cancelOngoing(expectedJobId: jobId)) {
+      return jsonOk({'ok': true, 'removedFromQueue': false});
+    }
+    return jsonError('Job $jobId is not waiting or active', status: 404);
   }
 
   Future<Response> _activeJob(Request request) async {
