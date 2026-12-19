@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import '../build/build_requester.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_controls.dart';
@@ -156,7 +157,13 @@ class LocalRunHttpRoutes({
         );
       }
       final controls = localRunRegistry.controlsFor(target.runKey);
-      await controls.start(project, device: target.device);
+      await controls.start(
+        project,
+        device: target.device,
+        requestedBy: BuildRequester.fromHeader(
+          request.headers[BuildRequester.headerName],
+        ),
+      );
       return jsonOk(controls.state.toJson());
     } on FormatException catch (error) {
       return jsonError(error.message, status: 400);
@@ -178,7 +185,14 @@ class LocalRunHttpRoutes({
   }
 
   Future<Response> _rebuildLocalRun(Request request) async {
-    return _invokeLocalRunCommand(request, (controls) => controls.rebuild());
+    return _invokeLocalRunCommand(
+      request,
+      (controls) => controls.rebuild(
+        requestedBy: BuildRequester.fromHeader(
+          request.headers[BuildRequester.headerName],
+        ),
+      ),
+    );
   }
 
   Future<Response> _setLocalRunInfoLogs(Request request) async {

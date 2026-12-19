@@ -1,5 +1,5 @@
 import '../commit/uncommitted_changes_cache.dart';
-import '../line_age/flutter_git_repos.dart';
+import '../line_age/line_age_analyzer.dart';
 import '../line_age/line_age_cache.dart';
 
 /// Line age and uncommitted-change caches for the projects homescreen.
@@ -13,11 +13,14 @@ class HomescreenSourceCache({required final void Function() onChanged}) {
     await UncommittedChangesCache.instance.refreshAll(projectPaths);
   }
 
-  Future<void> blameDistinctGitRoots({
-    required List<String> flutterRoots,
-  }) async {
-    final analyzePaths = FlutterGitRepos(flutterRoots: flutterRoots).gitRoots;
-    await Future.wait(analyzePaths.map(_analyzeOrCachedOneGitRoot));
+  /// Blames each git repo holding one of [projectPaths] once, so every
+  /// listed project (Flutter apps and workspace repos alike) gets a line age.
+  Future<void> blameDistinctGitRoots(Iterable<String> projectPaths) async {
+    final Set<String> gitRoots = projectPaths
+        .map(LineAgeAnalyzer.findGitRoot)
+        .nonNulls
+        .toSet();
+    await Future.wait(gitRoots.map(_analyzeOrCachedOneGitRoot));
     onChanged();
   }
 

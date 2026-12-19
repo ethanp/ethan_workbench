@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../build/build_requester.dart';
 import 'deploy.dart';
 import 'deploy_checklist.dart';
 import 'deploy_platform.dart';
@@ -55,6 +56,10 @@ class const DeployJob({
   final DateTime? finishedAt,
   final int? exitCode,
   final List<DeployChecklistItem> checklist = const [],
+
+  /// Who asked for this deploy; named in build lock listings while it waits
+  /// for or holds the project's build lock.
+  final String requestedBy = BuildRequester.unknownClient,
 }) {
   /// Timestamp + short hex suffix, unique enough for local deploy runs.
   static String newId() {
@@ -95,6 +100,7 @@ class const DeployJob({
               (item) =>
                   DeployChecklistItem.fromJson(item as Map<String, dynamic>),
             ),
+      requestedBy: BuildRequester.fromHeader(json['requestedBy'] as String?),
     );
   }
 
@@ -112,6 +118,7 @@ class const DeployJob({
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'checklist': checklist.map((item) => item.toJson()).toList(),
+    'requestedBy': requestedBy,
   };
 
   DeployJob copyWith({
@@ -136,6 +143,7 @@ class const DeployJob({
       finishedAt: finishedAt ?? this.finishedAt,
       exitCode: exitCode ?? this.exitCode,
       checklist: checklist ?? this.checklist,
+      requestedBy: requestedBy,
     );
   }
 

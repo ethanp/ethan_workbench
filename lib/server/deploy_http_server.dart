@@ -5,8 +5,10 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
+import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/local_run_registry.dart';
+import 'build_lock_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
 import 'deploy_http_routes.dart';
 import 'json_http.dart';
@@ -21,6 +23,7 @@ class DeployHttpServer({
   required final ServerConfig config,
   required final DeployPipeline deployPipeline,
   required final LocalRunRegistry localRunRegistry,
+  required final BuildLocks buildLocks,
   required final DaemonRestartAfterQueue restartAfterQueue,
 }) {
   HttpServer? _httpServer;
@@ -38,6 +41,7 @@ class DeployHttpServer({
       localRunRegistry: localRunRegistry,
       deployPipeline: deployPipeline,
     ).mount(router);
+    BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
 
     return Pipeline()
         .addMiddleware(quietRequestLog())

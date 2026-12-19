@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import '../build/build_requester.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
@@ -77,6 +78,9 @@ class DeployHttpRoutes({
       final job = await deployPipeline.startDeploy(
         projectId: projectId,
         deploy: deploy,
+        requestedBy: BuildRequester.fromHeader(
+          request.headers[BuildRequester.headerName],
+        ),
       );
       return jsonOk(job.toJson());
     } on DeployAlreadyQueued catch (error) {

@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:workbench/build/build_lock_key.dart';
+import 'package:workbench/build/build_locks.dart';
 import 'package:workbench/deploy/deploy_errors.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_pipeline.dart';
@@ -57,6 +59,7 @@ void main() {
   late _ControllableScriptRunner scriptRunner;
   late Map<String, WorkbenchProject> projects;
   late DeployPipeline pipeline;
+  late BuildLocks buildLocks;
 
   setUp(() {
     scriptRunner = _ControllableScriptRunner();
@@ -65,10 +68,12 @@ void main() {
       'b': _project('b', name: 'beta'),
       'c': _project('c', name: 'gamma'),
     };
+    buildLocks = BuildLocks();
     pipeline = DeployPipeline(
       flutterRoots: const [],
       deployRbPath: '/tmp/deploy.rb',
       scriptRunner: scriptRunner,
+      buildLocks: buildLocks,
       resolveProject: (id) async => projects[id],
       deployScriptExists: () async => true,
     );
@@ -95,6 +100,96 @@ void main() {
     expect(second.status, DeployJobStatus.waiting);
     expect(pipeline.waitingQueue, hasLength(1));
     expect(pipeline.waitingQueue.single.projectId, 'b');
+  });
+
+  group('build lock', () {
+    const projectAMacos = BuildLockKey(
+      projectId: 'a',
+      platform: DeployPlatform.macos,
+    );
+
+    test('a deploy waits while a local run builds the same project', () async {
+      final localRunBuild = buildLocks.request(
+        key: projectAMacos,
+        purpose: BuildPurpose.localRun,
+        requestedBy: 'Claude session local_aaa (MCP)',
+      );
+
+      await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+        requestedBy: 'Workbench app',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scriptRunner.startedCount, 0);
+      expect(pipeline.activeJob?.status, DeployJobStatus.queued);
+      expect(pipeline.activeJob?.log, contains('Claude session local_aaa'));
+      expect(
+        buildLocks.statuses.single.waiting.single.requestedBy,
+        'Workbench app',
+      );
+
+      localRunBuild.release();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scriptRunner.startedCount, 1);
+      expect(pipeline.activeJob?.status, DeployJobStatus.running);
+    });
+
+    test('a deploy for another platform does not wait', () async {
+      buildLocks.request(
+        key: projectAMacos,
+        purpose: BuildPurpose.localRun,
+        requestedBy: 'someone',
+      );
+
+      await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.ios),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scriptRunner.startedCount, 1);
+    });
+
+    test('a running deploy holds the lock until it finishes', () async {
+      await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+        requestedBy: 'workbench CLI',
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(buildLocks.statuses.single.holder.requestedBy, 'workbench CLI');
+
+      scriptRunner.completeLatest();
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(buildLocks.statuses, isEmpty);
+    });
+
+    test('cancelling a deploy that waits never runs it', () async {
+      final localRunBuild = buildLocks.request(
+        key: projectAMacos,
+        purpose: BuildPurpose.localRun,
+        requestedBy: 'someone',
+      );
+      await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      await pipeline.cancelOngoing();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(scriptRunner.startedCount, 0);
+      expect(pipeline.activeJob?.status, DeployJobStatus.failed);
+      expect(buildLocks.statuses.single.holder, localRunBuild);
+      expect(buildLocks.statuses.single.waiting, isEmpty);
+    });
   });
 
   test('finish promotes next waiting job', () async {

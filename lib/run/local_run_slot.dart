@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import '../build/build_lock_key.dart';
+import '../build/build_locks.dart';
+import '../build/build_requester.dart';
 import '../projects/workbench_project.dart';
 import 'flutter_run_device.dart';
 import 'local_flutter_run.dart';
@@ -21,9 +24,11 @@ import 'running_app_vm.dart';
 /// hot-restart reclaim in [LocalRunReclaimer].
 class LocalRunSlot({
   required final LocalRunKey _runKey,
+  required final BuildLocks _buildLocks,
   LocalRunPersistence? persistence,
 }) implements LocalRunControls {
   this {
+    _runProgress.changes.listen(_releaseBuildLockOnceBuilt);
     _flutterRunBinding = LocalFlutterRunBinding();
     _checkpoint = LocalRunCheckpoint(
       runKey: _runKey,
@@ -62,6 +67,7 @@ class LocalRunSlot({
   late final LocalRunConsole _console;
   late final LocalRunReclaimer _reclaimer;
   bool _disposed = false;
+  BuildClaim? _buildClaim;
   RunningAppVm? _infoLogsVm;
   StreamSubscription<String>? _infoLogsSubscription;
 
@@ -79,6 +85,7 @@ class LocalRunSlot({
   Future<void> start(
     WorkbenchProject project, {
     required FlutterRunDevice device,
+    String requestedBy = BuildRequester.workbenchApp,
   }) async {
     if (_disposed) return;
     if (_runProgress.current.status == LocalRunStatus.starting ||
@@ -110,6 +117,7 @@ class LocalRunSlot({
     );
 
     try {
+      if (!await _waitForBuildLock(project, device, requestedBy)) return;
       if (device.prepareDeviceId != null) {
         _runProgress.appendLog('Preparing ${device.label}…\n');
       }
@@ -163,22 +171,27 @@ class LocalRunSlot({
 
   /// Once the restart banner prints, kills isolates the old run left behind
   /// (PowerSync's sync isolate survives a hot restart and keeps working).
+  ///
+  /// A log shorter than it was at the restart means the run was cleared for a
+  /// rebuild or a new start, which replaces the process, so there is nothing
+  /// left to clean up.
   Future<void> _killIsolatesLeftFromBeforeRestart(
     int logLengthBeforeRestart,
   ) async {
     final String? vmServiceUri = _flutterRunBinding.vmServiceUri;
     if (vmServiceUri == null) return;
     try {
-      await _runProgress.changes
+      final LocalRunState bannerOrClearedRun = await _runProgress.changes
           .firstWhere(
             (runState) =>
-                runState.log.indexOf(
+                runState.log.length < logLengthBeforeRestart ||
+                runState.log.contains(
                   'Restarted application in',
                   logLengthBeforeRestart,
-                ) >=
-                0,
+                ),
           )
           .timeout(const Duration(minutes: 1));
+      if (bannerOrClearedRun.log.length < logLengthBeforeRestart) return;
       final runningAppVm = await RunningAppVm.connect(vmServiceUri);
       try {
         final List<String> killedNames = await runningAppVm
@@ -273,8 +286,45 @@ class LocalRunSlot({
     await runningAppVm?.dispose();
   }
 
+  /// Takes the project's build lock for this run, waiting its turn while
+  /// another build holds it. False when the run was stopped while waiting.
+  Future<bool> _waitForBuildLock(
+    WorkbenchProject project,
+    FlutterRunDevice device,
+    String requestedBy,
+  ) async {
+    final BuildClaim buildClaim = _buildLocks.request(
+      key: BuildLockKey(
+        projectId: project.projectId,
+        platform: device.platform,
+      ),
+      purpose: BuildPurpose.localRun,
+      requestedBy: requestedBy,
+    );
+    _buildClaim = buildClaim;
+    final bool mustWait = !buildClaim.isHeld;
+    if (mustWait) _runProgress.appendLog(_buildLocks.waitingNotice(buildClaim));
+    final bool gotLock = await buildClaim.waitUntilHeld();
+    if (!gotLock || _disposed) return false;
+    if (mustWait) _runProgress.appendLog('Build lock acquired.\n');
+    return true;
+  }
+
+  /// A run holds the build lock only while it builds: from start until the
+  /// app is up, or until the run ends first. Hot reload and restart do not
+  /// build, so they never take it.
+  void _releaseBuildLockOnceBuilt(LocalRunState runState) {
+    final BuildClaim? buildClaim = _buildClaim;
+    if (buildClaim == null) return;
+    if (!runState.isDoneBuilding) return;
+    buildClaim.release();
+    _buildClaim = null;
+  }
+
   @override
-  Future<void> rebuild() async {
+  Future<void> rebuild({
+    String requestedBy = BuildRequester.workbenchApp,
+  }) async {
     _console.clearFlutterException();
     final projectId = _runProgress.current.projectId;
     final projectName = _runProgress.current.projectName;
@@ -311,6 +361,7 @@ class LocalRunSlot({
           platforms: const {},
         ),
         device: device,
+        requestedBy: requestedBy,
       );
     } catch (error) {
       _runProgress.appendLog('Rebuild failed: $error\n');
@@ -392,6 +443,7 @@ class LocalRunSlot({
   /// Detach without killing the app so a workbench hot restart can reclaim.
   Future<void> dispose() async {
     _disposed = true;
+    _buildClaim?.release();
     await _stopInfoLogs();
     _flutterRunBinding.invalidate();
     _reclaimer.cancelLiveness();

@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../build/build_requester.dart';
+import 'build_lock_commands.dart';
 import 'daemon_launch_agent.dart';
 import 'daemon_lifecycle.dart';
 import 'deploy_commands.dart';
@@ -53,6 +55,10 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       WorkbenchDaemonClient(
         workbenchPackage: WorkbenchPackage.locate(),
         httpClient: http.Client(),
+        requestedBy: BuildRequester.forProcess(
+          entryPoint: 'MCP',
+          environment: Platform.environment,
+        ),
       ),
     );
   }
@@ -64,6 +70,18 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     ) async {
       await _localRuns(writeLine).listRuns();
     }),
+    _tool(
+      'builds',
+      'Who holds each build lock and who is waiting for it. A deploy or a '
+          'local run build holds its project and platform\'s lock, so a start '
+          'or deploy waits while another session builds the same project.',
+      (arguments, writeLine) async {
+        await BuildLockCommands(
+          daemonClient: daemonClient,
+          writeLine: writeLine,
+        ).listBuildLocks();
+      },
+    ),
     _runTool('run_status', 'Status of one local run (idle when none).', [
       'status',
     ]),

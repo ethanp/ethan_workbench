@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../build/build_requester.dart';
 import '../server/server_endpoint.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
@@ -143,7 +144,10 @@ class DeployServerClient({
   }
 
   Map<String, String> get _headers {
-    final headers = <String, String>{'Content-Type': 'application/json'};
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      BuildRequester.headerName: BuildRequester.iphoneApp,
+    };
     final token = _bearerToken;
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';

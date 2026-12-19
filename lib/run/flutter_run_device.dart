@@ -1,3 +1,4 @@
+import '../deploy/deploy_platform.dart';
 import 'connected_iphone.dart';
 import 'me_sim_iphone_simulator.dart';
 
@@ -11,6 +12,10 @@ class const FlutterRunDevice._({
 
   /// The device's name in the RUN column (`Mac`, `Simulator`, `iPhone`).
   required final String runColumnName,
+
+  /// Which platform build directory this device builds into. The iPhone and
+  /// the Simulator both build [DeployPlatform.ios].
+  required final DeployPlatform platform,
 
   /// Argument for `flutter run -d` when [prepareDeviceId] is null.
   required final String flutterDeviceId,
@@ -26,6 +31,7 @@ class const FlutterRunDevice._({
     key: 'macos',
     label: 'macOS',
     runColumnName: 'Mac',
+    platform: DeployPlatform.macos,
     flutterDeviceId: 'macos',
   );
 
@@ -33,6 +39,7 @@ class const FlutterRunDevice._({
     key: MeSimIphoneSimulator.simulatorName,
     label: MeSimIphoneSimulator.simulatorName,
     runColumnName: 'Simulator',
+    platform: DeployPlatform.ios,
     flutterDeviceId: MeSimIphoneSimulator.simulatorName,
     vmServiceIsForwarded: true,
     prepareDeviceId: MeSimIphoneSimulator.ensureBootedDeviceId,
@@ -42,6 +49,7 @@ class const FlutterRunDevice._({
     key: 'iphone',
     label: 'iPhone',
     runColumnName: 'iPhone',
+    platform: DeployPlatform.ios,
     flutterDeviceId: 'iphone',
     vmServiceIsForwarded: true,
     prepareDeviceId: ConnectedIphone.deviceId,

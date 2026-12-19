@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../build/build_lock_key.dart';
+import '../build/build_locks.dart';
 import '../projects/workbench_project.dart';
 import '../run/os_process_tree.dart';
 import 'active_deploy_completion.dart';
@@ -23,6 +25,7 @@ class ActiveDeploySlot({
   required final DeployWaitQueue _waitQueue,
   required final void Function(DeployJob job) onJobUpdated,
   required final Future<void> Function() onPromoteNext,
+  required final BuildLocks _buildLocks,
   final DeploySessionPersistence? _persistence,
   final Future<bool> Function(int pid)? _isPidAlive,
 }) {
@@ -34,6 +37,7 @@ class ActiveDeploySlot({
     onPromoteNext: onPromoteNext,
   );
 
+  BuildClaim? _buildClaim;
   int? _pid;
   String? _projectPath;
   bool _cancelRequested = false;
@@ -69,6 +73,10 @@ class ActiveDeploySlot({
 
   Future<void> _runUntilExit(DeployJob job, WorkbenchProject project) async {
     _projectPath = project.path;
+    if (!await _waitForBuildLock(job)) {
+      await _finishCancelled(project.path);
+      return;
+    }
     final startedAt = DateTime.now();
     _console.updateStatusWithoutNewLog(
       job.copyWith(
@@ -100,6 +108,23 @@ class ActiveDeploySlot({
       exitCodePath: exitCodePath,
       logPath: logPath,
     );
+  }
+
+  /// Takes the project's build lock for [job], held until the deploy ends.
+  /// The job stays queued while another build holds it. False when the
+  /// deploy was cancelled while waiting.
+  Future<bool> _waitForBuildLock(DeployJob job) async {
+    final BuildClaim buildClaim = _buildLocks.request(
+      key: BuildLockKey(projectId: job.projectId, platform: job.platform),
+      purpose: BuildPurpose.deploy,
+      requestedBy: job.requestedBy,
+    );
+    _buildClaim = buildClaim;
+    if (buildClaim.isHeld) return true;
+    _console.append(_buildLocks.waitingNotice(buildClaim));
+    final bool gotLock = await buildClaim.waitUntilHeld();
+    if (gotLock) _console.append('Build lock acquired.\n');
+    return gotLock;
   }
 
   Future<void> _runScript({
@@ -170,6 +195,11 @@ class ActiveDeploySlot({
     _exitCodePath = exitCodePath;
     _logPath = logPath;
     _pid = pid;
+    _buildClaim = _buildLocks.request(
+      key: BuildLockKey(projectId: job.projectId, platform: job.platform),
+      purpose: BuildPurpose.deploy,
+      requestedBy: job.requestedBy,
+    );
 
     final mergedLog = await _logMergedFromDisk(job.log, logPath);
     final reclaimed = job.copyWith(
@@ -244,6 +274,8 @@ class ActiveDeploySlot({
   }
 
   Future<void> clearSession() async {
+    _buildClaim?.release();
+    _buildClaim = null;
     _pidWatch.cancel();
     await _stopLogFollow();
     final exitCodePath = _exitCodePath;
@@ -264,6 +296,8 @@ class ActiveDeploySlot({
     final jobId = job?.jobId;
     final settled = _runSettled;
     _cancelRequested = true;
+    final BuildClaim? buildClaim = _buildClaim;
+    if (buildClaim != null && !buildClaim.isHeld) buildClaim.release();
     final cancelRun = _cancelOngoing;
     if (cancelRun != null) {
       await cancelRun();
@@ -315,6 +349,7 @@ class ActiveDeploySlot({
   }
 
   Future<void> dispose() async {
+    _buildClaim?.release();
     _pidWatch.cancel();
     await _stopLogFollow();
   }

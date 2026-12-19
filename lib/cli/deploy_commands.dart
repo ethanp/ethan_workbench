@@ -128,7 +128,8 @@ class DeployCommands({
       return;
     }
     final response = await daemonClient.get('/jobs/$jobId');
-    final status = (jsonDecode(response.body) as Map<String, dynamic>)['status'];
+    final status =
+        (jsonDecode(response.body) as Map<String, dynamic>)['status'];
     switch (status) {
       case 'waiting':
         await daemonClient.delete('/deploy/queue/$jobId');

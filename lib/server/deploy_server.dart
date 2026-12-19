@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:shelf/shelf.dart';
 
 import 'daemon_restart_after_queue.dart';
+import '../build/build_locks.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
@@ -28,6 +29,7 @@ class DeployServer({
       flutterRoots: _config.flutterRoots,
       deployRbPath: _config.deployRbPath,
       persistence: DeploySessionPersistence(),
+      buildLocks: _buildLocks,
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
@@ -35,16 +37,18 @@ class DeployServer({
       restartDaemon: _exitAfterHttpResponse,
     );
     _restartAfterQueue = restartAfterQueue;
-    _localRunRegistry = MacLocalRunRegistry();
+    _localRunRegistry = MacLocalRunRegistry(buildLocks: _buildLocks);
     _httpServer = DeployHttpServer(
       config: _config,
       deployPipeline: _deployPipeline,
       localRunRegistry: _localRunRegistry,
+      buildLocks: _buildLocks,
       restartAfterQueue: restartAfterQueue,
     );
   }
 
   final ServerConfig _config = config ?? ServerConfig();
+  final BuildLocks _buildLocks = BuildLocks();
   DaemonRestartAfterQueue? _restartAfterQueue;
   late final DeployPipeline _deployPipeline;
   late final DeployHttpServer _httpServer;
@@ -56,6 +60,7 @@ class DeployServer({
   Stream<DeployJob> get jobUpdates => _deployPipeline.jobUpdates;
   Stream<List<DeployJob>> get queueUpdates => _deployPipeline.queueUpdates;
   LocalRunRegistry get localRunRegistry => _localRunRegistry;
+  BuildLocks get buildLocks => _buildLocks;
   bool get isRunning => _httpServer.isRunning;
   int? get boundPort => _httpServer.boundPort;
 

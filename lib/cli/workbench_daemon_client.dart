@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import '../build/build_requester.dart';
 import 'workbench_package.dart';
 
 /// A command that did not succeed. The message is for the user (the CLI
@@ -19,6 +20,9 @@ class const CommandFailure(final String message, {final int exitCode = 1})
 class WorkbenchDaemonClient({
   required final WorkbenchPackage workbenchPackage,
   required final http.Client httpClient,
+
+  /// How build lock listings name this process; see [BuildRequester].
+  final String requestedBy = BuildRequester.unknownClient,
 }) {
   static const daemonDownHint =
       'Workbench daemon is not running. Start it with:\n'
@@ -33,6 +37,7 @@ class WorkbenchDaemonClient({
     final password = workbenchPackage.env('SERVER_PASSWORD') ?? '';
     return {
       'Content-Type': 'application/json',
+      BuildRequester.headerName: requestedBy,
       if (password.isNotEmpty) 'Authorization': 'Bearer $password',
     };
   }

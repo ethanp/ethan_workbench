@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../build/build_locks.dart';
 import 'local_run_controls.dart';
 import 'local_run_key.dart';
 import 'local_run_persistence.dart';
@@ -19,8 +20,10 @@ abstract class LocalRunRegistry() {
 }
 
 /// Mac companion: one [LocalRunSlot] per [LocalRunKey].
-class MacLocalRunRegistry({LocalRunPersistence? persistence})
-    implements LocalRunRegistry {
+class MacLocalRunRegistry({
+  required final BuildLocks _buildLocks,
+  LocalRunPersistence? persistence,
+}) implements LocalRunRegistry {
   final LocalRunPersistence _persistence = persistence ?? LocalRunPersistence();
   final Map<LocalRunKey, LocalRunSlot> _slots = {};
   final Map<LocalRunKey, StreamSubscription<LocalRunState>> _subscriptions = {};
@@ -51,7 +54,11 @@ class MacLocalRunRegistry({LocalRunPersistence? persistence})
   LocalRunSlot _slotFor(LocalRunKey runKey) {
     final existingSlot = _slots[runKey];
     if (existingSlot != null) return existingSlot;
-    final slot = LocalRunSlot(runKey: runKey, persistence: _persistence);
+    final slot = LocalRunSlot(
+      runKey: runKey,
+      buildLocks: _buildLocks,
+      persistence: _persistence,
+    );
     _slots[runKey] = slot;
     _subscriptions[runKey] = slot.updates.listen((state) {
       final previousChrome = _rowChrome[runKey];

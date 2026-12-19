@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:workbench/cli/build_lock_commands.dart';
 import 'package:workbench/cli/daemon_launch_agent.dart';
 import 'package:workbench/cli/deploy_commands.dart';
 import 'package:workbench/cli/local_run_commands.dart';
@@ -218,6 +219,80 @@ void main() {
         'DELETE /jobs/active',
         'GET /jobs/done-1',
       ]);
+    });
+  });
+
+  group('builds', () {
+    test('names the holder and each waiter', () async {
+      final lines = <String>[];
+      final now = DateTime.now();
+      final buildLockCommands = BuildLockCommands(
+        writeLine: lines.add,
+        daemonClient: _daemonClient(
+          workbenchPackage,
+          (_) => http.Response(
+            jsonEncode({
+              'buildLocks': [
+                {
+                  'label': 'workouts macOS',
+                  'holder': {
+                    'description': 'deploy for Claude session local_aaa (MCP)',
+                    'heldSince': now
+                        .subtract(const Duration(seconds: 75))
+                        .toIso8601String(),
+                  },
+                  'waiting': [
+                    {
+                      'description': 'local run for Workbench app',
+                      'requestedAt': now
+                          .subtract(const Duration(seconds: 5))
+                          .toIso8601String(),
+                    },
+                  ],
+                },
+              ],
+            }),
+            200,
+          ),
+        ),
+      );
+
+      await buildLockCommands.listBuildLocks();
+
+      expect(lines, [
+        'workouts macOS: held by deploy for Claude session local_aaa (MCP) '
+            'for 1:15',
+        '  waiting: local run for Workbench app for 0:05',
+      ]);
+    });
+
+    test('says when no build lock is held', () async {
+      final lines = <String>[];
+      await BuildLockCommands(
+        writeLine: lines.add,
+        daemonClient: _daemonClient(
+          workbenchPackage,
+          (_) => http.Response(jsonEncode({'buildLocks': []}), 200),
+        ),
+      ).listBuildLocks();
+
+      expect(lines, ['no build locks held']);
+    });
+
+    test('every request names who is asking', () async {
+      String? requester;
+      final daemonClient = WorkbenchDaemonClient(
+        workbenchPackage: workbenchPackage,
+        requestedBy: 'Claude session local_aaa (CLI)',
+        httpClient: MockClient((request) async {
+          requester = request.headers['X-Workbench-Requester'];
+          return http.Response(jsonEncode({'runs': []}), 200);
+        }),
+      );
+
+      await daemonClient.get('/runs');
+
+      expect(requester, 'Claude session local_aaa (CLI)');
     });
   });
 }

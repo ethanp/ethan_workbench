@@ -219,7 +219,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         widget.trigger.showLineAgeAnalysis) {
       unawaited(
         _sourceCache.blameDistinctGitRoots(
-          flutterRoots: widget.trigger.flutterRoots,
+          _catalog.projects.map((project) => project.path),
         ),
       );
     }

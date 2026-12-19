@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../build/build_requester.dart';
 import '../phone/deploy_http_client.dart';
 import '../projects/workbench_project.dart';
 import 'flutter_run_device.dart';
@@ -227,6 +228,7 @@ class RemoteLocalRunSlot({
   Future<void> start(
     WorkbenchProject project, {
     required FlutterRunDevice device,
+    String requestedBy = BuildRequester.workbenchApp,
   }) async {
     final runState = await remoteRunRegistry.server.startLocalRun(
       projectId: project.projectId,
@@ -263,7 +265,9 @@ class RemoteLocalRunSlot({
   }
 
   @override
-  Future<void> rebuild() async {
+  Future<void> rebuild({
+    String requestedBy = BuildRequester.workbenchApp,
+  }) async {
     final runState = await remoteRunRegistry.server.rebuildLocalRun(
       projectId: runKey.projectId,
       deviceKey: runKey.deviceKey,

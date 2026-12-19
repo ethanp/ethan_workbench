@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
 import 'package:workbench/projects/workbench_project_list.dart';
@@ -611,6 +612,7 @@ class _StubLocalRunControls(var LocalRunState _state)
   Future<void> start(
     WorkbenchProject project, {
     required FlutterRunDevice device,
+    String requestedBy = BuildRequester.workbenchApp,
   }) async {
     startCount += 1;
     _state = LocalRunState(
@@ -637,7 +639,9 @@ class _StubLocalRunControls(var LocalRunState _state)
   Future<void> restart() async {}
 
   @override
-  Future<void> rebuild() async {}
+  Future<void> rebuild({
+    String requestedBy = BuildRequester.workbenchApp,
+  }) async {}
 
   @override
   Future<void> setInfoLogs(bool enabled) async {}

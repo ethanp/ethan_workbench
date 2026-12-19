@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -272,14 +273,24 @@ class SampleCheckouts(final Directory flutterRoot) {
 
   /// Decodes every app icon so a golden shows them on its first frame.
   Future<void> precacheIcons(WidgetTester tester) async {
-    final icons = find.descendant(of: find.byType(ProjectAppIconTile), matching: find.byType(Image));
-    final providers = tester.widgetList<Image>(icons).map((widget) => widget.image).toSet();
+    final icons = find.descendant(
+      of: find.byType(ProjectAppIconTile),
+      matching: find.byType(Image),
+    );
+    final providers = tester
+        .widgetList<Image>(icons)
+        .map((widget) => widget.image)
+        .toSet();
     final BuildContext context = tester.element(find.byType(Navigator).first);
-    await tester.runAsync(() => Future.wait([
-      for (final provider in providers) precacheImage(provider, context),
-    ]));
+    await tester.runAsync(
+      () => Future.wait([
+        for (final provider in providers) precacheImage(provider, context),
+      ]),
+    );
     await tester.pump();
-    final decoded = tester.widgetList<RawImage>(find.descendant(of: icons, matching: find.byType(RawImage)));
+    final decoded = tester.widgetList<RawImage>(
+      find.descendant(of: icons, matching: find.byType(RawImage)),
+    );
     expect(decoded, isNotEmpty);
     expect(decoded.every((image) => image.image != null), isTrue);
   }
@@ -522,6 +533,7 @@ class StubLocalRunControls(final LocalRunState _state)
   Future<void> start(
     WorkbenchProject project, {
     required FlutterRunDevice device,
+    String requestedBy = BuildRequester.workbenchApp,
   }) async {}
 
   @override
@@ -534,7 +546,9 @@ class StubLocalRunControls(final LocalRunState _state)
   Future<void> restart() async {}
 
   @override
-  Future<void> rebuild() async {}
+  Future<void> rebuild({
+    String requestedBy = BuildRequester.workbenchApp,
+  }) async {}
 
   @override
   Future<void> setInfoLogs(bool enabled) async {}

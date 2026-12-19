@@ -56,6 +56,15 @@ class const LocalRunState({
     readyForKeyCommands: false,
   );
 
+  /// The app is up, or the run ended before it came up. From then on the run
+  /// no longer writes the project's build directory: hot reload and restart
+  /// do not build. A run that is stopping is still tearing its build down.
+  bool get isDoneBuilding =>
+      readyForKeyCommands ||
+      status == LocalRunStatus.exited ||
+      status == LocalRunStatus.failed ||
+      status == LocalRunStatus.idle;
+
   LocalRunKey? get runKey {
     final projectId = this.projectId;
     final deviceKey = this.deviceKey;

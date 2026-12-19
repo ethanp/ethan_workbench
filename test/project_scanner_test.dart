@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
+
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_scanner.dart';
 import 'package:workbench/projects/workbench_project.dart';
@@ -22,18 +24,63 @@ class _PubspecProjectTree(final Directory root) {
 }
 
 void main() {
+  late Directory workspace;
   late Directory flutterRoot;
   late _PubspecProjectTree projectTree;
 
   setUp(() async {
-    flutterRoot = await Directory.systemTemp.createTemp(
+    workspace = await Directory.systemTemp.createTemp(
       'workbench_project_scanner_',
     );
+    flutterRoot = await Directory(path.join(workspace.path, 'Flutter'))
+        .create();
     projectTree = _PubspecProjectTree(flutterRoot);
   });
 
   tearDown(() async {
-    await flutterRoot.delete(recursive: true);
+    await workspace.delete(recursive: true);
+  });
+
+  test('git repos beside the Flutter root are source-only projects', () async {
+    await projectTree.addProject(
+      'health',
+      platforms: const {DeployPlatform.ios},
+    );
+    for (final repoName in ['infra', 'agent-rules', '.hidden_repo']) {
+      await Directory(path.join(workspace.path, repoName, '.git'))
+          .create(recursive: true);
+    }
+    final repoWithPubspec = Directory(path.join(workspace.path, 'tools'));
+    await Directory(path.join(repoWithPubspec.path, 'ios'))
+        .create(recursive: true);
+    await File(path.join(repoWithPubspec.path, 'pubspec.yaml'))
+        .writeAsString('name: tools\n');
+    await File(path.join(repoWithPubspec.path, '.git'))
+        .writeAsString('gitdir: elsewhere\n');
+    await Directory(path.join(workspace.path, 'plans')).create();
+
+    final projects = await ProjectCatalog(
+      flutterRoots: [flutterRoot.path],
+      macBackupsRoot: path.join(workspace.path, 'no_backups'),
+    ).listProjects();
+
+    expect(projects.map((project) => project.projectId), [
+      'agent-rules',
+      'health',
+      'infra',
+      'tools',
+    ]);
+    final List<WorkbenchProject> workspaceRepos = projects.whereL(
+      (project) => project.projectId != 'health',
+    );
+    expect(
+      workspaceRepos.every(
+        (project) =>
+            !project.isDeployable &&
+            path.equals(path.dirname(project.path), workspace.path),
+      ),
+      isTrue,
+    );
   });
 
   test('discovers libraries and deployable apps', () async {

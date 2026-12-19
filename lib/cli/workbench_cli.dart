@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'build_lock_commands.dart';
+import '../build/build_requester.dart';
 import 'daemon_launch_agent.dart';
 import 'daemon_lifecycle.dart';
 import 'deploy_commands.dart';
@@ -15,6 +17,7 @@ class WorkbenchCli({
   required final WorkbenchDaemonClient daemonClient,
   required final DeployCommands deployCommands,
   required final LocalRunCommands localRunCommands,
+  required final BuildLockCommands buildLockCommands,
   required final DaemonLifecycle daemonLifecycle,
 }) {
   static const usage = '''
@@ -26,6 +29,7 @@ Usage: workbench <command>
   job [jobId]
   cancel [jobId]
   runs
+  builds
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
@@ -38,6 +42,10 @@ Usage: workbench <command>
     final daemonClient = WorkbenchDaemonClient(
       workbenchPackage: workbenchPackage,
       httpClient: http.Client(),
+      requestedBy: BuildRequester.forProcess(
+        entryPoint: 'CLI',
+        environment: Platform.environment,
+      ),
     );
     return WorkbenchCli(
       daemonClient: daemonClient,
@@ -46,6 +54,10 @@ Usage: workbench <command>
         writeLine: stdout.writeln,
       ),
       localRunCommands: LocalRunCommands(
+        daemonClient: daemonClient,
+        writeLine: stdout.writeln,
+      ),
+      buildLockCommands: BuildLockCommands(
         daemonClient: daemonClient,
         writeLine: stdout.writeln,
       ),
@@ -84,6 +96,8 @@ Usage: workbench <command>
         await deployCommands.cancel(rest.firstOrNull);
       case 'runs':
         await localRunCommands.listRuns();
+      case 'builds':
+        await buildLockCommands.listBuildLocks();
       case 'run':
         await localRunCommands.run(rest);
       case 'daemon':

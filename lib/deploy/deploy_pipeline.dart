@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../build/build_locks.dart';
+import '../build/build_requester.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../sync/deploy_ledger.dart';
@@ -29,6 +31,7 @@ class DeployPipeline {
     DeploySessionPersistence? persistence,
     Future<bool> Function(int pid)? isPidAlive,
     DeployLedger? ledger,
+    BuildLocks? buildLocks,
     Future<WorkbenchProject?> Function(String projectId)? resolveProject,
     this._deployScriptExists,
     this.onBecameIdle,
@@ -50,6 +53,7 @@ class DeployPipeline {
       waitQueue: _waitQueue,
       onJobUpdated: _emitJob,
       onPromoteNext: _promoteNextWaiting,
+      buildLocks: buildLocks ?? BuildLocks(),
       persistence: persistence,
       isPidAlive: isPidAlive,
     );
@@ -165,6 +169,7 @@ class DeployPipeline {
   Future<DeployJob> startDeploy({
     required String projectId,
     required Deploy deploy,
+    String requestedBy = BuildRequester.workbenchApp,
   }) async {
     final platform = deploy.platform;
     final project = await findProject(projectId);
@@ -208,6 +213,7 @@ class DeployPipeline {
         log: '',
         createdAt: DateTime.now(),
         checklist: deploy.plannedChecklist(),
+        requestedBy: requestedBy,
       );
       _waitQueue.enqueue(waitingJob);
       return waitingJob;
@@ -224,6 +230,7 @@ class DeployPipeline {
       log: '',
       createdAt: DateTime.now(),
       checklist: deploy.plannedChecklist(),
+      requestedBy: requestedBy,
     );
     _console.begin(job, projectPath: project.path);
     unawaited(_slot.start(job, project));

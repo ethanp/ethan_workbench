@@ -7,7 +7,8 @@ import 'project_app_icon.dart';
 import 'sync_database_backup.dart';
 import 'workbench_project.dart';
 
-/// Discovers pubspec projects under configured Flutter roots.
+/// Discovers pubspec projects under configured Flutter roots, plus the
+/// workspace repos beside each root (see [_addWorkspaceRepos]).
 class const ProjectCatalog({
   required final List<String> flutterRoots,
 
@@ -43,6 +44,11 @@ class const ProjectCatalog({
         directory: rootDirectory,
         flutterRoot: rootDirectory.absolute.path,
         depth: 0,
+        discoveredProjects: discoveredProjects,
+        seenPaths: seenPaths,
+      );
+      await _addWorkspaceRepos(
+        flutterRoot: rootDirectory.absolute.path,
         discoveredProjects: discoveredProjects,
         seenPaths: seenPaths,
       );
@@ -110,6 +116,39 @@ class const ProjectCatalog({
         depth: depth + 1,
         discoveredProjects: discoveredProjects,
         seenPaths: seenPaths,
+      );
+    }
+  }
+
+  /// Every git checkout directly in the Flutter root's parent (the workspace:
+  /// `infra/`, `agent-rules/`, ...) becomes a source-only project with no
+  /// platforms, even one holding a pubspec, so Workbench shows its SOURCE
+  /// column but never deploys or runs it. Its id is the folder name.
+  Future<void> _addWorkspaceRepos({
+    required String flutterRoot,
+    required List<WorkbenchProject> discoveredProjects,
+    required Set<String> seenPaths,
+  }) async {
+    final workspaceDirectory = Directory(path.dirname(flutterRoot));
+    await for (final entity in workspaceDirectory.list(followLinks: false)) {
+      if (entity is! Directory) continue;
+      final String repoName = path.basename(entity.path);
+      if (repoName.startsWith('.')) continue;
+      final String repoPath = path.normalize(entity.absolute.path);
+      if (path.equals(repoPath, flutterRoot)) continue;
+      final gitMarker = path.join(repoPath, '.git');
+      if (!await Directory(gitMarker).exists() &&
+          !await File(gitMarker).exists()) {
+        continue;
+      }
+      if (!seenPaths.add(repoPath)) continue;
+      discoveredProjects.add(
+        WorkbenchProject(
+          projectId: repoName,
+          name: repoName,
+          path: repoPath,
+          platforms: const {},
+        ),
       );
     }
   }
