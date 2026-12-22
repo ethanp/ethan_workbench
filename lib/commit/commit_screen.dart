@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../ui/workbench_action_accents.dart';
 import 'commit_composer.dart';
 import 'commit_diff_pane.dart';
+import 'diff_file_expansion.dart';
 import 'git_commit_notice.dart';
 import 'git_working_tree.dart';
 import 'uncommitted_change_counts.dart';
@@ -23,6 +24,7 @@ class const CommitScreen({
 
 class _CommitScreenState() extends State<CommitScreen> {
   final _messageController = TextEditingController();
+  final _diffFileExpansion = DiffFileExpansion();
   final _notices = <GitCommitNotice>[];
   List<UncommittedFileDiff> _files = const [];
   UncommittedChangeCounts _counts = UncommittedChangeCounts.clean;
@@ -43,6 +45,7 @@ class _CommitScreenState() extends State<CommitScreen> {
 
   @override
   void dispose() {
+    _diffFileExpansion.dispose();
     _messageController.dispose();
     super.dispose();
   }
@@ -166,6 +169,10 @@ class _CommitScreenState() extends State<CommitScreen> {
         title: widget.repoName,
         subtitle: _headerSubtitle,
         accent: WorkbenchActionAccents.commit,
+        actions: [
+          if (_files.isNotEmpty)
+            ExpandAllDiffsAction(files: _files, expansion: _diffFileExpansion),
+        ],
       ),
       body: _body(),
     );
@@ -191,7 +198,7 @@ class _CommitScreenState() extends State<CommitScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: CommitDiffPane(files: _files)),
+            Expanded(child: CommitDiffPane(files: _files, expansion: _diffFileExpansion)),
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: _composerMaxHeight(constraints.maxHeight),

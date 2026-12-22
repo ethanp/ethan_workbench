@@ -5,10 +5,13 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'diff_file_expansion.dart';
 import 'uncommitted_file_diff.dart';
 
-class const CommitDiffPane({required final List<UncommittedFileDiff> files})
-    extends StatelessWidget {
+class const CommitDiffPane({
+  required final List<UncommittedFileDiff> files,
+  required final DiffFileExpansion expansion,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (files.isEmpty) {
@@ -18,7 +21,6 @@ class const CommitDiffPane({required final List<UncommittedFileDiff> files})
         message: 'No local uncommitted changes.',
       );
     }
-    final expandAll = files.length <= 6;
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(
         ELayout.spaceLg,
@@ -28,30 +30,53 @@ class const CommitDiffPane({required final List<UncommittedFileDiff> files})
       ),
       itemCount: files.length,
       separatorBuilder: (context, index) => ELayout.vSpace.sm,
-      itemBuilder: (context, index) =>
-          _FileDiffCard(file: files[index], initiallyExpanded: expandAll),
+      itemBuilder: (context, index) => _FileDiffCard(
+        file: files[index],
+        fileCount: files.length,
+        expansion: expansion,
+      ),
+    );
+  }
+}
+
+/// Header action that opens every file card, or closes them all once every
+/// one is open.
+class const ExpandAllDiffsAction({
+  required final List<UncommittedFileDiff> files,
+  required final DiffFileExpansion expansion,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: expansion,
+      builder: (context, _) {
+        final allExpanded = expansion.areAllExpanded(files);
+        return TextButton(
+          onPressed: () => expansion.setAllExpanded(!allExpanded),
+          child: Text(allExpanded ? 'Collapse all' : 'Expand all'),
+        );
+      },
     );
   }
 }
 
 class const _FileDiffCard({
   required final UncommittedFileDiff file,
-  required final bool initiallyExpanded,
-}) extends StatefulWidget {
-  @override
-  State<_FileDiffCard> createState() => _FileDiffCardState();
-}
-
-class _FileDiffCardState() extends State<_FileDiffCard> {
-  late var _expanded = widget.initiallyExpanded;
+  required final int fileCount,
+  required final DiffFileExpansion expansion,
+}) extends StatelessWidget {
+  bool get _expanded => expansion.isExpanded(file, fileCount: fileCount);
 
   @override
   Widget build(BuildContext context) {
-    return ESurface(
-      kind: ESurfaceKind.inset,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [_fileHeader(), if (_expanded) _fileBody()],
+    return ListenableBuilder(
+      listenable: expansion,
+      builder: (context, _) => ESurface(
+        kind: ESurfaceKind.inset,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [_fileHeader(), if (_expanded) _fileBody()],
+        ),
       ),
     );
   }
@@ -60,7 +85,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => setState(() => _expanded = !_expanded),
+        onTap: () => expansion.toggle(file, fileCount: fileCount),
         child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: ELayout.spaceMd,
@@ -78,7 +103,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
               ELayout.hSpace.xs,
               Expanded(
                 child: Text(
-                  widget.file.path,
+                  file.path,
                   style: EText.monoEmphasis.copyWith(
                     color: EColors.textPrimary,
                     fontSize: ELayout.typeSize(13),
@@ -97,7 +122,6 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
   }
 
   Widget _statCaption() {
-    final file = widget.file;
     if (!file.isBinary && file.hasLineEdits) {
       return Text.rich(
         TextSpan(
@@ -120,9 +144,9 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
   }
 
   Widget _fileBody() {
-    final image = widget.file.image;
+    final image = file.image;
     if (image != null) return _imageDiff(image);
-    if (widget.file.isBinary) {
+    if (file.isBinary) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(
           ELayout.spaceLg,
@@ -133,7 +157,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
         child: Text('Binary file', style: EText.caption),
       );
     }
-    if (widget.file.lines.isEmpty) {
+    if (file.lines.isEmpty) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(
           ELayout.spaceLg,
@@ -154,7 +178,7 @@ class _FileDiffCardState() extends State<_FileDiffCard> {
       child: ESelectableLines(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: widget.file.lines.mapL(_diffLine),
+          children: file.lines.mapL(_diffLine),
         ),
       ),
     );

@@ -29,7 +29,7 @@ class WorkbenchDaemonProcess() {
       if (stopped.isCompleted) return;
       stdout.writeln('Stopping workbench daemon…');
       await deployServer.dispose();
-      syncedDeployLedger?.dispose();
+      await syncedDeployLedger?.dispose();
       stopped.complete();
     }
 
@@ -54,7 +54,7 @@ class WorkbenchDaemonProcess() {
           'If that is the workbench daemon, it is already running.',
         );
         await deployServer.dispose();
-        syncedDeployLedger?.dispose();
+        await syncedDeployLedger?.dispose();
         return;
       }
       rethrow;

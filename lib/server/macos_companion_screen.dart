@@ -75,7 +75,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     unawaited(_jobSubscription?.cancel());
     _daemonSession?.close();
     unawaited(_inProcessServer?.dispose());
-    _syncedDeployLedger?.dispose();
+    unawaited(_syncedDeployLedger?.dispose());
     super.dispose();
   }
 

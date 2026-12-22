@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import '../ui/workbench_action_accents.dart';
 import 'commit_diff_pane.dart';
+import 'diff_file_expansion.dart';
 import 'git_working_tree.dart';
 import 'uncommitted_change_counts.dart';
 import 'uncommitted_file_diff.dart';
@@ -22,6 +23,7 @@ class const FolderDiffScreen({
 }
 
 class _FolderDiffScreenState() extends State<FolderDiffScreen> {
+  final _diffFileExpansion = DiffFileExpansion();
   List<UncommittedFileDiff>? _files;
   UncommittedChangeCounts? _counts;
   String? _errorMessage;
@@ -58,6 +60,12 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
   }
 
   @override
+  void dispose() {
+    _diffFileExpansion.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return EScaffoldShell(
       contentMaxWidth: double.infinity,
@@ -66,6 +74,10 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
         title: widget.appName,
         subtitle: _counts?.caption ?? 'Loading diffs…',
         accent: WorkbenchActionAccents.commit,
+        actions: [
+          if (_files case final files? when files.isNotEmpty)
+            ExpandAllDiffsAction(files: files, expansion: _diffFileExpansion),
+        ],
       ),
       body: _body(),
     );
@@ -88,6 +100,6 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
     if (files == null) {
       return const ELoadingState(message: 'Reading uncommitted changes…');
     }
-    return CommitDiffPane(files: files);
+    return CommitDiffPane(files: files, expansion: _diffFileExpansion);
   }
 }

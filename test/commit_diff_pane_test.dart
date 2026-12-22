@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:workbench/commit/commit_diff_pane.dart';
+import 'package:workbench/commit/diff_file_expansion.dart';
 import 'package:workbench/commit/uncommitted_file_diff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: CommitDiffPane(
+            expansion: DiffFileExpansion(),
             files: [
               UncommittedFileDiff(
                 path: 'test/goldens/day_pace.png',
@@ -38,6 +40,46 @@ void main() {
     expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
     expect(find.byTooltip('Side By Side'), findsOneWidget);
     expect(find.byType(Image), findsNWidgets(2));
+    expect(find.text('Binary file'), findsNothing);
+  });
+
+  testWidgets('expand all opens every file and collapse all closes them', (
+    tester,
+  ) async {
+    final files = [
+      for (var index = 0; index < 8; index++)
+        UncommittedFileDiff(
+          path: 'lib/file_$index.dart',
+          added: 1,
+          removed: 0,
+          lines: const [],
+          isBinary: true,
+        ),
+    ];
+    final expansion = DiffFileExpansion();
+    addTearDown(expansion.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(
+            actions: [ExpandAllDiffsAction(files: files, expansion: expansion)],
+          ),
+          body: CommitDiffPane(files: files, expansion: expansion),
+        ),
+      ),
+    );
+
+    expect(find.text('Expand all'), findsOneWidget);
+    expect(find.text('Binary file'), findsNothing);
+
+    await tester.tap(find.text('Expand all'));
+    await tester.pump();
+    expect(find.text('Collapse all'), findsOneWidget);
+    expect(find.text('Binary file'), findsAtLeastNWidgets(1));
+
+    await tester.tap(find.text('Collapse all'));
+    await tester.pump();
+    expect(find.text('Expand all'), findsOneWidget);
     expect(find.text('Binary file'), findsNothing);
   });
 }

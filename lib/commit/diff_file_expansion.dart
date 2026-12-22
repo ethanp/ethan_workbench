@@ -1,0 +1,33 @@
+import 'package:material_ui/material_ui.dart';
+
+import 'uncommitted_file_diff.dart';
+
+/// Which file cards of a diff are open. Owned by the screen so its header's
+/// expand/collapse-all and each card's own toggle share one answer.
+class DiffFileExpansion() extends ChangeNotifier {
+  /// Past this many files, cards start collapsed.
+  static const _fileCountThatStartsExpanded = 6;
+
+  final _expandedByPath = <String, bool>{};
+  bool? _allExpandedByHeader;
+
+  bool isExpanded(UncommittedFileDiff file, {required int fileCount}) =>
+      _expandedByPath[file.path] ??
+      _allExpandedByHeader ??
+      fileCount <= _fileCountThatStartsExpanded;
+
+  void toggle(UncommittedFileDiff file, {required int fileCount}) {
+    _expandedByPath[file.path] = !isExpanded(file, fileCount: fileCount);
+    notifyListeners();
+  }
+
+  void setAllExpanded(bool expanded) {
+    _expandedByPath.clear();
+    _allExpandedByHeader = expanded;
+    notifyListeners();
+  }
+
+  bool areAllExpanded(List<UncommittedFileDiff> files) => files.every(
+    (file) => isExpanded(file, fileCount: files.length),
+  );
+}
