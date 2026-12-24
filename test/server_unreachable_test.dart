@@ -1,13 +1,20 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/phone/server_sign_in_screen.dart';
+import 'package:workbench/projects/projects_screen.dart';
+
+import 'support/projects_screen_sample.dart';
 
 const String _hostLookupFailure =
     "ClientException with SocketException: Failed host lookup: "
@@ -28,6 +35,8 @@ DeployServerClient _clientFailingWith(String clientErrorMessage) {
   );
 }
 
+class _RealSockets() extends HttpOverrides;
+
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
@@ -36,6 +45,30 @@ void main() {
       expect(
         ServerUnreachableCause.fromClientErrorMessage(_hostLookupFailure),
         ServerUnreachableCause.macNotFound,
+      );
+    });
+
+    test('the client giving up on a silent Mac means it was not found', () {
+      // A real socket, so the wording is the SDK's own. 192.0.2.1 is reserved
+      // for documentation and answers nothing.
+      // The widget test binding otherwise swaps in a fake HttpClient.
+      final HttpClient realSocketClient = HttpOverrides.runWithHttpOverrides(
+        HttpClient.new,
+        _RealSockets(),
+      )..connectionTimeout = const Duration(milliseconds: 1);
+      final client = DeployServerClient(
+        baseUrl: 'http://192.0.2.1:8787',
+        httpClient: IOClient(realSocketClient),
+      );
+      expect(
+        client.evaluateSourceChanges(),
+        throwsA(
+          isA<ServerUnreachableException>().having(
+            (error) => error.cause,
+            'cause',
+            ServerUnreachableCause.macNotFound,
+          ),
+        ),
       );
     });
 
@@ -127,5 +160,71 @@ void main() {
       expect(find.text("Workbench isn't running on the Mac."), findsOneWidget);
       expect(find.textContaining('Open Workbench on the Mac'), findsOneWidget);
     });
+  });
+
+  testWidgets('a listed project list says the Mac stopped answering until a '
+      'check gets through', (tester) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final SampleCheckouts checkouts = (await tester.runAsync(
+      SampleCheckouts.create,
+    ))!;
+    addTearDown(checkouts.delete);
+    var macAnswers = true;
+    final session = PhoneSession(
+      serverClient: DeployServerClient(
+        baseUrl: 'http://macbook-air-2.local:8787',
+        httpClient: MockClient((request) async {
+          if (!macAnswers) {
+            throw http.ClientException(_hostLookupFailure);
+          }
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'projects': [
+                  for (final project in checkouts.projects) project.toJson(),
+                ],
+              }),
+            ),
+            200,
+          );
+        }),
+      ),
+    );
+    addTearDown(session.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        debugShowCheckedModeBanner: false,
+        home: ProjectsScreen(
+          trigger: session.deployTrigger(),
+          monitorsMacPower: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    await checkouts.precacheIcons(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    macAnswers = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text("Can't reach the Mac."), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('books'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../screenshots/projects-mac-not-found.png'),
+    );
+
+    macAnswers = true;
+    await tester.tap(find.text('Try again'));
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(find.text("Can't reach the Mac."), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Sampling an app icon's color leaves a timeout running.
+    await tester.pump(const Duration(seconds: 5));
   });
 }

@@ -20,6 +20,7 @@ import '../line_age/line_age_analyzer.dart';
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_screen.dart';
 import '../line_age/flutter_line_age.dart';
+import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../power/mac_power_gauge.dart';
 import '../power/mac_power_monitor.dart';
@@ -203,7 +204,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
     if (outcome == ProjectsCatalogLoadOutcome.failed &&
         evaluateChanges &&
-        _catalog.hasProjects) {
+        _catalog.hasProjects &&
+        _catalog.loadError is! ServerUnreachableException) {
       final message = _catalog.lastFailureMessage;
       if (message != null) {
         context.textSnackBar(message);
@@ -560,7 +562,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     if (_catalog.loadError != null && !_catalog.hasProjects) {
       return _projectsLoadFailure();
     }
-    return WorkbenchProjectList(
+    final Object? failure = _catalog.loadError;
+    final list = WorkbenchProjectList(
       layout: rows,
       changesCheck: WorkbenchChangesCheckStatus(
         changesProgress: _catalog.changesProgress,
@@ -579,6 +582,28 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
       },
       onRefresh: () => _reload(evaluateChanges: true),
+    );
+    if (failure is! ServerUnreachableException) return list;
+    return Column(
+      children: [
+        _unreachableAboveList(failure),
+        Expanded(child: list),
+      ],
+    );
+  }
+
+  /// The listed projects are from before the Mac stopped answering, so the
+  /// explanation stays above them until a load succeeds.
+  Widget _unreachableAboveList(ServerUnreachableException unreachable) {
+    final double listPadH = WorkbenchRowLayout.listPadH(
+      compact: EWidthClass.of(context).isCompact,
+    );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(listPadH, ELayout.spaceSm, listPadH, 0),
+      child: ServerUnreachableNotice(
+        unreachable: unreachable,
+        onRetry: () => unawaited(_reload(evaluateChanges: true)),
+      ),
     );
   }
 

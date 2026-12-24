@@ -19,7 +19,9 @@ import '../run/local_run_state.dart';
 
 const _log = ELogger('DeployServerClient');
 
-const _statusPollTimeout = Duration(seconds: 5);
+/// Longer than [_connectTimeout], so a Mac that never answers is reported as
+/// unreachable rather than as a bare [TimeoutException].
+const _statusPollTimeout = Duration(seconds: 8);
 
 /// A Mac that is off or off-network never answers the TCP handshake; without
 /// a bound the OS waits over a minute before failing.
@@ -60,6 +62,8 @@ enum ServerUnreachableCause({
       'Host is down',
       'Connection timed out',
       'Operation timed out',
+      // What HttpClient.connectionTimeout itself reports.
+      'HTTP connection timed out',
     ],
   );
 

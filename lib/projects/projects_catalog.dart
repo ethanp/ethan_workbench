@@ -25,6 +25,9 @@ class ProjectsCatalog({
   bool evaluatingChanges = false;
   final ValueNotifier<SourceChangesProgress?> changesProgress =
       ValueNotifier<SourceChangesProgress?>(null);
+
+  /// Why the latest finished load failed; null once a load succeeds. Kept
+  /// while a retry is in flight, so what it explains stays on screen.
   Object? loadError;
   DateTime? lastChangesCheckedAt;
 
@@ -65,7 +68,6 @@ class ProjectsCatalog({
     loading = !keepShowingProjects;
     evaluatingChanges = evaluateChanges;
     changesProgress.value = null;
-    loadError = null;
     lastFailureMessage = null;
     onCatalogChanged?.call();
 
@@ -87,6 +89,7 @@ class ProjectsCatalog({
       loading = false;
       evaluatingChanges = false;
       changesProgress.value = null;
+      loadError = null;
       if (evaluateChanges) {
         lastChangesCheckedAt = DateTime.now();
       }
