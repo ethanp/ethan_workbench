@@ -1,0 +1,143 @@
+import 'dart:convert';
+
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/deploy/deploy_failure.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/phone/deploy_http_client.dart';
+import 'package:workbench/phone/phone_home.dart';
+import 'package:workbench/phone/phone_session.dart';
+
+import 'support/projects_screen_sample.dart';
+
+/// The signed-in phone app's tab bar against a Mac server's answers.
+void main() {
+  setUpAll(ETheme.loadAssetsForWidgetTests);
+
+  DeployRunRecord failedDeploy() {
+    final DateTime startedAt = DateTime.now().subtract(
+      const Duration(minutes: 5),
+    );
+    return DeployRunRecord(
+      runId: 'run-health-ios',
+      projectId: 'health',
+      projectName: 'health',
+      platform: DeployPlatform.ios,
+      force: false,
+      status: DeployJobStatus.failed,
+      startedAt: startedAt,
+      finishedAt: startedAt.add(const Duration(minutes: 1)),
+      failure: const DeployFailure(
+        step: DeployFailureStep.install,
+        reason: 'No physical iPhone connected',
+      ),
+    );
+  }
+
+  Future<void> openPhoneHome(
+    WidgetTester tester, {
+    DeployJob? ongoing,
+    DeployQueue queue = const DeployQueue(waiting: []),
+    List<DeployRunRecord> history = const [],
+  }) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
+    SharedPreferences.setMockInitialValues({
+      'deploy_server_password': 'password',
+    });
+    final Map<String, Object?> answerByPath = {
+      '/projects': {'projects': <Object>[]},
+      '/jobs/active': ongoing?.toJson(),
+      '/deploy/queue': queue.toJson(),
+      '/jobs/history': {
+        'runs': [for (final run in history) run.toJson()],
+      },
+      '/runs': {'runs': <Object>[]},
+    };
+    final session = PhoneSession(
+      serverClient: DeployServerClient(
+        baseUrl: 'http://mac.test',
+        httpClient: MockClient((request) async {
+          final Object? answer = answerByPath[request.url.path];
+          return answer == null
+              ? http.Response('{}', 404)
+              : http.Response.bytes(utf8.encode(jsonEncode(answer)), 200);
+        }),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        debugShowCheckedModeBanner: false,
+        home: PhoneHome(session: session),
+      ),
+    );
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  /// Ends the screen's polling and lets the reconnect loops run out.
+  Future<void> closePhoneHome(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 10));
+  }
+
+  Finder inTabBar(Finder matching) =>
+      find.descendant(of: find.byType(ETabBar), matching: matching);
+
+  Color badgeColor(WidgetTester tester, String count) => tester
+      .widget<Badge>(
+        find.ancestor(
+          of: inTabBar(find.text(count)),
+          matching: find.byType(Badge),
+        ),
+      )
+      .backgroundColor!;
+
+  testWidgets('tabs count queued deploys and failures', (tester) async {
+    await openPhoneHome(
+      tester,
+      ongoing: SampleFleetActivity.ongoingDeploy(),
+      queue: SampleFleetActivity.deployQueue(),
+      history: [failedDeploy()],
+    );
+    expect(tester.takeException(), isNull);
+    expect(badgeColor(tester, '2'), EColors.accent);
+    expect(badgeColor(tester, '1'), EColors.danger);
+
+    for (final (label, screenshotName) in [
+      ('History', 'phone-tabs-history'),
+      ('Queue', 'phone-tabs-queue'),
+    ]) {
+      await tester.tap(inTabBar(find.text(label)));
+      await tester.pump(const Duration(seconds: 1));
+      // Rows show clock times, so pictures are written with
+      // `--update-goldens` and never compared.
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/$screenshotName.png'),
+        );
+      }
+    }
+    await closePhoneHome(tester);
+  });
+
+  testWidgets('nothing queued and nothing failed shows no counts', (
+    tester,
+  ) async {
+    await openPhoneHome(tester);
+    expect(inTabBar(find.text('Queue')), findsOneWidget);
+    expect(inTabBar(find.byType(Badge)), findsNothing);
+    await closePhoneHome(tester);
+  });
+}

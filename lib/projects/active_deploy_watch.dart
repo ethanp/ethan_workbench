@@ -33,6 +33,9 @@ class ActiveDeployWatch({
   StreamSubscription<List<DeployJob>>? _queueSubscription;
   String? _finishedJobId;
 
+  /// The ongoing deploy plus those waiting behind it.
+  int get jobsInQueue => (ongoing == null ? 0 : 1) + waiting.length;
+
   bool get hasQueuePanelContent =>
       ongoing != null || waiting.isNotEmpty || restartAfterQueue;
 
@@ -108,7 +111,6 @@ class ActiveDeployWatch({
       jobsEstimated++;
     }
     if (jobsEstimated == 0) return null;
-    final int jobsInQueue = (ongoing == null ? 0 : 1) + waiting.length;
     return DeployQueueEstimate(
       remaining: total,
       isPartial: jobsEstimated < jobsInQueue,

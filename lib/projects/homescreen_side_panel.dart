@@ -89,7 +89,7 @@ class const HomescreenSidePanel({
       statusColor: ongoing == null
           ? EColors.textMuted
           : ongoing.status.statusTone.foreground,
-      count: (ongoing == null ? 0 : 1) + activeDeploy.waiting.length,
+      count: activeDeploy.jobsInQueue,
       onUnfold: selection.unfoldDeploy,
       content: DeployQueuePanel(
         ongoing: activeDeploy.ongoing,

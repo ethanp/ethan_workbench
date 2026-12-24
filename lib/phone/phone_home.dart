@@ -12,14 +12,16 @@ import '../projects/projects_screen.dart';
 import 'phone_session.dart';
 import 'server_sign_in_screen.dart';
 
-/// Loads saved server password and routes to sign-in or projects.
-class const PhoneHome() extends StatefulWidget {
+/// Loads saved server password and routes to sign-in or projects. Closes
+/// [session] when it goes away.
+class const PhoneHome({super.key, final PhoneSession? session})
+    extends StatefulWidget {
   @override
   State<PhoneHome> createState() => _PhoneHomeState();
 }
 
 class _PhoneHomeState() extends State<PhoneHome> {
-  final _session = PhoneSession();
+  late final PhoneSession _session = widget.session ?? PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
   int _failuresInLatestBatch = 0;
@@ -69,14 +71,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
     setState(() => _tabIndex = 0);
   }
 
-  String get _queueTabLabel {
-    final ActiveDeployWatch? activeDeploy = _activeDeploy;
-    if (activeDeploy == null) return 'Queue';
-    final int deploysInQueue =
-        (activeDeploy.ongoing == null ? 0 : 1) + activeDeploy.waiting.length;
-    return deploysInQueue == 0 ? 'Queue' : 'Queue · $deploysInQueue';
-  }
-
   DeployTrigger get _deployTrigger =>
       _session.deployTrigger(onSessionEnded: _resetTabsAfterSessionEnded);
 
@@ -110,21 +104,29 @@ class _PhoneHomeState() extends State<PhoneHome> {
           BackupsScreen(trigger: trigger),
         ],
       ),
-      bottomNavigationBar: EFrostedBottomBar(
-        child: ESegmentedControl(
-          selectedIndex: _tabIndex,
-          onSelected: (index) => setState(() => _tabIndex = index),
-          segments: [
-            const ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
-            ESegment(icon: Icons.layers_rounded, label: _queueTabLabel),
-            ESegment(
-              icon: Icons.history_rounded,
-              label: 'History',
-              alertCount: _failuresInLatestBatch,
+      bottomNavigationBar: ETabBar(
+        selectedIndex: _tabIndex,
+        onSelected: (index) => setState(() => _tabIndex = index),
+        tabs: [
+          const ETab(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
+          ETab(
+            icon: Icons.layers_rounded,
+            label: 'Queue',
+            badge: ETabBadge(
+              count: _activeDeploy!.jobsInQueue,
+              meaning: ETabBadgeMeaning.inProgress,
             ),
-            const ESegment(icon: Icons.storage_rounded, label: 'Backups'),
-          ],
-        ),
+          ),
+          ETab(
+            icon: Icons.history_rounded,
+            label: 'History',
+            badge: ETabBadge(
+              count: _failuresInLatestBatch,
+              meaning: ETabBadgeMeaning.needsAttention,
+            ),
+          ),
+          const ETab(icon: Icons.storage_rounded, label: 'Backups'),
+        ],
       ),
     );
   }
