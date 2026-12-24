@@ -23,6 +23,9 @@ class const CommitAllDialog({
     context: context,
     // A stray click outside must not throw away edited messages.
     barrierDismissible: false,
+    // Filling a phone's screen includes behind its status bar; the content
+    // keeps clear of it.
+    useSafeArea: false,
     builder: (context) => CommitAllDialog(workingTrees: workingTrees),
   );
 
@@ -130,8 +133,8 @@ class _CommitAllDialogState() extends State<CommitAllDialog> {
           maxWidth: fillsScreen ? double.infinity : 720,
           minHeight: fillsScreen ? double.infinity : 0,
         ),
-        child: Padding(
-          padding: EdgeInsets.all(
+        child: SafeArea(
+          minimum: EdgeInsets.all(
             fillsScreen ? ELayout.spaceMd : ELayout.spaceLg,
           ),
           child: ListenableBuilder(

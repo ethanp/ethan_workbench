@@ -33,7 +33,10 @@
 
 ## Source
 
-- **Commit all drafts, you approve.** Messages for every repo appear in one dialog, then Workbench pushes where there is a remote.
+- **Commit all drafts, you approve.** Messages for every repo appear in one dialog, then Workbench pushes where there is a remote. Each can show the changes behind it, so approving does not mean trusting the draft. They start folded to keep the messages easy to scan.
+- **Commit and Line age work from the phone.** The owner wants both there. The repos stay on the Mac, which does the work, so it must be awake.
+- **You commit what you reviewed.** If the repo changed after its changes were shown, Workbench refuses and shows the new ones. On a phone, minutes can pass between the two, and other sessions edit the same repos.
+- **The phone never guesses how a commit went.** Only the Mac's word counts as success, and asking again cannot commit twice.
 - **Commit screens close themselves.** Submit, watch the progress, and it is gone when done.
 - **Line age counts your own code, in every language, by what it is for.** Each repo names its domains and their paths, so the count and the color cannot disagree.
 - **A commit takes everything in the repo.** The owner does not want leftover work sitting uncommitted, so another session's unfinished changes go in too. Review the diff first.

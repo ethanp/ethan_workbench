@@ -17,7 +17,7 @@ Read across a row: what is installed, what is being debugged, what is uncommitte
 
 <img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
-The phone drops source actions and repo groups. In the first picture there is no room for status words, so an amber cell alone means Changed. In the second, the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
+The phone has the same rows, with the three list-wide actions on a line of their own. In the first picture there is no room for status words, so an amber cell alone means Changed. In the second, the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
 
 ## Queue
 
@@ -67,6 +67,14 @@ A permission prompt shows everything it would run. Here that is two commands, so
 
 The phone can only turn it down.
 
+## Commit and Commit all
+
+<img src="../../screenshots/commit-iphone.png" alt="Commit on iPhone" width="300"> <img src="../../screenshots/commit-all-iphone.png" alt="Commit all on iPhone" width="300">
+
+Commit shows every change in one repo above its message. Commit all shows the messages, each with its changes folded underneath. The contents of `.env` stay on the Mac, though it would be committed.
+
+![Commit all on the Mac](../../screenshots/commit-all-mac.png)
+
 ## Line age
 
 ![Line age across repos](../../test/goldens/line_age_fleet_default_window.png)
@@ -76,3 +84,7 @@ The strip on top is all history, and its window sets the months below. The upper
 ![Repo shares across months](../../test/goldens/line_age_fleet_repo_shares.png)
 
 Scroll down for each repo's share of size, then of last-touched lines. A rising band means the repo grew relative to the others, which can happen while it stands still.
+
+<img src="../../screenshots/line-age-iphone.png" alt="Line age on iPhone" width="300"> <img src="../../test/goldens/line_age_fleet_iphone_month.png" alt="One month's files on iPhone" width="300">
+
+On the phone only some months are labelled. Press any bar to name its month and list its files. Press a name in the legend to pick it out, and again to stop.

@@ -6,6 +6,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/server_unreachable_notice.dart';
 import '../ui/workbench_action_accents.dart';
 import 'line_age_analysis.dart';
 import 'line_age_analysis_cancelled.dart';
@@ -30,7 +31,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
 
   LineAgeProgress? _progress;
   LineAgeReport? _report;
-  String? _errorMessage;
+  Object? _loadError;
   bool _running = true;
   DateTime? _lastProgressPaintedAt;
 
@@ -62,7 +63,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
   Future<void> _analyzeOrShowCached() async {
     setState(() {
       _running = true;
-      _errorMessage = null;
+      _loadError = null;
       _progress = null;
       _lastProgressPaintedAt = null;
     });
@@ -85,7 +86,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        if (_report == null) _errorMessage = error.toString();
+        if (_report == null) _loadError = error;
         _running = false;
       });
     }
@@ -158,7 +159,6 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
           '$extraPart${report.fileCount} files$projectSizeCaption'
           '$languagesPart';
     }
-    if (_errorMessage != null) return 'Analysis failed';
     if (_running) {
       final progress = _progress;
       if (progress == null) return 'Measuring last-touched months…';
@@ -210,7 +210,13 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     required LineAgeReport? report,
     required LineAgeLegend? legend,
   }) {
-    if (_errorMessage != null && report == null) return _failedAnalysis();
+    if (_loadError case final Object loadError when report == null) {
+      return ServerLoadFailureView(
+        screenName: 'Line age',
+        error: loadError,
+        onRetry: () => unawaited(_analyzeOrShowCached()),
+      );
+    }
     if (report != null && legend != null) {
       if (!_running && report.fileCount == 0) return _noCountedCode;
       return _chartWithRefresh(report, legend);
@@ -230,29 +236,6 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
         'List the folders that hold your code under user_code in this '
         'repo\u2019s ${UserCode.configFileName}.',
   );
-
-  Widget _failedAnalysis() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              _errorMessage!,
-              style: EText.body.medium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => unawaited(_analyzeOrShowCached()),
-              child: const Text('Retry'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   Widget _chartWithRefresh(LineAgeReport report, LineAgeLegend legend) {
     return Column(

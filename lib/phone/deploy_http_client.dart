@@ -91,12 +91,16 @@ class ServerUnreachableException({
       address.host == 'localhost' || address.host == '127.0.0.1';
 }
 
-/// Turns an unreachable server into [ServerUnreachableException], instead of
-/// the raw `ClientException with SocketException: Failed host lookup …`.
-class _ServerUnreachableAwareClient(
-  final http.Client _inner, {
+/// Bounds how long connecting may take, and turns an unreachable server into
+/// [ServerUnreachableException] instead of the raw
+/// `ClientException with SocketException: Failed host lookup …`.
+class _ServerUnreachableAwareClient({
   required final Uri address,
+  http.Client? inner,
 }) extends http.BaseClient {
+  final http.Client _inner =
+      inner ?? IOClient(HttpClient()..connectionTimeout = _connectTimeout);
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     try {
@@ -126,7 +130,7 @@ class DeployServerClient({
     '',
   );
   final http.Client _httpClient = _ServerUnreachableAwareClient(
-    httpClient ?? IOClient(HttpClient()..connectionTimeout = _connectTimeout),
+    inner: httpClient,
     address: Uri.parse(baseUrl ?? serverBaseUrl),
   );
   http.Client? _jobEventsClient;
@@ -149,6 +153,11 @@ class DeployServerClient({
     _runEventsClient?.close();
     _runEventsClient = null;
   }
+
+  /// A stream gets a connection of its own, so closing it aborts only that
+  /// stream.
+  http.Client _newStreamClient() =>
+      _ServerUnreachableAwareClient(address: Uri.parse(_baseUrl));
 
   Map<String, String> get _headers {
     final headers = <String, String>{
@@ -373,7 +382,7 @@ class DeployServerClient({
   /// [fetchDeployQueue] / poll.
   Stream<DeployJob> watchJobEvents() async* {
     cancelJobEvents();
-    final eventsClient = http.Client();
+    final eventsClient = _newStreamClient();
     _jobEventsClient = eventsClient;
     _log.log('opening $_baseUrl/jobs/events');
     try {
@@ -421,7 +430,7 @@ class DeployServerClient({
 
   Stream<LocalRunState> watchLocalRunEvents() async* {
     cancelRunEvents();
-    final eventsClient = http.Client();
+    final eventsClient = _newStreamClient();
     _runEventsClient = eventsClient;
     try {
       yield* _watchSseJson(
@@ -636,7 +645,7 @@ class DeployServerClient({
     String path, {
     required Map<String, String> query,
   }) async* {
-    final eventsClient = http.Client();
+    final eventsClient = _newStreamClient();
     try {
       yield* _watchSseJson(
         client: eventsClient,

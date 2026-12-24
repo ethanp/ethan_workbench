@@ -32,12 +32,12 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once no deploy is left and no debug run is starting; LaunchAgent brings it back |
-| DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
+| DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone has the same three. |
 | project identity | The launcher icon leads the row. Its color lightly tints the project name. When the app's backup is overdue, the whole row is red and the end of the name line says `No backup in 2d`. |
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card stacks SOURCE under DEPLOY with RUN alongside. Every entry shares the measured widths. |
-| detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, and DEPLOY ages. RUN keeps full device names, then short labels, then icons. Queued and running deploys keep a visible status or estimate. |
+| detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, full RUN device names (`Phone` and `Sim` remain), DEPLOY ages, and the short RUN names. Queued and running deploys keep a visible status or estimate. |
 | side panel | The deploy queue, job log, and selected run share one panel. A queue alone stays compact and uses spare space beside the list. Job and run details can share the window with a full-detail list or open on their own screen. |
-| Commit all | The sparkle action beside Deploy (Mac only). Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not, and credentials recognized in other files are blanked out |
+| Commit all | The sparkle action beside Deploy. Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing with the changes behind each, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not, and credentials recognized in other files are blanked out |
 | project order | Always alphabetical by the name shown, ignoring case, on the Mac and the phone. Deploys and source changes never move a row. A repo group sorts by its repo name, and its apps are alphabetical within it |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
 | line age | How many of a repo's lines were last touched in each month. The button shows the repo's line count, `…` while it is first counted, `no code` when nothing in it counts, or `failed` |
@@ -91,7 +91,7 @@ Auth is a **shared password** from `.env`, not open LAN access:
 4. If `SERVER_PASSWORD` is empty/unset, the server **fails closed** (everything except `/health` returns 401).
 5. To revoke phones: change `SERVER_PASSWORD` and restart the Mac server. Use **Sign out** on the phone to clear its stored password only.
 
-Keep the server on a network you trust (home LAN / Tailscale). A stranger who can reach it **and** know the password could **deploy or run your Flutter apps** on your Mac/sim/phone — annoying and disruptive, but of course not a path to bank credentials. Don’t port-forward the server to the public internet.
+Keep the server on a network you trust (home LAN / Tailscale). A stranger who can reach it **and** know the password could **deploy or run your Flutter apps** on your Mac/sim/phone, **read your uncommitted changes, and commit and push your repos**. The connection is plain HTTP, so anyone who can read that network's traffic can read the password. Don’t port-forward the server to the public internet.
 
 ## Setup
 

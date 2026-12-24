@@ -366,7 +366,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       icon: Icons.auto_awesome_rounded,
       title: 'Commit all',
       detail: switch (changedRepos.length) {
-        0 => 'all clean',
+        0 => _everyRepoCounted ? 'all clean' : '…',
         1 => '1 repo',
         final int repoCount => '$repoCount repos',
       },
@@ -375,6 +375,17 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
           ? null
           : () => unawaited(_showCommitAllDialog(changedRepos)),
     );
+  }
+
+  /// False until the first count, and on a phone that never reached the Mac:
+  /// no changed repo is then no news, not a clean fleet.
+  bool get _everyRepoCounted {
+    final Set<String> gitRoots = _catalog.projects
+        .map((project) => _sourceRepos.gitRootOf(project.path))
+        .nonNulls
+        .toSet();
+    return gitRoots.isNotEmpty &&
+        gitRoots.every((gitRoot) => _sourceRepos.repoCounts(gitRoot) != null);
   }
 
   Future<void> _showCommitAllDialog(List<String> changedRepos) async {

@@ -4,11 +4,11 @@
 
 | Destination | Mac | iPhone |
 | --- | --- | --- |
-| Deploy: the project list | Yes, with the queue and run panel beside it | Yes, a plain list of deployable apps |
+| Deploy: the project list | Yes, with the queue and run panel beside it | Yes, on its own |
 | Queue | In the side panel | Its own tab |
 | History, Feedback, Backups | Yes | Yes |
 | Server | Yes | No |
-| Commit, Commit all, Line age | Yes | No |
+| Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
 | Power gauge | Yes | No |
 | Sign in and out | Not needed | Shared password |
 
@@ -25,7 +25,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Capability | Choices | What happens automatically |
 | --- | --- | --- |
-| Find projects | None: every Flutter project under the configured folder appears | Repos beside that folder appear on the Mac with source actions only. Apps sharing a repo are grouped on the Mac |
+| Find projects | None: every Flutter project under the configured folder appears | Repos beside that folder appear with source actions only. Apps sharing a repo are grouped |
 | Spot changes | Refresh by hand | Rechecked every 30 seconds and after each deploy |
 | Deploy one app | Mac or iPhone | A second request waits its turn. Unchanged source ends as **No change** |
 | Deploy everything changed | One button | Queues each changed target in list order |
@@ -43,12 +43,12 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Read the run log | Turn info logs on or off | Tool chatter is removed. An exception is lifted out, ready to copy |
 | Run several at once | Switch between them | Runs survive a daemon restart |
 
-## Source (Mac only)
+## Source
 
 | Capability | Choices | What happens automatically |
 | --- | --- | --- |
 | Commit a repo | Write the message, commit | Everything in the repo is staged, then pushed when it has a remote |
-| Commit all | Tick repos, edit messages | A message is drafted for each changed repo |
+| Commit all | Tick repos, edit messages, show the changes behind each | A message is drafted for each changed repo |
 | See one app's changes in a shared repo | **Diff**, read only | None |
 | Line age of a repo | Pick a month, a domain or a file | Only files changed since the last look are measured again |
 | Line age of every repo | Narrow the months, compare shares | Opens from November 2024 |

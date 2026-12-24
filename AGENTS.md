@@ -43,8 +43,8 @@ tooltip with its full action and state.
 3. In a tall card, stack SOURCE directly below DEPLOY, with RUN beside both.
 4. When the full-detail arrangements exceed the available width, follow
    `WorkbenchRowDetail` for the whole list. Drop DEPLOY target names,
-   SOURCE titles, the separate DEPLOY status word, then DEPLOY ages. Shorten
-   iPhone and Simulator to Phone and Sim before dropping RUN names. A queued
+   SOURCE titles, the separate DEPLOY status word. Shorten iPhone and
+   Simulator to Phone and Sim, then drop DEPLOY ages, then RUN names. A queued
    or ongoing deploy keeps a visible status or time-left caption.
 
 ### Align targets and preserve actions

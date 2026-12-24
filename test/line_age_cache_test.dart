@@ -265,7 +265,12 @@ void main() {
           report: _report(totalLines: 314),
         ),
       );
-      await Future<void>.delayed(Duration.zero);
+      // The report is stored in the background.
+      while (!persistenceRoot.listSync().any(
+        (stored) => stored.path.endsWith('.json'),
+      )) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
 
       LineAgeCache.instance.resetForTest(persistenceDirectory: persistenceRoot);
       await LineAgeCache.instance.ensureLoaded();

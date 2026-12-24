@@ -21,7 +21,7 @@ flowchart LR
 
 A **project** is a folder with a `pubspec.yaml`, found up to five levels below the configured Flutter folder. Its id is its path there, so two apps with the same folder name stay distinct. It can be deployed to a platform only when it has that platform's folder.
 
-A **repo** is the unit of committing and measuring. When two or more projects share one, the Mac shows a **repo group**: Commit and Line age belong to the group, and each app gets a read-only Diff of its own folder. A repo beside the Flutter folder is **source only**: no deploy, no run.
+A **repo** is the unit of committing and measuring. When two or more projects share one, the list shows a **repo group**: Commit and Line age belong to the group, and each app gets a read-only Diff of its own folder. A repo beside the Flutter folder is **source only**: no deploy, no run.
 
 ## Deploys
 

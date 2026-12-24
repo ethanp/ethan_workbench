@@ -9,7 +9,7 @@ It should let you:
 - start work on many apps and walk away
 - get one verdict when you return, with the reason and the next action beside any failure
 - see a problem that needs you without looking for it, and nothing red when there is none
-- do the same things from the phone ([Commit and Line age are not there yet](BACKLOG.md#requested))
+- do the same things from the phone
 
 It is a personal tool on a trusted network. It does not manage users, teams or app store releases.
 

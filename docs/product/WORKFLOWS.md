@@ -91,26 +91,29 @@ The phone can start and control runs on the Mac, including on the Mac's own scre
 | --- | --- |
 | Unresolved merge conflict | Refused, nothing committed |
 | Nothing to commit | Refused |
+| The repo changed after you opened it | Refused, nothing committed. The new changes appear and your message stays |
 | Committed, but the push failed | Message locks and the button becomes **Push** |
+| The phone loses the Mac on the way | The Mac carries on. The phone says it is still trying and asks again, which cannot commit twice |
+| The phone still has no answer after 15 tries | It says it does not know. Uncommitted changes that remain show that it did not commit |
 
 You cannot commit only some of a repo's files.
 
 ## Commit everything
 
 1. Press **Commit all**. One dialog lists each changed repo with a tick, and drafting starts for all.
-2. Edit a draft, ask for another, or untick a repo. The button waits until every ticked repo has a message.
+2. Press **Show changes** under a message to see its files, and a file to read its diff. Edit a draft, ask for another, or untick a repo. The button waits until every ticked repo has a message.
 3. Confirm. Repos commit and push side by side.
 4. The dialog closes when every ticked repo is through. A failed repo stays with its error, ready to retry.
 
 Clicking outside does not close the dialog. **Close** does, but work already started carries on.
 
-Drafts come from the language model proxy on the home server. It receives file names, recent commit subjects and part of the diff. The contents of environment files, keys and certificates are held back, though their names are sent. Secrets in ordinary source files are not detected.
+Drafts come from the language model proxy on the home server. It receives file names, recent commit subjects and part of the diff. The contents of environment files, keys and certificates are held back, though their names are sent. Credentials in other files are blanked out when their shape gives them away; one that looks like ordinary text is still sent.
 
 ## Look into line age
 
-Press a repo's **Line age**, or the header's for all repos. A stored chart shows at once and refreshes behind a progress bar. Leaving cancels the measurement and keeps the stored one.
+Press a repo's **Line age**, or the header's for all repos. A stored chart shows at once and refreshes behind a progress bar. Leaving cancels the measurement and keeps the stored one. Leaving on the phone lets the Mac finish, so the chart is ready next time. If the phone can't reach the Mac, Line age [says why](#sign-in-from-the-iphone) and offers **Try again**.
 
-Click a bar to list that month's files. Point at a color anywhere to pick out the same domain or repo in every chart. With all repos, drag the strip at the top to change the months shown.
+Click a bar to list that month's files. Point at a color anywhere, or press its name on the phone, to pick out the same domain or repo in every chart. With all repos, drag the strip at the top to change the months shown.
 
 A repo chooses what counts in its own `line_age.yaml` ([what counts](RULES.md#what-line-age-counts)). If that file is malformed, the cell reads `failed` and the screen says what is wrong.
 

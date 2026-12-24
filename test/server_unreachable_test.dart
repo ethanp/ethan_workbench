@@ -10,6 +10,9 @@ import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/build/build_requester.dart';
+import 'package:workbench/line_age/line_age_analysis.dart';
+import 'package:workbench/line_age/line_age_report.dart';
+import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/phone/server_sign_in_screen.dart';
@@ -38,6 +41,37 @@ DeployServerClient _clientFailingWith(String clientErrorMessage) {
 }
 
 class _RealSockets() extends HttpOverrides;
+
+class _LineAgeOfAnUnreachableMac() extends LineAgeAnalysis {
+  int measurements = 0;
+
+  @override
+  String get title => 'Flutter';
+
+  @override
+  bool get comparesRepos => true;
+
+  @override
+  Map<String, String>? domainByFile(LineAgeReport report) => null;
+
+  @override
+  String? extraCaption(LineAgeReport report) => null;
+
+  @override
+  Future<LineAgeReport> analyzeOrCached({
+    void Function(LineAgeProgress progress)? onProgress,
+    void Function(LineAgeReport partial)? onPartialReport,
+  }) async {
+    measurements++;
+    throw ServerUnreachableException(
+      cause: ServerUnreachableCause.macNotFound,
+      address: Uri.parse('http://macbook-air-2.local:8787'),
+    );
+  }
+
+  @override
+  void cancel() {}
+}
 
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
@@ -72,6 +106,34 @@ void main() {
             ServerUnreachableCause.macNotFound,
           ),
         ),
+      );
+    });
+
+    test('a streamed request reports it as unreachable too', () async {
+      // Streams open their own connections, so this needs a real socket. The
+      // port is one that was just free, so nothing listens on it.
+      final ServerSocket freePort = await ServerSocket.bind(
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+      final int port = freePort.port;
+      await freePort.close();
+      final client = DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        baseUrl: 'http://127.0.0.1:$port',
+      );
+      await HttpOverrides.runWithHttpOverrides(
+        () => expectLater(
+          client.watchJson('/repos/line-age', query: {'fleet': 'true'}),
+          emitsError(
+            isA<ServerUnreachableException>().having(
+              (error) => error.cause,
+              'cause',
+              ServerUnreachableCause.workbenchNotRunning,
+            ),
+          ),
+        ),
+        _RealSockets(),
       );
     });
 
@@ -116,6 +178,33 @@ void main() {
         throwsA(isA<http.ClientException>()),
       );
     });
+  });
+
+  testWidgets('Line age says the Mac is unreachable and can try again', (
+    tester,
+  ) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final lineAge = _LineAgeOfAnUnreachableMac();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        debugShowCheckedModeBanner: false,
+        home: LineAgeScreen(analysis: lineAge),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text("Can't reach the Mac."), findsOneWidget);
+    expect(find.textContaining('Exception'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../screenshots/line-age-mac-not-found.png'),
+    );
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(lineAge.measurements, 2);
   });
 
   group('sign-in screen with the Mac unreachable', () {
@@ -216,6 +305,8 @@ void main() {
     expect(find.text("Can't reach the Mac."), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     expect(find.text('books'), findsOneWidget);
+    // Never counted is not the same as nothing to commit.
+    expect(find.text('all clean'), findsNothing);
     expect(tester.takeException(), isNull);
     await expectLater(
       find.byType(MaterialApp),

@@ -151,6 +151,19 @@ Projects are alphabetical, ignoring case. Repo groups sort by repo name among th
 
 As the window narrows, the list first changes shape, from table to card to tall card. Only then does it drop words, starting with those the icon already says. The tooltip always gives the full action and state.
 
+## What a commit shows
+
+| File | Shown on the phone |
+| --- | --- |
+| Text, up to 400 lines | All of it |
+| Longer text | The first 400 lines, and **Show all** for the rest |
+| Image | Before and after, loaded when opened |
+| Other binary | Its name and that it is binary |
+| New file | Its whole contents, as added lines |
+| Environment file, key or certificate | Only its name. The contents stay on the Mac |
+
+One repo sends at most 4,000 lines at first. The files past that open with **Show all**. All of them are committed, however much is shown.
+
 ## Mac power
 
 The gauge averages chip power over 15 seconds and is full at 20 W. **No throttling** means the Mac is not being slowed. Light, Heavy, Severe and Sleeping to cool are rising limits, and `Throttling 30%` means speed is capped at 70%. `power n/a` means the reading failed, often because the one-time permission script was not run.

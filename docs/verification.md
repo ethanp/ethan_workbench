@@ -1,6 +1,6 @@
 # Workbench verification
 
-Paths are relative to Flutter/workbench. The product guide describes behavior at commit bce315b, plus the later permission prompts and plans in the Feedback tab.
+Paths are relative to Flutter/workbench. The product guide describes behavior at commit 16b3c0f, plus the later layout fixes to Commit all and the project list on the phone.
 
 ## Observed
 
@@ -19,7 +19,15 @@ cd ../../app-feedback && node --test
 
 With older pages in History and the fixes to change checks, installs, cancelled deploys, backup limits, daemon restarts and drafted messages, the whole suite passed, 454 tests. That run used a copy with lib/commit as last committed plus credential redaction, because commit on the phone was being built at the time. The ledger query for older pages was run against a throwaway SQLite table, not through PowerSync.
 
-The images in SCREENS.md already existed in screenshots and test/goldens and were not rerendered. Each was inspected against its caption. They come from widget tests with made-up data. Some widths and the Commit, Commit all and Server screens have no image.
+With Commit, Commit all, Diff and Line age on the phone, the whole suite passed, 480 tests. repo_http_routes_test commits and pushes only throwaway repos with a local bare remote. It covers refusal without the password, unknown repos, a repeated submission, a lost connection and a repo that changed after review.
+
+These were also done by hand against three made-up repos and a copy of the service on another port:
+
+- In the iPhone simulator: a commit refused because the repo had changed, the same commit then made and pushed once, Commit all over two repos, and Line age with one month opened.
+- In a debug Mac build: Commit all with changes open, committing three repos and pushing two.
+- Every new route answered 401 without the password and with a wrong one.
+
+The Commit, Commit all and first iPhone Line age images are captures of those runs. The other images in SCREENS.md already existed in screenshots and test/goldens and were not rerendered. Each was inspected against its caption. Those come from widget tests with made-up data. Some widths and the Server screen have no image.
 
 deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaway Applications folder. It covers edits during a build, Install again, a failed copy and an interrupted swap. Separately, the source hash from `deploy.rb` matched Workbench's own for all 18 app and platform pairs in the workspace.
 
@@ -36,6 +44,7 @@ deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaw
 | History verdicts and older pages | lib/deploy/deploy_batch.dart, loaded_deploy_history.dart | deploy_batch_test, loaded_deploy_history_test, deploy_history_screen_test |
 | Build locks | lib/build | build_locks_test |
 | Debug runs | lib/run | local_run_progress_test, flutter_run_output_test, run_log_noise_filter_test |
+| Commit and Line age from the phone | lib/server/repo_http_routes.dart, lib/server/known_repos.dart, lib/phone/remote_working_tree.dart, lib/phone/remote_line_age.dart | repo_http_routes_test |
 | Commits and drafts | lib/commit | commit_screen_test, commit_all_dialog_test, commit_message_writer_test, git_working_tree_test |
 | Line age | lib/line_age | user_code_test, line_age_analyzer_test, line_age_cache_test, line_age_repo_shares_test |
 | Backups | lib/backups | backup_report_test, backups_screen_test, postgres_dump_test |
@@ -56,6 +65,7 @@ DECISIONS.md draws on the owner's statements, README.md, AGENTS.md, comments bes
 
 ## Remaining gaps
 
-- No live deploy, debug run, commit, push, sign-in or feedback answer was performed.
-- The drafts' language model proxy, the home server and the power reading were not exercised.
+- No live deploy or feedback answer was performed, and no real repo was committed or pushed.
+- Commit from a physical iPhone, and a connection lost during a commit on a real network, were not tried. Tests cover the second with a simulated loss.
+- The power reading was not exercised.
 - Recording the built source and the swap into /Applications were not run in a live deploy.

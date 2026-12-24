@@ -34,9 +34,9 @@ class const LineAgeCacheRecord({
   }
 }
 
-/// Disk store for line-age reports under application support.
 const _log = ELogger('LineAgeCachePersistence');
 
+/// Disk store for line-age reports under application support.
 class LineAgeCachePersistence({final Directory? _directoryOverride}) {
   Future<Directory> _directory() async {
     final override = _directoryOverride;
