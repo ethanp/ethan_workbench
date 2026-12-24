@@ -1,0 +1,93 @@
+import 'package:path/path.dart' as path;
+
+import 'commit_message_writer.dart';
+import 'git_commit_notice.dart';
+import 'git_working_tree.dart';
+import 'repo_working_tree.dart';
+import 'uncommitted_changes.dart';
+import 'uncommitted_file_diff.dart';
+
+/// Uncommitted changes under one folder of a checkout on this Mac.
+class CheckoutFolderDiff({
+  required final String gitRoot,
+  required final String folderPath,
+  @override required final String name,
+}) implements UncommittedDiff {
+  late final GitWorkingTree _gitWorkingTree = GitWorkingTree.at(gitRoot);
+  late final String _withinFolder = path.relative(folderPath, from: gitRoot);
+
+  @override
+  Future<UncommittedChanges> readChanges() async => UncommittedChanges(
+    files: await _gitWorkingTree.fileDiffs(withinFolder: _withinFolder),
+    counts: await _gitWorkingTree.changeCounts(withinFolder: _withinFolder),
+    hasPushRemote: await _gitWorkingTree.hasPushRemote,
+    fingerprint: null,
+  );
+
+  @override
+  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+      (await _gitWorkingTree.fileDiffs(
+        withinFolder: _withinFolder,
+      )).changedFileAt(filePath);
+}
+
+/// A checkout on this Mac.
+class CheckoutWorkingTree({
+  required final String gitRoot,
+  required final CommitMessageWriter _messageWriter,
+}) implements RepoWorkingTree {
+  late final GitWorkingTree _gitWorkingTree = GitWorkingTree.at(gitRoot);
+
+  @override
+  String get name => path.basename(gitRoot);
+
+  @override
+  Future<UncommittedChanges> readChanges() async {
+    // Before the diff: an edit landing in between then makes the commit
+    // refuse, instead of committing something the diff never showed.
+    final String fingerprint = await _gitWorkingTree.commitFingerprint;
+    return UncommittedChanges(
+      files: await _gitWorkingTree.fileDiffs(),
+      counts: await _gitWorkingTree.changeCounts(),
+      hasPushRemote: await _gitWorkingTree.hasPushRemote,
+      fingerprint: fingerprint,
+    );
+  }
+
+  @override
+  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+      (await _gitWorkingTree.fileDiffs()).changedFileAt(filePath);
+
+  @override
+  Future<String> draftMessage() async => _messageWriter.write(
+    repoName: name,
+    files: await _gitWorkingTree.fileDiffs(),
+    recentSubjects: await _gitWorkingTree.recentCommitSubjects(),
+  );
+
+  @override
+  Future<void> commitAll({
+    required String message,
+    required UncommittedChanges reviewed,
+    required void Function(GitCommitNotice notice) onNotice,
+  }) => _gitWorkingTree.commitAll(
+    message: message,
+    push: reviewed.hasPushRemote,
+    reviewedFingerprint: reviewed.fingerprint!,
+    onNotice: onNotice,
+  );
+
+  @override
+  Future<void> pushCommitted({
+    required void Function(GitCommitNotice notice) onNotice,
+  }) => _gitWorkingTree.pushCommitted(onNotice: onNotice);
+}
+
+extension on List<UncommittedFileDiff> {
+  /// Looks [filePath] up among the changed files, so a path that names
+  /// anything else on this Mac reads nothing.
+  UncommittedFileDiff changedFileAt(String filePath) => firstWhere(
+    (file) => file.path == filePath,
+    orElse: () => throw RepoCommitFailed('$filePath has no changes now.'),
+  );
+}

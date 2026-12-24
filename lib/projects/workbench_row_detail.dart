@@ -14,11 +14,11 @@ enum WorkbenchRowDetail() {
   /// still carries every status that needs a look.
   deployStatusWords,
 
+  /// `iPhone` and `Simulator` in RUN; without it they are `Phone` and `Sim`.
+  fullRunDeviceNames,
+
   /// DEPLOY's last install or remaining time. The tooltip keeps the age.
   deployAges,
-
-  /// Shorten iPhone and Simulator to Phone and Sim before omitting names.
-  fullRunDeviceNames,
 
   /// Keep a short RUN target label as long as the column can fit it.
   runDeviceNames,

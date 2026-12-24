@@ -148,10 +148,12 @@ class DeployPipeline {
     );
   }
 
-  Future<List<DeployRunRecord>> listRecentRuns({int limit = 100}) async {
+  Future<List<DeployRunRecord>> listHistoryPage({
+    DateTime? startedBefore,
+  }) async {
     final ledger = _ledger;
     if (ledger == null) return const [];
-    return ledger.listRecentRuns(limit: limit);
+    return ledger.listHistoryPage(startedBefore: startedBefore);
   }
 
   Future<List<WorkbenchProject>> listProjects() =>

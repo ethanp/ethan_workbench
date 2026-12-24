@@ -4,9 +4,13 @@ import 'uncommitted_file_diff.dart';
 
 /// Which file cards of a diff are open. Owned by the screen so its header's
 /// expand/collapse-all and each card's own toggle share one answer.
-class DiffFileExpansion() extends ChangeNotifier {
+class DiffFileExpansion({
   /// Past this many files, cards start collapsed.
-  static const _fileCountThatStartsExpanded = 6;
+  final int _fileCountThatStartsExpanded = 6,
+}) extends ChangeNotifier {
+  /// Every card starts collapsed, however few there are.
+  factory startingCollapsed() =>
+      DiffFileExpansion(fileCountThatStartsExpanded: 0);
 
   final _expandedByPath = <String, bool>{};
   bool? _allExpandedByHeader;
@@ -27,7 +31,6 @@ class DiffFileExpansion() extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool areAllExpanded(List<UncommittedFileDiff> files) => files.every(
-    (file) => isExpanded(file, fileCount: files.length),
-  );
+  bool areAllExpanded(List<UncommittedFileDiff> files) =>
+      files.every((file) => isExpanded(file, fileCount: files.length));
 }

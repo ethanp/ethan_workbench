@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/painting.dart';
 
@@ -21,7 +23,23 @@ abstract class const LineAgeHistogramPane({
   double get titleY;
   String get title;
 
-  double get titleMaxWidth => geometry.innerWidth;
+  /// Whether the month carries its name and value. The latest month does,
+  /// then every [LineAgeMonthColumns.monthsPerLabel] before it. The selected
+  /// or hovered month always does, and silences any label it would overlap.
+  bool labelsMonth(int monthIndex) {
+    final List<LineAgeMonth> months = report.timelineMonths;
+    bool isPicked(LineAgeMonth month) =>
+        emphasis.isSelected(month.month) || emphasis.isHovered(month.month);
+    if (isPicked(months[monthIndex])) return true;
+    final int stride = columns.monthsPerLabel;
+    if ((months.length - 1 - monthIndex) % stride != 0) return false;
+    return !months
+        .sublist(
+          math.max(0, monthIndex - stride + 1),
+          math.min(months.length, monthIndex + stride),
+        )
+        .any(isPicked);
+  }
 
   void paint(Canvas canvas) {
     _paintPaneTitle(canvas);
@@ -43,7 +61,7 @@ abstract class const LineAgeHistogramPane({
     LineAgePaneTitle(title).paint(
       canvas,
       Offset(geometry.margin.left, titleY),
-      maxWidth: titleMaxWidth,
+      maxWidth: geometry.innerWidth,
     );
   }
 
@@ -89,6 +107,7 @@ abstract class const LineAgeHistogramPane({
       monthIndex < report.timelineMonths.length;
       monthIndex++
     ) {
+      if (!labelsMonth(monthIndex)) continue;
       final month = report.timelineMonths[monthIndex];
       final selected = emphasis.isSelected(month.month);
       final hovered = emphasis.isHovered(month.month);

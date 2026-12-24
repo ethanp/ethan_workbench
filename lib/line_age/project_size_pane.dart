@@ -5,6 +5,7 @@ import 'package:flutter/painting.dart';
 
 import '../ui/workbench_action_accents.dart';
 import 'line_age_histogram_pane.dart';
+import 'line_age_pane_title.dart';
 import 'line_age_report.dart';
 
 /// Project size at month-end / as of today, cubic through the month-end dots.
@@ -25,35 +26,32 @@ class const ProjectSizePane({
   String get title => 'Project size at month-end';
 
   @override
-  double get titleMaxWidth => geometry.innerWidth * 0.62;
-
-  @override
   void paintBesidePaneTitle(Canvas canvas) {
-    final caption = _asOfTodayOrMonthEndCaption();
-    if (caption == null) return;
-    final label = TextPainter(
-      text: TextSpan(
-        text: caption,
-        style: EText.label.large.inChartFont.copyWith(
-          color: WorkbenchActionAccents.lineAge,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    label.paint(canvas, Offset(plot.right - label.width, titleY));
+    final latestMonth = _latestMonthWithProjectSize();
+    if (latestMonth == null) return;
+    final String latestSize = report.projectSizeByMonth
+        .at(latestMonth.month)!
+        .asCompactCount;
+    final double roomBesideTitle =
+        geometry.innerWidth - LineAgePaneTitle(title).width - ELayout.spaceSm;
+    var caption = _layOutSizeCaption(latestSize);
+    if (latestMonth.month == clock.now().yearMonthKey) {
+      final asOfToday = _layOutSizeCaption('$latestSize as of today');
+      if (asOfToday.width <= roomBesideTitle) caption = asOfToday;
+    }
+    if (caption.width > roomBesideTitle) return;
+    caption.paint(canvas, Offset(plot.right - caption.width, titleY));
   }
 
-  String? _asOfTodayOrMonthEndCaption() {
-    final latestMonth = _latestMonthWithProjectSize();
-    if (latestMonth == null) return null;
-    final projectSize = report.projectSizeByMonth.at(latestMonth.month);
-    if (projectSize == null) return null;
-    final compact = projectSize.asCompactCount;
-    if (latestMonth.month == clock.now().yearMonthKey) {
-      return '$compact as of today';
-    }
-    return compact;
-  }
+  TextPainter _layOutSizeCaption(String caption) => TextPainter(
+    text: TextSpan(
+      text: caption,
+      style: EText.label.large.inChartFont.copyWith(
+        color: WorkbenchActionAccents.lineAge,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
 
   LineAgeMonth? _latestMonthWithProjectSize() {
     for (final month in report.timelineMonths.reversed) {
@@ -92,6 +90,7 @@ class const ProjectSizePane({
           ),
           month: month,
           projectSize: projectSize,
+          labelled: labelsMonth(monthIndex),
         ),
       );
     }
@@ -165,6 +164,7 @@ class const ProjectSizePane({
     List<_MonthEndProjectSize> monthEnds,
   ) {
     for (final monthEnd in monthEnds) {
+      if (!monthEnd.labelled) continue;
       final selected = emphasis.isSelected(monthEnd.month.month);
       final hovered = emphasis.isHovered(monthEnd.month.month);
       final label = TextPainter(
@@ -192,4 +192,5 @@ class const _MonthEndProjectSize({
   required final Offset at,
   required final LineAgeMonth month,
   required final int projectSize,
+  required final bool labelled,
 });

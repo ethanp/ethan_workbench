@@ -7,7 +7,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
-import 'flutter_line_age.dart';
 import 'line_age_analysis.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_blame_progress.dart';
@@ -22,16 +21,6 @@ import 'user_code.dart';
 
 class const LineAgeScreen({required final LineAgeAnalysis analysis})
     extends StatefulWidget {
-  factory repo({required String repoPath, required String repoName}) {
-    return LineAgeScreen(
-      analysis: RepoLineAge(repoPath: repoPath, repoName: repoName),
-    );
-  }
-
-  factory flutterFleet({required List<String> flutterRoots}) {
-    return LineAgeScreen(analysis: FlutterLineAge(flutterRoots: flutterRoots));
-  }
-
   @override
   State<LineAgeScreen> createState() => _LineAgeScreenState();
 }
@@ -271,7 +260,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       children: [
         if (_running) LineAgeRefreshBar(progress: _progress),
         Expanded(
-          child: widget.analysis is FlutterLineAge
+          child: widget.analysis.comparesRepos
               ? _fleetChartsInScrubbedMonths(report, legend)
               : Padding(
                   padding: _chartPadding,

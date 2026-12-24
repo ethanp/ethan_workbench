@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
@@ -24,6 +25,8 @@ class const InboxEntry({
   /// What its session is doing now.
   final String? currentStep,
 }) {
+  static const _summaryLength = 400;
+
   factory ofQuestion(
     OpenQuestion question, {
     required ReceivedFeedback? about,
@@ -31,8 +34,12 @@ class const InboxEntry({
   }) {
     final int pictureCount =
         question.pictures.length + ((about?.hasScreenshot ?? false) ? 1 : 0);
-    final String asked =
-        question.prompts.firstOrNull?.textWithoutPictures ?? '';
+    final QuestionPrompt? prompt = question.prompts.firstOrNull;
+    final String? requestToAllow = prompt?.requestToAllow;
+    // Only its start fits the row, and a request can be of any length.
+    final String asked = requestToAllow != null
+        ? '${prompt!.header} · ${requestToAllow.substring(0, min(_summaryLength, requestToAllow.length))}'
+        : prompt?.textWithoutPictures ?? '';
     return InboxEntry(
       id: question.id,
       title: about?.app ?? question.sessionTitle,
@@ -41,6 +48,11 @@ class const InboxEntry({
           : '$asked · $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}',
       moment: question.askedAt,
       appIcon: appIcon,
+      // One step or none is the usual case, and explains no one's place.
+      stateLabel: question.stepsHeldUp > 1
+          ? '${question.stepsHeldUp} steps held up'
+          : null,
+      stateTone: question.stepsHeldUp > 1 ? EStatusTone.muted : null,
     );
   }
 

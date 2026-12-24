@@ -1,0 +1,61 @@
+# Workbench verification
+
+Paths are relative to Flutter/workbench. The product guide describes behavior at commit bce315b, plus the later permission prompts and plans in the Feedback tab.
+
+## Observed
+
+```sh
+flutter test
+```
+
+All 409 tests passed on December 24, 2026. The suite uses made-up projects, jobs, backups and feedback. It covers queue order and cancellation, session restore, batch verdicts, time left, change checks, install retries, build locks, backup problems, commit flows, question answering, line age and the command line and MCP interfaces.
+
+After permission prompts and plans were added, these passed 21 and 22 tests:
+
+```sh
+flutter test --no-pub test/feedback_screen_test.dart
+cd ../../app-feedback && node --test
+```
+
+With older pages in History and the fixes to change checks, installs, cancelled deploys, backup limits, daemon restarts and drafted messages, the whole suite passed, 454 tests. That run used a copy with lib/commit as last committed plus credential redaction, because commit on the phone was being built at the time. The ledger query for older pages was run against a throwaway SQLite table, not through PowerSync.
+
+The images in SCREENS.md already existed in screenshots and test/goldens and were not rerendered. Each was inspected against its caption. They come from widget tests with made-up data. Some widths and the Commit, Commit all and Server screens have no image.
+
+deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaway Applications folder. It covers edits during a build, Install again, a failed copy and an interrupted swap. Separately, the source hash from `deploy.rb` matched Workbench's own for all 18 app and platform pairs in the workspace.
+
+## Source map
+
+| Topic | Source | Behavioral check |
+| --- | --- | --- |
+| Projects, repo groups | lib/projects/project_scanner.dart, project_list_entry.dart | project_scanner_test, project_list_entry_test |
+| Changed status | lib/deploy, lib/projects, deploy.rb `source_files` | deploy_source_hasher_test, deploy_script_test |
+| Queue and cancel | lib/deploy/deploy_pipeline.dart, deploy_wait_queue.dart | deploy_pipeline_queue_test, deploy_wait_queue_test |
+| Restart and restore | lib/deploy/deploy_session_persistence.dart, lib/server | deploy_session_restore_test, daemon_restart_after_queue_test |
+| Install retry | deploy.rb, lib/deploy/install.dart | deploy_install_retry_test, deploy_install_retry_contract_test |
+| Time left | lib/deploy/deploy_duration_estimate.dart, deploy_job.dart | deploy_duration_estimate_test, deploy_stage_duration_estimate_test, deploy_job_time_left_caption_test |
+| History verdicts and older pages | lib/deploy/deploy_batch.dart, loaded_deploy_history.dart | deploy_batch_test, loaded_deploy_history_test, deploy_history_screen_test |
+| Build locks | lib/build | build_locks_test |
+| Debug runs | lib/run | local_run_progress_test, flutter_run_output_test, run_log_noise_filter_test |
+| Commits and drafts | lib/commit | commit_screen_test, commit_all_dialog_test, commit_message_writer_test, git_working_tree_test |
+| Line age | lib/line_age | user_code_test, line_age_analyzer_test, line_age_cache_test, line_age_repo_shares_test |
+| Backups | lib/backups | backup_report_test, backups_screen_test, postgres_dump_test |
+| Feedback and questions | lib/feedback, ../../app-feedback | feedback_screen_test |
+| Phone and sign-in | lib/phone | phone_home_tabs_test, server_unreachable_test |
+| Layout | lib/projects/homescreen_layout.dart and row columns | workbench_row_composition_test, project_workbench_row_widths_test |
+| Command line and MCP | lib/cli, bin | workbench_cli_test, workbench_mcp_server_test, smoke_server_api_test |
+| Power | lib/power | None |
+
+## Inferred from source
+
+- A daemon restart waits for a starting debug run through `needsDaemonUntilUp`. The rule is tested, the wait with a live run is not.
+- The 7:30 PM example and the gap a 24-hour limit left follow from the 03:30 dump timer and hourly copy in ../../infra/backup, a copy that keeps file times, and `overdueAfter` in lib/backups/sync_database_backup.dart.
+- Which questions are listed comes from ../../app-feedback/README.md and question_hook.mjs.
+- The time-left and batch examples were worked by hand from the rules.
+
+DECISIONS.md draws on the owner's statements, README.md, AGENTS.md, comments beside the code and commit messages.
+
+## Remaining gaps
+
+- No live deploy, debug run, commit, push, sign-in or feedback answer was performed.
+- The drafts' language model proxy, the home server and the power reading were not exercised.
+- Recording the built source and the swap into /Applications were not run in a live deploy.

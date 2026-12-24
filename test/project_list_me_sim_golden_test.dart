@@ -3,6 +3,8 @@ import 'package:ethan_ui/testing.dart';
 
 import 'support/workbench_test_list.dart';
 
+import 'package:workbench/commit/uncommitted_change_counts.dart';
+import 'package:workbench/projects/workbench_row_source_column.dart';
 import 'package:workbench/projects/project_list_entry.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
@@ -48,7 +50,11 @@ void main() {
               readyForKeyCommands: true,
             )
           : LocalRunState.idle,
-      source: null,
+      source: const WorkbenchRowSourceColumn(
+        changesScope: WorkbenchSourceChangesScope.repo,
+        changes: UncommittedChangeCounts(added: 12, removed: 3, isClean: false),
+        lineAgeSubtitle: '10.8k',
+      ),
       ongoingDeployRemaining: () => null,
       onDeploy: (_) {},
       onRun: (_) {},
@@ -84,7 +90,6 @@ void main() {
         debugShowCheckedModeBanner: false,
         home: Scaffold(
           body: WorkbenchTestList(
-            showSource: false,
             entries: projects.map(SingleProjectEntry.new).toList(),
             children: [
               const WorkbenchColumnHeaders(),

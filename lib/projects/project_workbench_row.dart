@@ -27,7 +27,7 @@ class const ProjectWorkbenchRow({
   required final LocalRunState Function(FlutterRunDevice device) runStateFor,
 
   /// Null when the list has no SOURCE column.
-  required final WorkbenchRowSourceColumn? source,
+  required final WorkbenchRowSourceColumn source,
 
   /// The row's stretch of its repo group's guide; null outside a group.
   /// Inside one, the name line sits indented under the group's header.
@@ -74,7 +74,7 @@ class const ProjectWorkbenchRow({
               onStopRun: onStopRun,
             ).cells(layout),
         },
-        if (source != null) WorkbenchColumn.source: source!.cells(layout),
+        WorkbenchColumn.source: source.cells(layout),
       },
     );
     final Widget rowOnGuide = guide == null

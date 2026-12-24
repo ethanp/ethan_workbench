@@ -75,20 +75,42 @@ class LineAgeCachePersistence({final Directory? _directoryOverride}) {
     return records;
   }
 
+  /// The Mac app's own folder. The service shares it, so neither measures
+  /// again what the other already has.
+  static Directory get ofThisMac => Directory(
+    path.join(
+      Platform.environment['HOME']!,
+      'Library/Application Support/com.ethan.workbench/line_age_cache',
+    ),
+  );
+
+  /// Best effort: a report that cannot be stored is measured again next time.
   Future<void> write({
     required String gitRoot,
     required MeasuredLineAge measured,
   }) async {
     final normalizedRoot = path.normalize(gitRoot);
-    final file = await _fileFor(normalizedRoot);
-    await file.parent.create(recursive: true);
-    await file.writeAsString(
-      jsonEncode(
-        LineAgeCacheRecord(
-          gitRoot: normalizedRoot,
-          measured: measured,
-        ).toJson(),
-      ),
-    );
+    try {
+      final file = await _fileFor(normalizedRoot);
+      await file.parent.create(recursive: true);
+      // Renamed into place: the Mac app and the service both read and write
+      // here, and must never see half a report.
+      final unfinished = File('${file.path}.$pid.tmp');
+      await unfinished.writeAsString(
+        jsonEncode(
+          LineAgeCacheRecord(
+            gitRoot: normalizedRoot,
+            measured: measured,
+          ).toJson(),
+        ),
+      );
+      await unfinished.rename(file.path);
+    } catch (error, stackTrace) {
+      _log.warn(
+        'Could not store the Line age of $normalizedRoot',
+        error,
+        stackTrace,
+      );
+    }
   }
 }

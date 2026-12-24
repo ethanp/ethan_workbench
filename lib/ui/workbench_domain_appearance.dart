@@ -57,6 +57,7 @@ extension DeployJobStatusAppearance on DeployJobStatus {
     DeployJobStatus.running => EStatusTone.accent,
     DeployJobStatus.succeeded => EStatusTone.success,
     DeployJobStatus.failed => EStatusTone.danger,
+    DeployJobStatus.cancelled => EStatusTone.muted,
   };
 }
 

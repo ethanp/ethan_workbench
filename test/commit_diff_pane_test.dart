@@ -7,6 +7,8 @@ import 'package:workbench/commit/uncommitted_file_diff.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/working_tree_samples.dart';
+
 void main() {
   testWidgets('updated golden shows the before and after images', (
     tester,
@@ -15,6 +17,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: CommitDiffPane(
+            diff: const SampleDiff(),
             expansion: DiffFileExpansion(),
             files: [
               UncommittedFileDiff(
@@ -23,6 +26,7 @@ void main() {
                 removed: 0,
                 lines: const [],
                 isBinary: true,
+                imageChange: UncommittedImageChange.updated,
                 image: UncommittedImagePreview(
                   before: _onePixelPng,
                   after: _onePixelPng,
@@ -64,7 +68,11 @@ void main() {
           appBar: AppBar(
             actions: [ExpandAllDiffsAction(files: files, expansion: expansion)],
           ),
-          body: CommitDiffPane(files: files, expansion: expansion),
+          body: CommitDiffPane(
+            diff: const SampleDiff(),
+            files: files,
+            expansion: expansion,
+          ),
         ),
       ),
     );

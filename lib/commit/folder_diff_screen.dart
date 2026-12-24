@@ -2,30 +2,24 @@ import 'dart:async';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as path;
 
 import '../ui/workbench_action_accents.dart';
 import 'commit_diff_pane.dart';
 import 'diff_file_expansion.dart';
-import 'git_working_tree.dart';
-import 'uncommitted_change_counts.dart';
-import 'uncommitted_file_diff.dart';
+import 'repo_working_tree.dart';
+import 'uncommitted_changes.dart';
 
 /// Uncommitted diff of one app's folder inside a shared repo. Read only:
 /// the repo group's Commit commits the whole repo.
-class const FolderDiffScreen({
-  required final String gitRoot,
-  required final String folderPath,
-  required final String appName,
-}) extends StatefulWidget {
+class const FolderDiffScreen({required final UncommittedDiff folderDiff})
+    extends StatefulWidget {
   @override
   State<FolderDiffScreen> createState() => _FolderDiffScreenState();
 }
 
 class _FolderDiffScreenState() extends State<FolderDiffScreen> {
   final _diffFileExpansion = DiffFileExpansion();
-  List<UncommittedFileDiff>? _files;
-  UncommittedChangeCounts? _counts;
+  UncommittedChanges? _changes;
   String? _errorMessage;
 
   @override
@@ -36,23 +30,10 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
 
   Future<void> _loadFolderDiff() async {
     setState(() => _errorMessage = null);
-    final workingTree = GitWorkingTree.at(widget.gitRoot);
-    final String withinFolder = path.relative(
-      widget.folderPath,
-      from: widget.gitRoot,
-    );
     try {
-      final List<UncommittedFileDiff> files = await workingTree.fileDiffs(
-        withinFolder: withinFolder,
-      );
-      final UncommittedChangeCounts counts = await workingTree.changeCounts(
-        withinFolder: withinFolder,
-      );
+      final UncommittedChanges changes = await widget.folderDiff.readChanges();
       if (!mounted) return;
-      setState(() {
-        _files = files;
-        _counts = counts;
-      });
+      setState(() => _changes = changes);
     } catch (error) {
       if (!mounted) return;
       setState(() => _errorMessage = error.toString());
@@ -71,12 +52,15 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
       contentMaxWidth: double.infinity,
       appBar: EAppHeader(
         eyebrow: 'DIFF',
-        title: widget.appName,
-        subtitle: _counts?.caption ?? 'Loading diffs…',
+        title: widget.folderDiff.name,
+        subtitle: _changes?.counts.caption ?? 'Loading diffs…',
         accent: WorkbenchActionAccents.commit,
         actions: [
-          if (_files case final files? when files.isNotEmpty)
-            ExpandAllDiffsAction(files: files, expansion: _diffFileExpansion),
+          if (_changes case final changes? when changes.files.isNotEmpty)
+            ExpandAllDiffsAction(
+              files: changes.files,
+              expansion: _diffFileExpansion,
+            ),
         ],
       ),
       body: _body(),
@@ -96,10 +80,14 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
         ),
       );
     }
-    final List<UncommittedFileDiff>? files = _files;
-    if (files == null) {
+    final UncommittedChanges? changes = _changes;
+    if (changes == null) {
       return const ELoadingState(message: 'Reading uncommitted changes…');
     }
-    return CommitDiffPane(files: files, expansion: _diffFileExpansion);
+    return CommitDiffPane(
+      diff: widget.folderDiff,
+      files: changes.files,
+      expansion: _diffFileExpansion,
+    );
   }
 }

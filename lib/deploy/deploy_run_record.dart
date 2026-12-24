@@ -7,9 +7,8 @@ import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
 
-/// How a deploy ended, as History tells it. [DeployJobStatus] knows only
-/// succeeded and failed; a cancel is not a failure, and a deploy that found
-/// nothing changed installed nothing.
+/// How a deploy ended, as History tells it. Unlike [DeployJobStatus] it sets
+/// apart a deploy that found nothing changed and so installed nothing.
 enum DeployOutcome({final String? _label}) {
   ongoing(label: 'Deploying'),
   succeeded(),
@@ -36,16 +35,16 @@ class const DeployRunRecord({
   /// runs recorded before stage times were kept.
   final Map<String, Duration> stageDurations = const {},
 
-  /// Stopped by a person. Its [status] is failed.
-  final bool cancelled = false,
-
   /// Set when the deploy failed on its own. Null for a failed deploy reported
   /// by a daemon that does not send it.
   final DeployFailure? failure,
 }) {
+  /// Most runs one request for history returns.
+  static const historyPageSize = 100;
+
   DeployOutcome get outcome {
     if (!status.isTerminal) return DeployOutcome.ongoing;
-    if (cancelled) return DeployOutcome.cancelled;
+    if (status == DeployJobStatus.cancelled) return DeployOutcome.cancelled;
     if (status.isFailed) return DeployOutcome.failed;
     // A deploy that finds nothing changed stops after its first stage.
     final bool stoppedAfterChecking =
@@ -67,6 +66,16 @@ class const DeployRunRecord({
     return end.difference(startedAt);
   }
 
+  /// A cancel used to be recorded as failed, with only its [log]'s last line to
+  /// tell.
+  static DeployJobStatus statusFromLedger(String name, {String? log}) {
+    final DeployJobStatus status = DeployJobStatus.fromName(name);
+    final bool endsInCancel =
+        log?.trimRight().endsWith(ActiveDeployCompletion.cancelledLogLine) ??
+        false;
+    return status.isFailed && endsInCancel ? DeployJobStatus.cancelled : status;
+  }
+
   /// [row] holds a failed run's log, or its tail, as `failed_log`.
   factory fromLedgerRow(Map<String, Object?> row) {
     final finishedMillis = row['finished_at'] as int?;
@@ -74,24 +83,24 @@ class const DeployRunRecord({
       row['stage_durations'] as String?,
     );
     final failedLog = row['failed_log'] as String?;
-    final bool cancelled =
-        failedLog != null &&
-        failedLog.trimRight().endsWith(ActiveDeployCompletion.cancelledLogLine);
+    final DeployJobStatus status = statusFromLedger(
+      row['status'] as String,
+      log: failedLog,
+    );
     return DeployRunRecord(
       runId: row['id'] as String,
       projectId: row['project_id'] as String,
       projectName: row['project_name'] as String,
       platform: DeployPlatform.fromName(row['platform'] as String),
       force: (row['force'] as int? ?? 0) != 0,
-      status: DeployJobStatus.fromName(row['status'] as String),
+      status: status,
       startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
       finishedAt: finishedMillis == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),
       exitCode: row['exit_code'] as int?,
       stageDurations: stageDurations,
-      cancelled: cancelled,
-      failure: failedLog == null || cancelled
+      failure: failedLog == null || !status.isFailed
           ? null
           : DeployFailure.fromLog(failedLog, stageDurations: stageDurations),
     );
@@ -128,7 +137,6 @@ class const DeployRunRecord({
           : DateTime.parse(json['finishedAt'] as String),
       exitCode: json['exitCode'] as int?,
       stageDurations: stageDurationsFromJson(json['stageDurations'] as String?),
-      cancelled: json['cancelled'] as bool? ?? false,
       failure: json['failure'] == null
           ? null
           : DeployFailure.fromJson(json['failure'] as Map<String, dynamic>),
@@ -148,7 +156,6 @@ class const DeployRunRecord({
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'stageDurations': stageDurationsToJson(stageDurations),
-    'cancelled': cancelled,
     'failure': ?failure?.toJson(),
   };
 }

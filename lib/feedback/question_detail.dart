@@ -5,12 +5,14 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'inbox_style.dart';
 import 'question_picture.dart';
 
 /// One session's question in full, with its pictures, answered in place. A
-/// single choice is sent by choosing it; anything more waits for Answer.
+/// single choice is sent by choosing it; anything more waits for Answer. A plan
+/// or permission prompt is shown word for word, and allowed only in its session.
 class const QuestionDetail({
   super.key,
   required final OpenQuestion question,
@@ -246,13 +248,61 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     ),
   );
 
+  /// Shown whole: what a cut or a scroll hides could be the part to refuse.
+  List<Widget> _requestToAllow(QuestionPrompt prompt, String request) => [
+    Text(
+      prompt.header == 'Plan' ? 'Plan to approve' : 'Needs your permission',
+      style: InboxText.asked,
+    ),
+    ELayout.vSpace.sm,
+    Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ELayout.spaceMd,
+        vertical: ELayout.spaceSm,
+      ),
+      decoration: const BoxDecoration(
+        color: EColors.surfaceInset,
+        borderRadius: BorderRadius.all(Radius.circular(8)),
+      ),
+      child: SelectableText(
+        request,
+        style: prompt.header == 'Plan'
+            ? InboxText.detail
+            : EText.mono.copyWith(fontSize: ELayout.typeSize(12)),
+      ),
+    ),
+    ELayout.vSpace.sm,
+    if (Theme.of(context).platform == TargetPlatform.macOS &&
+        prompt.sessionLink != null) ...[
+      TextButton(
+        style: inboxButtonStyle(isPrimary: true),
+        onPressed: () => launchUrl(prompt.sessionLink!),
+        child: const Text('Open session to allow'),
+      ),
+      ELayout.vSpace.xs,
+    ] else ...[
+      Text(
+        prompt.header == 'Plan'
+            ? 'Approve it in its session on the Mac.'
+            : 'Allow it in its session on the Mac.',
+        style: InboxText.meta,
+      ),
+      ELayout.vSpace.sm,
+    ],
+  ];
+
   List<Widget> _prompt(int index, QuestionPrompt prompt) {
+    final String? requestToAllow = prompt.requestToAllow;
     final Set<String?> pictured = {
       for (final picture in _pictures[index]) picture.option,
     };
     return [
-      Text(prompt.textWithoutPictures, style: InboxText.asked),
-      ELayout.vSpace.sm,
+      if (requestToAllow != null)
+        ..._requestToAllow(prompt, requestToAllow)
+      else ...[
+        Text(prompt.textWithoutPictures, style: InboxText.asked),
+        ELayout.vSpace.sm,
+      ],
       if (_pictures[index].isNotEmpty) ...[
         _pictureColumns(index, prompt),
         ELayout.vSpace.sm,
@@ -379,7 +429,11 @@ class _QuestionDetailState() extends State<QuestionDetail> {
       onChanged: (_) => setState(_chosen[index].clear),
       onSubmitted: (_) => _send(),
       decoration: InputDecoration(
-        hintText: prompt.options.isEmpty ? 'Your answer' : 'Something else',
+        hintText: prompt.requestToAllow != null
+            ? 'Turn it down and say what to do instead'
+            : prompt.options.isEmpty
+            ? 'Your answer'
+            : 'Something else',
         hintStyle: InboxText.meta,
         isDense: true,
         fillColor: EColors.surfaceInset,

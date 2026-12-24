@@ -46,6 +46,9 @@ class const WorkbenchRowCell({
   /// A control at the trailing edge, in a room every cell of its column
   /// keeps (a live run's stop).
   final Widget? trailingControl,
+
+  /// Puts [value] on a second line, for a cell with [twoLineHeightFor].
+  final bool valueUnderTitle = false,
 }) extends StatelessWidget {
   /// Inside each edge, before the icon and after the trailing part.
   static double get contentInset => ELayout.typeSize(6);
@@ -137,6 +140,10 @@ class const WorkbenchRowCell({
     return width.ceilToDouble();
   }
 
+  /// Height of a cell with its [valueUnderTitle].
+  static double twoLineHeightFor(TextScaler textScaler) =>
+      heightFor(textScaler) * 2 - ELayout.typeSize(4);
+
   @override
   Widget build(BuildContext context) {
     return Tooltip(
@@ -154,7 +161,9 @@ class const WorkbenchRowCell({
           hoverColor: accent.withValues(alpha: 0.08),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: contentInset),
-            child: _iconThenText(minimumTargetOf(context)),
+            child: valueUnderTitle
+                ? _iconThenTitleOverValue()
+                : _iconThenText(minimumTargetOf(context)),
           ),
         ),
       ),
@@ -223,6 +232,26 @@ class const WorkbenchRowCell({
       ],
     );
   }
+
+  Widget _iconThenTitleOverValue() => Row(
+    children: [
+      Icon(icon, size: _iconSize, color: _iconColor),
+      SizedBox(width: _iconGap),
+      Expanded(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _titleText(title!),
+              Text.rich(value!, style: _valueStyle, maxLines: 1),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
 
   Widget _titleText(String cellTitle) => Text(
     cellTitle,

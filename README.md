@@ -1,5 +1,7 @@
 # Workbench
 
+[Product guide](docs/product/PRODUCT.md) · [Screen walkthrough](docs/product/SCREENS.md)
+
 Personal Flutter workbench for your app fleet: a **daemon** owns the LAN
 **server** that wraps `deploy.rb`, a macOS **companion** attaches as a client
 when the daemon is up, an **iOS client** triggers deploys, and Mac-side tools
@@ -29,27 +31,29 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | build lock | One per project and platform (`workouts` macOS; the iPhone and the Simulator share iOS), because their builds write the same `build/` folder. A deploy holds it for the whole deploy and a local run from start until the app is up. A build that finds it held waits its turn, first come, first served, and says who holds it. `workbench builds` lists each lock's holder and waiters, named by Claude session, `Workbench app`, `iPhone app`, or `workbench CLI` |
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
-| restart after queue | Daemon exits once idle; LaunchAgent brings it back |
+| restart after queue | Daemon exits once no deploy is left and no debug run is starting; LaunchAgent brings it back |
 | DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
 | project identity | The launcher icon leads the row. Its color lightly tints the project name. When the app's backup is overdue, the whole row is red and the end of the name line says `No backup in 2d`. |
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card stacks SOURCE under DEPLOY with RUN alongside. Every entry shares the measured widths. |
 | detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, and DEPLOY ages. RUN keeps full device names, then short labels, then icons. Queued and running deploys keep a visible status or estimate. |
 | side panel | The deploy queue, job log, and selected run share one panel. A queue alone stays compact and uses spare space beside the list. Job and run details can share the window with a full-detail list or open on their own screen. |
-| Commit all | The sparkle action beside Deploy (Mac only). Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not |
+| Commit all | The sparkle action beside Deploy (Mac only). Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not, and credentials recognized in other files are blanked out |
 | project order | Always alphabetical by the name shown, ignoring case, on the Mac and the phone. Deploys and source changes never move a row. A repo group sorts by its repo name, and its apps are alphabetical within it |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
 | line age | How many of a repo's lines were last touched in each month. The button shows the repo's line count, `…` while it is first counted, `no code` when nothing in it counts, or `failed` |
 | user code | The files Line age counts: the paths a repo's `line_age.yaml` lists. Without that file, all its code except Flutter's `ios/`, `macos/` and other platform folders |
 | domain | What a part of the code is for, in the app's own words (`Plan retirement`, `Read Apple Health`). `line_age.yaml` names each one, across languages, and Line age colors the chart by it |
-| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). **Overdue** when the newest is more than 24 hours old or there is none |
+| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). **Overdue** when the newest is more than 40 hours old or there is none |
 | round | One nightly run on the home server that backs up every sync app. The Mac copies its dumps hourly |
 | restore check | The home server's Sunday test: it restores each app's newest dump and compares it with the live database |
 | backup problem | Something wrong with the backups now: a stopped or failed round, an app left out of the last one, a dump that cannot be read, a failed or overdue restore check, or the Mac not reaching the home server for a day. The Backups tab leads with these and its badge counts them. One cause that affects every app counts once |
 | feedback | A message, a screenshot or both, sent from inside a synced app and kept on the home server (the `app-feedback` repo). The Feedback tab reads it straight from there, so it works with the Mac asleep |
 | waiting / in progress / resolved | How a piece of feedback stands. Claude Code moves it over the `feedback` MCP server: **in progress** once a session says it began, **resolved** with a sentence on what was done, plus before and after screenshots when the fix shows on screen. **Open** is waiting plus in progress |
-| question | What a Claude Code session on the Mac is waiting to be told: an open dialog, or a reply that ended in a question. Answered in the Feedback tab or in the session, whichever comes first. It may carry pictures, and a feedback session's question also shows the screenshot that was sent |
+| question | What a Claude Code session on the Mac is waiting to be told: an open dialog, or a reply that ended in a question. It covers terminal, IDE, desktop app and project thread sessions, not cloud ones. Answered in the Feedback tab or in the session, whichever comes first. It may carry pictures, and a feedback session's question also shows the screenshot that was sent |
+| permission prompt / plan | A tool call or plan a session may not go ahead with until I allow it. Listed with the questions and shown word for word. The Feedback tab can turn it down or open the session; only the session can allow it, since any session could read the feedback service's password and approve its own |
 | progress | What a feedback session last reported: its stage (reading, fixing, checking, shipping), current step, when, and the last thing it said |
 | Needs you / Claude is on it | The Feedback tab's two working sections: open questions, then feedback waiting or in progress that no question is already asking about. The tab's badge counts both |
+| steps held up | How many of a session's steps wait for an answer. Needs you lists the question holding up the most first, then the one waiting longest |
 | rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
 
 ### `line_age.yaml`

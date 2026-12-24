@@ -1,8 +1,10 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
+import 'package:yaml/yaml.dart';
 
 import '../deploy/deploy_platform.dart';
 import 'dart_import_reachability.dart';
@@ -11,14 +13,31 @@ import 'local_path_dependency_closure.dart';
 
 /// Mirrors `deploy.rb` source hashing so change detection matches deploy skips.
 abstract final class DeploySourceHasher() {
+  /// Not source, or written by pub get and the build itself, which must not
+  /// make a deploy look like an edit.
   static const _volatilePathSegments = {
     '.dart_tool',
     '.git',
     '.idea',
+    '.symlinks',
     '.vscode',
     'build',
-    'Pods',
+    'ephemeral',
     'node_modules',
+    'Pods',
+    'RunnerTests',
+    'xcuserdata',
+  };
+
+  static const _volatileFileNames = {
+    '.DS_Store',
+    '.gitignore',
+    'Flutter.podspec',
+    'flutter_export_environment.sh',
+    'Generated.xcconfig',
+    'GeneratedPluginRegistrant.h',
+    'GeneratedPluginRegistrant.m',
+    'GeneratedPluginRegistrant.swift',
   };
 
   static Future<DeploySourceStatus> statusFor({
@@ -60,10 +79,12 @@ abstract final class DeploySourceHasher() {
     return statuses;
   }
 
-  /// Same inputs and ordering as `Deployer#source_hash` in deploy.rb.
+  /// Same inputs and ordering as `Deployer#source_hash` in deploy.rb. Covers
+  /// each file's path as well as its contents, so a rename counts.
   ///
-  /// A local dependency's Dart files count only when the app's import graph
-  /// reaches them (see [DartImportReachability]); its other files always count.
+  /// Of a local dependency, only what can end up in the app counts: Dart files
+  /// the app's import graph reaches (see [DartImportReachability]), the rest of
+  /// `lib`, its native code for [platform], and what its pubspec bundles.
   static Future<String> sourceHash({
     required String projectPath,
     required DeployPlatform platform,
@@ -78,7 +99,15 @@ abstract final class DeploySourceHasher() {
     final bytes = BytesBuilder(copy: false);
     for (final filePath in sourceFilePaths) {
       try {
-        bytes.add(await hashMemo.bytesFor(filePath));
+        final Uint8List contents = await hashMemo.bytesFor(filePath);
+        final String relativePath = path.relative(
+          filePath,
+          from: path.normalize(path.absolute(projectPath)),
+        );
+        bytes
+          ..add(utf8.encode('$relativePath\x00'))
+          ..add(contents)
+          ..addByte(0);
       } on FileSystemException {
         // Deleted between listing and reading (build churn): it no longer
         // contributes to the source hash.
@@ -95,9 +124,10 @@ abstract final class DeploySourceHasher() {
     final normalizedProjectPath = path.normalize(path.absolute(projectPath));
     final appSearchRoots = <String>[
       'lib',
-      _platformDirectory(platform),
+      platform.name,
       'pubspec.yaml',
       'pubspec.lock',
+      ...await _bundledPaths(normalizedProjectPath),
     ];
 
     final hashMemo = memo ?? DeploySourceHashMemo();
@@ -120,10 +150,19 @@ abstract final class DeploySourceHasher() {
       hashMemo: hashMemo,
     ).reachableFrom(sourceFilePaths.where(_isDartFile));
     for (final localDependencyRoot in localDependencyRoots) {
-      final List<String> dependencyFilePaths = await hashMemo.filesUnder(
-        packageRoot: localDependencyRoot,
-        relativeRoot: '.',
-      );
+      final dependencyFilePaths = <String>[
+        for (final String packagePath in [
+          'pubspec.yaml',
+          'lib',
+          platform.name,
+          'darwin',
+          ...await _bundledPaths(localDependencyRoot),
+        ])
+          ...await hashMemo.filesUnder(
+            packageRoot: localDependencyRoot,
+            relativeRoot: packagePath,
+          ),
+      ];
       sourceFilePaths.addAll(
         dependencyFilePaths.where(
           (filePath) =>
@@ -138,20 +177,36 @@ abstract final class DeploySourceHasher() {
 
   static bool _isDartFile(String filePath) => filePath.endsWith('.dart');
 
-  static String _platformDirectory(DeployPlatform platform) =>
-      switch (platform) {
-        DeployPlatform.ios => path.join('ios', 'Runner'),
-        DeployPlatform.macos => 'macos',
-      };
-
-  static bool isVolatileRelativePath(String relativePath) {
-    final segments = path.split(relativePath);
-    if (segments.contains('.DS_Store') ||
-        path.basename(relativePath) == '.DS_Store') {
-      return true;
-    }
-    return segments.any(_volatilePathSegments.contains);
+  /// The files a package's pubspec puts in the app: assets, shaders and fonts.
+  /// A `packages/...` entry is in that package's `lib`, which counts whole.
+  static Future<List<String>> _bundledPaths(String packageRoot) async {
+    final pubspecFile = File(path.join(packageRoot, 'pubspec.yaml'));
+    if (!await pubspecFile.exists()) return const [];
+    final Object? pubspec = loadYaml(await pubspecFile.readAsString());
+    final Object? flutterSection = pubspec is YamlMap
+        ? pubspec['flutter']
+        : null;
+    if (flutterSection is! YamlMap) return const [];
+    return [
+          for (final String sectionName in const ['assets', 'shaders'])
+            for (final Object? entry in _entriesOf(flutterSection[sectionName]))
+              entry is YamlMap ? entry['path'] : entry,
+          for (final Object? family in _entriesOf(flutterSection['fonts']))
+            if (family is YamlMap)
+              for (final Object? font in _entriesOf(family['fonts']))
+                if (font is YamlMap) font['asset'],
+        ]
+        .whereType<String>()
+        .where((entry) => !entry.startsWith('packages/'))
+        .toList();
   }
+
+  static Iterable<Object?> _entriesOf(Object? yamlList) =>
+      yamlList is YamlList ? yamlList : const [];
+
+  static bool isVolatileRelativePath(String relativePath) =>
+      _volatileFileNames.contains(path.basename(relativePath)) ||
+      path.split(relativePath).any(_volatilePathSegments.contains);
 }
 
 /// Reuses file lists and bytes across one evaluate-changes pass.

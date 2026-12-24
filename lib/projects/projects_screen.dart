@@ -1,25 +1,20 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ethan_sync/ethan_sync.dart' show LlmProxy;
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as path;
 
 import '../app_identity.dart';
 import '../commit/commit_all_dialog.dart';
-import '../commit/commit_message_writer.dart';
 import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
-import '../commit/uncommitted_changes_cache.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
-import '../line_age/line_age_analyzer.dart';
-import '../line_age/line_age_cache.dart';
+import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_screen.dart';
-import '../line_age/flutter_line_age.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../power/mac_power_gauge.dart';
@@ -35,7 +30,6 @@ import 'active_deploy_watch.dart';
 import 'homescreen_layout.dart';
 import 'homescreen_side_panel.dart';
 import 'homescreen_side_panel_selection.dart';
-import 'homescreen_source_cache.dart';
 import 'project_deploy_flow.dart';
 import 'project_list_entry.dart';
 import 'project_local_run_flow.dart';
@@ -49,6 +43,7 @@ import 'workbench_row_columns.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_source_column.dart';
 import 'projects_catalog.dart';
+import 'source_repos.dart';
 import 'workbench_project.dart';
 
 class const ProjectsScreen({
@@ -68,7 +63,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ActiveDeployWatch _activeDeploy;
   late final ProjectDeployFlow _deployFlow;
   late final ProjectLocalRunFlow _localRunFlow;
-  late final HomescreenSourceCache _sourceCache;
+  late final SourceRepos _sourceRepos = widget.trigger.sourceRepos;
   late final HomescreenSidePanelSelection _sidePanel;
   MacPowerMonitor? _macPowerMonitor;
 
@@ -88,11 +83,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       _macPowerMonitor = MacPowerMonitor();
       unawaited(_macPowerMonitor!.start());
     }
-    _sourceCache = HomescreenSourceCache(
-      onChanged: () {
-        if (mounted) setState(() {});
-      },
-    );
     _sidePanel = HomescreenSidePanelSelection(
       onChanged: () {
         if (mounted) setState(() {});
@@ -142,8 +132,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
 
     _activeDeploy.start();
-    _sourceCache.listenToUncommittedChanges();
-    unawaited(_sourceCache.loadPersistedLineAge());
+    _sourceRepos.addListener(_redrawSource);
+    unawaited(_sourceRepos.loadBeforeProjects());
     unawaited(_reload(evaluateChanges: true));
   }
 
@@ -151,12 +141,16 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   void dispose() {
     _sourceChangesRefreshTimer?.cancel();
     _refreshBusyRevealTimer?.cancel();
-    _sourceCache.stopListeningToUncommittedChanges();
+    _sourceRepos.removeListener(_redrawSource);
     unawaited(_localRunSubscription?.cancel());
     unawaited(_activeDeploy.dispose());
     _catalog.dispose();
     _macPowerMonitor?.dispose();
     super.dispose();
+  }
+
+  void _redrawSource() {
+    if (mounted) setState(() {});
   }
 
   void _syncRefreshBusyReveal() {
@@ -212,21 +206,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       }
     }
     setState(() {});
-    if (widget.trigger.showLineAgeAnalysis) {
-      unawaited(
-        _sourceCache.refreshUncommitted(
-          _catalog.projects.map((project) => project.path),
-        ),
-      );
-    }
+    unawaited(_sourceRepos.refreshCounts(_catalog.projects));
     if (analyzeLineAgeAfterLoad &&
-        outcome == ProjectsCatalogLoadOutcome.succeeded &&
-        widget.trigger.showLineAgeAnalysis) {
-      unawaited(
-        _sourceCache.blameDistinctGitRoots(
-          _catalog.projects.map((project) => project.path),
-        ),
-      );
+        outcome == ProjectsCatalogLoadOutcome.succeeded) {
+      unawaited(_sourceRepos.measureLineAge(_catalog.projects));
     }
   }
 
@@ -339,15 +322,19 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  void _showFlutterLineAgeScreen() {
+  void _showLineAgeScreen(LineAgeAnalysis analysis) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => LineAgeScreen.flutterFleet(
-          flutterRoots: widget.trigger.flutterRoots,
-        ),
+        builder: (context) => LineAgeScreen(analysis: analysis),
       ),
     );
   }
+
+  List<WorkbenchListAction> get _listActions => [
+    _deployChangedAction,
+    _commitAllAction,
+    _flutterLineAgeAction,
+  ];
 
   WorkbenchListAction get _deployChangedAction {
     var changedCount = 0;
@@ -372,8 +359,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   WorkbenchListAction get _commitAllAction {
-    final List<String> changedRepos = UncommittedChangesCache.instance
-        .changedReposAmong(_catalog.projects.map((project) => project.path));
+    final List<String> changedRepos = _sourceRepos.changedReposAmong(
+      _catalog.projects,
+    );
     return WorkbenchListAction(
       icon: Icons.auto_awesome_rounded,
       title: 'Commit all',
@@ -390,48 +378,29 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   Future<void> _showCommitAllDialog(List<String> changedRepos) async {
-    final llmProxy = LlmProxy.fromEnv(appName: AppIdentity.syncAppName);
     await CommitAllDialog.show(
       context,
-      gitRoots: changedRepos,
-      messageWriter: CommitMessageWriter(llmProxy: llmProxy),
+      workingTrees: changedRepos.mapL(_sourceRepos.workingTreeOf),
     );
-    llmProxy.close();
-    await UncommittedChangesCache.instance.refreshAll(
-      _catalog.projects.map((project) => project.path),
-    );
+    await _sourceRepos.refreshCounts(_catalog.projects);
   }
 
   WorkbenchListAction get _flutterLineAgeAction => WorkbenchListAction(
     icon: Icons.bar_chart_rounded,
     title: 'Line age',
-    detail: FlutterLineAge(flutterRoots: widget.trigger.flutterRoots)
-        .cachedSlocSubtitle(),
+    detail: _sourceRepos.fleetLineAgeSubtitle,
     accent: WorkbenchActionAccents.lineAge,
-    onActivated: _showFlutterLineAgeScreen,
+    onActivated: () => _showLineAgeScreen(_sourceRepos.fleetLineAge()),
   );
 
-  void _showLineAgeScreen(String folderPath) {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath) ?? folderPath;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => LineAgeScreen.repo(
-          repoPath: gitRoot,
-          repoName: path.basename(gitRoot),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showCommitScreen(String folderPath) async {
-    final gitRoot = LineAgeAnalyzer.findGitRoot(folderPath) ?? folderPath;
+  Future<void> _showCommitScreen(String gitRoot) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) =>
-            CommitScreen(gitRoot: gitRoot, repoName: path.basename(gitRoot)),
+            CommitScreen(workingTree: _sourceRepos.workingTreeOf(gitRoot)),
       ),
     );
-    await UncommittedChangesCache.instance.refreshRepoOf(gitRoot);
+    await _refreshRepoCounts(gitRoot);
   }
 
   Future<void> _showFolderDiffScreen(
@@ -440,15 +409,18 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (context) => FolderDiffScreen(
-          gitRoot: gitRoot,
-          folderPath: project.path,
-          appName: project.name,
-        ),
+        builder: (context) =>
+            FolderDiffScreen(folderDiff: _sourceRepos.folderDiffOf(project)),
       ),
     );
-    await UncommittedChangesCache.instance.refreshRepoOf(gitRoot);
+    await _refreshRepoCounts(gitRoot);
   }
+
+  Future<void> _refreshRepoCounts(String gitRoot) => _sourceRepos.refreshCounts(
+    _catalog.projects.whereL(
+      (project) => _sourceRepos.gitRootOf(project.path) == gitRoot,
+    ),
+  );
 
   Future<void> _signOut() async {
     await widget.trigger.onSignOut?.call();
@@ -457,6 +429,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final List<ProjectListEntry> entries = _listEntries;
+    final bool compact = EWidthClass.of(context).isCompact;
     return EScaffoldShell(
       // The homescreen layout sizes the list; the shell must not.
       contentMaxWidth: double.infinity,
@@ -464,14 +437,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         eyebrow: AppIdentity.displayName,
         title: widget.trigger.title,
         actions: [
-          if (_catalog.hasProjects)
-            WorkbenchHeaderActions(
-              actions: [
-                _deployChangedAction,
-                if (widget.trigger.showLineAgeAnalysis) _commitAllAction,
-                if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction,
-              ],
-            ),
+          if (_catalog.hasProjects && !compact)
+            WorkbenchHeaderActions(actions: _listActions),
           if (_macPowerMonitor != null)
             MacPowerGauge(monitor: _macPowerMonitor!),
           if (widget.trigger.showSignOut)
@@ -482,9 +449,25 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             ),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, constraints) =>
-            _projectListWithPanel(entries, constraints.maxWidth),
+      body: Column(
+        children: [
+          if (_catalog.hasProjects && compact)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                WorkbenchRowLayout.listPadH(compact: true),
+                ELayout.spaceSm,
+                WorkbenchRowLayout.listPadH(compact: true),
+                0,
+              ),
+              child: WorkbenchActionLine(actions: _listActions),
+            ),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) =>
+                  _projectListWithPanel(entries, constraints.maxWidth),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -577,7 +560,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       entryBuilder: (index) => switch (entries[index]) {
         SingleProjectEntry(:final project) => _projectRow(
           project,
-          source: _repoSource(project.path),
+          source: _repoSource(_sourceRepos.gitRootOf(project.path)),
         ),
         final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
       },
@@ -607,12 +590,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
-  /// Repo groups need this Mac's checkouts; the phone lists projects flat.
   List<ProjectListEntry> get _listEntries => ProjectListEntry.alphabetical(
     _catalog.projects,
-    gitRootOf: widget.trigger.showLineAgeAnalysis
-        ? LineAgeAnalyzer.findGitRoot
-        : (_) => null,
+    gitRootOf: _sourceRepos.gitRootOf,
   );
 
   Widget _repoGroup(RepoGroupEntry repoGroup) {
@@ -623,36 +603,33 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       appRow: (project, guide) => _projectRow(
         project,
         repoGroupGuide: guide,
-        source: widget.trigger.showLineAgeAnalysis
-            ? WorkbenchRowSourceColumn(
-                changesScope: WorkbenchSourceChangesScope.appFolder,
-                changes: UncommittedChangesCache.instance.countsForFolder(
-                  project.path,
-                ),
-                onChangesSelected: () => unawaited(
-                  _showFolderDiffScreen(project, gitRoot: repoGroup.gitRoot),
-                ),
-                lineAgeSubtitle: null,
-              )
-            : null,
+        source: WorkbenchRowSourceColumn(
+          changesScope: WorkbenchSourceChangesScope.appFolder,
+          changes: _sourceRepos.folderCounts(project),
+          onChangesSelected: () => unawaited(
+            _showFolderDiffScreen(project, gitRoot: repoGroup.gitRoot),
+          ),
+          lineAgeSubtitle: null,
+        ),
       ),
     );
   }
 
-  /// Commit and Line age for the whole repo holding [folderPath]; null when
-  /// the list has no SOURCE column.
-  WorkbenchRowSourceColumn? _repoSource(String folderPath) {
-    if (!widget.trigger.showLineAgeAnalysis) return null;
+  /// Commit and Line age for the whole repo; blank for a project in none.
+  WorkbenchRowSourceColumn _repoSource(String? gitRoot) {
+    if (gitRoot == null) {
+      return const WorkbenchRowSourceColumn(
+        changesScope: null,
+        changes: null,
+        lineAgeSubtitle: null,
+      );
+    }
     return WorkbenchRowSourceColumn(
-      changesScope: LineAgeAnalyzer.findGitRoot(folderPath) == null
-          ? null
-          : WorkbenchSourceChangesScope.repo,
-      changes: UncommittedChangesCache.instance.countsForRepoOf(folderPath),
-      onChangesSelected: () => unawaited(_showCommitScreen(folderPath)),
-      lineAgeSubtitle: LineAgeCache.instance.slocSubtitleForRepoPath(
-        folderPath,
-      ),
-      onLineAge: () => _showLineAgeScreen(folderPath),
+      changesScope: WorkbenchSourceChangesScope.repo,
+      changes: _sourceRepos.repoCounts(gitRoot),
+      onChangesSelected: () => unawaited(_showCommitScreen(gitRoot)),
+      lineAgeSubtitle: _sourceRepos.lineAgeSubtitle(gitRoot),
+      onLineAge: () => _showLineAgeScreen(_sourceRepos.lineAgeOf(gitRoot)),
     );
   }
 
@@ -661,7 +638,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         platforms: widget.trigger.preferredPlatforms,
         canRunLocally: widget.localRunRegistry != null,
         minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
-        showSource: widget.trigger.showLineAgeAnalysis,
         entries: entries,
       );
 
@@ -675,7 +651,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   Widget _projectRow(
     WorkbenchProject project, {
-    required WorkbenchRowSourceColumn? source,
+    required WorkbenchRowSourceColumn source,
     WorkbenchRepoGroupGuide? repoGroupGuide,
   }) {
     return ProjectWorkbenchRow(

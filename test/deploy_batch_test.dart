@@ -16,7 +16,6 @@ void main() {
     int? finishMinute,
     DeployPlatform platform = DeployPlatform.ios,
     DeployJobStatus status = DeployJobStatus.succeeded,
-    bool cancelled = false,
     Map<String, Duration> stageDurations = const {},
   }) => DeployRunRecord(
     runId: '$projectName-${platform.name}-$startMinute',
@@ -29,7 +28,6 @@ void main() {
     finishedAt: finishMinute == null
         ? null
         : eightPm.add(Duration(minutes: finishMinute)),
-    cancelled: cancelled,
     stageDurations: stageDurations,
   );
 
@@ -126,8 +124,7 @@ void main() {
         'health',
         startMinute: 2,
         finishMinute: 3,
-        status: DeployJobStatus.failed,
-        cancelled: true,
+        status: DeployJobStatus.cancelled,
       );
       expect(verdictOf([cancelled]), 'Deploy cancelled');
       expect(DeployBatch.newestFirst([cancelled]).single.failedRuns, isEmpty);
@@ -228,7 +225,7 @@ void main() {
       expect(failure.reason, DeployFailure.reasonMissing);
     });
 
-    test('ending in a cancel is cancelled, not failed', () {
+    test('recorded as failed but ending in a cancel is cancelled', () {
       final record = DeployRunRecord.fromLedgerRow(
         ledgerRow(
           status: 'failed',
@@ -251,8 +248,7 @@ void main() {
     expect(received.failure!.reason, 'No target device found');
 
     final Map<String, dynamic> fromOlderDaemon = sent.toJson()
-      ..remove('failure')
-      ..remove('cancelled');
+      ..remove('failure');
     expect(
       DeployRunRecord.fromJson(fromOlderDaemon).outcome,
       DeployOutcome.failed,

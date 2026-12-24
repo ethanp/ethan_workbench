@@ -1,0 +1,81 @@
+# Features
+
+## Where things are
+
+| Destination | Mac | iPhone |
+| --- | --- | --- |
+| Deploy: the project list | Yes, with the queue and run panel beside it | Yes, a plain list of deployable apps |
+| Queue | In the side panel | Its own tab |
+| History, Feedback, Backups | Yes | Yes |
+| Server | Yes | No |
+| Commit, Commit all, Line age | Yes | No |
+| Power gauge | Yes | No |
+| Sign in and out | Not needed | Shared password |
+
+Tab badges count what is waiting. Red means a problem and the others mean work in hand.
+
+| Badge | Counts |
+| --- | --- |
+| Queue (iPhone) | Ongoing and waiting deploys |
+| History | Failed deploys in the latest batch |
+| Feedback | Open questions, permission prompts and plans, plus open feedback |
+| Backups | Backup problems |
+
+## Deploy
+
+| Capability | Choices | What happens automatically |
+| --- | --- | --- |
+| Find projects | None: every Flutter project under the configured folder appears | Repos beside that folder appear on the Mac with source actions only. Apps sharing a repo are grouped on the Mac |
+| Spot changes | Refresh by hand | Rechecked every 30 seconds and after each deploy |
+| Deploy one app | Mac or iPhone | A second request waits its turn. Unchanged source ends as **No change** |
+| Deploy everything changed | One button | Queues each changed target in list order |
+| Manage the queue | Drag to reorder, remove a waiting deploy, cancel the ongoing one | The next waiting deploy starts |
+| Watch a deploy | Open its checklist and log | Time left comes from past runs |
+| Look back through History | Scroll | Older deploys load as the end nears, back to the first |
+| Retry | Install only, or in full | A failed iPhone install is retried once before it counts |
+
+## Debug run
+
+| Capability | Choices | What happens automatically |
+| --- | --- | --- |
+| Start an app | Mac, iPhone, or the `meSim` Simulator | The Simulator is booted and shown |
+| Apply a change | Reload, Restart, Rebuild | Isolates left over from before a restart are ended |
+| Read the run log | Turn info logs on or off | Tool chatter is removed. An exception is lifted out, ready to copy |
+| Run several at once | Switch between them | Runs survive a daemon restart |
+
+## Source (Mac only)
+
+| Capability | Choices | What happens automatically |
+| --- | --- | --- |
+| Commit a repo | Write the message, commit | Everything in the repo is staged, then pushed when it has a remote |
+| Commit all | Tick repos, edit messages | A message is drafted for each changed repo |
+| See one app's changes in a shared repo | **Diff**, read only | None |
+| Line age of a repo | Pick a month, a domain or a file | Only files changed since the last look are measured again |
+| Line age of every repo | Narrow the months, compare shares | Opens from November 2024 |
+
+## Watch and answer
+
+| Capability | Choices | What happens automatically |
+| --- | --- | --- |
+| Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
+| Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
+| Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
+| Follow feedback | Open an item | Stage and current step refresh every 5 seconds |
+| Mac power | None | Watts and cooling limits update live |
+
+## Outside the app
+
+The command line and Claude's MCP tools reach the same queue, runs and build locks.
+
+| Action | Command line | MCP |
+| --- | --- | --- |
+| List projects and their status | Yes | Yes |
+| Deploy, optionally forced, optionally waiting for the result | Yes | Yes |
+| Read a job or recent history, cancel | Yes | Yes |
+| Start, stop, reload, restart, rebuild a run, read its log | Yes | Yes |
+| Evaluate Dart in a running app | Yes | Yes |
+| See who holds or waits for a build lock | Yes | Yes |
+| Start, stop, restart or install the daemon | Yes | Status only |
+| Commit, Line age, Backups, Feedback | No | No |
+
+Both deploy to the iPhone unless told otherwise. The command line debugs on the Mac unless told otherwise.

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -9,7 +11,6 @@ import 'line_age_report.dart';
 class const LineAgeBlameProgress({final LineAgeProgress? progress})
     extends StatelessWidget {
   static const _pathLineHeight = 1.3;
-  static const _minWidth = 420.0;
   static const _maxWidth = 640.0;
 
   @override
@@ -28,8 +29,10 @@ class const LineAgeBlameProgress({final LineAgeProgress? progress})
         : p.dirname(relativePath).replaceAll(r'\', '/');
     final showDirectory = directory.isNotEmpty && directory != '.';
 
-    final availableWidth = MediaQuery.sizeOf(context).width - 64;
-    final width = availableWidth.clamp(_minWidth, _maxWidth);
+    final double width = math.min(
+      MediaQuery.sizeOf(context).width - 64,
+      _maxWidth,
+    );
     final directoryStyle = EText.caption.copyWith(
       color: EColors.textMuted,
       height: _pathLineHeight,

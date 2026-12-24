@@ -65,7 +65,7 @@ void main() {
             monitorsMacPower: false,
             trigger: sampleDeployTrigger(
               _deployedWithChanges(checkouts.projects),
-              showLineAgeAnalysis: false,
+              onPhone: true,
             ),
             localRunRegistry: registry,
           ),

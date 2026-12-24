@@ -94,3 +94,35 @@ class const WorkbenchHeaderActions({
     ),
   );
 }
+
+/// The same actions on a phone, whose header has no room for them: a line of
+/// equal cells of their own above the list, so none hides in a menu.
+class const WorkbenchActionLine({
+  required final List<WorkbenchListAction> actions,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: math.max(
+      WorkbenchRowCell.twoLineHeightFor(MediaQuery.textScalerOf(context)),
+      WorkbenchRowCell.minimumTargetOf(context),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: WorkbenchRowLayout.cellGap * 2,
+      children: [
+        for (final action in actions)
+          Expanded(
+            child: WorkbenchRowCell(
+              icon: action.icon,
+              accent: action.accent,
+              title: action.title,
+              value: TextSpan(text: action.detail),
+              valueUnderTitle: true,
+              tooltip: '${action.title} · ${action.detail}',
+              onActivated: action.onActivated,
+            ),
+          ),
+      ],
+    ),
+  );
+}

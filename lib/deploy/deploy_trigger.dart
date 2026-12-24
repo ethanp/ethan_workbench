@@ -1,5 +1,6 @@
 import '../backups/backup_report.dart';
 import '../projects/source_changes_progress.dart';
+import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import 'deploy.dart';
 import 'deploy_job.dart';
@@ -21,7 +22,16 @@ class const DeployTrigger({
   startDeploy,
   required final Future<DeployJob> Function(String jobId) fetchJob,
   required final Future<DeployJob?> Function() fetchActiveJob,
-  required final Future<List<DeployRunRecord>> Function() listDeployHistory,
+
+  /// One page of deploys, newest first: the newest of all, or of those that
+  /// started before the given time.
+  required final Future<List<DeployRunRecord>> Function({
+    DateTime? startedBefore,
+  })
+  listDeployHistory,
+
+  /// The repos to commit and read, for SOURCE, Commit all and Line age.
+  required final SourceRepos sourceRepos,
   required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<DeployQueue> Function() fetchDeployQueue,
   required final Future<void> Function(String jobId) cancelQueuedDeploy,
@@ -42,10 +52,6 @@ class const DeployTrigger({
   final Future<void> Function()? onUnauthorized,
   final Future<void> Function()? onSignOut,
   final bool showSignOut = false,
-  final bool showLineAgeAnalysis = false,
-
-  /// Local Flutter checkout roots for fleet Line age (Mac only).
-  final List<String> flutterRoots = const [],
   final String title = 'Deploy',
   final List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
 });

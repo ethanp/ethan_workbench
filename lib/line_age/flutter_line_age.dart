@@ -5,15 +5,13 @@ import 'flutter_git_repos.dart';
 import 'line_age_analysis.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_cache.dart';
-import 'line_age_legend.dart';
-import 'line_age_repo_groups.dart';
 import 'line_age_report.dart';
 
 const _logger = ELogger('FlutterLineAge');
 
 /// Last-touched months across every immediate git checkout under Flutter roots.
 class FlutterLineAge({required final List<String> flutterRoots})
-    implements LineAgeAnalysis {
+    extends LineAgeAnalysis {
   final FlutterGitRepos _flutterGitRepos = FlutterGitRepos(
     flutterRoots: flutterRoots,
   );
@@ -25,8 +23,10 @@ class FlutterLineAge({required final List<String> flutterRoots})
   String get title => LineAgeReport.flutterFleetName;
 
   @override
-  LineAgeLegend legendFor(LineAgeReport report) =>
-      LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, report);
+  bool get comparesRepos => true;
+
+  @override
+  Map<String, String>? domainByFile(LineAgeReport report) => null;
 
   @override
   String? extraCaption(LineAgeReport report) => '${gitRoots.length} repos';

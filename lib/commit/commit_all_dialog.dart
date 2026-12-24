@@ -5,27 +5,25 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
-import 'commit_message_writer.dart';
 import 'repo_commit_draft.dart';
 import 'repo_commit_draft_card.dart';
+import 'repo_working_tree.dart';
 
 /// Every changed repo with a drafted commit message to edit, then one button
 /// that commits them all and pushes those with a remote. Closes itself once
-/// every ticked repo is through; a failure keeps it open for a retry.
+/// every ticked repo is through; a failure keeps it open for a retry. Fills
+/// the screen on a phone.
 class const CommitAllDialog({
-  required final List<String> gitRoots,
-  required final CommitMessageWriter messageWriter,
+  required final List<RepoWorkingTree> workingTrees,
 }) extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
-    required List<String> gitRoots,
-    required CommitMessageWriter messageWriter,
+    required List<RepoWorkingTree> workingTrees,
   }) => showDialog<void>(
     context: context,
     // A stray click outside must not throw away edited messages.
     barrierDismissible: false,
-    builder: (context) =>
-        CommitAllDialog(gitRoots: gitRoots, messageWriter: messageWriter),
+    builder: (context) => CommitAllDialog(workingTrees: workingTrees),
   );
 
   @override
@@ -33,9 +31,8 @@ class const CommitAllDialog({
 }
 
 class _CommitAllDialogState() extends State<CommitAllDialog> {
-  late final List<RepoCommitDraft> _drafts = widget.gitRoots.mapL(
-    (gitRoot) =>
-        RepoCommitDraft(gitRoot: gitRoot, messageWriter: widget.messageWriter),
+  late final List<RepoCommitDraft> _drafts = widget.workingTrees.mapL(
+    (workingTree) => RepoCommitDraft(workingTree: workingTree),
   );
   late final Listenable _anyDraftChanged = Listenable.merge([
     ..._drafts,
@@ -67,10 +64,14 @@ class _CommitAllDialogState() extends State<CommitAllDialog> {
       _drafts.any((draft) => draft.phase == RepoCommitPhase.running);
 
   Future<void> _commitAll() async {
+    final List<RepoCommitDraft> submitted = _remaining;
     await Future.wait(
-      _remaining.map((draft) => draft.commitAndPushWhereRemote()),
+      submitted.map((draft) => draft.commitAndPushWhereRemote()),
     );
-    if (!mounted || _remaining.isNotEmpty) return;
+    if (!mounted ||
+        submitted.any((draft) => draft.phase != RepoCommitPhase.finished)) {
+      return;
+    }
     // Still mounted while Close animates out; popping then would close the
     // screen underneath.
     if (ModalRoute.of(context)?.isCurrent ?? false) {
@@ -100,6 +101,12 @@ class _CommitAllDialogState() extends State<CommitAllDialog> {
     if (writingCount > 0) {
       return 'Writing ${_drafts.length - writingCount + 1} of ${_drafts.length}';
     }
+    final int unreadCount = _remaining
+        .where((draft) => !draft.awaitsPushOnly && draft.changes == null)
+        .length;
+    if (unreadCount > 0) {
+      return '$unreadCount could not be read: retry or untick';
+    }
     final int missingCount = _remaining
         .where((draft) => !draft.isReadyToCommit)
         .length;
@@ -111,22 +118,34 @@ class _CommitAllDialogState() extends State<CommitAllDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final bool fillsScreen = EWidthClass.of(context).isCompact;
     return Dialog(
       backgroundColor: EColors.backgroundLift,
-      insetPadding: const EdgeInsets.all(ELayout.spaceLg),
+      insetPadding: fillsScreen
+          ? EdgeInsets.zero
+          : const EdgeInsets.all(ELayout.spaceLg),
+      shape: fillsScreen ? const RoundedRectangleBorder() : null,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 720),
+        constraints: BoxConstraints(
+          maxWidth: fillsScreen ? double.infinity : 720,
+          minHeight: fillsScreen ? double.infinity : 0,
+        ),
         child: Padding(
-          padding: const EdgeInsets.all(ELayout.spaceLg),
+          padding: EdgeInsets.all(
+            fillsScreen ? ELayout.spaceMd : ELayout.spaceLg,
+          ),
           child: ListenableBuilder(
             listenable: _anyDraftChanged,
             builder: (context, _) => Column(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: fillsScreen ? MainAxisSize.max : MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _title(),
                 ELayout.vSpace.md,
-                Flexible(child: _draftCards()),
+                if (fillsScreen)
+                  Expanded(child: _draftCards())
+                else
+                  Flexible(child: _draftCards()),
                 ELayout.vSpace.md,
                 _statusAndActions(),
               ],
@@ -150,6 +169,7 @@ class _CommitAllDialogState() extends State<CommitAllDialog> {
   );
 
   Widget _draftCards() => SingleChildScrollView(
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

@@ -5,6 +5,12 @@ These notes cover only what is specific to Workbench.
 
 The product's words are in the README (Ubiquitous language).
 
+## Product guide
+
+Use the [product-spec skill](../../agent-rules/skills/product-spec/SKILL.md)
+for every behavioral change and product-doc revision. Start at the
+[Workbench guide](docs/product/PRODUCT.md). Keep examples and captures fictional.
+
 ## Project List Layout
 
 Group actions by verb. The pinned headers name DEPLOY,

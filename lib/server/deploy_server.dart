@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 
 import 'daemon_restart_after_queue.dart';
@@ -7,6 +8,7 @@ import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
 import '../backups/mac_backups_folder.dart';
 import '../build/build_locks.dart';
+import '../commit/repo_commit_submissions.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
@@ -15,11 +17,14 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
+import '../projects/checkout_source_repos.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_registry.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
+import 'known_repos.dart';
+import 'repo_http_routes.dart';
 import 'server_config.dart';
 
 /// Mac façade: deploy workbench + LAN HTTP server for the iOS client.
@@ -36,11 +41,15 @@ class DeployServer({
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
-      isIdle: () => _deployPipeline.isIdle,
+      isIdle: () =>
+          _deployPipeline.isIdle &&
+          _localRunRegistry.startingRuns.isEmpty &&
+          _commitSubmissions.isIdle,
       restartDaemon: _exitAfterHttpResponse,
     );
     _restartAfterQueue = restartAfterQueue;
     _localRunRegistry = MacLocalRunRegistry(buildLocks: _buildLocks);
+    _localRunRegistry.changes.listen((_) => restartAfterQueue.becameIdle());
     _httpServer = DeployHttpServer(
       config: _config,
       deployPipeline: _deployPipeline,
@@ -48,6 +57,14 @@ class DeployServer({
       buildLocks: _buildLocks,
       backupReportReader: _backupReportReader,
       restartAfterQueue: restartAfterQueue,
+      repoRoutes: RepoHttpRoutes(
+        submissions: _commitSubmissions,
+        knownRepos: KnownRepos(
+          sourceRepos: _sourceRepos,
+          listProjects: listProjects,
+          workspaceFolder: path.dirname(_config.flutterRoots.first),
+        ),
+      ),
     );
   }
 
@@ -56,6 +73,12 @@ class DeployServer({
   late final _backupReportReader = BackupReportReader(
     flutterRoots: _config.flutterRoots,
     macBackupsFolder: MacBackupsFolder.ofThisMac,
+  );
+  late final _sourceRepos = CheckoutSourceRepos(
+    flutterRoots: _config.flutterRoots,
+  );
+  late final _commitSubmissions = RepoCommitSubmissions(
+    onBecameIdle: () => _restartAfterQueue?.becameIdle(),
   );
   DaemonRestartAfterQueue? _restartAfterQueue;
   late final DeployPipeline _deployPipeline;
@@ -75,8 +98,7 @@ class DeployServer({
   /// In-process deploy UI trigger (iOS + macOS).
   DeployTrigger get localDeployTrigger => DeployTrigger(
     title: 'Deploy',
-    showLineAgeAnalysis: true,
-    flutterRoots: _config.flutterRoots,
+    sourceRepos: _sourceRepos,
     listProjects: listProjects,
     evaluateSourceChanges: evaluateSourceChanges,
     startDeploy: startDeploy,
@@ -116,8 +138,8 @@ class DeployServer({
 
   Future<DeployJob> fetchJob(String jobId) => _deployPipeline.fetchJob(jobId);
 
-  Future<List<DeployRunRecord>> listDeployHistory() =>
-      _deployPipeline.listRecentRuns();
+  Future<List<DeployRunRecord>> listDeployHistory({DateTime? startedBefore}) =>
+      _deployPipeline.listHistoryPage(startedBefore: startedBefore);
 
   Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 

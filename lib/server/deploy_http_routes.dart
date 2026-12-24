@@ -188,7 +188,20 @@ class DeployHttpRoutes({
   }
 
   Future<Response> _listHistory(Request request) async {
-    final runs = await deployPipeline.listRecentRuns();
+    final String? startedBeforeText =
+        request.url.queryParameters['startedBefore'];
+    final int? startedBeforeMillis = int.tryParse(startedBeforeText ?? '');
+    if (startedBeforeText != null && startedBeforeMillis == null) {
+      return jsonError(
+        'startedBefore must be milliseconds since the epoch',
+        status: 400,
+      );
+    }
+    final runs = await deployPipeline.listHistoryPage(
+      startedBefore: startedBeforeMillis == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(startedBeforeMillis),
+    );
     return jsonOk({'runs': runs.map((run) => run.toJson()).toList()});
   }
 

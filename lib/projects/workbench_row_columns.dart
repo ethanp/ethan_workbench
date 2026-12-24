@@ -23,7 +23,6 @@ class const WorkbenchRowColumns({
   required final List<DeployPlatform> platforms,
   required final bool canRunLocally,
   final double minimumTargetSize = 0,
-  required final bool showSource,
   required final List<ProjectListEntry> entries,
 }) {
   /// Natural row layouts, in preference order. Full-detail compositions
@@ -34,7 +33,7 @@ class const WorkbenchRowColumns({
     final compositions = [
       WorkbenchRowComposition.table,
       WorkbenchRowComposition.card,
-      if (showSource) WorkbenchRowComposition.tallCard,
+      WorkbenchRowComposition.tallCard,
     ];
     for (final details in WorkbenchRowDetails.narrowing) {
       final widths = _measureColumns(details, textScaler);
@@ -106,11 +105,10 @@ class const WorkbenchRowColumns({
           details: details,
           textScaler: textScaler,
         ),
-      if (showSource)
-        WorkbenchColumn.source: WorkbenchRowSourceColumn.measure(
-          details: details,
-          textScaler: textScaler,
-        ),
+      WorkbenchColumn.source: WorkbenchRowSourceColumn.measure(
+        details: details,
+        textScaler: textScaler,
+      ),
     };
     return {
       for (final MapEntry(key: column, value: widths) in measuredWidths.entries)

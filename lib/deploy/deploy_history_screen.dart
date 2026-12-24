@@ -16,6 +16,7 @@ import 'deploy_job.dart';
 import 'deploy_run_record.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
+import 'loaded_deploy_history.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 
@@ -34,8 +35,7 @@ class const DeployHistoryScreen({
 }
 
 class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
-  /// Newest first.
-  List<DeployRunRecord> _runs = const [];
+  LoadedDeployHistory _history = LoadedDeployHistory.none;
   List<DeployBatch> _batches = const [];
   int _latestBatchFailures = 0;
 
@@ -45,6 +45,10 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   Map<String, Uint8List> _iconsByProjectId = const {};
   bool _loading = true;
   Object? _loadError;
+  bool _loadingOlder = false;
+
+  /// Stops loading on scroll until the person tries again.
+  bool _olderFailed = false;
   StreamSubscription<DeployJob>? _jobUpdatesSubscription;
   Timer? _historyPoll;
 
@@ -90,8 +94,8 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
           : _iconsByProjectId;
       if (!mounted) return;
       setState(() {
-        _runs = runs;
-        _batches = DeployBatch.newestFirst(runs);
+        _history = _history.withNewest(runs);
+        _batches = _history.batches;
         _iconsByProjectId = iconsByProjectId;
         _loading = false;
         _loadError = null;
@@ -106,14 +110,49 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       }
       setState(() {
         _loading = false;
-        if (_runs.isEmpty) _loadError = error;
+        if (_history.runs.isEmpty) _loadError = error;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        if (_runs.isEmpty) _loadError = error;
+        if (_history.runs.isEmpty) _loadError = error;
       });
+    }
+  }
+
+  /// Loads pages until another batch shows: one page can fall inside a single
+  /// long batch and add nothing to the list.
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || _history.reachesFirstDeploy) return;
+    setState(() {
+      _loadingOlder = true;
+      _olderFailed = false;
+    });
+    final int batchesShown = _batches.length;
+    try {
+      while (mounted &&
+          !_history.reachesFirstDeploy &&
+          _batches.length <= batchesShown) {
+        final DateTime startedBefore = _history.runs.last.startedAt;
+        final page = await widget.trigger.listDeployHistory(
+          startedBefore: startedBefore,
+        );
+        if (!mounted) return;
+        setState(() {
+          _history = _history.withOlder(page, startedBefore: startedBefore);
+          _batches = _history.batches;
+        });
+      }
+    } catch (error) {
+      if (error is ServerRequestException && error.isUnauthorized) {
+        _historyPoll?.cancel();
+        await widget.trigger.onUnauthorized?.call();
+        return;
+      }
+      if (mounted) setState(() => _olderFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingOlder = false);
     }
   }
 
@@ -195,7 +234,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     return false;
   }
 
-  bool _isDeployedAgainSince(DeployRunRecord run) => _runs.any(
+  bool _isDeployedAgainSince(DeployRunRecord run) => _history.runs.any(
     (otherRun) =>
         otherRun.projectId == run.projectId &&
         otherRun.platform == run.platform &&
@@ -217,17 +256,17 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   }
 
   Widget _body() {
-    if (_loading && _runs.isEmpty) {
+    if (_loading && _history.runs.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (_loadError != null && _runs.isEmpty) {
+    if (_loadError != null && _history.runs.isEmpty) {
       return ServerLoadFailureView(
         screenName: 'Deploy history',
         error: _loadError!,
         onRetry: () => unawaited(_loadHistory()),
       );
     }
-    if (_runs.isEmpty) {
+    if (_history.runs.isEmpty) {
       return _emptyMessage(
         title: 'No deploys yet',
         detail: 'Deploys appear here once one has started.',
@@ -238,27 +277,64 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   }
 
   Widget _latestThenEarlierBatches() {
-    return EPullToRefresh(
-      onRefresh: () => _loadHistory(showSpinner: false),
-      child: EPageScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _batchDetail(
-              _batches.first,
-              onDeployAgainRequested: (run) => unawaited(_deployAgain(run)),
-            ),
-            ELayout.vSpace.xl,
-            DeployBatchList(
-              batches: _batches.sublist(1),
-              todayHeading: _batches.first.startedAt.isToday
-                  ? 'Earlier today'
-                  : 'Today',
-              onBatchSelected: (batch) => unawaited(_showBatchScreen(batch)),
-            ),
-          ],
+    return _scrollLoadingOlder([
+      _batchDetail(
+        _batches.first,
+        onDeployAgainRequested: (run) => unawaited(_deployAgain(run)),
+      ),
+      ELayout.vSpace.xl,
+      DeployBatchList(
+        batches: _batches.sublist(1),
+        todayHeading: _batches.first.startedAt.isToday
+            ? 'Earlier today'
+            : 'Today',
+        onBatchSelected: (batch) => unawaited(_showBatchScreen(batch)),
+      ),
+    ]);
+  }
+
+  /// A page of [children], newest deploys first, that loads older ones as its
+  /// end nears. A page too short to scroll loads them at once: its first
+  /// layout reports its metrics too.
+  Widget _scrollLoadingOlder(List<Widget> children) {
+    return NotificationListener<Notification>(
+      onNotification: (notification) {
+        final ScrollMetrics? metrics = switch (notification) {
+          ScrollMetricsNotification() => notification.metrics,
+          ScrollUpdateNotification() => notification.metrics,
+          _ => null,
+        };
+        if (metrics != null && metrics.extentAfter < 400 && !_olderFailed) {
+          unawaited(_loadOlder());
+        }
+        return false;
+      },
+      child: EPullToRefresh(
+        onRefresh: () => _loadHistory(showSpinner: false),
+        child: EPageScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ...children,
+              if (!_history.reachesFirstDeploy) _olderDeploysStatus(),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _olderDeploysStatus() {
+    return Padding(
+      padding: const EdgeInsets.only(top: ELayout.spaceMd),
+      child: Center(
+        child: _olderFailed
+            ? TextButton(
+                onPressed: () => unawaited(_loadOlder()),
+                child: const Text('Could not load older deploys. Try again'),
+              )
+            : Text('Loading older deploys', style: EText.caption),
       ),
     );
   }
@@ -275,20 +351,16 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
         leftComfortWidth: 480,
         rightComfortWidth: 900,
       ),
-      left: EPullToRefresh(
-        onRefresh: () => _loadHistory(showSpinner: false),
-        child: EPageScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: DeployBatchList(
-            batches: _batches,
-            selectedBatchId: selectedBatch.id,
-            onBatchSelected: (batch) => setState(() {
-              _selectedBatchId = batch == _batches.first ? null : batch.id;
-              _selectedRunJob = null;
-            }),
-          ),
+      left: _scrollLoadingOlder([
+        DeployBatchList(
+          batches: _batches,
+          selectedBatchId: selectedBatch.id,
+          onBatchSelected: (batch) => setState(() {
+            _selectedBatchId = batch == _batches.first ? null : batch.id;
+            _selectedRunJob = null;
+          }),
         ),
-      ),
+      ]),
       right: _selectedRunJob == null
           ? _selectedBatchPane(selectedBatch)
           : _runLogPane(_selectedRunJob!),

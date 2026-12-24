@@ -16,7 +16,12 @@ enum DeployJobStatus() {
   queued,
   running,
   succeeded,
-  failed;
+
+  /// Ended on its own without deploying.
+  failed,
+
+  /// Stopped by a person.
+  cancelled;
 
   String get pillLabel => nameAsCapitalizedWords;
 
@@ -28,7 +33,9 @@ enum DeployJobStatus() {
   }
 
   bool get isTerminal =>
-      this == DeployJobStatus.succeeded || this == DeployJobStatus.failed;
+      this == DeployJobStatus.succeeded || endedWithoutDeploying;
+
+  bool get endedWithoutDeploying => isFailed || this == cancelled;
 
   bool get isFailed => this == DeployJobStatus.failed;
 

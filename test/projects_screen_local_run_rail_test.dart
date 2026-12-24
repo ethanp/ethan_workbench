@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
+import 'package:workbench/projects/checkout_source_repos.dart';
 import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
 import 'package:workbench/projects/workbench_project_list.dart';
@@ -467,6 +468,7 @@ DeployTrigger _trigger(
   _LiveDeploy? liveDeploy,
 }) {
   return DeployTrigger(
+    sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
     listProjects: () async => projects,
     evaluateSourceChanges:
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -482,7 +484,7 @@ DeployTrigger _trigger(
     },
     fetchActiveJob: () async => liveDeploy?.activeJob ?? activeJob,
     jobUpdates: liveDeploy?.updates.stream,
-    listDeployHistory: () async => const <DeployRunRecord>[],
+    listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
     fetchBackupReport: () async => const BackupReport(apps: []),
     fetchDeployQueue: () async => const DeployQueue(),
     cancelQueuedDeploy: (jobId) async {},

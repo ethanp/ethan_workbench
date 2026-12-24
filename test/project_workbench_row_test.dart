@@ -242,11 +242,11 @@ void main() {
   );
 
   testWidgets(
-    'a row is red with a reason when the newest is over 24 hours old',
+    'a row is red with a reason when the newest is over 40 hours old',
     (tester) async {
       await pumpBackedUp(
         tester,
-        backedUp(const Duration(hours: 24, minutes: 1)),
+        backedUp(const Duration(hours: 40, minutes: 1)),
       );
       expect(redRow, findsOneWidget);
       expect(find.text('No backup in 1d'), findsOneWidget);
@@ -263,15 +263,15 @@ void main() {
   });
 
   testWidgets(
-    'a row shows nothing about backups when backed up within 24 hours',
+    'a row shows nothing about backups when backed up within 40 hours',
     (tester) async {
       await pumpBackedUp(
         tester,
-        backedUp(const Duration(hours: 23, minutes: 59)),
+        backedUp(const Duration(hours: 39, minutes: 59)),
       );
       expect(redRow, findsNothing);
       expect(find.textContaining('backup'), findsNothing);
-      expect(find.textContaining('23h'), findsNothing);
+      expect(find.textContaining('1d'), findsNothing);
     },
   );
 

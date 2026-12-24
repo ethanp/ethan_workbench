@@ -4,7 +4,10 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/commit_screen.dart';
+
+import 'support/working_tree_samples.dart';
 
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
@@ -112,8 +115,12 @@ Future<void> _openCommitScreen(WidgetTester tester, Directory repo) async {
         builder: (context) => TextButton(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
-              builder: (context) =>
-                  CommitScreen(gitRoot: repo.path, repoName: 'sample'),
+              builder: (context) => CommitScreen(
+                workingTree: CheckoutWorkingTree(
+                  gitRoot: repo.path,
+                  messageWriter: unavailableMessageWriter(),
+                ),
+              ),
             ),
           ),
           child: const Text('Open commit'),

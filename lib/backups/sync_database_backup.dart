@@ -15,7 +15,9 @@ class const SyncDatabaseBackup({
   final List<String> dumpRunProblems = const [],
   final DatabaseRestoreCheck? restoreCheck,
 }) {
-  static const Duration overdueAfter = Duration(hours: 24);
+  /// Past one nightly round plus the wait for the Mac's next copy, even when
+  /// it slept through the morning, but short of a second round.
+  static const Duration overdueAfter = Duration(hours: 40);
 
   bool get isOverdue =>
       lastBackupAt == null ||

@@ -6,16 +6,9 @@ import 'package:path/path.dart' as path;
 
 import 'git_commit_notice.dart';
 import 'git_user_facing_output.dart';
+import 'repo_working_tree.dart';
 import 'uncommitted_change_counts.dart';
 import 'uncommitted_file_diff.dart';
-
-class const GitWorkingTreeFailed(
-  final String message, {
-  final bool commitCompleted = false,
-}) implements Exception {
-  @override
-  String toString() => message;
-}
 
 /// Git checkout at [gitRoot]: uncommitted stats, diffs, commit, and push.
 class GitWorkingTree.at(final String gitRoot) {
@@ -82,21 +75,82 @@ class GitWorkingTree.at(final String gitRoot) {
     return names.first;
   }
 
+  /// Identifies what [commitAll] would commit right now, and onto which
+  /// commit: it changes with any edit to a file git does not ignore, and with
+  /// any new commit. Leaves the repo untouched, index and objects included.
+  Future<String> get commitFingerprint async {
+    final Directory scratch = Directory.systemTemp.createTempSync(
+      'workbench_commit_fingerprint_',
+    );
+    try {
+      final index = File(path.join(scratch.path, 'index'));
+      final repoIndex = File(await _pathInGitDirectory('index'));
+      // Copied so git re-hashes only files that changed since it was written.
+      if (repoIndex.existsSync()) await repoIndex.copy(index.path);
+      final objects = Directory(path.join(scratch.path, 'objects'))
+        ..createSync();
+      final scratchEnvironment = {
+        'GIT_INDEX_FILE': index.path,
+        'GIT_OBJECT_DIRECTORY': objects.path,
+        'GIT_ALTERNATE_OBJECT_DIRECTORIES': await _pathInGitDirectory(
+          'objects',
+        ),
+      };
+      await _stdout(['add', '.'], environment: scratchEnvironment);
+      final String tree = await _stdout([
+        'write-tree',
+      ], environment: scratchEnvironment);
+      return await _fingerprintOf(tree);
+    } finally {
+      scratch.deleteSync(recursive: true);
+    }
+  }
+
+  Future<String> _pathInGitDirectory(String name) async => path.join(
+    gitRoot,
+    (await _stdout(['rev-parse', '--git-path', name])).trim(),
+  );
+
+  Future<String> _fingerprintOf(String tree) async {
+    final String head = await _stdoutAllowFail([
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      'HEAD',
+    ]);
+    return '${head.trim()}:${tree.trim()}';
+  }
+
+  /// Commits the whole working tree, refusing when it no longer has the
+  /// [reviewedFingerprint] ([commitFingerprint] when it was reviewed).
   Future<void> commitAll({
     required String message,
     required bool push,
+    required String reviewedFingerprint,
     required void Function(GitCommitNotice notice) onNotice,
   }) async {
     final trimmed = message.trim();
     if (trimmed.isEmpty) {
-      throw const GitWorkingTreeFailed('Write a commit message.');
+      throw const RepoCommitFailed('Write a commit message.');
     }
     // Staging a conflicted file marks it resolved, conflict markers and all.
     if ((await _stdout(['ls-files', '--unmerged'])).isNotEmpty) {
-      throw const GitWorkingTreeFailed('Resolve the merge conflicts first.');
+      throw const RepoCommitFailed('Resolve the merge conflicts first.');
     }
+    const reviewOutdated = RepoCommitFailed(
+      'This repo changed after you opened it, so nothing was committed. '
+      'Look over the changes again, then commit.',
+      kind: RepoCommitFailureKind.reviewOutdated,
+    );
+    // Checked before staging, so a refusal leaves the index alone, and again
+    // on what was really staged, in case a file changed in between.
+    if (await commitFingerprint != reviewedFingerprint) throw reviewOutdated;
     onNotice(GitCommitNotice.info('Staging working tree'));
     await _stdout(['add', '.']);
+    if (await _fingerprintOf(await _stdout(['write-tree'])) !=
+        reviewedFingerprint) {
+      throw reviewOutdated;
+    }
     final stagedPaths = [
       for (final relativePath in LineSplitter.split(
         await _stdout(['diff', '--cached', '--name-only']),
@@ -104,7 +158,7 @@ class GitWorkingTree.at(final String gitRoot) {
         if (relativePath.trim().isNotEmpty) relativePath,
     ];
     if (stagedPaths.isEmpty) {
-      throw const GitWorkingTreeFailed('Nothing to commit.');
+      throw const RepoCommitFailed('Nothing to commit.');
     }
     onNotice(
       GitCommitNotice.info(
@@ -121,30 +175,32 @@ class GitWorkingTree.at(final String gitRoot) {
       onNotice(GitCommitNotice.info(filesChanged));
     }
     if (!push) return;
-    await pushToRemote(onNotice: onNotice, afterCommit: true);
+    await pushCommitted(onNotice: onNotice);
   }
 
-  Future<void> pushToRemote({
+  /// Pushes commits already made. Every failure is
+  /// [RepoCommitFailureKind.committedNotPushed].
+  Future<void> pushCommitted({
     required void Function(GitCommitNotice notice) onNotice,
-    bool afterCommit = false,
   }) async {
-    final remote = await pushRemoteName;
-    if (remote == null) {
-      throw GitWorkingTreeFailed(
-        'No remote to push to.',
-        commitCompleted: afterCommit,
+    try {
+      await _push(onNotice);
+    } catch (error) {
+      throw RepoCommitFailed(
+        error.toString(),
+        kind: RepoCommitFailureKind.committedNotPushed,
       );
     }
+  }
+
+  Future<void> _push(void Function(GitCommitNotice notice) onNotice) async {
+    final remote = await pushRemoteName;
+    if (remote == null) throw const RepoCommitFailed('No remote to push to.');
     final url = (await _stdout(['remote', 'get-url', remote])).trim();
     onNotice(GitCommitNotice.info('Pushing to ${_shortRemote(url)}'));
     final args = await _hasUpstream ? ['push'] : ['push', '-u', remote, 'HEAD'];
-    try {
-      final stdout = await _stdout(args);
-      for (final line in GitUserFacingOutput.pushLines(stdout)) {
-        onNotice(GitCommitNotice.info(line));
-      }
-    } on GitWorkingTreeFailed catch (error) {
-      throw GitWorkingTreeFailed(error.message, commitCompleted: afterCommit);
+    for (final line in GitUserFacingOutput.pushLines(await _stdout(args))) {
+      onNotice(GitCommitNotice.info(line));
     }
     final branch = (await _stdout(['rev-parse', '--abbrev-ref', 'HEAD']))
         .trim();
@@ -341,7 +397,7 @@ class GitWorkingTree.at(final String gitRoot) {
     final stdoutText = await stdout;
     final stderrText = await stderr;
     if (exitCode != 0) {
-      throw GitWorkingTreeFailed(
+      throw RepoCommitFailed(
         GitUserFacingOutput.failureMessage(
           stderrText.trim().isNotEmpty ? stderrText : stdoutText,
         ),
@@ -350,16 +406,20 @@ class GitWorkingTree.at(final String gitRoot) {
     return stdoutText;
   }
 
-  Future<String> _stdout(List<String> args) async {
+  Future<String> _stdout(
+    List<String> args, {
+    Map<String, String>? environment,
+  }) async {
     final process = await Process.run(
       'git',
       args,
       workingDirectory: gitRoot,
+      environment: environment,
       stdoutEncoding: utf8,
       stderrEncoding: utf8,
     );
     if (process.exitCode != 0) {
-      throw GitWorkingTreeFailed(
+      throw RepoCommitFailed(
         GitUserFacingOutput.failureMessage(_commandFailureBody(process, args)),
       );
     }
@@ -369,7 +429,7 @@ class GitWorkingTree.at(final String gitRoot) {
   Future<String> _stdoutAllowFail(List<String> args) async {
     try {
       return await _stdout(args);
-    } on GitWorkingTreeFailed {
+    } on RepoCommitFailed {
       return '';
     }
   }

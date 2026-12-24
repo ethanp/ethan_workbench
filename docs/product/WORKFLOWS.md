@@ -1,0 +1,158 @@
+# Workflows
+
+## Deploy one app
+
+Press a DEPLOY cell. There is no confirmation. What happens depends on what is already going on:
+
+| State of that app and platform | Result |
+| --- | --- |
+| Nothing deploying | Starts, and its log opens |
+| Another app deploying | Joins the end of the queue |
+| Already deploying | Opens the ongoing deploy |
+| Already waiting | Refused: a deploy is already queued |
+| Current | Runs the change check, then ends as **No change** without installing |
+
+The steps are Ensure app has changed, Resolve dependencies, Build app, Install, Save deploy hash. A forced deploy leaves out the first. The app offers no force button, so use the command line or Claude. Retrying a forced deploy keeps the force.
+
+An iPhone install that fails is tried again after 3 seconds. If that also fails, the app is cleaned, rebuilt and installed again, with one more retry, before the deploy fails. A missing iPhone ends the deploy at once. The job notes that a retry was needed and keeps the first error.
+
+A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running.
+
+## Deploy a changed fleet
+
+1. Press **Deploy N changed**. Each Changed target is requested in list order.
+2. The first one starts and its log opens. An open log moves on to the next deploy as each starts.
+3. Reorder or remove waiting deploys at any time. The ongoing one can only be cancelled.
+4. One failure does not stop the rest.
+
+Targets already deploying or waiting are passed over. If the Mac refuses a request for another reason, the remaining targets are not requested. Press the button again to pick up what is still Changed. Never-deployed targets are skipped, so deploy those once from their own cells.
+
+## Cancel a deploy
+
+Cancelling stops the build and its child processes, and starts the next waiting deploy. The queue, the log and History all call it cancelled, and it does not count as a failure. The app keeps the Changed or Current status it had.
+
+## Recover a failed deploy
+
+| It failed at | Offered | Does |
+| --- | --- | --- |
+| Install | Retry, or **Install again** in History | Installs the build already on disk |
+| Install | Full retry | Starts over |
+| Anything earlier | Retry, or **Deploy again** in History | Starts over |
+
+Use Full retry if you edited the source since the failure. Installing again installs the older build, and the app then still reads Changed.
+
+On the Mac, the new app is copied beside the installed one and swapped in only when the copy is complete. If the copy fails, the installed app is untouched.
+
+Once a newer deploy of that app and platform exists, History replaces the button with **Deployed again since**.
+
+## Look back through History
+
+Scroll down. Older deploys load by themselves until the first one recorded. If they cannot be loaded, the end of the list says so, and **Try again** is the only thing that asks again. New deploys keep appearing at the top meanwhile.
+
+## Restart Workbench or the daemon
+
+A running deploy and any debug runs continue without the daemon. When it returns:
+
+| Before | After |
+| --- | --- |
+| Deploy still running | Its log resumes |
+| Deploy ended meanwhile | Recorded by how it ended, or as failed if that is unknown |
+| Deploy accepted but not started | Failed |
+| Deploys waiting | Still waiting, in order |
+| App up in a debug run | Reattached. If that does not work, only Stop and Rebuild do |
+
+**Restart after queue** makes the daemon restart once no deploy is ongoing or waiting and no debug run is still starting. Either one added meanwhile postpones it. A debug run whose app is up does not, since it can be reattached.
+
+If the daemon is not running, the Mac app does its job itself for as long as it is open.
+
+## Debug an app
+
+1. Press a DEBUG RUN cell. Pressing an active one shows it again.
+2. Edit code, then apply it with the lightest step that covers the edit.
+3. Stop from the row or the panel.
+
+| Step | App state | Use for |
+| --- | --- | --- |
+| Reload | Kept | Screens and method bodies |
+| Restart | Reset | Startup code and global state |
+| Rebuild | App relaunched | Native code, packages, configuration, or a run that cannot reload |
+
+The run log normally holds warnings and errors. **info logs** adds the app's own information lines from then on and does not replay earlier ones. An exception colors the row's cell red and shows its widget, location and a copy button. Reload or Restart clears it.
+
+The phone can start and control runs on the Mac, including on the Mac's own screen.
+
+## Commit one repo
+
+1. Press **Commit**. It opens on every change in the repo, including new files. In a shared repo this covers all its apps.
+2. Write a message and press **Commit & push**, or **Commit** if there is no remote.
+3. Progress shows in place. The screen closes when it is through.
+
+| Problem | Result |
+| --- | --- |
+| Unresolved merge conflict | Refused, nothing committed |
+| Nothing to commit | Refused |
+| Committed, but the push failed | Message locks and the button becomes **Push** |
+
+You cannot commit only some of a repo's files.
+
+## Commit everything
+
+1. Press **Commit all**. One dialog lists each changed repo with a tick, and drafting starts for all.
+2. Edit a draft, ask for another, or untick a repo. The button waits until every ticked repo has a message.
+3. Confirm. Repos commit and push side by side.
+4. The dialog closes when every ticked repo is through. A failed repo stays with its error, ready to retry.
+
+Clicking outside does not close the dialog. **Close** does, but work already started carries on.
+
+Drafts come from the language model proxy on the home server. It receives file names, recent commit subjects and part of the diff. The contents of environment files, keys and certificates are held back, though their names are sent. Secrets in ordinary source files are not detected.
+
+## Look into line age
+
+Press a repo's **Line age**, or the header's for all repos. A stored chart shows at once and refreshes behind a progress bar. Leaving cancels the measurement and keeps the stored one.
+
+Click a bar to list that month's files. Point at a color anywhere to pick out the same domain or repo in every chart. With all repos, drag the strip at the top to change the months shown.
+
+A repo chooses what counts in its own `line_age.yaml` ([what counts](RULES.md#what-line-age-counts)). If that file is malformed, the cell reads `failed` and the screen says what is wrong.
+
+## Answer Claude
+
+1. A session's question appears under **Needs you**, titled with the session's name, with any pictures it carries. [Which sessions are listed](RULES.md#what-needs-you-lists)
+2. Press an option, its number, or a picture's **Choose**. A single-choice question sends at once, with no undo.
+3. For several questions together, or one that allows several choices, fill in all of them and press **Answer**. Anything you type replaces the chosen options.
+4. The next question opens.
+
+The question can also be answered in the session itself. Whichever comes first counts, and it leaves the list. If sending fails, the question stays and says so.
+
+## Settle a permission prompt or plan
+
+Workbench shows the whole request, word for word. You can refuse it here, but only its session can allow it.
+
+| You want to | Do | Result |
+| --- | --- | --- |
+| Refuse | **Deny**, or **Keep planning** for a plan | Sent at once. The session is told you turned it down |
+| Refuse and redirect | Type what to do instead | The session gets your words, and the request is still refused |
+| Allow, on the Mac | **Open session to allow**, then allow it there | The request leaves the list |
+| Allow, otherwise | Go to the session on the Mac | The request leaves the list |
+
+The Mac offers **Open session to allow** only for sessions in the Claude desktop app. Typing "yes, go ahead" here still refuses the request. The number key 1 also refuses.
+
+## Follow a piece of feedback
+
+You send it from inside another app. It shows as **Waiting** until a session takes it. A session is looked for every minute and works on one item at a time, in the stages Reading, Fixing, Checking and Shipping. A resolved item says what was done and may show before and after pictures.
+
+If the session has a question about it, the item moves to **Needs you** so that it is never listed twice. You cannot edit, reorder or withdraw feedback here.
+
+## Act on a backup problem
+
+The tab diagnoses. It does not run a backup, restore or check. Read the problem, then fix the home server, the network or the app's database there. The problem disappears on a later refresh once the evidence changes.
+
+## Sign in from the iPhone
+
+Enter the shared password from the Mac. It is kept until you sign out or the Mac rejects it, which returns you to sign-in.
+
+| Message | Means |
+| --- | --- |
+| Workbench isn't running on the Mac. | The Mac answered, but nothing is listening |
+| Can't reach the Mac. | Asleep, off, or on another network |
+
+Projects already loaded stay visible below the message, but their status may be old. Feedback does not need the Mac. It needs the home network or Tailscale.

@@ -1,3 +1,4 @@
+import '../build/build_requester.dart';
 import '../deploy/deploy_trigger.dart';
 import '../run/local_run_registry.dart';
 import '../server/workbench_lan_session.dart';
@@ -14,7 +15,7 @@ class PhoneSession({
   }
 
   final DeployServerClient _deployServerClient =
-      serverClient ?? DeployServerClient();
+      serverClient ?? DeployServerClient(requestedBy: BuildRequester.iphoneApp);
   final ServerPasswordStore _passwordStore =
       passwordStore ?? ServerPasswordStore();
   late final WorkbenchLanSession _lanSession;

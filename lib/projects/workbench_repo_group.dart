@@ -18,7 +18,7 @@ class const WorkbenchRepoGroup({
   required final RepoGroupEntry repoGroup,
 
   /// The repo's Commit and Line age; null when the list has no SOURCE.
-  required final WorkbenchRowSourceColumn? repoSource,
+  required final WorkbenchRowSourceColumn repoSource,
 
   /// A [ProjectWorkbenchRow] for [project], given its place on the guide.
   required final Widget Function(
@@ -147,7 +147,7 @@ class const _RepoGroupGuidePainter({
 /// apps.
 class const WorkbenchRepoGroupHeader({
   required final RepoGroupEntry repoGroup,
-  required final WorkbenchRowSourceColumn? source,
+  required final WorkbenchRowSourceColumn source,
 }) extends StatelessWidget {
   static TextStyle get _appCountStyle =>
       EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
@@ -179,7 +179,7 @@ class const WorkbenchRepoGroupHeader({
         iconEdge: layout.cellHeight,
         identity: _repoNameAndAppCount(),
         cells: {
-          if (source != null) WorkbenchColumn.source: source!.cells(layout),
+          WorkbenchColumn.source: source.cells(layout),
         },
       ),
     );

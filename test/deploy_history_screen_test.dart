@@ -36,13 +36,14 @@ void main() {
       projectName: projectName,
       platform: platform,
       force: false,
-      status: failure != null || cancelled
+      status: cancelled
+          ? DeployJobStatus.cancelled
+          : failure != null
           ? DeployJobStatus.failed
           : DeployJobStatus.succeeded,
       startedAt: startedAt,
       finishedAt: startedAt.add(took),
       failure: failure,
-      cancelled: cancelled,
       stageDurations: unchanged
           ? const {'checking': Duration(milliseconds: 120)}
           : const {},
@@ -130,6 +131,7 @@ void main() {
     required EScreenFixture screen,
     required List<DeployRunRecord> history,
     ValueChanged<int>? onLatestBatchFailuresChanged,
+    void Function(DateTime? startedBefore)? onHistoryPageRequested,
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -146,6 +148,7 @@ void main() {
           trigger: sampleDeployTrigger(
             projects,
             deployHistory: history,
+            onHistoryPageRequested: onHistoryPageRequested,
             activeJob: SampleFleetActivity.ongoingDeploy(),
             startDeploy: ({required projectId, required deploy}) async {
               deploysStarted.add(deploy);
@@ -287,6 +290,84 @@ void main() {
       history: fleetHistory(),
     );
     expectNoTextCutOff(tester);
+  });
+
+  /// One deploy a day, so each is its own batch.
+  List<DeployRunRecord> dailyHistory(int days) => [
+    for (var day = 0; day < days; day++)
+      deploy(
+        day == days - 1 ? 'first_app' : 'books',
+        ios,
+        startedAgo: Duration(days: day, minutes: 5),
+      ),
+  ];
+
+  for (final (deviceName, screen) in [
+    ('phone', EScreenFixture.ethansIphone),
+    ('Mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgets('scrolling on the $deviceName reaches the first deploy', (
+      tester,
+    ) async {
+      await openHistory(tester, screen: screen, history: dailyHistory(250));
+      expect(find.text('first_app'), findsNothing);
+      for (var drag = 0; drag < 60; drag++) {
+        await tester.dragFrom(const Offset(150, 600), const Offset(0, -500));
+        await tester.pump();
+        await tester.pump();
+      }
+      expect(find.text('first_app'), findsOneWidget);
+      expect(find.text('Loading older deploys'), findsNothing);
+      // A refresh of the newest deploys keeps the older ones on screen.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(find.text('first_app'), findsOneWidget);
+      expectNoTextCutOff(tester);
+    });
+  }
+
+  testWidgets('one long batch loads on until the list has more to show', (
+    tester,
+  ) async {
+    await openHistory(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      history: [
+        for (var index = 0; index < 220; index++)
+          deploy('books', ios, startedAgo: Duration(minutes: 5 + index * 2)),
+        deploy('first_app', ios, startedAgo: const Duration(days: 9)),
+      ],
+    );
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.text('first_app'), findsOneWidget);
+  });
+
+  testWidgets('older deploys that fail to load wait for Try again', (
+    tester,
+  ) async {
+    var isFailing = true;
+    var olderRequests = 0;
+    await openHistory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      history: dailyHistory(101),
+      onHistoryPageRequested: (startedBefore) {
+        if (startedBefore == null) return;
+        olderRequests++;
+        if (isFailing) throw StateError('no answer');
+      },
+    );
+    for (var drag = 0; drag < 20; drag++) {
+      await tester.dragFrom(const Offset(150, 600), const Offset(0, -500));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(olderRequests, 1);
+    isFailing = false;
+    await tester.tap(find.text('Could not load older deploys. Try again'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('first_app'), findsOneWidget);
   });
 
   testWidgets('no failures, no count on the tab', (tester) async {

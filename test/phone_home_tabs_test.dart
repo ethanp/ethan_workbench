@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
@@ -71,6 +72,7 @@ void main() {
     };
     final session = PhoneSession(
       serverClient: DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
         baseUrl: 'http://mac.test',
         httpClient: MockClient((request) async {
           final Object? answer = answerByPath[request.url.path];

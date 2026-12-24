@@ -4,6 +4,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../build/build_requester.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_history_screen.dart';
 import '../deploy/deploy_job.dart';
@@ -12,6 +13,7 @@ import '../phone/deploy_http_client.dart';
 import '../backups/backups_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
+import '../projects/checkout_source_repos.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
 
@@ -50,6 +52,10 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   int _backupProblems = 0;
   int _ledgerGeneration = 0;
 
+  late final _sourceRepos = CheckoutSourceRepos(
+    flutterRoots: ServerConfig().flutterRoots,
+  );
+
   bool get _usingDaemon => _daemonSession != null;
 
   bool get _isListening =>
@@ -59,8 +65,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     final daemonSession = _daemonSession;
     if (daemonSession != null) {
       return daemonSession.deployTrigger(
-        showLineAgeAnalysis: true,
-        flutterRoots: ServerConfig().flutterRoots,
+        sourceRepos: _sourceRepos,
       );
     }
     return _inProcessServer!.localDeployTrigger;
@@ -109,8 +114,10 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
 
   void _attachDaemonSession() {
     final daemonSession = WorkbenchLanSession(
-      deployServerClient: DeployServerClient(baseUrl: loopbackServerBaseUrl)
-        ..setBearerToken(serverPassword),
+      deployServerClient: DeployServerClient(
+        baseUrl: loopbackServerBaseUrl,
+        requestedBy: BuildRequester.workbenchApp,
+      )..setBearerToken(serverPassword),
     );
     _daemonSession = daemonSession;
     daemonSession.startListening();

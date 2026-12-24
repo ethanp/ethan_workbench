@@ -148,7 +148,7 @@ class DeployCommands({
   ///
   /// With no [jobId] it stops the active deploy. The next waiting job still
   /// starts, the same as after a failed deploy; a cancelled job ends as
-  /// `failed` with exit code 130.
+  /// `cancelled` with exit code 130.
   Future<void> cancel(String? jobId) async {
     if (jobId == null) {
       await daemonClient.delete('/jobs/active');
@@ -194,7 +194,7 @@ class DeployCommands({
       if (status != lastStatus) writeLine('$jobId\t$status');
       lastStatus = status;
       if (status == 'succeeded') return 0;
-      if (status == 'failed') {
+      if (status == 'failed' || status == 'cancelled') {
         final jobExitCode = job['exitCode'];
         return jobExitCode is int && jobExitCode != 0 ? jobExitCode : 1;
       }

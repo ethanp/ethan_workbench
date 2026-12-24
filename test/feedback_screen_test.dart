@@ -177,6 +177,27 @@ void main() {
     ],
   };
 
+  final permissionPrompt = <String, Object?>{
+    'sessionId': '33333333-3333-3333-3333-333333333333',
+    'id': 'question-4',
+    'title': 'Clean up old builds',
+    'askedAt': ago(const Duration(minutes: 6)).toUtc().toIso8601String(),
+    'context': '',
+    'questions': [
+      {
+        'question':
+            'Allow this in its session, or turn it down here\n\n'
+            'rm -rf Flutter/books/build\ngit -C Flutter/books push',
+        'header': 'Permission',
+        'multiSelect': false,
+        'sessionLink': 'claude://claude.ai/epitaxy/local_3',
+        'options': [
+          {'label': 'Deny'},
+        ],
+      },
+    ],
+  };
+
   /// Lets the pictures' bytes be decoded, which needs real async work.
   Future<void> decodePictures(WidgetTester tester) async {
     await tester.pump(const Duration(milliseconds: 50));
@@ -239,6 +260,40 @@ void main() {
       expect(openCounts.last, 4);
       expect(find.text('Your answer', findRichText: true), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a permission prompt is shown whole, to turn down ($name)', (
+      tester,
+    ) async {
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: received,
+          questions: [permissionPrompt, openQuestion],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      if (isPhone) {
+        await tester.tap(find.textContaining('Permission · rm -rf'));
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.text('rm -rf Flutter/books/build\ngit -C Flutter/books push'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Open session to allow'),
+        isPhone ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('Allow'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-permission-$name');
+
+      await tester.tap(find.text('Deny'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(posted.single, contains('"Deny"'));
     });
 
     testWidgets('a feedback session\'s question shows its pictures ($name)', (
@@ -316,6 +371,75 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await tester.pumpAndSettle();
     expect(find.text('Deploying workbench'), findsOneWidget);
+  });
+
+  testWidgets('the question holding up the most work comes first', (
+    tester,
+  ) async {
+    Map<String, Object?> asked(String id, int minutesAgo, int? stepsHeldUp) => {
+      'sessionId': id,
+      'id': id,
+      'title': id,
+      'askedAt': ago(Duration(minutes: minutesAgo)).toUtc().toIso8601String(),
+      'questions': [
+        {
+          'question': 'Go on?',
+          'options': <Object>[],
+          'stepsHeldUp': ?stepsHeldUp,
+        },
+      ],
+    };
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(
+        questions: [
+          asked('Unknown', 60, null),
+          asked('One step, older', 30, 1),
+          asked('One step, newer', 20, 1),
+          asked('Four steps', 1, 4),
+        ],
+      ),
+    );
+    final List<double> tops = [
+      for (final title in [
+        'Four steps',
+        'One step, older',
+        'One step, newer',
+        'Unknown',
+      ])
+        tester.getTopLeft(find.text(title)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expect(find.text('4 steps held up'), findsOneWidget);
+    expect(find.textContaining('held up'), findsOneWidget);
+    await updateScreenshot(tester, 'feedback-order-iphone14promax');
+  });
+
+  testWidgets('a very long request is shown to its end', (tester) async {
+    final String request = '${'echo line\n' * 8000}rm -rf build';
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(
+        questions: [
+          {
+            ...permissionPrompt,
+            'questions': [
+              {
+                'question': 'Allow this\n\n$request',
+                'header': 'Permission',
+                'options': [
+                  {'label': 'Deny'},
+                ],
+              },
+            ],
+          },
+        ],
+      ),
+    );
+    expect(find.text(request), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a number key answers on the Mac', (tester) async {

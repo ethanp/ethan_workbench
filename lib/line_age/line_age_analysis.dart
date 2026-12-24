@@ -1,6 +1,7 @@
 import 'line_age_cache.dart';
 import 'line_age_directory_groups.dart';
 import 'line_age_legend.dart';
+import 'line_age_repo_groups.dart';
 import 'line_age_report.dart';
 import 'user_code.dart';
 
@@ -8,7 +9,23 @@ import 'user_code.dart';
 abstract class LineAgeAnalysis() {
   String get title;
 
-  LineAgeLegend legendFor(LineAgeReport report);
+  /// The fleet: groups are repos, whose shares are charted too.
+  bool get comparesRepos;
+
+  /// The domain of each file in [report], for a repo that names its domains
+  /// in `line_age.yaml`; null otherwise.
+  Map<String, String>? domainByFile(LineAgeReport report);
+
+  LineAgeLegend legendFor(LineAgeReport report) {
+    if (comparesRepos) {
+      return LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, report);
+    }
+    final Map<String, String>? domains = domainByFile(report);
+    if (domains == null) {
+      return LineAgeLegend.groupedBy(LineAgeDirectoryGroups.keyForFile, report);
+    }
+    return LineAgeLegend.groupedBy((file) => domains[file], report);
+  }
 
   /// Inserted between last-touched and file count (`11 repos`), or omitted.
   String? extraCaption(LineAgeReport report);
@@ -26,20 +43,25 @@ abstract class LineAgeAnalysis() {
 class RepoLineAge({
   required final String repoPath,
   required final String repoName,
-}) implements LineAgeAnalysis {
+}) extends LineAgeAnalysis {
   UserCode? _userCode;
 
   @override
   String get title => repoName;
 
   @override
-  LineAgeLegend legendFor(LineAgeReport report) {
+  bool get comparesRepos => false;
+
+  @override
+  Map<String, String>? domainByFile(LineAgeReport report) {
     final UserCode? userCode = _userCode;
-    if (userCode == null || !userCode.namesDomains) {
-      return LineAgeLegend.groupedBy(LineAgeDirectoryGroups.keyForFile, report);
-    }
-    // A stored report can hold files the config has since stopped counting.
-    return LineAgeLegend.groupedBy(userCode.domainOf, report);
+    if (userCode == null || !userCode.namesDomains) return null;
+    return {
+      for (final file in report.totalLinesByFile.keys)
+        // Null for a file a stored report holds that the config has since
+        // stopped counting.
+        file: ?userCode.domainOf(file),
+    };
   }
 
   @override

@@ -52,6 +52,45 @@ void main() {
     expect(prompt, contains('TOKEN=<token>'));
   });
 
+  test('credentials in ordinary source are blanked out, code is not', () async {
+    final requests = <http.Request>[];
+    const secret = 'hunter2hunter2';
+    const code = [
+      'final token = await readToken();',
+      "final String tokenLabel = strings.token;",
+      'if (passwordField.isEmpty) return;',
+      r"headers['Authorization'] = 'Bearer $token';",
+      'https://example.com/path@2x.png',
+      'TOKEN=<token>',
+    ];
+    await _writerReplying({'message': 'Add login'}, requests: requests).write(
+      repoName: 'sample',
+      files: [
+        _file('lib/login.dart', [
+          "const clientSecret = '$secret';",
+          '"api_key": "$secret",',
+          "headers['x-auth-token'] = '$secret';",
+          'export SERVER_PASSWORD=$secret',
+          'postgres://ethan:$secret@db/app',
+          'Authorization: Bearer $secret',
+          'call(ghp_${secret}hunter2hunter2)',
+          '-----BEGIN RSA PRIVATE KEY-----',
+          secret,
+          '-----END RSA PRIVATE KEY-----',
+          ...code,
+        ]),
+      ],
+      recentSubjects: const [],
+    );
+
+    final String prompt = _userPrompt(requests.single);
+    expect(prompt, isNot(contains('hunter2')));
+    expect(prompt, contains("const clientSecret = '[redacted]';"));
+    for (final line in code) {
+      expect(prompt, contains('+$line'));
+    }
+  });
+
   test('a rejected token and an empty reply each say what failed', () async {
     Future<String> write(CommitMessageWriter writer) => writer.write(
       repoName: 'sample',

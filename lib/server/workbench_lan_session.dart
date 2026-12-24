@@ -9,7 +9,9 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
+import '../phone/remote_source_repos.dart';
 import '../projects/source_changes_progress.dart';
+import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_registry.dart';
 import '../run/remote_local_run_registry.dart';
@@ -27,6 +29,8 @@ class WorkbenchLanSession({
   final _jobUpdatesController = StreamController<DeployJob>.broadcast();
   late final RemoteLocalRunRegistry _localRunRegistry;
 
+  late final _remoteSourceRepos = RemoteSourceRepos(server: deployServerClient);
+
   bool _listening = false;
   bool _jobEventsLoopRunning = false;
   Future<void> Function()? _onUnauthorized;
@@ -39,8 +43,9 @@ class WorkbenchLanSession({
     Future<void> Function()? onUnauthorized,
     Future<void> Function()? onSignOut,
     bool showSignOut = false,
-    bool showLineAgeAnalysis = false,
-    List<String> flutterRoots = const [],
+
+    /// The Mac app's own checkouts; the phone reads them through the service.
+    SourceRepos? sourceRepos,
   }) {
     _onUnauthorized = onUnauthorized;
     _localRunRegistry.setOnUnauthorized(onUnauthorized);
@@ -48,8 +53,7 @@ class WorkbenchLanSession({
     return DeployTrigger(
       title: 'Deploy',
       showSignOut: showSignOut,
-      showLineAgeAnalysis: showLineAgeAnalysis,
-      flutterRoots: flutterRoots,
+      sourceRepos: sourceRepos ?? _remoteSourceRepos,
       listProjects: listProjects,
       evaluateSourceChanges: evaluateSourceChanges,
       startDeploy: startDeploy,
@@ -101,8 +105,8 @@ class WorkbenchLanSession({
 
   Future<DeployJob?> fetchActiveJob() => deployServerClient.fetchActiveJob();
 
-  Future<List<DeployRunRecord>> listDeployHistory() =>
-      deployServerClient.listDeployHistory();
+  Future<List<DeployRunRecord>> listDeployHistory({DateTime? startedBefore}) =>
+      deployServerClient.listDeployHistory(startedBefore: startedBefore);
 
   Future<BackupReport> fetchBackupReport() =>
       deployServerClient.fetchBackupReport();

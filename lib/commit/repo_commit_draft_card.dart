@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'file_diff_card.dart';
 import 'git_commit_notice.dart';
 import 'repo_commit_draft.dart';
+import 'uncommitted_changes.dart';
 
 /// One repo in the Commit all dialog: a tick to include it, its change
-/// counts and whether it pushes, its message, and how its commit is going.
+/// counts and whether it pushes, its message, the changes behind the message,
+/// and how its commit is going.
 class const RepoCommitDraftCard({required final RepoCommitDraft draft})
     extends StatelessWidget {
   static const _controlSize = 24.0;
@@ -20,6 +23,7 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
   @override
   Widget build(BuildContext context) {
     final GitCommitNotice? notice = draft.notice;
+    final UncommittedChanges? changes = draft.changes;
     return Opacity(
       opacity: draft.included ? 1 : 0.5,
       child: ESurface(
@@ -28,9 +32,18 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _repoAndControls(),
+            _repoAndControls(compact: EWidthClass.of(context).isCompact),
             ELayout.vSpace.xs,
             _messageField(),
+            // Once committed, these files are no longer uncommitted.
+            if (changes != null &&
+                changes.files.isNotEmpty &&
+                !draft.awaitsPushOnly &&
+                draft.phase != RepoCommitPhase.finished) ...[
+              ELayout.vSpace.xs,
+              _changesToggle(changes),
+              if (draft.changesShown) ..._changedFiles(changes),
+            ],
             if (notice != null) ...[
               ELayout.vSpace.xs,
               SelectableText(
@@ -44,7 +57,37 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
     );
   }
 
-  Widget _repoAndControls() => Row(
+  Widget _changesToggle(UncommittedChanges changes) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton.icon(
+      onPressed: draft.toggleChangesShown,
+      icon: Icon(
+        draft.changesShown
+            ? Icons.expand_more_rounded
+            : Icons.chevron_right_rounded,
+        size: 18,
+      ),
+      label: Text(
+        '${draft.changesShown ? 'Hide' : 'Show'} changes · '
+        '${changes.files.length} '
+        '${changes.files.length == 1 ? 'file' : 'files'}',
+      ),
+    ),
+  );
+
+  List<Widget> _changedFiles(UncommittedChanges changes) => [
+    for (final file in changes.files) ...[
+      ELayout.vSpace.xs,
+      FileDiffCard(
+        diff: draft.workingTree,
+        file: file,
+        fileCount: changes.files.length,
+        expansion: draft.fileExpansion,
+      ),
+    ],
+  ];
+
+  Widget _repoAndControls({required bool compact}) => Row(
     children: [
       SizedBox.square(
         dimension: _controlSize,
@@ -59,19 +102,19 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
       Expanded(
         child: Text.rich(
           TextSpan(
-            text: draft.repoName,
+            text: draft.workingTree.name,
             style: EText.body.medium.copyWith(fontWeight: FontWeight.w600),
             children: [
-              if (draft.counts case final counts?)
+              if (draft.changes case final changes?)
                 TextSpan(
                   text:
-                      '   ${counts.caption} · '
-                      '${draft.hasPushRemote ? 'pushes' : 'no remote, commit only'}',
+                      '${compact ? '\n' : '   '}${changes.counts.caption} · '
+                      '${changes.hasPushRemote ? 'pushes' : 'no remote, commit only'}',
                   style: EText.body.small.copyWith(color: EColors.textMuted),
                 ),
             ],
           ),
-          maxLines: 1,
+          maxLines: compact ? 2 : 1,
           overflow: TextOverflow.ellipsis,
         ),
       ),

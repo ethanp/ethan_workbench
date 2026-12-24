@@ -79,8 +79,8 @@ class DaemonLifecycle({
     writeLine('Workbench daemon stopped');
   }
 
-  /// Asks the daemon to exit once its deploy queue is idle; the LaunchAgent
-  /// then brings it back with new code.
+  /// Asks the daemon to exit once no deploy is left and no debug run is
+  /// starting; the LaunchAgent then brings it back with new code.
   Future<void> restart() async {
     if (!await daemonClient.isHealthy) {
       await start();
@@ -90,7 +90,8 @@ class DaemonLifecycle({
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     if (payload['beganImmediately'] != true) {
       writeLine(
-        'Daemon restart scheduled after the deploy queue drains '
+        'Daemon restart scheduled for when no deploy is left and no debug run '
+        'is starting '
         '(waiting=${payload['waitingJobCount']} '
         'active=${payload['activeJobId'] ?? 'none'})',
       );

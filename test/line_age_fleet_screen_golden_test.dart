@@ -1,8 +1,10 @@
 import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing/e_screen_fixture.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:workbench/line_age/flutter_line_age.dart';
 import 'package:workbench/line_age/line_age_chart.dart';
+import 'package:workbench/line_age/line_age_month_detail_panel.dart';
 import 'package:workbench/line_age/line_age_month_range_scrubber.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
@@ -79,6 +81,36 @@ void main() {
           isFalse,
         );
       }
+    });
+  });
+
+  testWidgets('a phone shows the fleet, then a tapped month and its files', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(_today), () async {
+      await pumpFleetScreen(tester);
+      EScreenFixture.ethansIphone.apply(tester);
+      await tester.binding.setSurfaceSize(null);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/line_age_fleet_iphone.png'),
+      );
+      final LineAgeChart chart = tester.widget(find.byType(LineAgeChart));
+      chart.onMonthAndGroupSelected(chart.report.months.last, null);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final Rect fileList = tester.getRect(find.byType(LineAgeMonthFileList));
+      expect(fileList.left, greaterThanOrEqualTo(0));
+      expect(
+        fileList.right,
+        lessThanOrEqualTo(EScreenFixture.ethansIphone.logicalSize.width),
+      );
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/line_age_fleet_iphone_month.png'),
+      );
     });
   });
 

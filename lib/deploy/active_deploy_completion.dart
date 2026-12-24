@@ -11,7 +11,8 @@ class ActiveDeployCompletion({
   required final Future<void> Function() _clearSession,
   required final Future<void> Function() _onPromoteNext,
 }) {
-  /// Ends a cancelled deploy's log. History tells a cancel from a failure by it.
+  /// Ends a cancelled deploy's log. Runs recorded before cancelled was a status
+  /// of its own are told from failures by it.
   static const cancelledLogLine = '✗ Deploy cancelled';
 
   bool _finishInFlight = false;
@@ -57,7 +58,11 @@ class ActiveDeployCompletion({
     final finishedAt = DateTime.now();
     await _recordTerminalAndPromote(
       finishedJob: finishedJob.copyWith(
-        status: succeeded ? DeployJobStatus.succeeded : DeployJobStatus.failed,
+        status: cancelled
+            ? DeployJobStatus.cancelled
+            : succeeded
+            ? DeployJobStatus.succeeded
+            : DeployJobStatus.failed,
         finishedAt: finishedAt,
         exitCode: exitCode,
         checklist: DeployChecklist.advanceToPhase(

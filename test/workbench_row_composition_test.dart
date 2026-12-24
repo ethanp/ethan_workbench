@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +30,6 @@ void main() {
       ),
     ],
     canRunLocally: true,
-    showSource: true,
   );
   HomescreenLayout at(
     double width, {
@@ -111,7 +112,6 @@ void main() {
       platforms: WorkbenchTestList.platforms,
       entries: [],
       canRunLocally: true,
-      showSource: false,
     );
     for (final (double width, double textSize) in [
       (375, 1),
@@ -151,7 +151,13 @@ void main() {
       if (rows.widthOf(wider) - rows.widthOf(narrower) > 0.01) {
         expect(
           rows.widthOf(wider),
-          natural.widthOf(wider),
+          wider == WorkbenchColumn.run
+              ? natural.widthOf(wider)
+              // SOURCE stacks under DEPLOY and is as wide as it.
+              : math.max(
+                  natural.widthOf(WorkbenchColumn.deploy),
+                  natural.widthOf(WorkbenchColumn.source),
+                ),
           reason: 'at $width',
         );
       }

@@ -65,6 +65,11 @@ class const LocalRunState({
       status == LocalRunStatus.failed ||
       status == LocalRunStatus.idle;
 
+  /// Still coming up for the first time, so a daemon restart would lose it: only
+  /// a run whose app is up can be reattached to. One already reattached can be
+  /// again.
+  bool get needsDaemonUntilUp => !isDoneBuilding && !reattached;
+
   LocalRunKey? get runKey {
     final projectId = this.projectId;
     final deviceKey = this.deviceKey;

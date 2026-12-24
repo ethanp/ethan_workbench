@@ -9,15 +9,15 @@ import 'commit_composer.dart';
 import 'commit_diff_pane.dart';
 import 'diff_file_expansion.dart';
 import 'git_commit_notice.dart';
-import 'git_working_tree.dart';
+import 'repo_working_tree.dart';
 import 'uncommitted_change_counts.dart';
-import 'uncommitted_changes_cache.dart';
+import 'uncommitted_changes.dart';
 import 'uncommitted_file_diff.dart';
 
-class const CommitScreen({
-  required final String gitRoot,
-  required final String repoName,
-}) extends StatefulWidget {
+/// One repo's uncommitted diff over a message to commit it with. Closes
+/// itself once the commit, and its push where there is a remote, are through.
+class const CommitScreen({required final RepoWorkingTree workingTree})
+    extends StatefulWidget {
   @override
   State<CommitScreen> createState() => _CommitScreenState();
 }
@@ -26,15 +26,15 @@ class _CommitScreenState() extends State<CommitScreen> {
   final _messageController = TextEditingController();
   final _diffFileExpansion = DiffFileExpansion();
   final _notices = <GitCommitNotice>[];
-  List<UncommittedFileDiff> _files = const [];
-  UncommittedChangeCounts _counts = UncommittedChangeCounts.clean;
-  var _hasPushRemote = false;
+
+  /// Null until first read.
+  UncommittedChanges? _changes;
   var _loading = true;
   var _running = false;
   var _commitCompleted = false;
   String? _errorMessage;
 
-  GitWorkingTree get _workingTree => GitWorkingTree.at(widget.gitRoot);
+  bool get _hasPushRemote => _changes?.hasPushRemote ?? false;
 
   @override
   void initState() {
@@ -55,14 +55,10 @@ class _CommitScreenState() extends State<CommitScreen> {
       _errorMessage = null;
     });
     try {
-      final files = await _workingTree.fileDiffs();
-      final counts = await _workingTree.changeCounts();
-      final hasPushRemote = await _workingTree.hasPushRemote;
+      final UncommittedChanges changes = await widget.workingTree.readChanges();
       if (!mounted) return;
       setState(() {
-        _files = files;
-        _counts = counts;
-        _hasPushRemote = hasPushRemote;
+        _changes = changes;
         _loading = false;
       });
     } catch (error) {
@@ -75,18 +71,16 @@ class _CommitScreenState() extends State<CommitScreen> {
   }
 
   Future<void> _submit() async {
-    if (_running) return;
+    final UncommittedChanges? reviewed = _changes;
+    if (_running || reviewed == null) return;
     setState(() => _running = true);
     try {
       if (_commitCompleted) {
-        await _workingTree.pushToRemote(
-          onNotice: _appendNotice,
-          afterCommit: true,
-        );
+        await widget.workingTree.pushCommitted(onNotice: _appendNotice);
       } else {
-        await _workingTree.commitAll(
+        await widget.workingTree.commitAll(
           message: _messageController.text,
-          push: _hasPushRemote,
+          reviewed: reviewed,
           onNotice: _appendNotice,
         );
       }
@@ -96,17 +90,20 @@ class _CommitScreenState() extends State<CommitScreen> {
       if (ModalRoute.of(context)?.isCurrent ?? false) {
         Navigator.of(context).pop();
       }
-    } on GitWorkingTreeFailed catch (error) {
+    } on RepoCommitFailed catch (error) {
       if (!mounted) return;
       _appendNotice(GitCommitNotice.danger(error.message));
-      setState(() {
-        _running = false;
-        if (error.commitCompleted) {
+      switch (error.kind) {
+        case RepoCommitFailureKind.nothingCommitted:
+          break;
+        case RepoCommitFailureKind.committedNotPushed:
           _commitCompleted = true;
-          _showCommittedWorkingTree();
-        }
-      });
-      await UncommittedChangesCache.instance.refreshRepoOf(widget.gitRoot);
+        case RepoCommitFailureKind.reviewOutdated ||
+            RepoCommitFailureKind.outcomeUnknown:
+          await _loadWorkingTree();
+      }
+      if (!mounted) return;
+      setState(() => _running = false);
     } catch (error) {
       if (!mounted) return;
       _appendNotice(GitCommitNotice.danger(error.toString()));
@@ -117,11 +114,6 @@ class _CommitScreenState() extends State<CommitScreen> {
   void _appendNotice(GitCommitNotice notice) {
     if (!mounted) return;
     setState(() => _notices.add(notice));
-  }
-
-  void _showCommittedWorkingTree() {
-    _files = const [];
-    _counts = UncommittedChangeCounts.clean;
   }
 
   String get _actionLabel {
@@ -136,7 +128,7 @@ class _CommitScreenState() extends State<CommitScreen> {
   bool get _actionEnabled {
     if (_running) return false;
     if (_commitCompleted && _hasPushRemote) return true;
-    if (_counts.isClean) return false;
+    if (_loading || (_changes?.counts.isClean ?? true)) return false;
     return _messageController.text.trim().isNotEmpty;
   }
 
@@ -144,8 +136,13 @@ class _CommitScreenState() extends State<CommitScreen> {
 
   String get _headerSubtitle {
     if (_loading) return 'Loading diffs…';
-    return _counts.caption;
+    if (_commitCompleted) return UncommittedChangeCounts.clean.caption;
+    return _changes?.counts.caption ?? 'Could not read changes';
   }
+
+  /// None once committed: only the push is left.
+  List<UncommittedFileDiff> get _files =>
+      _commitCompleted ? const [] : _changes?.files ?? const [];
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +150,7 @@ class _CommitScreenState() extends State<CommitScreen> {
       contentMaxWidth: double.infinity,
       appBar: EAppHeader(
         eyebrow: 'COMMIT',
-        title: widget.repoName,
+        title: widget.workingTree.name,
         subtitle: _headerSubtitle,
         accent: WorkbenchActionAccents.commit,
         actions: [
@@ -166,10 +163,10 @@ class _CommitScreenState() extends State<CommitScreen> {
   }
 
   Widget _body() {
-    if (_loading && _files.isEmpty && _errorMessage == null) {
+    if (_loading && _changes == null) {
       return const ELoadingState(message: 'Reading uncommitted changes…');
     }
-    if (_errorMessage != null && _files.isEmpty) {
+    if (_errorMessage != null) {
       return EEmptyState(
         icon: Icons.error_outline_rounded,
         title: 'Could not read changes',
@@ -185,7 +182,13 @@ class _CommitScreenState() extends State<CommitScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(child: CommitDiffPane(files: _files, expansion: _diffFileExpansion)),
+            Expanded(
+              child: CommitDiffPane(
+                diff: widget.workingTree,
+                files: _files,
+                expansion: _diffFileExpansion,
+              ),
+            ),
             ConstrainedBox(
               constraints: BoxConstraints(
                 maxHeight: _composerMaxHeight(constraints.maxHeight),

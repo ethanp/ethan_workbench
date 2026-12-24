@@ -1,11 +1,9 @@
 import 'package:flutter/widgets.dart';
-import 'package:path/path.dart' as path;
 
-import 'commit_message_writer.dart';
+import 'diff_file_expansion.dart';
 import 'git_commit_notice.dart';
-import 'git_working_tree.dart';
-import 'uncommitted_change_counts.dart';
-import 'uncommitted_file_diff.dart';
+import 'repo_working_tree.dart';
+import 'uncommitted_changes.dart';
 
 enum RepoCommitPhase() {
   writingMessage,
@@ -18,30 +16,31 @@ enum RepoCommitPhase() {
   finished,
 }
 
-/// One repo's place in Commit all: its drafted message, then its commit and
-/// push. Work already started goes on after [dispose]; it only stops
-/// reporting.
-class RepoCommitDraft({
-  required final String gitRoot,
-  required final CommitMessageWriter _messageWriter,
-}) extends ChangeNotifier {
+/// One repo's place in Commit all: its changes and drafted message, then its
+/// commit and push. Work already started goes on after [dispose]; it only
+/// stops reporting.
+class RepoCommitDraft({required final RepoWorkingTree workingTree})
+    extends ChangeNotifier {
   final messageController = TextEditingController();
-  late final GitWorkingTree _workingTree = GitWorkingTree.at(gitRoot);
+  final fileExpansion = DiffFileExpansion.startingCollapsed();
 
   RepoCommitPhase _phase = RepoCommitPhase.writingMessage;
-  UncommittedChangeCounts? _counts;
-  var _hasPushRemote = false;
+  UncommittedChanges? _changes;
+  var _changesShown = false;
   var _included = true;
   var _commitCompleted = false;
   GitCommitNotice? _notice;
   var _disposed = false;
 
-  String get repoName => path.basename(gitRoot);
   RepoCommitPhase get phase => _phase;
 
-  /// Null until the diff has been read.
-  UncommittedChangeCounts? get counts => _counts;
-  bool get hasPushRemote => _hasPushRemote;
+  /// What a commit now would commit; null until the diff has been read.
+  UncommittedChanges? get changes => _changes;
+
+  /// The files behind the message are listed under it.
+  bool get changesShown => _changesShown;
+
+  bool get hasPushRemote => _changes?.hasPushRemote ?? false;
 
   /// Ticked to be part of Commit all.
   bool get included => _included;
@@ -55,10 +54,16 @@ class RepoCommitDraft({
 
   bool get isReadyToCommit =>
       _phase == RepoCommitPhase.reviewing &&
-      (_commitCompleted || messageController.text.trim().isNotEmpty);
+      (_commitCompleted ||
+          (_changes != null && messageController.text.trim().isNotEmpty));
 
   void setIncluded(bool included) {
     _included = included;
+    _notify();
+  }
+
+  void toggleChangesShown() {
+    _changesShown = !_changesShown;
     _notify();
   }
 
@@ -69,15 +74,10 @@ class RepoCommitDraft({
     _notice = null;
     _notify();
     try {
-      _hasPushRemote = await _workingTree.hasPushRemote;
-      _counts = await _workingTree.changeCounts();
+      _changes = await workingTree.readChanges();
+      if (_disposed) return;
       _notify();
-      final List<UncommittedFileDiff> files = await _workingTree.fileDiffs();
-      final String message = await _messageWriter.write(
-        repoName: repoName,
-        files: files,
-        recentSubjects: await _workingTree.recentCommitSubjects(),
-      );
+      final String message = await workingTree.draftMessage();
       if (_disposed) return;
       messageController.text = message;
     } catch (error) {
@@ -89,32 +89,51 @@ class RepoCommitDraft({
 
   /// Commits everything in the working tree and pushes when there is a
   /// remote. After a failed push, only pushes. A failure ends in [notice]
-  /// and back in [RepoCommitPhase.reviewing].
+  /// and back in [RepoCommitPhase.reviewing], with the changes read again if
+  /// they are no longer the ones shown.
   Future<void> commitAndPushWhereRemote() async {
     _phase = RepoCommitPhase.running;
     _notify();
     try {
       if (_commitCompleted) {
-        await _workingTree.pushToRemote(
-          onNotice: _showNotice,
-          afterCommit: true,
-        );
+        await workingTree.pushCommitted(onNotice: _showNotice);
       } else {
-        await _workingTree.commitAll(
+        await workingTree.commitAll(
           message: messageController.text,
-          push: _hasPushRemote,
+          reviewed: _changes!,
           onNotice: _showNotice,
         );
       }
       _phase = RepoCommitPhase.finished;
     } catch (error) {
-      if (error is GitWorkingTreeFailed && error.commitCompleted) {
+      final RepoCommitFailureKind? kind = error is RepoCommitFailed
+          ? error.kind
+          : null;
+      if (kind == RepoCommitFailureKind.committedNotPushed) {
         _commitCompleted = true;
       }
       _notice = GitCommitNotice.danger(error.toString());
+      if (kind == RepoCommitFailureKind.reviewOutdated ||
+          kind == RepoCommitFailureKind.outcomeUnknown) {
+        await _readChangesAgain();
+      }
       _phase = RepoCommitPhase.reviewing;
     }
     _notify();
+  }
+
+  /// Until this succeeds there is nothing to have reviewed, so nothing can be
+  /// committed. A repo found clean is unticked: there is nothing left to do.
+  Future<void> _readChangesAgain() async {
+    _changes = null;
+    _notify();
+    try {
+      final UncommittedChanges changes = await workingTree.readChanges();
+      _changes = changes;
+      if (changes.counts.isClean) _included = false;
+    } catch (error) {
+      _notice = GitCommitNotice.danger('${_notice!.text}\n$error');
+    }
   }
 
   void _showNotice(GitCommitNotice notice) {
@@ -130,6 +149,7 @@ class RepoCommitDraft({
   void dispose() {
     _disposed = true;
     messageController.dispose();
+    fileExpansion.dispose();
     super.dispose();
   }
 }

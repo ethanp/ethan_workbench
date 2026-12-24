@@ -4,19 +4,16 @@ import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/projects/checkout_source_repos.dart';
 import 'package:workbench/projects/projects_catalog.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
-  DeployTrigger get triggerWithoutLineAge => _trigger(showLineAge: false);
-
-  DeployTrigger get triggerWithLineAge => _trigger(showLineAge: true);
-
-  DeployTrigger _trigger({required bool showLineAge}) {
+  DeployTrigger get trigger {
     return DeployTrigger(
-      showLineAgeAnalysis: showLineAge,
+      sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
       listProjects: () async => suppliedProjects,
       evaluateSourceChanges: ({
         void Function(SourceChangesProgress progress)? onProgress,
@@ -27,7 +24,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       }) async => throw UnimplementedError(),
       fetchJob: (jobId) async => throw UnimplementedError(),
       fetchActiveJob: () async => null,
-      listDeployHistory: () async => const <DeployRunRecord>[],
+      listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},
@@ -102,7 +99,7 @@ void main() {
         platforms: {},
       );
       final catalog = ProjectsCatalog(
-        trigger: _CatalogTestScenario(const [library]).triggerWithLineAge,
+        trigger: _CatalogTestScenario(const [library]).trigger,
       );
 
       await catalog.load(evaluateChanges: false);
@@ -112,7 +109,7 @@ void main() {
     },
   );
 
-  test('client catalog hides libraries without Line age', () async {
+  test('libraries are listed too, since they are committed', () async {
     const library = WorkbenchProject(
       projectId: 'ethan_utils',
       name: 'ethan_utils',
@@ -126,12 +123,12 @@ void main() {
       platforms: {DeployPlatform.ios},
     );
     final catalog = ProjectsCatalog(
-      trigger: _CatalogTestScenario(const [library, app]).triggerWithoutLineAge,
+      trigger: _CatalogTestScenario(const [library, app]).trigger,
     );
 
     await catalog.load(evaluateChanges: false);
 
-    expect(catalog.projects, const [app]);
+    expect(catalog.projects, const [library, app]);
     catalog.dispose();
   });
 }

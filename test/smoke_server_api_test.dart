@@ -80,6 +80,21 @@ DEPLOY_RB=$deployRbPath
       isTrue,
     );
 
+    Future<int> historyStatusFor(String startedBefore) async {
+      final response = await handler(
+        Request(
+          'GET',
+          Uri.parse('http://localhost/jobs/history')
+              .replace(queryParameters: {'startedBefore': startedBefore}),
+          headers: {'Authorization': 'Bearer test-password'},
+        ),
+      );
+      return response.statusCode;
+    }
+
+    expect(await historyStatusFor('1766600000000'), 200);
+    expect(await historyStatusFor('yesterday'), 400);
+
     // The fixture root has no sync apps.
     final backupsResponse = await handler(
       Request(

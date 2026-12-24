@@ -45,6 +45,11 @@ class LineAgeCache._() extends ChangeNotifier {
     return _loadFuture ??= _loadFromDisk();
   }
 
+  /// Keeps reports in [directory]. For the service, which has no plugins to
+  /// ask for the app's own folder; call before the first load.
+  void persistIn(Directory directory) =>
+      _persistence = LineAgeCachePersistence(directoryOverride: directory);
+
   /// Test hook — clears memory state and optionally swaps the persistence root.
   void resetForTest({
     Directory? persistenceDirectory,

@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 
 enum DiffLineKind({
   required final Color foreground,
@@ -20,13 +22,55 @@ enum DiffLineKind({
 class const UncommittedDiffLine({
   required final DiffLineKind kind,
   required final String text,
-});
+}) {
+  /// Reads a [patchLine]. Its first character tells the kinds apart, since a
+  /// hunk header always starts with `@@`.
+  factory fromPatchLine(String patchLine) {
+    final DiffLineKind kind = DiffLineKind.values.firstWhere(
+      (kind) =>
+          kind.patchPrefix.isNotEmpty && patchLine.startsWith(kind.patchPrefix),
+      orElse: () => DiffLineKind.hunkHeader,
+    );
+    return UncommittedDiffLine(
+      kind: kind,
+      text: patchLine.substring(kind.patchPrefix.length),
+    );
+  }
+
+  /// The line as a unified diff prints it.
+  String get patchLine => '${kind.patchPrefix}$text';
+}
+
+enum UncommittedImageChange({required final String caption}) {
+  added(caption: 'new image'),
+  updated(caption: 'updated image'),
+  deleted(caption: 'deleted image'),
+}
 
 /// Working-tree and HEAD bytes for a raster image in the commit diff.
 class const UncommittedImagePreview({
   final Uint8List? before,
   final Uint8List? after,
-});
+}) {
+  factory fromJson(Map<String, dynamic> json) => UncommittedImagePreview(
+    before: _decoded(json['before']),
+    after: _decoded(json['after']),
+  );
+
+  Map<String, Object?> toJson() => {
+    if (before != null) 'before': base64Encode(before!),
+    if (after != null) 'after': base64Encode(after!),
+  };
+
+  UncommittedImageChange get change {
+    if (before == null) return UncommittedImageChange.added;
+    if (after == null) return UncommittedImageChange.deleted;
+    return UncommittedImageChange.updated;
+  }
+
+  static Uint8List? _decoded(Object? encoded) =>
+      encoded is String ? base64Decode(encoded) : null;
+}
 
 /// One file in the uncommitted patch (tracked edit or untracked add).
 class const UncommittedFileDiff({
@@ -37,8 +81,61 @@ class const UncommittedFileDiff({
   final bool isBinary = false,
   final bool isUntracked = false,
   final String? pathAtHead,
+
+  /// Null for a file that is not an image, or an image too large to preview.
+  final UncommittedImageChange? imageChange,
+
+  /// The image's bytes. Null while [imageChange] is set means they were left
+  /// out of an excerpt and are still to be read.
   final UncommittedImagePreview? image,
+
+  /// Diff lines an excerpt left out after [lines].
+  final int omittedLineCount = 0,
+
+  /// The file [mayHoldSecrets], so its lines were kept on the Mac.
+  final bool contentsStayOnMac = false,
 }) {
+  /// Longest line an excerpt keeps whole; minified files put a megabyte on one.
+  static const _maxExcerptLineLength = 1000;
+
+  factory fromJson(Map<String, dynamic> json) {
+    final Object? imageJson = json['image'];
+    final Object? imageChange = json['imageChange'];
+    return UncommittedFileDiff(
+      path: json['path'] as String,
+      added: json['added'] as int,
+      removed: json['removed'] as int,
+      lines: (json['lines'] as List<dynamic>).mapL(
+        (patchLine) => UncommittedDiffLine.fromPatchLine(patchLine as String),
+      ),
+      isBinary: json['isBinary'] as bool,
+      isUntracked: json['isUntracked'] as bool,
+      pathAtHead: json['pathAtHead'] as String?,
+      imageChange: imageChange is String
+          ? UncommittedImageChange.values.byName(imageChange)
+          : null,
+      image: imageJson is Map<String, dynamic>
+          ? UncommittedImagePreview.fromJson(imageJson)
+          : null,
+      omittedLineCount: json['omittedLineCount'] as int,
+      contentsStayOnMac: json['contentsStayOnMac'] as bool,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'added': added,
+    'removed': removed,
+    'lines': lines.mapL((line) => line.patchLine),
+    'isBinary': isBinary,
+    'isUntracked': isUntracked,
+    'pathAtHead': pathAtHead,
+    'imageChange': imageChange?.name,
+    if (image != null) 'image': image!.toJson(),
+    'omittedLineCount': omittedLineCount,
+    'contentsStayOnMac': contentsStayOnMac,
+  };
+
   factory untracked({
     required String relativePath,
     required List<String> contentLines,
@@ -72,6 +169,60 @@ class const UncommittedFileDiff({
 
   bool get hasLineEdits => added > 0 || removed > 0;
 
+  /// Keys and `.env` files. Their contents never leave this Mac: not to the
+  /// LLM that drafts messages, and not to the phone.
+  bool get mayHoldSecrets =>
+      _isNamedLikeSecrets(path) ||
+      (pathAtHead != null && _isNamedLikeSecrets(pathAtHead!));
+
+  static bool _isNamedLikeSecrets(String filePath) {
+    final String fileName = p.basename(filePath).toLowerCase();
+    if (fileName.endsWith('.example')) return false;
+    return fileName.startsWith('.env') ||
+        const {
+          '.env',
+          '.pem',
+          '.key',
+          '.p8',
+          '.p12',
+          '.mobileprovision',
+        }.contains(p.extension(fileName));
+  }
+
+  /// What leaves this Mac for the phone: at most [maxLines] diff lines, image
+  /// bytes only [withImage], and nothing from a file that [mayHoldSecrets].
+  UncommittedFileDiff excerptForPhone({
+    required int maxLines,
+    required bool withImage,
+  }) {
+    final List<UncommittedDiffLine> sentLines = mayHoldSecrets
+        ? const []
+        : lines.take(maxLines).toList();
+    return UncommittedFileDiff(
+      path: path,
+      added: added,
+      removed: removed,
+      lines: sentLines.mapL(_clipped),
+      isBinary: isBinary,
+      isUntracked: isUntracked,
+      pathAtHead: pathAtHead,
+      imageChange: imageChange,
+      image: withImage ? image : null,
+      omittedLineCount: mayHoldSecrets ? 0 : lines.length - sentLines.length,
+      contentsStayOnMac: mayHoldSecrets,
+    );
+  }
+
+  static UncommittedDiffLine _clipped(UncommittedDiffLine line) {
+    if (line.text.length <= _maxExcerptLineLength) return line;
+    return UncommittedDiffLine(
+      kind: line.kind,
+      text:
+          '${line.text.substring(0, _maxExcerptLineLength)}'
+          '… (${line.text.length - _maxExcerptLineLength} more characters)',
+    );
+  }
+
   bool get isRasterImage {
     final lower = path.toLowerCase();
     return lower.endsWith('.png') ||
@@ -82,12 +233,7 @@ class const UncommittedFileDiff({
   }
 
   String get statCaption {
-    final preview = image;
-    if (preview != null) {
-      if (preview.before == null) return 'new image';
-      if (preview.after == null) return 'deleted image';
-      return 'updated image';
-    }
+    if (imageChange case final change?) return change.caption;
     if (isBinary) return isUntracked ? 'new binary' : 'binary';
     if (isUntracked && added == 0 && removed == 0) return 'new';
     return '+$added / -$removed';
@@ -102,6 +248,7 @@ class const UncommittedFileDiff({
       isBinary: true,
       isUntracked: isUntracked,
       pathAtHead: pathAtHead,
+      imageChange: image.change,
       image: image,
     );
   }

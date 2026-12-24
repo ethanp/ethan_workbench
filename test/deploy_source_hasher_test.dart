@@ -110,6 +110,50 @@ void main() {
     expect(await fixture.dartHash(), isNotEmpty);
   });
 
+  for (final (what, changedPath) in const [
+    ('a bundled asset', 'assets/icons/star.svg'),
+    ('a font', 'assets/Sample.ttf'),
+    ('the bundled .env', '.env'),
+    ('the Xcode project', 'macos/Runner.xcodeproj/project.pbxproj'),
+    ('a second target such as a Watch app', 'macos/Sample Watch App/App.swift'),
+    ("a library's bundled asset", '../packages/direct/shaders/glow.frag'),
+    ("a library's native code", '../packages/direct/macos/Plugin.swift'),
+  ]) {
+    test('$what changes the hash, the same in Dart and deploy.rb', () async {
+      final String originalHash = await fixture.dartHash();
+      fixture.writeAppFile(changedPath, 'edited\n');
+      final String editedHash = await fixture.dartHash();
+      expect(editedHash, isNot(originalHash));
+      expect(await fixture.rubyHash(), editedHash);
+    });
+  }
+
+  test('a renamed asset changes the hash', () async {
+    final String originalHash = await fixture.dartHash();
+    File(
+      path.join(fixture.appDirectory.path, 'assets/icons/star.svg'),
+    ).renameSync(path.join(fixture.appDirectory.path, 'assets/icons/moon.svg'));
+    expect(await fixture.dartHash(), isNot(originalHash));
+  });
+
+  for (final ignoredPath in const [
+    '../packages/direct/README.md',
+    '../packages/direct/example/notes.txt',
+    'README.md',
+    'assets/not_bundled.txt',
+    'macos/Flutter/ephemeral/Flutter-Generated.xcconfig',
+    'macos/Flutter/GeneratedPluginRegistrant.swift',
+    'macos/Runner.xcodeproj/xcuserdata/me/state.plist',
+    'macos/RunnerTests/RunnerTests.swift',
+  ]) {
+    test('$ignoredPath does not change the hash', () async {
+      final String originalHash = await fixture.dartHash();
+      fixture.writeAppFile(ignoredPath, 'edited\n');
+      expect(await fixture.dartHash(), originalHash);
+      expect(await fixture.rubyHash(), originalHash);
+    });
+  }
+
   test('Dart source hash matches deploy.rb source hash mode', () async {
     expect(await fixture.dartHash(), await fixture.rubyHash());
   });
@@ -157,6 +201,10 @@ class _DeployHashFixture(final Directory fixtureDirectory) {
     return (rubyProcess.stdout as String).trim();
   }
 
+  /// [relativePath] starts at the app and may lead out of it.
+  void writeAppFile(String relativePath, String contents) =>
+      _writeFile(appDirectory, relativePath, contents);
+
   void writeDirectSource(String contents) {
     _writeFile(directPackageDirectory, 'lib/direct.dart', contents);
   }
@@ -200,7 +248,19 @@ dependencies:
 dev_dependencies:
   dev_tool:
     path: ../packages/dev_tool
+flutter:
+  assets:
+    - .env
+    - path: assets/icons/
+    - packages/direct/assets/greeting.txt
+  fonts:
+    - family: Sample
+      fonts:
+        - asset: assets/Sample.ttf
 ''');
+    writeAppFile('.env', 'TOKEN=1\n');
+    writeAppFile('assets/icons/star.svg', 'star\n');
+    writeAppFile('assets/Sample.ttf', 'font\n');
     _writeFile(appDirectory, 'pubspec.lock', 'lock\n');
     _writeFile(
       appDirectory,
@@ -223,7 +283,11 @@ name: direct
 dependencies:
   transitive:
     path: ../transitive
+flutter:
+  shaders:
+    - shaders/glow.frag
 ''');
+    _writeFile(directPackageDirectory, 'shaders/glow.frag', 'glow\n');
     writeDirectSource(
       "import 'web_variant.dart' if (dart.library.io) 'io_variant.dart';\n"
       "import 'package:transitive/transitive.dart';\n"

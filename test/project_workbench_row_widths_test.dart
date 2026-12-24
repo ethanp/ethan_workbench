@@ -112,7 +112,6 @@ void main() {
       minimumTargetSize: kMinInteractiveDimension,
       platforms: WorkbenchTestList.platforms,
       canRunLocally: true,
-      showSource: true,
       entries: entries,
     );
     final Set<WorkbenchRowDetails> levelsTested = {};
@@ -190,8 +189,8 @@ void main() {
                     project,
                     counts: active
                         ? const UncommittedChangeCounts(
-                            added: 888800000,
-                            removed: 888800000,
+                            added: 88800,
+                            removed: 88800,
                             isClean: false,
                           )
                         : UncommittedChangeCounts.clean,
@@ -264,8 +263,8 @@ void main() {
       row(
         changedBoth,
         counts: const UncommittedChangeCounts(
-          added: 888800000,
-          removed: 888800000,
+          added: 88800,
+          removed: 88800,
           isClean: false,
         ),
       ),

@@ -213,7 +213,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   }
 
   Future<void> _retryDeploy(Deploy deploy) async {
-    if (_retrying || !_job.status.isFailed) return;
+    if (_retrying || !_job.status.endedWithoutDeploying) return;
     setState(() {
       _retrying = true;
       _retryingInstall = deploy.installStep.existingBuild;
@@ -422,7 +422,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             const SizedBox(height: ELayout.spaceMd + 2),
             DeployProgressChecklist(items: _job.checklist),
           ],
-          if (_job.status.isFailed) ...[
+          if (_job.status.endedWithoutDeploying) ...[
             const SizedBox(height: ELayout.spaceMd + 2),
             _retryActions(),
           ],

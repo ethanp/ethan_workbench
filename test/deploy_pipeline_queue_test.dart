@@ -191,7 +191,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(scriptRunner.startedCount, 0);
-      expect(pipeline.activeJob?.status, DeployJobStatus.failed);
+      expect(pipeline.activeJob?.status, DeployJobStatus.cancelled);
       expect(buildLocks.statuses.single.holder, localRunBuild);
       expect(buildLocks.statuses.single.waiting, isEmpty);
     });
@@ -353,7 +353,7 @@ void main() {
       updates.any(
         (job) =>
             job.projectId == 'a' &&
-            job.status.isFailed &&
+            job.status == DeployJobStatus.cancelled &&
             job.log.contains('Deploy cancelled'),
       ),
       isTrue,
@@ -415,7 +415,7 @@ void main() {
       'removedFromQueue': false,
     });
     expect(pipeline.activeJob?.jobId, next.jobId);
-    expect(pipeline.activeJob?.status, DeployJobStatus.failed);
+    expect(pipeline.activeJob?.status, DeployJobStatus.cancelled);
     expect(pipeline.activeJob?.exitCode, 130);
   });
 

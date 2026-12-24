@@ -12,6 +12,18 @@ class const UncommittedChangeCounts({
     isClean: true,
   );
 
+  factory fromJson(Map<String, dynamic> json) => UncommittedChangeCounts(
+    added: json['added'] as int,
+    removed: json['removed'] as int,
+    isClean: json['isClean'] as bool,
+  );
+
+  Map<String, Object?> toJson() => {
+    'added': added,
+    'removed': removed,
+    'isClean': isClean,
+  };
+
   bool get hasLineEdits => added > 0 || removed > 0;
 
   /// Row caption: `+104 / -502`, `binary-only` (changes with no text lines,

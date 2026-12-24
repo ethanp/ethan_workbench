@@ -1,0 +1,78 @@
+# Screens
+
+The apps, counts and dates shown are made up.
+
+## Deploy
+
+![Project list on the Mac with the queue and run panel](../../screenshots/projects.png)
+
+Read across a row: what is installed, what is being debugged, what is uncommitted. Press a cell to act on that target.
+
+- `books` was deployed 7 hours ago and is **Changed**. Pressing the cell deploys it.
+- `health` is red because its last backup is 5 days old. Its **Never** is unrelated.
+- `ethan_ui` has only source actions.
+- `monorepo` commits once for its three apps. Each has its own Diff.
+- `stocks` has a red Mac cell under DEBUG RUN: the app is up and threw an exception.
+- The panel follows the ongoing deploy above and the chosen debug run below. Each half folds.
+
+<img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
+
+The phone drops source actions and repo groups. In the first picture there is no room for status words, so an amber cell alone means Changed. In the second, the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
+
+## Queue
+
+<img src="../../screenshots/queue-iphone14promax.png" alt="Queue on iPhone" width="300">
+
+The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. **Restart after queue** appears once a daemon restart has been requested.
+
+## History
+
+![History on the Mac](../../screenshots/history-mac.png)
+
+The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not.
+
+<img src="../../screenshots/history-iphone14promax.png" alt="History on iPhone" width="300">
+
+The phone shows the latest batch in full with earlier ones below. **No change** and cancelled deploys are gray, not failures.
+
+## Backups
+
+![Backups on the Mac](../../screenshots/backups-mac.png)
+
+The left side answers whether anything is wrong and how fresh each kind of evidence is. Select an app to see how many rows each table holds. Empty tables are named together at the end, so an unexpected name there is worth a look.
+
+<img src="../../screenshots/backups-problems-iphone14promax.png" alt="Backup problems on iPhone" width="300">
+
+Problems lead. Here `books` has two: its last dump failed, and its restore check found missing or short tables.
+
+## Feedback
+
+![Feedback on the Mac](../../screenshots/feedback-mac.png)
+
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent. **Waiting** here means no session has started.
+
+![A question with pictures to choose from](../../screenshots/feedback-pictures-mac.png)
+
+A question shows what you originally asked and the options side by side. **Choose** sends that answer at once. Type in **Something else** if none fits.
+
+<img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
+
+Questions come first. An item in progress shows its stage, current step and the last thing the session said.
+
+![A permission prompt on the Mac](../../screenshots/feedback-permission-mac.png)
+
+A permission prompt shows everything it would run. Here that is two commands, so read both. **Deny** sends at once, and text you type refuses it too. **Open session to allow** takes you to where it can be allowed.
+
+<img src="../../screenshots/feedback-permission-iphone14promax.png" alt="A permission prompt on iPhone" width="300">
+
+The phone can only turn it down.
+
+## Line age
+
+![Line age across repos](../../test/goldens/line_age_fleet_default_window.png)
+
+The strip on top is all history, and its window sets the months below. The upper chart is total size. The lower one shows when today's lines were last touched, colored by repo. September has no dot yet and October 2025 has no bar because nothing that survives was touched then.
+
+![Repo shares across months](../../test/goldens/line_age_fleet_repo_shares.png)
+
+Scroll down for each repo's share of size, then of last-touched lines. A rising band means the repo grew relative to the others, which can happen while it stands still.

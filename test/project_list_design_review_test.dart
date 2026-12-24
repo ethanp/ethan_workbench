@@ -77,7 +77,7 @@ void main() {
                   ? SampleFleetActivity.trigger
                   : sampleDeployTrigger)(
                     checkouts.projects,
-                    showLineAgeAnalysis: fixture.platform != TargetPlatform.iOS,
+                    onPhone: fixture.platform == TargetPlatform.iOS,
                   ),
               localRunRegistry: registry,
             ),

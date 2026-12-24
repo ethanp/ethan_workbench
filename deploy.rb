@@ -12,6 +12,7 @@ require 'fileutils'
 require 'find'
 require 'json'
 require 'open3'
+require 'pathname'
 require 'uri'
 require 'yaml'
 
@@ -201,10 +202,16 @@ class Deployer
     deploy
   end
 
+  # Covers each file's path as well as its contents, so a rename counts.
+  # Mirrored by DeploySourceHasher.sourceHash in Workbench.
   def source_hash
-    @source_hash ||= Digest::MD5.hexdigest(
-      source_files.filter_map { |file_path| File.read(file_path) rescue nil }.join
-    )
+    app_root = Pathname.new(File.expand_path("."))
+    digest = Digest::MD5.new
+    source_files.each do |file_path|
+      contents = File.binread(file_path) rescue next
+      digest << Pathname.new(file_path).relative_path_from(app_root).to_s << "\0" << contents << "\0"
+    end
+    digest.hexdigest
   end
 
   private
@@ -220,7 +227,7 @@ class Deployer
     phase 'installing'
     install_existing_build
     phase 'recording'
-    save_hash
+    record_installed_source
     phase 'done'
     puts finished_message
   end
@@ -273,20 +280,35 @@ class Deployer
     File.read(hash_file).strip if File.exist?(hash_file)
   end
 
-  def save_hash
-    @source_hash = nil
-    File.write(hash_file, source_hash)
+  # What the device now runs is what the build was made from, not what the
+  # source says by the time the install ends.
+  def record_installed_source
+    unless File.exist?(built_source_hash_file)
+      puts "Not known which source this build was made from, so it is not recorded as deployed"
+      return
+    end
+    FileUtils.cp built_source_hash_file, hash_file
+  end
+
+  # Kept in build/ so that it goes when the build does.
+  def built_source_hash_file
+    File.join("build", ".#{platform_name}_built_source_hash")
   end
 
   def source_files
-    app_source_files = source_search_paths.flat_map do |source_path|
-      files_under(File.expand_path(source_path), package_root: File.expand_path("."))
+    app_root = File.expand_path(".")
+    app_source_files = (source_search_paths + bundled_paths(app_root)).flat_map do |source_path|
+      files_under(File.expand_path(source_path), package_root: app_root)
     end
     reachable_dart_files = DartImportReachability.new(
       File.expand_path("."), local_dependency_roots
     ).reachable_from(app_source_files.select { |file_path| file_path.end_with?(".dart") })
     dependency_source_files = local_dependency_roots.flat_map do |package_root|
-      files_under(package_root, package_root: package_root).select do |file_path|
+      package_paths = ["pubspec.yaml", "lib", platform_name, "darwin"] + bundled_paths(package_root)
+      package_files = package_paths.flat_map do |package_path|
+        files_under(File.expand_path(package_path, package_root), package_root: package_root)
+      end
+      package_files.select do |file_path|
         reachable_dart_files.nil? ||
           !file_path.end_with?(".dart") ||
           reachable_dart_files.include?(file_path)
@@ -295,30 +317,65 @@ class Deployer
     (app_source_files + dependency_source_files).uniq.sort
   end
 
+  # The files a package's pubspec puts in the app: assets, shaders and fonts.
+  # A `packages/...` entry is in that package's lib, which counts whole.
+  def bundled_paths(package_root)
+    pubspec_file = File.join(package_root, "pubspec.yaml")
+    return [] unless File.file?(pubspec_file)
+    pubspec = YAML.safe_load(File.read(pubspec_file), aliases: true)
+    flutter_section = pubspec.is_a?(Hash) ? pubspec["flutter"] : nil
+    return [] unless flutter_section.is_a?(Hash)
+
+    assets = [*flutter_section["assets"], *flutter_section["shaders"]].map do |entry|
+      entry.is_a?(Hash) ? entry["path"] : entry
+    end
+    font_assets = [*flutter_section["fonts"]].flat_map do |family|
+      [*family["fonts"]].map { |font| font["asset"] }
+    end
+    (assets + font_assets).compact.reject { |entry| entry.start_with?("packages/") }
+  end
+
+  # Not source, or written by pub get and the build itself, which must not make
+  # a deploy look like an edit.
   VOLATILE_PATH_SEGMENTS = %w[
     .dart_tool
     .git
     .idea
+    .symlinks
     .vscode
     build
-    Pods
+    ephemeral
     node_modules
+    Pods
+    RunnerTests
+    xcuserdata
+  ].freeze
+
+  VOLATILE_FILE_NAMES = %w[
+    .DS_Store
+    .gitignore
+    Flutter.podspec
+    flutter_export_environment.sh
+    Generated.xcconfig
+    GeneratedPluginRegistrant.h
+    GeneratedPluginRegistrant.m
+    GeneratedPluginRegistrant.swift
   ].freeze
 
   def files_under(path, package_root:)
     return [] unless File.exist?(path)
     return [path] unless File.directory?(path)
     Find.find(path).select do |file_path|
-      next false unless File.file?(file_path)
+      next false if File.symlink?(file_path) || !File.file?(file_path)
       relative_path = file_path.delete_prefix("#{package_root}#{File::SEPARATOR}")
-      next false if File.basename(relative_path) == ".DS_Store"
+      next false if VOLATILE_FILE_NAMES.include?(File.basename(relative_path))
       next false if VOLATILE_PATH_SEGMENTS.any? { |segment| relative_path.split(File::SEPARATOR).include?(segment) }
       true
     end
   end
 
   def source_search_paths
-    [ "lib", platform_dir, "pubspec.yaml", "pubspec.lock" ]
+    [ "lib", platform_name, "pubspec.yaml", "pubspec.lock" ]
   end
 
   def local_dependency_roots
@@ -337,12 +394,19 @@ class Deployer
   # build. Xcode 27.2 segfaults opening build.db (a null error string in llbuild)
   # and the next build succeeds; the crash report is the authoritative signal.
   def flutter_build!(cmd)
+    # Taken before the build, so an edit made while it runs still counts as a
+    # change. A failed build leaves none, since what is in build/ is then older.
+    FileUtils.rm_f built_source_hash_file
+    hash_before_build = source_hash
     build_started_at = Time.now
-    return if flutter_build(cmd)
-    raise "Command failed: #{cmd}" unless xcode_build_service_crashed_since?(build_started_at)
+    unless flutter_build(cmd)
+      raise "Command failed: #{cmd}" unless xcode_build_service_crashed_since?(build_started_at)
 
-    puts "✗ Xcode build service (SWBBuildService) crashed; retrying build once"
-    raise "Command failed after Xcode build service crash: #{cmd}" unless flutter_build(cmd)
+      puts "✗ Xcode build service (SWBBuildService) crashed; retrying build once"
+      raise "Command failed after Xcode build service crash: #{cmd}" unless flutter_build(cmd)
+    end
+    FileUtils.mkdir_p File.dirname(built_source_hash_file)
+    File.write(built_source_hash_file, hash_before_build)
   end
 
   def flutter_build(cmd)
@@ -368,7 +432,7 @@ class MacosDeployer < Deployer
     phase 'installing'
     copy_to_applications
     phase 'recording'
-    save_hash
+    record_installed_source
     phase 'done'
     puts finished_message
   end
@@ -390,7 +454,6 @@ class MacosDeployer < Deployer
   end
 
   def app_name      = File.basename(Dir.pwd)
-  def platform_dir  = "macos"
   def platform_name = "macos"
 end
 
@@ -403,7 +466,7 @@ class IosDeployer < Deployer
     phase 'installing'
     install_to_device
     phase 'recording'
-    save_hash
+    record_installed_source
     phase 'done'
     puts finished_message
   end
@@ -449,20 +512,36 @@ class IosDeployer < Deployer
     phase 'installing'
   end
 
-  def platform_dir  = "ios/Runner"
   def platform_name = "ios"
 end
 
 class MacosInstall
-  def initialize(app_name)
-    @app_name = app_name
+  def initialize(app_name, applications_directory: "/Applications")
+    @destination = File.join(applications_directory, "#{app_name}.app")
+    @incoming = File.join(applications_directory, ".#{app_name}.incoming")
+    @replaced = File.join(applications_directory, ".#{app_name}.replaced")
   end
 
+  # Copies beside the installed app and only then swaps the two, so a copy that
+  # fails leaves the installed one as it was.
   def run
     built_app = Dir["build/macos/Build/Products/Profile/*.app"].first or raise "No .app bundle found"
-    destination = "/Applications/#{@app_name}.app"
-    FileUtils.rm_rf destination
-    FileUtils.cp_r built_app, destination
+    put_back_app_from_interrupted_install
+    FileUtils.rm_rf [@incoming, @replaced]
+    FileUtils.cp_r built_app, @incoming
+    File.rename(@destination, @replaced) if File.exist?(@destination)
+    File.rename(@incoming, @destination)
+    FileUtils.rm_rf @replaced
+  rescue StandardError
+    put_back_app_from_interrupted_install
+    FileUtils.rm_rf @incoming
+    raise
+  end
+
+  private
+
+  def put_back_app_from_interrupted_install
+    File.rename(@replaced, @destination) if File.exist?(@replaced) && !File.exist?(@destination)
   end
 end
 

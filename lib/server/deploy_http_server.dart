@@ -17,11 +17,12 @@ import 'json_http.dart';
 import 'listening_tcp_port.dart';
 import 'local_run_http_routes.dart';
 import 'password_auth_middleware.dart';
+import 'repo_http_routes.dart';
 import 'request_logging.dart';
 import 'server_config.dart';
 
 /// Shelf HTTP surface for the iOS client: projects, deploys, local
-/// runs, and backups.
+/// runs, backups, and the repos to commit.
 class DeployHttpServer({
   required final ServerConfig config,
   required final DeployPipeline deployPipeline,
@@ -29,6 +30,7 @@ class DeployHttpServer({
   required final BuildLocks buildLocks,
   required final BackupReportReader backupReportReader,
   required final DaemonRestartAfterQueue restartAfterQueue,
+  required final RepoHttpRoutes repoRoutes,
 }) {
   HttpServer? _httpServer;
 
@@ -47,6 +49,7 @@ class DeployHttpServer({
     ).mount(router);
     BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
     BackupsHttpRoutes(backupReportReader: backupReportReader).mount(router);
+    repoRoutes.mount(router);
 
     return Pipeline()
         .addMiddleware(quietRequestLog())

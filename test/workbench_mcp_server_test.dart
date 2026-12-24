@@ -84,51 +84,57 @@ void main() {
     expect(toolReply['content'][0]['text'], 'no such run');
   });
 
-  test('a waiting deploy answers once done, without holding up others', () async {
-    final finished = Completer<void>();
-    server = WorkbenchMcpServer(
-      WorkbenchDaemonClient(
-        workbenchPackage: WorkbenchPackage(Directory('/checkout')),
-        httpClient: MockClient((request) async {
-          if (request.method == 'GET') await finished.future;
-          return http.Response(
-            jsonEncode({'jobId': 'job-1', 'status': 'succeeded'}),
-            200,
-          );
-        }),
-      ),
-    );
-    final lines = StreamController<String>();
-    final replies = <Map<String, dynamic>>[];
-    final served = server.serve(
-      lines.stream,
-      (reply) => replies.add(jsonDecode(reply) as Map<String, dynamic>),
-    );
+  test(
+    'a waiting deploy answers once done, without holding up others',
+    () async {
+      final finished = Completer<void>();
+      server = WorkbenchMcpServer(
+        WorkbenchDaemonClient(
+          workbenchPackage: WorkbenchPackage(Directory('/checkout')),
+          httpClient: MockClient((request) async {
+            if (request.method == 'GET') await finished.future;
+            return http.Response(
+              jsonEncode({'jobId': 'job-1', 'status': 'succeeded'}),
+              200,
+            );
+          }),
+        ),
+      );
+      final lines = StreamController<String>();
+      final replies = <Map<String, dynamic>>[];
+      final served = server.serve(
+        lines.stream,
+        (reply) => replies.add(jsonDecode(reply) as Map<String, dynamic>),
+      );
 
-    lines.add(
-      jsonEncode({
-        'jsonrpc': '2.0',
-        'id': 1,
-        'method': 'tools/call',
-        'params': {
-          'name': 'deploy',
-          'arguments': {
-            'projects': ['weather'],
-            'wait': true,
+      lines.add(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'tools/call',
+          'params': {
+            'name': 'deploy',
+            'arguments': {
+              'projects': ['weather'],
+              'wait': true,
+            },
           },
-        },
-      }),
-    );
-    lines.add(jsonEncode({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}));
-    await pumpEventQueue();
-    expect(replies.map((reply) => reply['id']), [2]);
+        }),
+      );
+      lines.add(jsonEncode({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}));
+      await pumpEventQueue();
+      expect(replies.map((reply) => reply['id']), [2]);
 
-    finished.complete();
-    await lines.close();
-    await served;
-    expect(replies.last['id'], 1);
-    expect(replies.last['result']['content'][0]['text'], contains('succeeded'));
-  });
+      finished.complete();
+      await lines.close();
+      await served;
+      expect(replies.last['id'], 1);
+      expect(
+        replies.last['result']['content'][0]['text'],
+        contains('succeeded'),
+      );
+    },
+  );
 
   test('deploy history lists how each deploy of a project ended', () async {
     Map<String, Object?> run(String projectId, {required bool cancelled}) => {

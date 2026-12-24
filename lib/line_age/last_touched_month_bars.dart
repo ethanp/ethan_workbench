@@ -36,6 +36,7 @@ class const LastTouchedMonthBars({
       _paintLastTouchedMonth(
         canvas,
         month: report.timelineMonths[monthIndex],
+        labelled: labelsMonth(monthIndex),
         x: columns.leftAt(monthIndex),
       );
     }
@@ -44,6 +45,7 @@ class const LastTouchedMonthBars({
   void _paintLastTouchedMonth(
     Canvas canvas, {
     required LineAgeMonth month,
+    required bool labelled,
     required double x,
   }) {
     if (month.isEmpty) {
@@ -70,6 +72,7 @@ class const LastTouchedMonthBars({
     );
     canvas.restore();
     _strokeSelectedLastTouchedBar(canvas, barRect: barRect, month: month);
+    if (!labelled) return;
     _paintLastTouchedCountAboveBar(canvas, barTop: barTop, x: x, month: month);
   }
 

@@ -196,6 +196,13 @@ class const LineAgeMonthColumns({
   required final double gap,
   required final double originX,
 }) {
+  /// Room a month's name and value labels need to stay clear of the next
+  /// month's.
+  static const _labelSpacing = 32.0;
+
+  /// On a narrow chart only every this many months has labels.
+  int get monthsPerLabel => math.max(1, (_labelSpacing / (width + gap)).ceil());
+
   double leftAt(int monthIndex) => originX + monthIndex * (width + gap);
 
   double centerAt(int monthIndex) => leftAt(monthIndex) + width / 2;

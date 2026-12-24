@@ -15,7 +15,7 @@ enum ProjectsCatalogLoadOutcome() {
   failed,
 }
 
-/// Loads the projects visible for this workbench client.
+/// Loads the listed projects, repos with nothing to deploy included.
 class ProjectsCatalog({
   required final DeployTrigger trigger,
   final void Function()? onCatalogChanged,
@@ -83,9 +83,7 @@ class ProjectsCatalog({
       if (loadEpoch != _loadEpoch) {
         return ProjectsCatalogLoadOutcome.succeeded;
       }
-      projects = trigger.showLineAgeAnalysis
-          ? loadedProjects
-          : loadedProjects.where((project) => project.isDeployable).toList();
+      projects = loadedProjects;
       loading = false;
       evaluatingChanges = false;
       changesProgress.value = null;

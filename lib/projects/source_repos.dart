@@ -1,0 +1,51 @@
+import 'package:flutter/foundation.dart';
+
+import '../commit/repo_working_tree.dart';
+import '../commit/uncommitted_change_counts.dart';
+import '../line_age/line_age_analysis.dart';
+import 'workbench_project.dart';
+
+/// The git repos behind the project list, for its SOURCE column, Commit all
+/// and Line age. The checkouts are on this Mac or, for the phone, behind the
+/// Mac's service. Notifies when a count or size it returned has changed.
+///
+/// A repo is named by its git root on the Mac, which is only ever a key here:
+/// the phone cannot open it.
+abstract interface class SourceRepos() implements Listenable {
+  /// The git root holding [projectPath], or null when it is in no repo.
+  String? gitRootOf(String projectPath);
+
+  /// The whole repo's uncommitted lines; null until counted.
+  UncommittedChangeCounts? repoCounts(String gitRoot);
+
+  /// Uncommitted lines under [project]'s own folder; null until counted.
+  UncommittedChangeCounts? folderCounts(WorkbenchProject project);
+
+  /// Repos of [projects] with uncommitted changes, each once, by name.
+  List<String> changedReposAmong(Iterable<WorkbenchProject> projects);
+
+  /// The repo's size (`10.8k`), or why there is none.
+  String lineAgeSubtitle(String gitRoot);
+
+  /// Every Flutter repo's size together.
+  String get fleetLineAgeSubtitle;
+
+  /// Loads what can be known before the project list has: sizes stored on this
+  /// Mac, or on the phone every repo, so the list opens already grouped.
+  Future<void> loadBeforeProjects();
+
+  /// Recounts the repos of [projects]. The phone asks the Mac about every
+  /// repo it knows, whichever [projects] are given.
+  Future<void> refreshCounts(Iterable<WorkbenchProject> projects);
+
+  /// Brings the line age of every repo of [projects] up to date.
+  Future<void> measureLineAge(Iterable<WorkbenchProject> projects);
+
+  RepoWorkingTree workingTreeOf(String gitRoot);
+
+  UncommittedDiff folderDiffOf(WorkbenchProject project);
+
+  LineAgeAnalysis lineAgeOf(String gitRoot);
+
+  LineAgeAnalysis fleetLineAge();
+}

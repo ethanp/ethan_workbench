@@ -1,0 +1,316 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'diff_file_expansion.dart';
+import 'repo_working_tree.dart';
+import 'uncommitted_file_diff.dart';
+
+/// One changed file: its name and counts, and its diff while open.
+class const FileDiffCard({
+  /// Where [file] came from, to read more of it.
+  required final UncommittedDiff diff,
+  required final UncommittedFileDiff file,
+  required final int fileCount,
+  required final DiffFileExpansion expansion,
+}) extends StatelessWidget {
+  bool get _expanded => expansion.isExpanded(file, fileCount: fileCount);
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: expansion,
+      builder: (context, _) => ESurface(
+        kind: ESurfaceKind.inset,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _fileHeader(compact: EWidthClass.of(context).isCompact),
+            if (_expanded) _FileDiffContents(file: file, diff: diff),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// On a phone the path wraps: cut short, it would lose the file's name.
+  Widget _fileHeader({required bool compact}) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => expansion.toggle(file, fileCount: fileCount),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ELayout.spaceMd,
+            vertical: ELayout.spaceSm + 2,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                _expanded
+                    ? Icons.expand_more_rounded
+                    : Icons.chevron_right_rounded,
+                size: 18,
+                color: EColors.textMuted,
+              ),
+              ELayout.hSpace.xs,
+              Expanded(
+                child: Text(
+                  file.path,
+                  style: EText.monoEmphasis.copyWith(
+                    color: EColors.textPrimary,
+                    fontSize: ELayout.typeSize(13),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: compact ? 4 : 1,
+                ),
+              ),
+              ELayout.hSpace.sm,
+              _statCaption(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statCaption() {
+    if (!file.isBinary && file.hasLineEdits) {
+      return Text.rich(
+        TextSpan(
+          style: EText.label.small.tertiary,
+          children: [
+            TextSpan(
+              text: '+${file.added}',
+              style: TextStyle(color: DiffLineKind.insertion.foreground),
+            ),
+            const TextSpan(text: ' / '),
+            TextSpan(
+              text: '-${file.removed}',
+              style: TextStyle(color: DiffLineKind.deletion.foreground),
+            ),
+          ],
+        ),
+      );
+    }
+    return Text(file.statCaption, style: EText.caption);
+  }
+}
+
+/// An open card's lines or image. An excerpt reads its image as soon as it is
+/// open, and its omitted lines when asked.
+class const _FileDiffContents({
+  required final UncommittedFileDiff file,
+  required final UncommittedDiff diff,
+}) extends StatefulWidget {
+  @override
+  State<_FileDiffContents> createState() => _FileDiffContentsState();
+}
+
+class _FileDiffContentsState() extends State<_FileDiffContents> {
+  static const _padding = EdgeInsets.fromLTRB(
+    ELayout.spaceMd,
+    0,
+    ELayout.spaceMd,
+    ELayout.spaceMd,
+  );
+
+  UncommittedFileDiff? _wholeFile;
+  var _reading = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _readUnsentImage();
+  }
+
+  @override
+  void didUpdateWidget(_FileDiffContents oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(oldWidget.file, widget.file)) return;
+    _wholeFile = null;
+    _errorMessage = null;
+    _readUnsentImage();
+  }
+
+  void _readUnsentImage() {
+    if (widget.file.imageChange != null && widget.file.image == null) {
+      unawaited(_readWholeFile());
+    }
+  }
+
+  Future<void> _readWholeFile() async {
+    final UncommittedFileDiff excerpt = widget.file;
+    setState(() {
+      _reading = true;
+      _errorMessage = null;
+    });
+    UncommittedFileDiff? wholeFile;
+    String? errorMessage;
+    try {
+      wholeFile = await widget.diff.readWholeFile(excerpt.path);
+    } catch (error) {
+      errorMessage = error.toString();
+    }
+    if (!mounted || !identical(excerpt, widget.file)) return;
+    setState(() {
+      _reading = false;
+      _wholeFile = wholeFile;
+      _errorMessage = errorMessage;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final UncommittedFileDiff file = _wholeFile ?? widget.file;
+    if (file.contentsStayOnMac) {
+      return _caption('May hold secrets, so its contents stay on the Mac');
+    }
+    if (file.image case final image?) return _imageDiff(image);
+    if (file.imageChange != null) {
+      return _reading ? _caption('Loading image') : _readAgain();
+    }
+    if (file.isBinary) return _caption('Binary file');
+    if (file.lines.isEmpty && file.omittedLineCount == 0) {
+      return _caption('No textual diff');
+    }
+    return Padding(
+      padding: _padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ESelectableLines(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: file.lines.mapL(_diffLine),
+            ),
+          ),
+          if (file.omittedLineCount > 0) _omittedLines(file),
+        ],
+      ),
+    );
+  }
+
+  Widget _caption(String text) => Padding(
+    padding: _padding,
+    child: Text(text, style: EText.caption),
+  );
+
+  Widget _readAgain() => Padding(
+    padding: _padding,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(_errorMessage ?? 'Could not load image', style: EText.caption),
+        TextButton(
+          onPressed: () => unawaited(_readWholeFile()),
+          child: const Text('Retry'),
+        ),
+      ],
+    ),
+  );
+
+  Widget _omittedLines(UncommittedFileDiff file) {
+    if (_wholeFile != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: ELayout.spaceSm),
+        child: Text(
+          '${file.omittedLineCount.asCompactCount} more lines, too many to '
+          'show here',
+          style: EText.caption,
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_errorMessage case final errorMessage?)
+          Text(errorMessage, style: EText.caption),
+        TextButton(
+          onPressed: _reading ? null : () => unawaited(_readWholeFile()),
+          child: Text(
+            _reading
+                ? 'Loading'
+                : 'Show all ${file.lines.length + file.omittedLineCount} lines',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _imageDiff(UncommittedImagePreview image) {
+    final before = image.before;
+    final after = image.after;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        ELayout.spaceLg,
+        0,
+        ELayout.spaceMd,
+        ELayout.spaceMd,
+      ),
+      child: before != null && after != null
+          ? _beforeAfterCompare(before, after)
+          : _singleImage((before ?? after)!),
+    );
+  }
+
+  Widget _beforeAfterCompare(Uint8List before, Uint8List after) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: EColors.border),
+        borderRadius: ELayout.borderRadiusSm,
+        color: EColors.surface,
+      ),
+      child: SizedBox(
+        height: 360,
+        child: EBeforeAfterImageCompare(
+          beforeBytes: before,
+          afterBytes: after,
+          mode: EBeforeAfterCompareMode.divider,
+        ),
+      ),
+    );
+  }
+
+  Widget _singleImage(Uint8List bytes) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: EColors.border),
+        borderRadius: ELayout.borderRadiusSm,
+        color: EColors.surface,
+      ),
+      child: ClipRRect(
+        borderRadius: ELayout.borderRadiusSm,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return Image.memory(
+              bytes,
+              width: constraints.maxWidth,
+              fit: BoxFit.contain,
+              alignment: Alignment.topLeft,
+              errorBuilder: (context, error, stackTrace) {
+                return Padding(
+                  padding: const EdgeInsets.all(ELayout.spaceSm),
+                  child: Text('Could not decode image', style: EText.caption),
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _diffLine(UncommittedDiffLine line) => Text(
+    line.patchLine,
+    style: EText.mono.copyWith(
+      color: line.kind.foreground,
+      fontSize: ELayout.typeSize(12),
+      height: 1.4,
+    ),
+  );
+}

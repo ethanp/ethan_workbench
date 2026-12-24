@@ -1,0 +1,78 @@
+# Domain
+
+The [README glossary](../../README.md#ubiquitous-language) is the full vocabulary. This page explains how the ideas fit together.
+
+```mermaid
+flowchart LR
+  Project --> Deploy[Deploy: one platform]
+  Project --> Run[Local run: one device]
+  Deploy --> Lock[Build lock: project + iOS or macOS]
+  Run --> Lock
+  Deploy --> Queue[Deploy queue]
+  Queue --> Job
+  Job --> Ledger --> Batch[Batch in History]
+  Repo --> Project
+  Repo --> Commit
+  Repo --> LineAge[Line age]
+  Project --> Backup[Backup of its database]
+```
+
+## Projects and repos
+
+A **project** is a folder with a `pubspec.yaml`, found up to five levels below the configured Flutter folder. Its id is its path there, so two apps with the same folder name stay distinct. It can be deployed to a platform only when it has that platform's folder.
+
+A **repo** is the unit of committing and measuring. When two or more projects share one, the Mac shows a **repo group**: Commit and Line age belong to the group, and each app gets a read-only Diff of its own folder. A repo beside the Flutter folder is **source only**: no deploy, no run.
+
+## Deploys
+
+| Word | Meaning |
+| --- | --- |
+| Deploy | One project on one platform, including installing it |
+| Job | The queue's record of one deploy |
+| Deploy queue | The ongoing deploy and the ones waiting, in order |
+| Batch | Deploys that ran one after another, judged together |
+| Ledger | The synced record of past deploys behind History |
+
+A job is waiting, then queued, then running, and ends succeeded, failed, or cancelled when a person stopped it. "Queued" means it is next but still waiting for its build lock. History sets apart one more ending: **no change**, where nothing was installed.
+
+Installs go over the existing app. On the iPhone that keeps the app's data and its Health access.
+
+## Local runs
+
+A **local run** is one debug session of a project on one device. Each project and device pair has at most one, and many pairs can run together. It is starting, running, stopping, exited or failed.
+
+A debug run is not a deploy. It never changes the deployed age or the Changed status.
+
+## Build locks
+
+Builds of one project for one platform write to the same folder, so only one happens at a time. The iPhone and the Simulator share the iOS lock. A deploy holds its lock to the end. A run holds it only until the app is up.
+
+| Already happening | You ask for | Result |
+| --- | --- | --- |
+| Deploy `books` to iPhone | Run `books` on Simulator | Run waits |
+| Deploy `books` to iPhone | Run `books` on Mac | Both build |
+| `books` up on Simulator | Deploy `books` to iPhone | Deploy proceeds |
+| Deploy `books` to iPhone | Deploy `health` to iPhone | Second waits in the queue |
+
+Reload and Restart build nothing and never wait.
+
+## Backups
+
+The home server dumps every synced app's database nightly. That is one **round**. The Mac copies the dumps hourly. On Sundays the server restores each newest dump and compares it with the live database. That is the **restore check**. Size is uncompressed data, larger than the dump file.
+
+## Feedback and questions
+
+**Feedback** is a message, a screenshot or both, sent from inside a synced app. It is waiting, in progress, then resolved. Claude moves it along. A **question** is what a Claude Code session on the Mac is waiting to be told, whether or not the session works on feedback. A **permission prompt** or **plan** is something a session may not go ahead with until you allow it.
+
+All of them are kept on the home server, so the tab works while the Mac sleeps.
+
+## Always true
+
+- At most one deploy runs at a time, across all projects and both platforms.
+- The same project and platform is never waiting twice.
+- At most one build per project and platform goes through Workbench at a time.
+- The deployed source record names the source of the build that is installed. Only a successful install changes it. A failed or cancelled deploy leaves the app's status as it was.
+- The project list is alphabetical. Status never moves a row.
+- One cause that affects every app's backup is one problem, not one per app.
+- Workbench can turn down a permission prompt or plan, never allow one.
+- Without the password, a caller learns only that the server is up.

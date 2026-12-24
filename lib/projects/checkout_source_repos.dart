@@ -1,0 +1,124 @@
+import 'package:ethan_sync/ethan_sync.dart' show LlmProxy;
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as path;
+
+import '../app_identity.dart';
+import '../commit/checkout_working_tree.dart';
+import '../commit/commit_message_writer.dart';
+import '../commit/repo_working_tree.dart';
+import '../commit/uncommitted_change_counts.dart';
+import '../commit/uncommitted_changes_cache.dart';
+import '../line_age/flutter_line_age.dart';
+import '../line_age/line_age_analysis.dart';
+import '../line_age/line_age_analysis_cancelled.dart';
+import '../line_age/line_age_analyzer.dart';
+import '../line_age/line_age_cache.dart';
+import 'source_repos.dart';
+import 'workbench_project.dart';
+
+const _log = ELogger('CheckoutSourceRepos');
+
+/// The git checkouts on this Mac.
+class CheckoutSourceRepos({
+  /// Where Line age finds the fleet's repos.
+  required final List<String> flutterRoots,
+
+  /// Defaults to one that asks the home server's LLM.
+  final CommitMessageWriter? _messageWriter,
+}) implements SourceRepos {
+  late final CommitMessageWriter _writer =
+      _messageWriter ??
+      CommitMessageWriter(
+        llmProxy: LlmProxy.fromEnv(appName: AppIdentity.syncAppName),
+      );
+  final Listenable _countsAndSizes = Listenable.merge([
+    UncommittedChangesCache.instance,
+    LineAgeCache.instance,
+  ]);
+
+  @override
+  void addListener(VoidCallback listener) =>
+      _countsAndSizes.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _countsAndSizes.removeListener(listener);
+
+  @override
+  String? gitRootOf(String projectPath) {
+    final String? gitRoot = LineAgeAnalyzer.findGitRoot(projectPath);
+    return gitRoot == null ? null : path.normalize(gitRoot);
+  }
+
+  @override
+  UncommittedChangeCounts? repoCounts(String gitRoot) =>
+      UncommittedChangesCache.instance.countsForRepoOf(gitRoot);
+
+  @override
+  UncommittedChangeCounts? folderCounts(WorkbenchProject project) =>
+      UncommittedChangesCache.instance.countsForFolder(project.path);
+
+  @override
+  List<String> changedReposAmong(Iterable<WorkbenchProject> projects) =>
+      UncommittedChangesCache.instance.changedReposAmong(
+        projects.map((project) => project.path),
+      );
+
+  @override
+  String lineAgeSubtitle(String gitRoot) =>
+      LineAgeCache.instance.slocSubtitleForRepoPath(gitRoot) ?? '…';
+
+  @override
+  String get fleetLineAgeSubtitle =>
+      FlutterLineAge(flutterRoots: flutterRoots).cachedSlocSubtitle();
+
+  @override
+  Future<void> loadBeforeProjects() => LineAgeCache.instance.ensureLoaded();
+
+  @override
+  Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
+      UncommittedChangesCache.instance.refreshAll(
+        projects.map((project) => project.path),
+      );
+
+  @override
+  Future<void> measureLineAge(Iterable<WorkbenchProject> projects) async {
+    await Future.wait(
+      projects
+          .map((project) => gitRootOf(project.path))
+          .nonNulls
+          .toSet()
+          .map(_measureOneRepo),
+    );
+  }
+
+  Future<void> _measureOneRepo(String gitRoot) async {
+    try {
+      await LineAgeCache.instance.analyzeOrCached(gitRoot);
+    } on LineAgeAnalysisCancelled {
+      return;
+    } catch (error, stackTrace) {
+      // The other repos go on; this one's Line age says it failed.
+      _log.warn('Line age failed for $gitRoot', error, stackTrace);
+    }
+  }
+
+  @override
+  RepoWorkingTree workingTreeOf(String gitRoot) =>
+      CheckoutWorkingTree(gitRoot: gitRoot, messageWriter: _writer);
+
+  @override
+  UncommittedDiff folderDiffOf(WorkbenchProject project) => CheckoutFolderDiff(
+    gitRoot: gitRootOf(project.path)!,
+    folderPath: project.path,
+    name: project.name,
+  );
+
+  @override
+  LineAgeAnalysis lineAgeOf(String gitRoot) =>
+      RepoLineAge(repoPath: gitRoot, repoName: path.basename(gitRoot));
+
+  @override
+  LineAgeAnalysis fleetLineAge() => FlutterLineAge(flutterRoots: flutterRoots);
+}

@@ -111,5 +111,8 @@ bool _shouldLogRequest(Request request, Response response) {
       (path == '/runs' || path.startsWith('/runs/'))) {
     return false;
   }
+  if (request.method == 'GET' && path.startsWith('/repos/submissions/')) {
+    return false;
+  }
   return true;
 }

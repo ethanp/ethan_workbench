@@ -97,15 +97,21 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
   /// the end, and history is polled.
   static const _failedLogTailChars = 20000;
 
-  /// Newest deploy runs first (activity history).
-  Future<List<DeployRunRecord>> listRecentRuns({int limit = 100}) async {
+  /// One page of deploy runs, newest first: the newest of all, or of those
+  /// that started before [startedBefore]. Only one deploy runs at a time, so
+  /// no two share a start time and paging by it skips none.
+  Future<List<DeployRunRecord>> listHistoryPage({
+    DateTime? startedBefore,
+  }) async {
     final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
       'started_at, finished_at, exit_code, stage_durations, '
       "CASE WHEN status = 'failed' "
       'THEN substr(log, -$_failedLogTailChars) END AS failed_log '
-      'FROM deploy_runs ORDER BY started_at DESC LIMIT ?',
-      [limit],
+      'FROM deploy_runs '
+      '${startedBefore == null ? '' : 'WHERE started_at < ? '}'
+      'ORDER BY started_at DESC LIMIT ?',
+      [?startedBefore?.millisecondsSinceEpoch, DeployRunRecord.historyPageSize],
     );
     return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
   }
@@ -126,7 +132,10 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       projectName: row['project_name'] as String,
       platform: DeployPlatform.fromName(row['platform'] as String),
       force: (row['force'] as int? ?? 0) != 0,
-      status: DeployJobStatus.fromName(row['status'] as String),
+      status: DeployRunRecord.statusFromLedger(
+        row['status'] as String,
+        log: row.stringOrEmpty('log'),
+      ),
       log: row.stringOrEmpty('log'),
       createdAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
       startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),

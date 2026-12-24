@@ -1,0 +1,166 @@
+# Rules
+
+## Is an app changed?
+
+Workbench compares the source now with the source that the last successfully installed build for that platform was made from.
+
+| Status | Condition | In "Deploy N changed"? |
+| --- | --- | --- |
+| Never | No recorded deploy on this Mac | No |
+| Changed | Source differs | Yes |
+| Current | Source is the same | No |
+
+| Edited | iPhone cell | Mac cell |
+| --- | --- | --- |
+| The app's `lib`, `pubspec.yaml` or `pubspec.lock` | Changed | Changed |
+| An asset, font or shader that the pubspec bundles, including `.env` | Changed | Changed |
+| Anything in `ios`, such as a Watch app or the Xcode project | Changed | Stays |
+| Anything in `macos` | Stays | Changed |
+| Files that builds generate, tests, docs, assets the pubspec does not bundle | Stays | Stays |
+| A local package's Dart file that the app's code reaches | Changed | Changed |
+| A local package's Dart file that it does not reach | Stays | Stays |
+| Anything else in a local package's `lib`, its pubspec, or what its pubspec bundles | Changed | Changed |
+| The rest of a local package, such as its README | Stays | Stays |
+
+Renaming a counted file is a change too. Packages count directly or through another package.
+
+Example: `books` and `health` both use a shared package. Editing a file only `books` imports makes `books` Changed and leaves `health` Current.
+
+The source is noted just before the build starts and recorded once that build is installed. An edit made while it builds leaves the app Changed, and so does one made between a failed install and **Install again**. The next deploy picks it up.
+
+The comparison is with the recorded source, not the device. Workbench cannot tell that someone deleted the app from the phone.
+
+The deployed age is the later of this Mac's record and the synced one. A **No change** deploy does not reset it.
+
+## One verdict per batch
+
+A deploy joins the batch when it starts less than 10 minutes after the previous one finished.
+
+| Previous finished | Next started | Batch |
+| --- | --- | --- |
+| 9:00:00 | 9:09:59 | Same |
+| 9:00:00 | 9:10:00 | New |
+
+Within a batch, each app and platform counts once, by its last try. The first of these that applies is the verdict: ongoing, failed, cancelled, succeeded, nothing to deploy.
+
+Example: `books` on iPhone, `books` on Mac and `health` on iPhone run together, and `health` fails. That reads `1 of 3 deploys failed`. Deploy `health` again 4 minutes later and it succeeds. There were four deploys but three count, so it reads `All 3 deploys succeeded`. Wait 10 minutes instead, and the old batch keeps its failure while a new batch says `Deploy succeeded`.
+
+History loads 100 deploys at a time, back to the first one recorded. While older ones are still loading, a batch that may be missing its first deploys is held back, so no verdict is given on part of a batch.
+
+## Time left
+
+Each step's typical time is the median of that app and platform's successful deploys, up to the latest 12. If at least two of them match on forced or not forced, only those are used. An even count averages the middle two.
+
+Time left is what remains of the current step plus the typical time of each later step.
+
+Say Build typically takes 70 s, with 90 s the longest seen. Install takes 20 s and Save 1 s.
+
+| Time in Build | Left in Build | Total left | In the list |
+| --- | --- | --- | --- |
+| 30 s | 70 − 30 = 40 s | 61 s | `~2m left` |
+| 31 s | 39 s | 60 s | `~1m left` |
+| 75 s | 90 − 75 = 15 s | 36 s | `~36s left` |
+| 95 s | 0 | 21 s | `~21s left` |
+
+The list rounds minutes up. The open job shows `~1m 1s left`. When nothing remains, the list says **Overdue** and the job says **Taking longer than usual**. Neither means it failed.
+
+If a remaining step has no history, the whole deploy's typical time is used instead. A new app borrows the platform's recent deploys of other apps. An install-only retry gets no estimate. The queue total adds the waiting deploys' typical times, with `+` when any of them has none.
+
+## Backup problems
+
+A red row always has a problem behind it on the Backups tab. The tab also reports problems that turn no row red.
+
+| Where | Rule |
+| --- | --- |
+| Project row turns red | The app's newest backup is more than 40 hours old, or missing |
+| Backups tab and its badge | The problems below |
+
+| Problem | Condition |
+| --- | --- |
+| Not reaching the home server | Mac has not copied for more than 24 hours |
+| No backups on the Mac | No round was ever copied |
+| Nightly backups have stopped | Last round is more than 40 hours old |
+| Never restore-checked, Restore check overdue | None, or more than 8 days old |
+| Home server warning | The server reported one |
+| Last backup failed | The app's dump failed in the last round |
+| Not in the last round | The app's newest dump is 12 hours or more older than the round |
+| Backup overdue | The app's newest dump has just passed 40 hours, minutes before its round does |
+| Backup cannot be read | The Mac cannot read the dump |
+| Restore check failed | Restored data did not match |
+
+When the Mac is not reaching the server, the stopped-round and overdue-check problems are held back, since the Mac cannot know.
+
+Example: the last round ran Monday at 3:30 AM. If Tuesday's never reaches the Mac, the rows turn red just after 7:30 PM Tuesday, 40 hours later, and the tab says nightly backups have stopped. A Mac that sleeps through Tuesday morning has until that evening to copy the new one without any row turning red.
+
+## What Needs you lists
+
+| From | Listed |
+| --- | --- |
+| A terminal, editor, desktop or project thread session on the Mac: a question dialog, or a reply ending in a question | Yes |
+| The same sessions: a permission prompt or plan of any length | Yes, in full, to turn down only |
+| A subagent's question | Through the session that started it |
+| A question a project thread puts in a message | The session is told to ask it as a dialog, which is then listed |
+| An unattended run's permission prompt | No. It is refused at once |
+| A cloud session | No. The project's Overview in Claude lists threads that wait |
+
+So an empty list does not prove that no session is waiting.
+
+The question holding up the most steps comes first, and among equals the one waiting longest.
+
+| Asked by | Steps held up |
+| --- | --- |
+| A session that keeps a progress checklist, as project threads do | The steps left on it, and at least 1 for a dialog or prompt |
+| Any other session: a dialog, plan or permission prompt | 1 |
+| Any other session: a reply that ended in a question | 0 |
+| A subagent's permission prompt | 1, since the session can go on |
+
+The row names the number when it is more than 1.
+
+## What line age counts
+
+| Repo has `line_age.yaml` | Counts | Grouped by |
+| --- | --- | --- |
+| Yes | Only the paths it lists. The first matching domain wins | Domain |
+| No | All code except Flutter's platform folders | Directory, up to three levels |
+
+A listed folder counts code in any of the languages Workbench knows. Markdown, and files in no known language, count only when a pattern names them. Generated Dart files, installed dependencies, ignored files and package or tool configuration never count. JSON is not treated as code.
+
+Two measures share the screen:
+
+| Measure | Question | Changes when you rewrite 100 old lines in place |
+| --- | --- | --- |
+| Project size | How many lines existed at each month's end? | No |
+| Last-touched | When was each line that exists now last committed? | 100 lines move to this month |
+
+Uncommitted lines count as this month, and this month's size is as of today. So last-touched bars add up to today's lines, while past bars shrink as old lines are replaced. A past month's bar is not how much was written then.
+
+The 20 largest groups get their own color. The rest share `other`.
+
+## What the list shows
+
+Projects are alphabetical, ignoring case. Repo groups sort by repo name among them.
+
+| Signal | Meaning |
+| --- | --- |
+| Amber DEPLOY cell | Changed |
+| Green DEBUG RUN cell with a stop square | App is up |
+| Red DEBUG RUN cell | The app threw an exception |
+| Whole row red | Backup overdue. No other problem does this |
+| `+12 / -3` | Uncommitted lines added and removed |
+| `…` | Not measured yet |
+
+As the window narrows, the list first changes shape, from table to card to tall card. Only then does it drop words, starting with those the icon already says. The tooltip always gives the full action and state.
+
+## Mac power
+
+The gauge averages chip power over 15 seconds and is full at 20 W. **No throttling** means the Mac is not being slowed. Light, Heavy, Severe and Sleeping to cool are rising limits, and `Throttling 30%` means speed is capped at 70%. `power n/a` means the reading failed, often because the one-time permission script was not run.
+
+## Defaults
+
+| Item | Default |
+| --- | --- |
+| Command line and Claude deploy target | iPhone |
+| Command line debug target | Mac |
+| Backups app selected on a wide screen | The one with the most data |
+| Resolved feedback shown | Latest 20 |
+| Drafted commit subject | Up to 72 characters |

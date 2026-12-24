@@ -1,0 +1,131 @@
+import 'dart:async';
+
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as path;
+
+import '../commit/repo_working_tree.dart';
+import '../commit/uncommitted_change_counts.dart';
+import '../line_age/line_age_analysis.dart';
+import '../projects/source_repos.dart';
+import '../projects/source_repos_snapshot.dart';
+import '../projects/workbench_project.dart';
+import 'deploy_http_client.dart';
+import 'remote_line_age.dart';
+import 'remote_working_tree.dart';
+
+const _log = ELogger('RemoteSourceRepos');
+
+/// The Mac's repos, as its service last described them. Knows none until
+/// then, and keeps the last description while the Mac cannot be reached.
+class RemoteSourceRepos({required final DeployServerClient server})
+    extends ChangeNotifier
+    implements SourceRepos {
+  Map<String, SourceRepoSnapshot> _reposByGitRoot = const {};
+  Map<String, SourceRepoSnapshot> _reposByProjectPath = const {};
+  Map<String, SourceProjectSnapshot> _projectsById = const {};
+  String _fleetLineAgeSubtitle = '…';
+
+  @override
+  String? gitRootOf(String projectPath) =>
+      _reposByProjectPath[projectPath]?.gitRoot;
+
+  @override
+  UncommittedChangeCounts? repoCounts(String gitRoot) =>
+      _reposByGitRoot[gitRoot]?.counts;
+
+  @override
+  UncommittedChangeCounts? folderCounts(WorkbenchProject project) =>
+      _projectsById[project.projectId]?.counts;
+
+  @override
+  List<String> changedReposAmong(Iterable<WorkbenchProject> projects) {
+    final Set<String> gitRoots = projects
+        .map((project) => gitRootOf(project.path))
+        .nonNulls
+        .toSet();
+    return gitRoots.whereL(
+      (gitRoot) => !(repoCounts(gitRoot)?.isClean ?? true),
+    )..sort(
+      (left, right) => path
+          .basename(left)
+          .toLowerCase()
+          .compareTo(path.basename(right).toLowerCase()),
+    );
+  }
+
+  @override
+  String lineAgeSubtitle(String gitRoot) =>
+      _reposByGitRoot[gitRoot]?.lineAgeSubtitle ?? '…';
+
+  @override
+  String get fleetLineAgeSubtitle => _fleetLineAgeSubtitle;
+
+  @override
+  Future<void> loadBeforeProjects() =>
+      _describeFrom(() => server.getJson('/repos'));
+
+  @override
+  Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
+      _describeFrom(() => server.postJson('/repos/recount', const {}));
+
+  Future<void> _describeFrom(
+    Future<Map<String, dynamic>> Function() askTheMac,
+  ) async {
+    final SourceReposSnapshot snapshot;
+    try {
+      snapshot = SourceReposSnapshot.fromJson(await askTheMac());
+    } catch (error, stackTrace) {
+      // The project list explains an unreachable Mac; this only fills it in.
+      _log.warn('Could not read the repos', error, stackTrace);
+      return;
+    }
+    _reposByGitRoot = {
+      for (final repo in snapshot.repos) repo.gitRoot: repo,
+    };
+    _reposByProjectPath = {
+      for (final repo in snapshot.repos)
+        for (final project in repo.projects) project.path: repo,
+    };
+    _projectsById = {
+      for (final repo in snapshot.repos)
+        for (final project in repo.projects) project.projectId: project,
+    };
+    _fleetLineAgeSubtitle = snapshot.fleetLineAgeSubtitle;
+    notifyListeners();
+  }
+
+  @override
+  Future<void> measureLineAge(Iterable<WorkbenchProject> projects) async {
+    try {
+      await server.postJson('/repos/line-age/measure', const {});
+    } catch (error, stackTrace) {
+      _log.warn('Could not start measuring Line age', error, stackTrace);
+    }
+  }
+
+  @override
+  RepoWorkingTree workingTreeOf(String gitRoot) => RemoteWorkingTree(
+    server: server,
+    repoId: _reposByGitRoot[gitRoot]!.repoId,
+    name: path.basename(gitRoot),
+  );
+
+  @override
+  UncommittedDiff folderDiffOf(WorkbenchProject project) => RemoteDiff(
+    server: server,
+    query: {'projectId': project.projectId},
+    name: project.name,
+  );
+
+  @override
+  LineAgeAnalysis lineAgeOf(String gitRoot) => RemoteLineAge(
+    server: server,
+    query: {'repoId': _reposByGitRoot[gitRoot]!.repoId},
+    title: path.basename(gitRoot),
+    comparesRepos: false,
+  );
+
+  @override
+  LineAgeAnalysis fleetLineAge() => RemoteLineAge.fleet(server: server);
+}

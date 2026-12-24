@@ -1,0 +1,45 @@
+# Decisions
+
+## Attention
+
+- **History answers whether the recent deploys succeeded.** That question is its purpose, so it leads with a verdict on a batch rather than a list of jobs.
+- **Backups leads with ongoing problems, then the last round, then what each table holds.** Those are the three things the owner wants from it.
+- **A project row turns red only for a backup more than 40 hours old.** Backups are nightly, so a 24-hour limit turned healthy rows red each morning until the next copy. Showing the backup age on every row was tried first. Healthy backups now stay silent.
+- **The project list is always alphabetical.** An app keeps its place whatever its state.
+- **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
+- **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.
+- **The question holding up the most work comes first.** Work is counted in steps left on the session's checklist ([how](RULES.md#what-needs-you-lists)).
+- **Cloud sessions stay out of Needs you.** Listing them would need a service on the public internet that sees every question, would still miss some, and an answer from it would not count as the owner's. Claude's own project Overview lists the threads that wait.
+
+## Deploying
+
+- **One deploy at a time, in order.** The queue replaced overlapping requests. Debug runs may still overlap a deploy of something else.
+- **Builds of the same project and platform wait for each other.** They write to the same folder, and overlapping builds crashed debug runs.
+- **The first deploy to a platform is by hand.** Deploy N changed covers only apps already deployed there. The owner chose to keep it that way.
+- **The app has no force button.** The owner has not needed one. The command line and Claude can force a deploy.
+- **A failed deploy does not pause the queue.** The rest carry on. A broken shared package can therefore fail several apps in a row, which the owner accepts.
+- **Retrying a failed install does not rebuild.** The build is already there.
+- **An install goes over the existing app.** Removing it first deletes the app's data on the phone and resets its Health access.
+- **An unchanged app is not redeployed unless forced.** A shared package is followed only as far as the app's code reaches, so one edit there does not mark every app Changed.
+- **A slow step is never reported as nearly done.** Install alone can take over a minute, so past the usual time the app says it is taking longer.
+
+## Ownership
+
+- **A background daemon owns deploys and debug runs.** The Mac app, iPhone, command line and Claude all reach the same queue, and closing one leaves the work running.
+- **One shared password replaced pairing.** It is suited to one person on a trusted network. Changing it signs out every phone.
+- **Only a session can allow its own request.** Any session on the Mac could read the feedback service's password, so allowing from Workbench would let a session approve itself. Refusing is safe from anywhere. So text typed under a permission prompt refuses it whatever it says, and the field reads **Turn it down and say what to do instead**.
+- **A permission request is always listed, and shown whole.** A shortened one could hide the part to refuse.
+- **Feedback bypasses the Mac.** It is read from the home server so that it works while the Mac sleeps.
+
+## Source
+
+- **Commit all drafts, you approve.** Messages for every repo appear in one dialog, then Workbench pushes where there is a remote.
+- **Commit screens close themselves.** Submit, watch the progress, and it is gone when done.
+- **Line age counts your own code, in every language, by what it is for.** Each repo names its domains and their paths, so the count and the color cannot disagree.
+- **A commit takes everything in the repo.** The owner does not want leftover work sitting uncommitted, so another session's unfinished changes go in too. Review the diff first.
+- **Credentials are blanked out before a diff goes to the language model.** They are recognized by shape: known token formats, private keys, passwords in URLs, and values assigned to names like `secret` or `password`. One that looks like ordinary text would still be sent.
+
+## Layout
+
+- **Change the arrangement before removing information.** A narrow list becomes cards before it loses words.
+- **Group actions by verb.** Deploy, debug run and source are columns, so the same target lines up down the list.

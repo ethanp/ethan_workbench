@@ -59,7 +59,7 @@ class _LineAgeMonthDetailHeaderActionState()
       trigger: (open, toggle) => widget.month == null
           ? _titleCaption(
               title: 'File breakdown',
-              caption: 'Click a bar to show',
+              caption: 'Pick a bar to show',
             )
           : _titleCaption(
               title: widget.month!.month,

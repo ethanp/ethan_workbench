@@ -10,7 +10,6 @@ import 'package:workbench/projects/workbench_row_layout.dart';
 class const WorkbenchTestList({
   required final List<ProjectListEntry> entries,
   required final List<Widget> children,
-  final bool showSource = true,
 }) extends StatelessWidget {
   static const platforms = DeployPlatform.targetOrder;
 
@@ -22,7 +21,6 @@ class const WorkbenchTestList({
         columns: WorkbenchRowColumns(
           platforms: platforms,
           canRunLocally: true,
-          showSource: showSource,
           entries: entries,
           minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
         ),

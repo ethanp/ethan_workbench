@@ -1,14 +1,16 @@
-/// Restarts the workbench daemon after the deploy queue is idle.
+/// Restarts the workbench daemon once a restart would interrupt nothing: no
+/// deploy is ongoing or waiting, no debug run is starting, and no commit the
+/// phone asked for is running.
 ///
-/// New deploys that land while this is scheduled just postpone the restart.
+/// Work that begins while this is scheduled just postpones the restart.
 class DaemonRestartAfterQueue({
   required final bool Function() isIdle,
   required final void Function() restartDaemon,
 }) {
   var scheduled = false;
 
-  /// Arm the restart. Returns whether it began immediately because the queue
-  /// was already idle.
+  /// Arm the restart. Returns whether it began immediately because [isIdle]
+  /// already held.
   bool enqueue() {
     scheduled = true;
     return _restartIfIdle();

@@ -345,6 +345,11 @@ class const LineAgeReport({
     'totalLinesByFile': totalLinesByFile,
     'months': months.mapL((month) => month.toJson()),
     'projectSizeByMonth': projectSizeByMonth.toJson(),
+    if (projectSizeByRepo.isNotEmpty)
+      'projectSizeByRepo': {
+        for (final entry in projectSizeByRepo.entries)
+          entry.key: entry.value.toJson(),
+      },
   };
 
   factory fromJson(Map<String, dynamic> json) {
@@ -363,6 +368,12 @@ class const LineAgeReport({
       projectSizeByMonth: ProjectSizeByMonth.fromJson(
         json['projectSizeByMonth'],
       ),
+      projectSizeByRepo: {
+        for (final entry
+            in (json['projectSizeByRepo'] as Map<String, dynamic>? ?? const {})
+                .entries)
+          entry.key: ProjectSizeByMonth.fromJson(entry.value),
+      },
     );
   }
 

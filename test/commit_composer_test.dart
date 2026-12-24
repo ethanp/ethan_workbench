@@ -5,6 +5,8 @@ import 'package:workbench/commit/git_commit_notice.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/working_tree_samples.dart';
+
 void main() {
   testWidgets(
     'commit log keeps the newest notice and the button on screen in a short body',
@@ -25,6 +27,7 @@ void main() {
                 children: [
                   Expanded(
                     child: CommitDiffPane(
+                      diff: const SampleDiff(),
                       files: const [],
                       expansion: DiffFileExpansion(),
                     ),

@@ -4,6 +4,7 @@ import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/projects/checkout_source_repos.dart';
 import 'package:workbench/projects/projects_screen.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
@@ -22,6 +23,7 @@ void main() {
       platforms: {DeployPlatform.ios},
     );
     final trigger = DeployTrigger(
+      sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
       listProjects: () async => const [project],
       evaluateSourceChanges:
           ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -34,7 +36,7 @@ void main() {
       }) async => throw UnimplementedError(),
       fetchJob: (jobId) async => throw UnimplementedError(),
       fetchActiveJob: () async => null,
-      listDeployHistory: () async => const <DeployRunRecord>[],
+      listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},

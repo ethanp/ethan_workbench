@@ -153,6 +153,26 @@ void main() {
     expect(await problems(), [(null, 'Not reaching the home server')]);
   });
 
+  test('an app whose row is red always has a problem here', () async {
+    addSyncApp('books');
+    for (final roundHours in [1, 27, 39, 40, 41, 47, 49, 90]) {
+      // Dumps are written over the minutes before their round finishes.
+      for (final dumpLead in const [Duration.zero, Duration(minutes: 90)]) {
+        addDump('books', ago: Duration(hours: roundHours) + dumpLead);
+        finishRound(ago: Duration(hours: roundHours, seconds: 1));
+        final BackupReport report = await readOverHttp();
+        expect(
+          report.problems.isNotEmpty,
+          report.apps.single.database.isOverdue,
+          reason: 'round $roundHours h ago, dump $dumpLead before it',
+        );
+        backups.listSync().whereType<Directory>().forEach(
+          (folder) => folder.deleteSync(recursive: true),
+        );
+      }
+    }
+  });
+
   test('a restore check that stopped running is a problem', () async {
     addSyncApp('books');
     addDump('books', ago: const Duration(hours: 9));

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/phone/server_sign_in_screen.dart';
@@ -28,6 +29,7 @@ const String _connectionRefused =
 
 DeployServerClient _clientFailingWith(String clientErrorMessage) {
   return DeployServerClient(
+    requestedBy: BuildRequester.iphoneApp,
     baseUrl: 'http://macbook-air-2.local:8787',
     httpClient: MockClient(
       (request) async => throw http.ClientException(clientErrorMessage),
@@ -57,6 +59,7 @@ void main() {
         _RealSockets(),
       )..connectionTimeout = const Duration(milliseconds: 1);
       final client = DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
         baseUrl: 'http://192.0.2.1:8787',
         httpClient: IOClient(realSocketClient),
       );
@@ -172,6 +175,7 @@ void main() {
     var macAnswers = true;
     final session = PhoneSession(
       serverClient: DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
         baseUrl: 'http://macbook-air-2.local:8787',
         httpClient: MockClient((request) async {
           if (!macAnswers) {

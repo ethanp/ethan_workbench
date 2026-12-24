@@ -41,6 +41,10 @@ class MacLocalRunRegistry({
   List<LocalRunState> get knownStates =>
       _slots.values.mapL((slot) => slot.state);
 
+  /// Runs a daemon restart would lose.
+  List<LocalRunState> get startingRuns =>
+      knownStates.whereL((run) => run.needsDaemonUntilUp);
+
   @override
   int get activeCount => _slots.values.where((slot) => slot.isActive).length;
 

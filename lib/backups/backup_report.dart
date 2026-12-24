@@ -71,8 +71,8 @@ class const BackupReport({
   /// pull app gives its own notice after the same time.
   static const copyStaleAfter = Duration(hours: 24);
 
-  /// Matches the pull app's own "newest dump is old" notice.
-  static const roundStaleAfter = Duration(days: 2);
+  /// The same limit that turns an app's row red, so the two never disagree.
+  static const Duration roundStaleAfter = SyncDatabaseBackup.overdueAfter;
 
   /// It runs every Sunday.
   static const restoreCheckStaleAfter = Duration(days: 8);
@@ -175,7 +175,12 @@ class const BackupReport({
       if (database.dumpRunProblems.isEmpty &&
           lastRoundAt != null &&
           !isInLastRound(app))
-        problem('Not in the last round', newestBackup),
+        problem('Not in the last round', newestBackup)
+      // A round's first dumps pass the limit a little before the round does.
+      else if (database.dumpRunProblems.isEmpty &&
+          database.isOverdue &&
+          _whyNoNewBackups == null)
+        problem('Backup overdue', newestBackup),
       if (app.unreadableReason != null)
         problem('Backup cannot be read', '${app.unreadableReason}.'),
       if (database.restoreCheck != null && !database.restoreCheck!.passed)

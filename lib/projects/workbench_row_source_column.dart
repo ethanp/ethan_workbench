@@ -32,7 +32,7 @@ class const WorkbenchRowSourceColumn({
 
   /// Null while not yet counted.
   required final UncommittedChangeCounts? changes,
-  required final VoidCallback onChangesSelected,
+  final VoidCallback? onChangesSelected,
 
   /// The repo's size (`10.8k`), or why there is none: `…` while counting,
   /// `no code`, `failed`. Null leaves out the Line age line.
@@ -54,9 +54,11 @@ class const WorkbenchRowSourceColumn({
       textScaler: textScaler,
       titles: changesTitles,
       values: [
+        // Room for changes in the ten thousands. Reserving more would cost a
+        // phone its deploy ages for a commit hardly ever seen.
         const UncommittedChangeCounts(
-          added: 888800000,
-          removed: 888800000,
+          added: 88800,
+          removed: 88800,
           isClean: false,
         ).caption,
         const UncommittedChangeCounts(

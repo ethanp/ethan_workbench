@@ -20,6 +20,7 @@ import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
 import 'package:workbench/line_age/user_code.dart';
+import 'package:workbench/projects/checkout_source_repos.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
@@ -376,14 +377,13 @@ abstract final class SampleFleetActivity() {
     ),
   ]);
 
-  /// [showLineAgeAnalysis] false is the phone's trigger: no SOURCE, no
-  /// repo groups.
+  /// [onPhone] is the phone's trigger, which can sign out.
   static DeployTrigger trigger(
     List<WorkbenchProject> projects, {
-    bool showLineAgeAnalysis = true,
+    bool onPhone = false,
   }) => sampleDeployTrigger(
     projects,
-    showLineAgeAnalysis: showLineAgeAnalysis,
+    onPhone: onPhone,
     activeJob: ongoingDeploy(),
     deployQueue: deployQueue(),
     deployHistory: deployHistory(),
@@ -392,9 +392,12 @@ abstract final class SampleFleetActivity() {
 
 DeployTrigger sampleDeployTrigger(
   List<WorkbenchProject> projects, {
-  bool showLineAgeAnalysis = true,
+  bool onPhone = false,
   DeployJob? activeJob,
   List<DeployRunRecord> deployHistory = const [],
+
+  /// Called with each page's start bound; throw to fail that page.
+  void Function(DateTime? startedBefore)? onHistoryPageRequested,
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
   Future<DeployJob> Function({
@@ -404,8 +407,8 @@ DeployTrigger sampleDeployTrigger(
   startDeploy,
 }) {
   return DeployTrigger(
-    showLineAgeAnalysis: showLineAgeAnalysis,
-    showSignOut: !showLineAgeAnalysis,
+    sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
+    showSignOut: onPhone,
     listProjects: () async => projects,
     evaluateSourceChanges:
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -420,7 +423,16 @@ DeployTrigger sampleDeployTrigger(
       throw UnimplementedError();
     },
     fetchActiveJob: () async => activeJob,
-    listDeployHistory: () async => deployHistory,
+    listDeployHistory: ({startedBefore}) async {
+      onHistoryPageRequested?.call(startedBefore);
+      return deployHistory
+          .where(
+            (run) =>
+                startedBefore == null || run.startedAt.isBefore(startedBefore),
+          )
+          .take(DeployRunRecord.historyPageSize)
+          .toList();
+    },
     fetchBackupReport: () async => backupReport,
     fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},

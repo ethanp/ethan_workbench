@@ -1,7 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Notice that the daemon exits once the deploy queue is idle.
+/// Notice that the daemon exits once no deploy is left and no debug run is starting.
 class const RestartAfterQueueTile() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

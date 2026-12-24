@@ -115,6 +115,8 @@ class _ServerUnreachableAwareClient(
 
 /// HTTP client for the Mac LAN deploy server (projects, deploys, local runs).
 class DeployServerClient({
+  /// How build lock listings name this app; see [BuildRequester].
+  required final String requestedBy,
   String? baseUrl,
   var String? _bearerToken,
   http.Client? httpClient,
@@ -151,7 +153,7 @@ class DeployServerClient({
   Map<String, String> get _headers {
     final headers = <String, String>{
       'Content-Type': 'application/json',
-      BuildRequester.headerName: BuildRequester.iphoneApp,
+      BuildRequester.headerName: requestedBy,
     };
     final token = _bearerToken;
     if (token != null && token.isNotEmpty) {
@@ -335,9 +337,15 @@ class DeployServerClient({
     _throwIfFailed(response, 'Failed to reorder queued deploy');
   }
 
-  Future<List<DeployRunRecord>> listDeployHistory() async {
+  Future<List<DeployRunRecord>> listDeployHistory({
+    DateTime? startedBefore,
+  }) async {
     final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/jobs/history'),
+      Uri.parse('$_baseUrl/jobs/history').replace(
+        queryParameters: startedBefore == null
+            ? null
+            : {'startedBefore': '${startedBefore.millisecondsSinceEpoch}'},
+      ),
       headers: _headers,
     );
     _throwIfFailed(response, 'Failed to load deploy history');
@@ -590,6 +598,63 @@ class DeployServerClient({
         onParseError?.call(error, stackTrace, preview);
       }
     }
+  }
+
+  /// The JSON object at [path]. Throws [ServerRequestException], with a null
+  /// status code when the Mac gave no answer within [timeout].
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = const Duration(minutes: 2),
+  }) async => _jsonAnswer(
+    await _httpClient
+        .get(
+          Uri.parse('$_baseUrl$path').replace(queryParameters: query),
+          headers: _headers,
+        )
+        .timeout(timeout, onTimeout: _throwNoAnswer),
+  );
+
+  /// As [getJson], sending [body].
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, Object?> body, {
+    Duration timeout = const Duration(minutes: 2),
+  }) async => _jsonAnswer(
+    await _httpClient
+        .post(
+          Uri.parse('$_baseUrl$path'),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(timeout, onTimeout: _throwNoAnswer),
+  );
+
+  /// The JSON objects the Mac streams at [path], until it ends the stream.
+  /// Cancelling the subscription closes the connection.
+  Stream<Map<String, dynamic>> watchJson(
+    String path, {
+    required Map<String, String> query,
+  }) async* {
+    final eventsClient = http.Client();
+    try {
+      yield* _watchSseJson(
+        client: eventsClient,
+        path: Uri(path: path, queryParameters: query).toString(),
+        parse: (payload) => payload as Map<String, dynamic>,
+        failureMessage: 'The Mac could not answer',
+      );
+    } finally {
+      eventsClient.close();
+    }
+  }
+
+  static Never _throwNoAnswer() =>
+      throw const ServerRequestException('The Mac took too long to answer.');
+
+  Map<String, dynamic> _jsonAnswer(http.Response response) {
+    _throwIfFailed(response, 'The Mac could not answer');
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
   }
 
   void _throwIfFailed(http.Response response, String fallbackMessage) {

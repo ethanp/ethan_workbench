@@ -4,15 +4,18 @@ import 'dart:ui' as ui;
 
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing/e_screen_fixture.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/commit_all_dialog.dart';
 import 'package:workbench/commit/commit_message_writer.dart';
 import 'package:workbench/commit/git_working_tree.dart';
+import 'package:workbench/commit/repo_working_tree.dart';
 
 /// Set to write a picture of each reviewed state there.
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
@@ -89,6 +92,37 @@ void main() {
     expect(_git(books, ['rev-list', '--count', 'HEAD']), '2');
   });
 
+  for (final screen in [
+    EScreenFixture.ethansIphone,
+    EScreenFixture.macWindow(width: 900, height: 900, pixelRatio: 1),
+  ]) {
+    testWidgets('each message can show its changes on ${screen.name}', (
+      tester,
+    ) async {
+      final Directory books = _changedRepo(workspace, 'books');
+      final Directory infra = _changedRepo(workspace, 'infra');
+      await _openDialog(tester, [books, infra], screen: screen);
+      await _pumpUntil(tester, () => _shows('2 of 2 repos'));
+      expect(find.text('Show changes · 1 file'), findsNWidgets(2));
+      expect(find.textContaining('class B {}'), findsNothing);
+
+      await tester.tap(find.text('Show changes · 1 file').first);
+      await tester.pumpAndSettle();
+      expect(find.text('a.dart'), findsOneWidget);
+      expect(find.textContaining('class B {}'), findsNothing);
+      await tester.tap(find.text('a.dart'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('class B {}'), findsOneWidget);
+      expect(find.text('Show changes · 1 file'), findsOneWidget);
+      await _savePicture(tester, 'changes_${screen.platform.name}');
+
+      await tester.tap(find.text('Hide changes · 1 file'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('class B {}'), findsNothing);
+    }, variant: TargetPlatformVariant.only(screen.platform));
+  }
+
   testWidgets('without the LLM a message can be written by hand', (
     tester,
   ) async {
@@ -114,10 +148,12 @@ void main() {
     await _openDialog(tester, [books]);
     await tester.tap(find.text('Close'));
     await _pumpUntil(tester, () => !_dialogIsOpen);
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 500)),
-    );
-    await tester.pump();
+    for (var attempt = 0; attempt < 25; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+    }
     expect(tester.takeException(), isNull);
     expect(_headSubject(books), 'Initial');
   });
@@ -131,9 +167,19 @@ void main() {
     Process.runSync('git', ['merge', '-'], workingDirectory: books.path);
 
     await expectLater(
-      GitWorkingTree.at(books.path)
-          .commitAll(message: 'Merge', push: false, onNotice: (_) {}),
-      throwsA(isA<GitWorkingTreeFailed>()),
+      GitWorkingTree.at(books.path).commitAll(
+        message: 'Merge',
+        push: false,
+        reviewedFingerprint: 'any',
+        onNotice: (_) {},
+      ),
+      throwsA(
+        isA<RepoCommitFailed>().having(
+          (failure) => failure.message,
+          'message',
+          contains('merge conflicts'),
+        ),
+      ),
     );
     expect(_headSubject(books), 'Theirs');
   });
@@ -147,10 +193,11 @@ Future<void> _openDialog(
   WidgetTester tester,
   List<Directory> repos, {
   int statusCode = 200,
+  EScreenFixture? screen,
 }) async {
-  tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(900, 640);
-  addTearDown(tester.view.reset);
+  (screen ??
+          EScreenFixture.macWindow(width: 900, height: 640, pixelRatio: 1))
+      .apply(tester);
   await tester.pumpWidget(
     RepaintBoundary(
       child: MaterialApp(
@@ -160,8 +207,13 @@ Future<void> _openDialog(
           builder: (context) => TextButton(
             onPressed: () => CommitAllDialog.show(
               context,
-              gitRoots: [for (final repo in repos) repo.path],
-              messageWriter: _writer(statusCode),
+              workingTrees: [
+                for (final repo in repos)
+                  CheckoutWorkingTree(
+                    gitRoot: repo.path,
+                    messageWriter: _writer(statusCode),
+                  ),
+              ],
             ),
             child: const Text('Open'),
           ),
