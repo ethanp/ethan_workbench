@@ -26,7 +26,8 @@ class const WorkbenchListAction({
 /// Above the project list's panel, in line with its rows' content: when
 /// Changed was last checked, then the list's actions, drawn as the same
 /// cells the rows use. Short of room, the actions drop their titles before
-/// the check status gives up its caption.
+/// the check status gives up its caption; when even that is too tight (very
+/// large text), they take a line of their own.
 class const WorkbenchListToolbar({
   required final WorkbenchChangesCheckStatus changesCheck,
   required final List<WorkbenchListAction> actions,
@@ -48,27 +49,45 @@ class const WorkbenchListToolbar({
                     textScaler,
                   ) <=
               constraints.maxWidth;
-          return SizedBox(
-            height: WorkbenchRowLayout.of(context).actionHeight,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: changesCheck),
-                for (final WorkbenchListAction action in actions) ...[
-                  SizedBox(width: cellGap),
-                  _actionCell(
-                    action,
-                    showsTitle: actionTitlesFit,
-                    textScaler: textScaler,
-                  ),
-                ],
-              ],
-            ),
+          final List<Widget> actionCells = [
+            for (final WorkbenchListAction action in actions) ...[
+              SizedBox(width: cellGap),
+              _actionCell(
+                action,
+                showsTitle: actionTitlesFit,
+                textScaler: textScaler,
+              ),
+            ],
+          ];
+          if (actionTitlesFit ||
+              _actionsWidth(textScaler, showsTitles: false, cellGap: cellGap) +
+                      WorkbenchChangesCheckStatus.captionlessWidth <=
+                  constraints.maxWidth) {
+            return _line(context, [
+              Expanded(child: changesCheck),
+              ...actionCells,
+            ]);
+          }
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _line(context, [Expanded(child: changesCheck)]),
+              SizedBox(height: WorkbenchRowLayout.cellGap),
+              _line(context, [const Spacer(), ...actionCells]),
+            ],
           );
         },
       ),
     );
   }
+
+  Widget _line(BuildContext context, List<Widget> children) => SizedBox(
+    height: WorkbenchRowLayout.of(context).actionHeight,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 
   double _actionsWidth(
     TextScaler textScaler, {
@@ -140,11 +159,12 @@ class const WorkbenchChangesCheckStatus({
   static TextStyle get _captionStyle =>
       EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
 
+  static double get captionlessWidth =>
+      _iconSize + _iconGap + WorkbenchRowCell.contentInset * 2;
+
   /// The status with its shortest caption (`checked 59m ago`).
   static double shortestCaptionWidth(TextScaler textScaler) =>
-      _iconSize +
-      _iconGap +
-      WorkbenchRowCell.contentInset * 2 +
+      captionlessWidth +
       _checkedAgoCaption(DateTime.now().subtract(const Duration(minutes: 59)))
           .laidOutWidth(_captionStyle, textScaler: textScaler);
 

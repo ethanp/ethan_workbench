@@ -18,12 +18,12 @@ void main() {
     '/code/workouts': '/code/workouts',
   };
 
-  test('apps sharing a repo join one group where the first of them was', () {
-    final List<ProjectListEntry> entries = ProjectListEntry.groupedByRepo([
-      project('monorepo/apps/ios_app', '/code/monorepo/apps/ios_app'),
+  test('apps sharing a repo join one group, placed by the repo name', () {
+    final List<ProjectListEntry> entries = ProjectListEntry.alphabetical([
       project('workouts', '/code/workouts'),
       project('monorepo/apps/macos_app', '/code/monorepo/apps/macos_app'),
       project('remote_only', '/elsewhere/remote_only'),
+      project('monorepo/apps/ios_app', '/code/monorepo/apps/ios_app'),
     ], gitRootOf: (projectPath) => gitRootByPath[projectPath]);
 
     expect(entries, hasLength(3));
@@ -33,7 +33,37 @@ void main() {
       'monorepo/apps/ios_app',
       'monorepo/apps/macos_app',
     ]);
-    expect((entries[1] as SingleProjectEntry).project.projectId, 'workouts');
-    expect((entries[2] as SingleProjectEntry).project.projectId, 'remote_only');
+    expect((entries[1] as SingleProjectEntry).project.projectId, 'remote_only');
+    expect((entries[2] as SingleProjectEntry).project.projectId, 'workouts');
+  });
+
+  test('a repo group sorts by its repo name, not by its apps', () {
+    final List<ProjectListEntry> entries = ProjectListEntry.alphabetical(
+      [
+        project('app_a', '/code/zeta/app_a'),
+        project('app_b', '/code/zeta/app_b'),
+        project('health', '/code/health'),
+      ],
+      gitRootOf: (projectPath) =>
+          projectPath.startsWith('/code/zeta/') ? '/code/zeta' : null,
+    );
+
+    expect(entries.map((entry) => entry.title), ['health', 'zeta']);
+  });
+
+  test('changed projects stay in alphabetical order, ignoring case', () {
+    final List<ProjectListEntry> entries = ProjectListEntry.alphabetical([
+      project('workouts', '/code/workouts').copyWith(
+        sourceStatus: const {DeployPlatform.ios: DeploySourceStatus.changed},
+      ),
+      project('Health', '/code/health'),
+      project('books', '/code/books'),
+    ], gitRootOf: (_) => null);
+
+    expect(entries.map((entry) => entry.title), [
+      'books',
+      'Health',
+      'workouts',
+    ]);
   });
 }

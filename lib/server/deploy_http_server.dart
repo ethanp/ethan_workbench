@@ -5,9 +5,11 @@ import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
+import '../backups/backup_report_reader.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/local_run_registry.dart';
+import 'backups_http_routes.dart';
 import 'build_lock_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
 import 'deploy_http_routes.dart';
@@ -18,12 +20,14 @@ import 'password_auth_middleware.dart';
 import 'request_logging.dart';
 import 'server_config.dart';
 
-/// Shelf HTTP surface for the iOS client: projects, deploys, and local runs.
+/// Shelf HTTP surface for the iOS client: projects, deploys, local
+/// runs, and backups.
 class DeployHttpServer({
   required final ServerConfig config,
   required final DeployPipeline deployPipeline,
   required final LocalRunRegistry localRunRegistry,
   required final BuildLocks buildLocks,
+  required final BackupReportReader backupReportReader,
   required final DaemonRestartAfterQueue restartAfterQueue,
 }) {
   HttpServer? _httpServer;
@@ -42,6 +46,7 @@ class DeployHttpServer({
       deployPipeline: deployPipeline,
     ).mount(router);
     BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
+    BackupsHttpRoutes(backupReportReader: backupReportReader).mount(router);
 
     return Pipeline()
         .addMiddleware(quietRequestLog())

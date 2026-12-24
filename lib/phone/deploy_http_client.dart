@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../backups/backup_report.dart';
 import '../build/build_requester.dart';
 import '../server/server_endpoint.dart';
 import '../deploy/deploy_errors.dart';
@@ -340,6 +341,17 @@ class DeployServerClient({
     final runMaps = payload['runs'] as List<dynamic>? ?? const [];
     return runMaps.mapL(
       (runMap) => DeployRunRecord.fromJson(runMap as Map<String, dynamic>),
+    );
+  }
+
+  Future<BackupReport> fetchBackupReport() async {
+    final response = await _httpClient.get(
+      Uri.parse('$_baseUrl/backups'),
+      headers: _headers,
+    );
+    _throwIfFailed(response, 'Failed to load backups');
+    return BackupReport.fromJson(
+      jsonDecode(response.body) as Map<String, dynamic>,
     );
   }
 

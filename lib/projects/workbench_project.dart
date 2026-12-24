@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../deploy/deploy_platform.dart';
-import 'sync_database_backup.dart';
+import '../backups/sync_database_backup.dart';
 
 enum DeploySourceStatus({required final String? chipLabel}) {
   unevaluated(chipLabel: null),
@@ -32,6 +32,9 @@ class const WorkbenchProject({
 }) {
   bool get isDeployable => platforms.isNotEmpty;
 
+  /// False for a project with no database to back up.
+  bool get isBackupOverdue => syncDatabaseBackup?.isOverdue ?? false;
+
   bool supports(DeployPlatform platform) => platforms.contains(platform);
 
   DateTime? lastDeployedAtFor(DeployPlatform platform) =>
@@ -54,14 +57,6 @@ class const WorkbenchProject({
       lastDeployedAt: {...lastDeployedAt, platform: deployedAt},
       sourceStatus: {...sourceStatus, platform: DeploySourceStatus.unchanged},
     );
-  }
-
-  int compareByChangeThenName(WorkbenchProject other) {
-    final changeOrder = (hasChangedSources ? 0 : 1).compareTo(
-      other.hasChangedSources ? 0 : 1,
-    );
-    if (changeOrder != 0) return changeOrder;
-    return name.toLowerCase().compareTo(other.name.toLowerCase());
   }
 
   WorkbenchProject copyWith({

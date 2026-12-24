@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_sync/ethan_sync.dart' show LlmProxy;
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 import '../app_identity.dart';
+import '../commit/commit_all_dialog.dart';
+import '../commit/commit_message_writer.dart';
 import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
 import '../commit/uncommitted_changes_cache.dart';
@@ -366,6 +368,37 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
+  WorkbenchListAction get _commitAllAction {
+    final List<String> changedRepos = UncommittedChangesCache.instance
+        .changedReposAmong(_catalog.projects.map((project) => project.path));
+    return WorkbenchListAction(
+      icon: Icons.auto_awesome_rounded,
+      title: 'Commit all',
+      detail: switch (changedRepos.length) {
+        0 => 'all clean',
+        1 => '1 repo',
+        final int repoCount => '$repoCount repos',
+      },
+      accent: WorkbenchActionAccents.commit,
+      onActivated: changedRepos.isEmpty
+          ? null
+          : () => unawaited(_showCommitAllDialog(changedRepos)),
+    );
+  }
+
+  Future<void> _showCommitAllDialog(List<String> changedRepos) async {
+    final llmProxy = LlmProxy.fromEnv(appName: AppIdentity.syncAppName);
+    await CommitAllDialog.show(
+      context,
+      gitRoots: changedRepos,
+      messageWriter: CommitMessageWriter(llmProxy: llmProxy),
+    );
+    llmProxy.close();
+    await UncommittedChangesCache.instance.refreshAll(
+      _catalog.projects.map((project) => project.path),
+    );
+  }
+
   WorkbenchListAction get _flutterLineAgeAction => WorkbenchListAction(
     icon: Icons.bar_chart_rounded,
     title: 'Line age',
@@ -531,6 +564,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         ),
         actions: [
           _deployChangedAction,
+          if (widget.trigger.showLineAgeAnalysis) _commitAllAction,
           if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction,
         ],
       ),
@@ -547,12 +581,12 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   /// Repo groups need this Mac's checkouts; the phone lists projects flat.
-  List<ProjectListEntry> get _listEntries => widget.trigger.showLineAgeAnalysis
-      ? ProjectListEntry.groupedByRepo(
-          _catalog.projects,
-          gitRootOf: LineAgeAnalyzer.findGitRoot,
-        )
-      : _catalog.projects.mapL(SingleProjectEntry.new);
+  List<ProjectListEntry> get _listEntries => ProjectListEntry.alphabetical(
+    _catalog.projects,
+    gitRootOf: widget.trigger.showLineAgeAnalysis
+        ? LineAgeAnalyzer.findGitRoot
+        : (_) => null,
+  );
 
   Widget _repoGroup(RepoGroupEntry repoGroup) {
     return WorkbenchRepoGroup(

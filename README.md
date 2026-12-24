@@ -31,12 +31,18 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once idle; LaunchAgent brings it back |
 | DEPLOY / DEBUG RUN / SOURCE | The pinned headers over install targets, local run devices, and repository actions. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone lists deployable projects without SOURCE. |
-| project identity | The launcher icon leads the row. Its color lightly tints the project name. Backup age aligns at the end of the name line. |
+| project identity | The launcher icon leads the row. Its color lightly tints the project name. When the app's backup is overdue, the whole row is red and the end of the name line says `No backup in 2d`. |
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card stacks SOURCE under DEPLOY with RUN alongside. Every entry shares the measured widths. |
 | detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, and DEPLOY ages. RUN keeps full device names, then short labels, then icons. Queued and running deploys keep a visible status or estimate. |
 | side panel | The deploy queue, job log, and selected run share one panel. A queue alone stays compact and uses spare space beside the list. Job and run details can share the window with a full-detail list or open on their own screen. |
+| Commit all | The sparkle action beside Deploy (Mac only). Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not |
+| project order | Always alphabetical by the name shown, ignoring case, on the Mac and the phone. Deploys and source changes never move a row. A repo group sorts by its repo name, and its apps are alphabetical within it |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
-| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). Its age sits at the trailing edge of the project's name line |
+| backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). **Overdue** when the newest is more than 24 hours old or there is none |
+| round | One nightly run on the home server that backs up every sync app. The Mac copies its dumps hourly |
+| restore check | The home server's Sunday test: it restores each app's newest dump and compares it with the live database |
+| backup problem | Something wrong with the backups now: a stopped or failed round, an app left out of the last one, a dump that cannot be read, a failed or overdue restore check, or the Mac not reaching the home server for a day. The Backups tab leads with these and its badge counts them. One cause that affects every app counts once |
+| rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
 
 ### Screenshots
 

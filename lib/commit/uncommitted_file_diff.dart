@@ -4,11 +4,17 @@ import 'dart:typed_data';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum DiffLineKind({required final Color foreground}) {
-  context(foreground: EColors.mono),
-  insertion(foreground: EColors.success),
-  deletion(foreground: EColors.danger),
-  hunkHeader(foreground: EColors.textMuted),
+enum DiffLineKind({
+  required final Color foreground,
+
+  /// What git puts before the line in a unified diff. A hunk header's text
+  /// already holds its `@@`.
+  required final String patchPrefix,
+}) {
+  context(foreground: EColors.mono, patchPrefix: ' '),
+  insertion(foreground: EColors.success, patchPrefix: '+'),
+  deletion(foreground: EColors.danger, patchPrefix: '-'),
+  hunkHeader(foreground: EColors.textMuted, patchPrefix: ''),
 }
 
 class const UncommittedDiffLine({

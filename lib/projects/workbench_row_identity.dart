@@ -3,14 +3,13 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'project_app_icon_tile.dart';
-import 'sync_database_backup.dart';
+import '../backups/sync_database_backup.dart';
 import 'workbench_project.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_layout.dart';
 
-/// A project's name. The age of its database backup, when it has one,
-/// sits at the column's trailing edge so backup ages line up down the
-/// list. The app icon beside it belongs to the row's layout.
+/// A project's name, and at the column's trailing edge its database backup
+/// when that is overdue. The app icon beside it belongs to the row's layout.
 class const WorkbenchRowIdentity({required final WorkbenchProject project})
     extends StatelessWidget {
   /// Between the leading icon and the name, here and on a repo group's
@@ -26,7 +25,8 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
     height: 1.2,
   );
 
-  /// Room [project] needs: its app icon, the whole name, and its backup age.
+  /// Room [project] needs: its app icon, the whole name, and its
+  /// overdue backup.
   static double widthNeeded(
     WorkbenchProject project, {
     required TextScaler textScaler,
@@ -34,19 +34,23 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
       WorkbenchRowCell.heightFor(textScaler) * WorkbenchRowLayout.appIconCells +
       iconGap +
       project.name.laidOutWidth(nameStyle, textScaler: textScaler) +
-      (project.syncDatabaseBackup == null
-          ? 0
-          : leadGap + WorkbenchBackupAge.widthFor(textScaler));
+      (project.isBackupOverdue
+          ? leadGap +
+                WorkbenchOverdueBackup(
+                  syncDatabaseBackup: project.syncDatabaseBackup!,
+                ).widthNeeded(textScaler)
+          : 0);
 
   @override
   Widget build(BuildContext context) {
-    final SyncDatabaseBackup? syncDatabaseBackup = project.syncDatabaseBackup;
     return Row(
       children: [
         Expanded(child: _appName()),
-        if (syncDatabaseBackup != null) ...[
+        if (project.isBackupOverdue) ...[
           SizedBox(width: leadGap),
-          WorkbenchBackupAge(syncDatabaseBackup: syncDatabaseBackup),
+          WorkbenchOverdueBackup(
+            syncDatabaseBackup: project.syncDatabaseBackup!,
+          ),
         ],
       ],
     );
@@ -68,65 +72,40 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
   }
 }
 
-/// Database glyph, then how long ago the newest backup on this Mac was
-/// made (`9h`): muted while recent, warning-toned when old or missing.
-class const WorkbenchBackupAge({
+/// Why a row is red: `No backup in 2d`, or `No backup` when this Mac has none.
+class const WorkbenchOverdueBackup({
   required final SyncDatabaseBackup syncDatabaseBackup,
 }) extends StatelessWidget {
-  static double get _iconSize => ELayout.typeSize(11);
+  static double get _iconSize => ELayout.typeSize(12);
   static double get _iconGap => ELayout.typeSize(3);
 
-  static TextStyle get _ageStyle =>
-      EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
+  static TextStyle get _captionStyle =>
+      EText.label.small.copyWith(color: EColors.danger, height: 1.15);
 
-  /// Every age takes this width, right-aligned, so ages line up down the
-  /// list whatever their unit.
-  static double widthFor(TextScaler textScaler) {
-    final DateTime now = DateTime.now();
-    final double widestAge = [
-      _noBackupCaption,
-      for (final Duration age in const [
-        Duration.zero,
-        Duration(minutes: 59),
-        Duration(hours: 23),
-        Duration(days: 6),
-        Duration(days: 29),
-        Duration(days: 364),
-        Duration(days: 3650),
-      ])
-        now.subtract(age).relativeTimeShort(),
-    ].widestLaidOutWidth(_ageStyle, textScaler: textScaler);
-    return (_iconSize + _iconGap + widestAge).ceilToDouble();
+  double widthNeeded(TextScaler textScaler) =>
+      (_iconSize +
+              _iconGap +
+              _caption.laidOutWidth(_captionStyle, textScaler: textScaler))
+          .ceilToDouble();
+
+  String get _caption {
+    final DateTime? lastBackupAt = syncDatabaseBackup.lastBackupAt;
+    return lastBackupAt == null
+        ? 'No backup'
+        : 'No backup in ${lastBackupAt.relativeTimeShort()}';
   }
-
-  static const _noBackupCaption = 'none';
 
   @override
   Widget build(BuildContext context) {
-    final Color ageColor = syncDatabaseBackup.needsAttention
-        ? EColors.warning
-        : EColors.textMuted;
     return Tooltip(
       message: _backupTooltip(),
-      child: SizedBox(
-        width: widthFor(MediaQuery.textScalerOf(context)),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Icon(
-              Icons.storage_rounded,
-              size: _iconSize,
-              color: ageColor.withValues(alpha: 0.8),
-            ),
-            SizedBox(width: _iconGap),
-            Text(
-              syncDatabaseBackup.lastBackupAt?.relativeTimeShort() ??
-                  _noBackupCaption,
-              maxLines: 1,
-              style: _ageStyle.copyWith(color: ageColor),
-            ),
-          ],
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.error_rounded, size: _iconSize, color: EColors.danger),
+          SizedBox(width: _iconGap),
+          Text(_caption, maxLines: 1, style: _captionStyle),
+        ],
       ),
     );
   }

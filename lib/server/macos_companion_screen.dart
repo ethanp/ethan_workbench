@@ -8,7 +8,7 @@ import '../deploy/deploy_history_screen.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
-import '../projects/backups_screen.dart';
+import '../backups/backups_screen.dart';
 import '../projects/projects_screen.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
@@ -42,6 +42,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   bool _busy = false;
   int _tabIndex = 0;
   int _failuresInLatestBatch = 0;
+  int _backupProblems = 0;
   int _ledgerGeneration = 0;
 
   bool get _usingDaemon => _daemonSession != null;
@@ -219,7 +220,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             onLatestBatchFailuresChanged: (failures) =>
                 setState(() => _failuresInLatestBatch = failures),
           ),
-          BackupsScreen(trigger: _deployTrigger),
+          BackupsScreen(
+            trigger: _deployTrigger,
+            onProblemCountChanged: (problems) =>
+                setState(() => _backupProblems = problems),
+          ),
           _serverTab(),
         ],
       ),
@@ -234,7 +239,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               label: 'History',
               alertCount: _failuresInLatestBatch,
             ),
-            const ESegment(icon: Icons.storage_rounded, label: 'Backups'),
+            ESegment(
+              icon: Icons.storage_rounded,
+              label: 'Backups',
+              alertCount: _backupProblems,
+            ),
             const ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],
         ),

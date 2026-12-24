@@ -1,3 +1,4 @@
+import '../backups/backup_report.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import 'deploy.dart';
@@ -21,6 +22,7 @@ class const DeployTrigger({
   required final Future<DeployJob> Function(String jobId) fetchJob,
   required final Future<DeployJob?> Function() fetchActiveJob,
   required final Future<List<DeployRunRecord>> Function() listDeployHistory,
+  required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<DeployQueue> Function() fetchDeployQueue,
   required final Future<void> Function(String jobId) cancelQueuedDeploy,
   required final Future<void> Function() cancelOngoingDeploy,

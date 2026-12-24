@@ -49,7 +49,7 @@ class ProjectsCatalog({
           )
         else
           project,
-    ]..sort((left, right) => left.compareByChangeThenName(right));
+    ];
     onCatalogChanged?.call();
   }
 

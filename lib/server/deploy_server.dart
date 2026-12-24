@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:shelf/shelf.dart';
 
 import 'daemon_restart_after_queue.dart';
+import '../backups/backup_report.dart';
+import '../backups/backup_report_reader.dart';
+import '../backups/mac_backups_folder.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
@@ -43,12 +46,17 @@ class DeployServer({
       deployPipeline: _deployPipeline,
       localRunRegistry: _localRunRegistry,
       buildLocks: _buildLocks,
+      backupReportReader: _backupReportReader,
       restartAfterQueue: restartAfterQueue,
     );
   }
 
   final ServerConfig _config = config ?? ServerConfig();
   final BuildLocks _buildLocks = BuildLocks();
+  late final _backupReportReader = BackupReportReader(
+    flutterRoots: _config.flutterRoots,
+    macBackupsFolder: MacBackupsFolder.ofThisMac,
+  );
   DaemonRestartAfterQueue? _restartAfterQueue;
   late final DeployPipeline _deployPipeline;
   late final DeployHttpServer _httpServer;
@@ -79,6 +87,7 @@ class DeployServer({
       return job;
     },
     listDeployHistory: listDeployHistory,
+    fetchBackupReport: fetchBackupReport,
     fetchDeployQueue: fetchDeployQueue,
     cancelQueuedDeploy: cancelQueuedDeploy,
     cancelOngoingDeploy: cancelOngoingDeploy,
@@ -109,6 +118,8 @@ class DeployServer({
 
   Future<List<DeployRunRecord>> listDeployHistory() =>
       _deployPipeline.listRecentRuns();
+
+  Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 
   Future<DeployQueue> fetchDeployQueue() async => DeployQueue(
     waiting: waitingQueue,

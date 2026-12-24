@@ -79,6 +79,20 @@ DEPLOY_RB=$deployRbPath
       projects.any((project) => project['projectId'] == 'sample_app'),
       isTrue,
     );
+
+    // The fixture root has no sync apps.
+    final backupsResponse = await handler(
+      Request(
+        'GET',
+        Uri.parse('http://localhost/backups'),
+        headers: {'Authorization': 'Bearer test-password'},
+      ),
+    );
+    expect(backupsResponse.statusCode, 200);
+    expect(
+      (jsonDecode(await backupsResponse.readAsString()) as Map)['apps'],
+      isEmpty,
+    );
   });
 
   test('deploy server fails closed when SERVER_PASSWORD is empty', () async {

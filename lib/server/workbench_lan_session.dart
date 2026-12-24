@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../backups/backup_report.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
@@ -55,6 +56,7 @@ class WorkbenchLanSession({
       fetchJob: fetchJob,
       fetchActiveJob: fetchActiveJob,
       listDeployHistory: listDeployHistory,
+      fetchBackupReport: fetchBackupReport,
       fetchDeployQueue: fetchDeployQueue,
       cancelQueuedDeploy: cancelQueuedDeploy,
       cancelOngoingDeploy: cancelOngoingDeploy,
@@ -101,6 +103,9 @@ class WorkbenchLanSession({
 
   Future<List<DeployRunRecord>> listDeployHistory() =>
       deployServerClient.listDeployHistory();
+
+  Future<BackupReport> fetchBackupReport() =>
+      deployServerClient.fetchBackupReport();
 
   Future<DeployQueue> fetchDeployQueue() =>
       deployServerClient.fetchDeployQueue();

@@ -59,8 +59,8 @@ class const WorkbenchRowColumns({
 
   bool get _hasRunColumn => canRunLocally && platforms.isNotEmpty;
 
-  /// The widest name line any entry needs: an app's icon, name and backup
-  /// age, an app inside a repo group indented under it, or the group's own
+  /// The widest name line any entry needs: an app's icon, name and
+  /// overdue backup, an app inside a repo group indented under it, or the group's own
   /// header.
   double _identityMinWidth(TextScaler textScaler) {
     double widest = WorkbenchColumnHeaders.projectLabelWidth(textScaler);

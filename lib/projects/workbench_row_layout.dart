@@ -120,6 +120,8 @@ class const WorkbenchRowLayout({
   /// The panel's outline around the rows.
   static const panelBorderWidth = 1.0;
 
+  static double get panelRadius => ELayout.typeSize(10);
+
   /// Everything across the list that is not a row's content.
   static double listChromeWidth({required bool compact}) =>
       (listPadH(compact: compact) + panelBorderWidth + rowPadH) * 2;

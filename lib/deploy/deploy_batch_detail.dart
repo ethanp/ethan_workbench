@@ -5,6 +5,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
+import '../ui/failure_card.dart';
+import '../ui/verdict_header.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'deploy_batch.dart';
 import 'deploy_failure.dart';
@@ -35,7 +37,12 @@ class const DeployBatchDetail({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _verdict(),
+        VerdictHeader(
+          icon: batch.outcome.icon,
+          tone: batch.outcome.statusTone,
+          verdict: batch.verdict,
+          caption: _whenCaption,
+        ),
         for (final failedRun in batch.failedRuns) ...[
           ELayout.vSpace.sm,
           _failureCard(failedRun),
@@ -43,42 +50,6 @@ class const DeployBatchDetail({
         ELayout.vSpace.md,
         _tableHeader(),
         for (final appName in batch.appNames) _appRow(appName),
-      ],
-    );
-  }
-
-  Widget _verdict() {
-    final EStatusTone tone = batch.outcome.statusTone;
-    final double markSize = ELayout.typeSize(36);
-    return Row(
-      children: [
-        Container(
-          width: markSize,
-          height: markSize,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: tone.background,
-            border: Border.all(color: tone.foreground.withValues(alpha: 0.38)),
-          ),
-          child: Icon(
-            batch.outcome.icon,
-            size: markSize * 0.55,
-            color: tone.foreground,
-          ),
-        ),
-        ELayout.hSpace.md,
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                batch.verdict,
-                style: EText.headline.medium.copyWith(height: 1.15),
-              ),
-              Text(_whenCaption, style: EText.caption),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -102,77 +73,19 @@ class const DeployBatchDetail({
   }
 
   Widget _failureCard(DeployRunRecord run) {
-    return Material(
-      color: EColors.dangerSoft,
-      shape: RoundedRectangleBorder(
-        borderRadius: ELayout.borderRadiusSm,
-        side: BorderSide(color: EColors.danger.withValues(alpha: 0.5)),
+    final bool deployedAgain = isDeployedAgainSince(run);
+    return FailureCard(
+      icon: ProjectAppIconTile(
+        iconPngBytes: iconsByProjectId[run.projectId],
+        size: ELayout.typeSize(26),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onRunSelected(run),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              ProjectAppIconTile(
-                iconPngBytes: iconsByProjectId[run.projectId],
-                size: ELayout.typeSize(26),
-              ),
-              ELayout.hSpace.sm,
-              Expanded(child: _whatFailedAndWhy(run)),
-              if (!isDeployedAgainSince(run)) ...[
-                ELayout.hSpace.sm,
-                _deployAgainButton(run),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _whatFailedAndWhy(DeployRunRecord run) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text.rich(
-          TextSpan(
-            style: EText.body.small.copyWith(height: 1.3),
-            children: [
-              TextSpan(
-                text: run.appName,
-                style: const TextStyle(
-                  fontWeight: EText.emphasisWeight,
-                  color: EColors.textPrimary,
-                ),
-              ),
-              TextSpan(text: ' ${run.platform.deployTargetLabel} '),
-              TextSpan(
-                // Wraps as a unit, never between "Install" and "failed".
-                text: (run.failure?.step.failedLabel ?? run.outcome.label)
-                    .replaceAll(' ', '\u00A0'),
-                style: const TextStyle(
-                  fontWeight: EText.emphasisWeight,
-                  color: EColors.danger,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (run.failure != null)
-          Text(
-            run.failure!.reason,
-            style: EText.caption.copyWith(height: 1.3),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-          ),
-        if (isDeployedAgainSince(run))
-          Text(
-            'Deployed again since',
-            style: EText.caption.muted.copyWith(height: 1.3),
-          ),
-      ],
+      appName: run.appName,
+      qualifier: run.platform.deployTargetLabel,
+      whatFailed: run.failure?.step.failedLabel ?? run.outcome.label,
+      why: run.failure?.reason,
+      note: deployedAgain ? 'Deployed again since' : null,
+      action: deployedAgain ? null : _deployAgainButton(run),
+      onSelected: () => onRunSelected(run),
     );
   }
 

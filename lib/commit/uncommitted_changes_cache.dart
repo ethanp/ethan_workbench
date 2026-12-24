@@ -46,6 +46,24 @@ class UncommittedChangesCache._() extends ChangeNotifier {
   UncommittedChangeCounts? countsForFolder(String folderPath) =>
       _countsByFolder[path.normalize(folderPath)];
 
+  /// Git roots with uncommitted changes among the repos holding
+  /// [folderPaths], each once, by name.
+  List<String> changedReposAmong(Iterable<String> folderPaths) {
+    final Set<String> gitRoots = folderPaths
+        .map(LineAgeAnalyzer.findGitRoot)
+        .nonNulls
+        .map(path.normalize)
+        .toSet();
+    return gitRoots.whereL(
+      (gitRoot) => !(_countsByFolder[gitRoot]?.isClean ?? true),
+    )..sort(
+      (left, right) => path
+          .basename(left)
+          .toLowerCase()
+          .compareTo(path.basename(right).toLowerCase()),
+    );
+  }
+
   /// Recounts the repo holding [folderPath] and every folder of that repo
   /// already in the cache, since a commit there changes them all.
   Future<void> refreshRepoOf(String folderPath) async {

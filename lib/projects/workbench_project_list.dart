@@ -29,8 +29,6 @@ class const WorkbenchProjectList({
 
   static Color get _hairlineColor => EColors.border.withValues(alpha: 0.7);
 
-  static double get _panelRadius => ELayout.typeSize(10);
-
   @override
   Widget build(BuildContext context) {
     final bool compact = EWidthClass.of(context).isCompact;
@@ -67,7 +65,9 @@ class const WorkbenchProjectList({
   }
 
   Widget _panel() {
-    final BorderRadius panelRadius = BorderRadius.circular(_panelRadius);
+    final BorderRadius panelRadius = BorderRadius.circular(
+      WorkbenchRowLayout.panelRadius,
+    );
     return DecoratedSliver(
       decoration: BoxDecoration(
         color: _panelColor,

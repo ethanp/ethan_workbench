@@ -4,7 +4,7 @@ import 'package:path/path.dart' as path;
 
 import '../deploy/deploy_platform.dart';
 import 'project_app_icon.dart';
-import 'sync_database_backup.dart';
+import '../backups/mac_backups_folder.dart';
 import 'workbench_project.dart';
 
 /// Discovers pubspec projects under configured Flutter roots, plus the
@@ -12,8 +12,7 @@ import 'workbench_project.dart';
 class const ProjectCatalog({
   required final List<String> flutterRoots,
 
-  /// Where the pull app copies database dumps; see [SyncDatabaseBackup].
-  required final String macBackupsRoot,
+  required final MacBackupsFolder macBackupsFolder,
 }) {
   static const _skipDirectoryNames = {
     '.',
@@ -97,10 +96,12 @@ class const ProjectCatalog({
               platforms: platforms,
             ),
             iconPngBytes: await ProjectAppIcon.loadPngBytes(absolutePath),
-            syncDatabaseBackup: await SyncDatabaseBackup.findForProject(
-              projectId: projectId,
+            // Every project under a sync app's folder shares its database, so
+            // `viant/apps/viant_ios` and `viant/apps/viant_macos` both show
+            // `viant`.
+            syncDatabaseBackup: await macBackupsFolder.backupOfSyncApp(
+              projectId.split('/').first,
               flutterRoot: flutterRoot,
-              macBackupsRoot: macBackupsRoot,
             ),
           ),
         );

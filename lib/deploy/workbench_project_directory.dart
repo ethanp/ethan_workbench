@@ -1,7 +1,7 @@
 import '../projects/deploy_source_hasher.dart';
 import '../projects/project_scanner.dart';
 import '../projects/source_changes_progress.dart';
-import '../projects/sync_database_backup.dart';
+import '../backups/mac_backups_folder.dart';
 import '../projects/workbench_project.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_platform.dart';
@@ -20,7 +20,7 @@ class WorkbenchProjectDirectory({
   Future<List<WorkbenchProject>> listProjects() async {
     final projects = await ProjectCatalog(
       flutterRoots: flutterRoots,
-      macBackupsRoot: SyncDatabaseBackup.pulledDumpsRoot,
+      macBackupsFolder: MacBackupsFolder.ofThisMac,
     ).listProjects();
     return _enrichWithLedger(projects);
   }
@@ -68,9 +68,6 @@ class WorkbenchProjectDirectory({
         ),
       );
     }
-    evaluatedProjects.sort(
-      (left, right) => left.compareByChangeThenName(right),
-    );
     return evaluatedProjects;
   }
 

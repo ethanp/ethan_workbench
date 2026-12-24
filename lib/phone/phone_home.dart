@@ -7,7 +7,7 @@ import '../deploy/deploy_history_screen.dart';
 import '../deploy/deploy_queue_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../projects/active_deploy_watch.dart';
-import '../projects/backups_screen.dart';
+import '../backups/backups_screen.dart';
 import '../projects/projects_screen.dart';
 import 'phone_session.dart';
 import 'server_sign_in_screen.dart';
@@ -25,6 +25,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
   bool _loading = true;
   int _tabIndex = 0;
   int _failuresInLatestBatch = 0;
+  int _backupProblems = 0;
 
   /// Live deploy queue, shared by the Queue tab and its tab-bar count. Exists
   /// only while signed in.
@@ -101,7 +102,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
             onLatestBatchFailuresChanged: (failures) =>
                 setState(() => _failuresInLatestBatch = failures),
           ),
-          BackupsScreen(trigger: trigger),
+          BackupsScreen(
+            trigger: trigger,
+            onProblemCountChanged: (problems) =>
+                setState(() => _backupProblems = problems),
+          ),
         ],
       ),
       bottomNavigationBar: ETabBar(
@@ -125,7 +130,14 @@ class _PhoneHomeState() extends State<PhoneHome> {
               meaning: ETabBadgeMeaning.needsAttention,
             ),
           ),
-          const ETab(icon: Icons.storage_rounded, label: 'Backups'),
+          ETab(
+            icon: Icons.storage_rounded,
+            label: 'Backups',
+            badge: ETabBadge(
+              count: _backupProblems,
+              meaning: ETabBadgeMeaning.needsAttention,
+            ),
+          ),
         ],
       ),
     );

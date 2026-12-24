@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
@@ -20,7 +21,7 @@ import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
-import 'package:workbench/projects/sync_database_backup.dart';
+import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/run/flutter_run_device.dart';
 import 'package:workbench/run/flutter_run_exception.dart';
@@ -391,6 +392,7 @@ DeployTrigger sampleDeployTrigger(
   DeployJob? activeJob,
   List<DeployRunRecord> deployHistory = const [],
   DeployQueue deployQueue = const DeployQueue(),
+  BackupReport backupReport = const BackupReport(apps: []),
   Future<DeployJob> Function({
     required String projectId,
     required Deploy deploy,
@@ -415,6 +417,7 @@ DeployTrigger sampleDeployTrigger(
     },
     fetchActiveJob: () async => activeJob,
     listDeployHistory: () async => deployHistory,
+    fetchBackupReport: () async => backupReport,
     fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

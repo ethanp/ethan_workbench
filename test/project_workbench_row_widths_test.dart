@@ -10,7 +10,7 @@ import 'package:workbench/projects/workbench_row_layout.dart';
 import 'package:workbench/projects/workbench_row_columns.dart';
 import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:workbench/projects/project_list_entry.dart';
-import 'package:workbench/projects/sync_database_backup.dart';
+import 'package:workbench/backups/sync_database_backup.dart';
 
 import 'support/workbench_test_list.dart';
 
@@ -154,93 +154,108 @@ void main() {
     expect(levelsTested.length, greaterThan(1));
   }
 
-  testWidgets(
-    'deploy, run, backup age and change counts keep the same cell bounds',
-    (tester) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      for (final width in [1500.0, 700.0, 430.0, 320.0]) {
-        await tester.binding.setSurfaceSize(Size(width, 900));
-        List<Rect>? idle;
-        for (final active in [false, true, false]) {
-          final project = WorkbenchProject(
-            projectId: changedBoth.projectId,
-            path: changedBoth.path,
-            name: changedBoth.name,
-            platforms: changedBoth.platforms,
-            sourceStatus: changedBoth.sourceStatus,
-            lastDeployedAt: {
-              DeployPlatform.ios: DateTime.now().subtract(
-                active ? const Duration(days: 330) : const Duration(hours: 2),
-              ),
-            },
-            syncDatabaseBackup: SyncDatabaseBackup(
-              databaseName: 'workbench',
-              lastBackupAt: DateTime.now().subtract(
-                active ? const Duration(days: 20) : const Duration(hours: 2),
-              ),
+  testWidgets('deploy, run and change counts keep the same cell bounds', (
+    tester,
+  ) async {
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final width in [1500.0, 700.0, 430.0, 320.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      List<Rect>? idle;
+      for (final active in [false, true, false]) {
+        final project = WorkbenchProject(
+          projectId: changedBoth.projectId,
+          path: changedBoth.path,
+          name: changedBoth.name,
+          platforms: changedBoth.platforms,
+          sourceStatus: changedBoth.sourceStatus,
+          lastDeployedAt: {
+            DeployPlatform.ios: DateTime.now().subtract(
+              active ? const Duration(days: 330) : const Duration(hours: 2),
             ),
-          );
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: ETheme.material3Dark,
-              home: Scaffold(
-                body: WorkbenchTestList(
-                  entries: [
-                    SingleProjectEntry(project),
-                    SingleProjectEntry(iosOnlyChanged),
-                  ],
-                  children: [
-                    row(
-                      project,
-                      counts: active
-                          ? const UncommittedChangeCounts(
-                              added: 888800000,
-                              removed: 888800000,
-                              isClean: false,
-                            )
-                          : UncommittedChangeCounts.clean,
-                      runStateFor: (_) => active
-                          ? const LocalRunState(
-                              status: LocalRunStatus.running,
-                              log: '',
-                              readyForKeyCommands: true,
-                            )
-                          : LocalRunState.idle,
-                      ongoingDeploy: active
-                          ? deployJob(
-                              DeployPlatform.ios,
-                              DeployJobStatus.running,
-                              projectId: project.projectId,
-                            )
-                          : null,
-                      ongoingDeployRemaining: const Duration(
-                        hours: 1,
-                        minutes: 58,
-                      ),
+          },
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ETheme.material3Dark,
+            home: Scaffold(
+              body: WorkbenchTestList(
+                entries: [
+                  SingleProjectEntry(project),
+                  SingleProjectEntry(iosOnlyChanged),
+                ],
+                children: [
+                  row(
+                    project,
+                    counts: active
+                        ? const UncommittedChangeCounts(
+                            added: 888800000,
+                            removed: 888800000,
+                            isClean: false,
+                          )
+                        : UncommittedChangeCounts.clean,
+                    runStateFor: (_) => active
+                        ? const LocalRunState(
+                            status: LocalRunStatus.running,
+                            log: '',
+                            readyForKeyCommands: true,
+                          )
+                        : LocalRunState.idle,
+                    ongoingDeploy: active
+                        ? deployJob(
+                            DeployPlatform.ios,
+                            DeployJobStatus.running,
+                            projectId: project.projectId,
+                          )
+                        : null,
+                    ongoingDeployRemaining: const Duration(
+                      hours: 1,
+                      minutes: 58,
                     ),
-                    row(iosOnlyChanged),
-                  ],
-                ),
+                  ),
+                  row(iosOnlyChanged),
+                ],
               ),
             ),
-          );
-          final bounds = [
-            for (final box in tester.renderObjectList<RenderBox>(
-              find.byType(WorkbenchRowCell),
-            ))
-              box.localToGlobal(Offset.zero) & box.size,
-          ];
-          idle ??= bounds;
-          expect(bounds, idle);
-          expect(
-            find.byTooltip('Stop run'),
-            active ? findsWidgets : findsNothing,
-          );
-          expect(tester.takeException(), isNull);
-        }
+          ),
+        );
+        final bounds = [
+          for (final box in tester.renderObjectList<RenderBox>(
+            find.byType(WorkbenchRowCell),
+          ))
+            box.localToGlobal(Offset.zero) & box.size,
+        ];
+        idle ??= bounds;
+        expect(bounds, idle);
+        expect(
+          find.byTooltip('Stop run'),
+          active ? findsWidgets : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
       }
-    },
-  );
+    }
+  });
+
+  testWidgets('an overdue backup is never cut off beside a long name', (
+    tester,
+  ) async {
+    await expectNoRowTextTruncatesAtAnyLevel(tester, [
+      for (final Duration? backupAgo in const [Duration(days: 330), null])
+        row(
+          WorkbenchProject(
+            projectId: 'long',
+            name: 'a_project_with_a_long_name',
+            path: '/tmp/long',
+            platforms: const {DeployPlatform.ios},
+            syncDatabaseBackup: SyncDatabaseBackup(
+              databaseName: 'long',
+              lastBackupAt: backupAgo == null
+                  ? null
+                  : DateTime.now().subtract(backupAgo),
+            ),
+          ),
+        ),
+    ]);
+  });
 
   testWidgets('no row text truncates at any level of detail', (tester) async {
     await expectNoRowTextTruncatesAtAnyLevel(tester, [

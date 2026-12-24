@@ -1,3 +1,4 @@
+import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
@@ -27,6 +28,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       fetchJob: (jobId) async => throw UnimplementedError(),
       fetchActiveJob: () async => null,
       listDeployHistory: () async => const <DeployRunRecord>[],
+      fetchBackupReport: () async => const BackupReport(apps: []),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},
       cancelOngoingDeploy: () async {},

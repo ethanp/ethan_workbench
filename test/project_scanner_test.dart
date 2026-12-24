@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'package:workbench/backups/mac_backups_folder.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_scanner.dart';
 import 'package:workbench/projects/workbench_project.dart';
@@ -61,7 +62,9 @@ void main() {
 
     final projects = await ProjectCatalog(
       flutterRoots: [flutterRoot.path],
-      macBackupsRoot: path.join(workspace.path, 'no_backups'),
+      macBackupsFolder: MacBackupsFolder(
+        path.join(workspace.path, 'no_backups'),
+      ),
     ).listProjects();
 
     expect(projects.map((project) => project.projectId), [
@@ -95,7 +98,9 @@ void main() {
 
     final projects = await ProjectCatalog(
       flutterRoots: [flutterRoot.path],
-      macBackupsRoot: path.join(flutterRoot.path, 'no_backups'),
+      macBackupsFolder: MacBackupsFolder(
+        path.join(flutterRoot.path, 'no_backups'),
+      ),
     ).listProjects();
 
     expect(projects.map((project) => project.projectId), [
@@ -128,7 +133,9 @@ void main() {
 
     final projects = await ProjectCatalog(
       flutterRoots: [flutterRoot.path],
-      macBackupsRoot: path.join(flutterRoot.path, 'no_backups'),
+      macBackupsFolder: MacBackupsFolder(
+        path.join(flutterRoot.path, 'no_backups'),
+      ),
     ).listProjects();
 
     expect(projects.map((project) => project.projectId), ['ethan_ui']);
@@ -180,7 +187,7 @@ void main() {
 
     final projects = await ProjectCatalog(
       flutterRoots: [flutterRoot.path],
-      macBackupsRoot: macBackupsRoot,
+      macBackupsFolder: MacBackupsFolder(macBackupsRoot),
     ).listProjects();
     WorkbenchProject projectWithId(String projectId) =>
         projects.singleWhere((project) => project.projectId == projectId);
@@ -195,12 +202,11 @@ void main() {
       DateTime(2026, 11, 15, 3),
     );
     expect(projectWithId('workouts').syncDatabaseBackup?.lastBackupAt, isNull);
-    expect(projectWithId('workouts').syncDatabaseBackup?.isStale, isTrue);
+    expect(projectWithId('workouts').syncDatabaseBackup?.isOverdue, isTrue);
     final viantBackup = projectWithId('viant/apps/viant_ios')
         .syncDatabaseBackup!;
     expect(viantBackup.dumpRunProblems, ['viant: dump failed']);
     expect(viantBackup.restoreCheck?.outcome, 'restore failed');
-    expect(viantBackup.hasProblem, isTrue);
     expect(
       projectWithId('workouts').syncDatabaseBackup?.dumpRunProblems,
       isEmpty,

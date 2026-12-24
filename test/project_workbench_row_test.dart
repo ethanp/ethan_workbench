@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/project_list_entry.dart';
@@ -200,6 +201,86 @@ void main() {
         expect(tester.getCenter(run).dy, tester.getCenter(deploy).dy);
         expect(tester.widget<WorkbenchRowCell>(deploy).title, isNull);
       }
+    },
+  );
+
+  Future<void> pumpBackedUp(
+    WidgetTester tester,
+    SyncDatabaseBackup? syncDatabaseBackup,
+  ) async {
+    final project = WorkbenchProject(
+      projectId: 'health',
+      name: 'health',
+      path: '/tmp/health',
+      platforms: const {DeployPlatform.ios},
+      syncDatabaseBackup: syncDatabaseBackup,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        home: Scaffold(
+          body: WorkbenchTestList(
+            entries: [SingleProjectEntry(project)],
+            children: [row(project)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  }
+
+  final redRow = find.byWidgetPredicate(
+    (widget) =>
+        widget is DecoratedBox &&
+        widget.decoration is BoxDecoration &&
+        (widget.decoration as BoxDecoration).color == EColors.dangerSoft,
+  );
+
+  SyncDatabaseBackup backedUp(Duration ago) => SyncDatabaseBackup(
+    databaseName: 'health',
+    lastBackupAt: DateTime.now().subtract(ago),
+  );
+
+  testWidgets(
+    'a row is red with a reason when the newest is over 24 hours old',
+    (tester) async {
+      await pumpBackedUp(
+        tester,
+        backedUp(const Duration(hours: 24, minutes: 1)),
+      );
+      expect(redRow, findsOneWidget);
+      expect(find.text('No backup in 1d'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a row is red with a reason when there is none', (tester) async {
+    await pumpBackedUp(
+      tester,
+      const SyncDatabaseBackup(databaseName: 'health'),
+    );
+    expect(redRow, findsOneWidget);
+    expect(find.text('No backup'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a row shows nothing about backups when backed up within 24 hours',
+    (tester) async {
+      await pumpBackedUp(
+        tester,
+        backedUp(const Duration(hours: 23, minutes: 59)),
+      );
+      expect(redRow, findsNothing);
+      expect(find.textContaining('backup'), findsNothing);
+      expect(find.textContaining('23h'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a row shows nothing about backups when the project has no database',
+    (tester) async {
+      await pumpBackedUp(tester, null);
+      expect(redRow, findsNothing);
+      expect(find.textContaining('backup'), findsNothing);
     },
   );
 }

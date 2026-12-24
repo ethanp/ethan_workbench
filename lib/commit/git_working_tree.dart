@@ -66,6 +66,10 @@ class GitWorkingTree.at(final String gitRoot) {
     return files;
   }
 
+  /// Newest first; empty before the repo's first commit.
+  Future<List<String>> recentCommitSubjects() async => const LineSplitter()
+      .convert(await _stdoutAllowFail(['log', '-8', '--pretty=%s']));
+
   Future<bool> get hasPushRemote async => await pushRemoteName != null;
 
   Future<String?> get pushRemoteName async {
@@ -86,6 +90,10 @@ class GitWorkingTree.at(final String gitRoot) {
     final trimmed = message.trim();
     if (trimmed.isEmpty) {
       throw const GitWorkingTreeFailed('Write a commit message.');
+    }
+    // Staging a conflicted file marks it resolved, conflict markers and all.
+    if ((await _stdout(['ls-files', '--unmerged'])).isNotEmpty) {
+      throw const GitWorkingTreeFailed('Resolve the merge conflicts first.');
     }
     onNotice(GitCommitNotice.info('Staging working tree'));
     await _stdout(['add', '.']);

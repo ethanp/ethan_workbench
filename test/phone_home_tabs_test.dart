@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/backups/backup_report.dart';
+import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -47,6 +49,7 @@ void main() {
     DeployJob? ongoing,
     DeployQueue queue = const DeployQueue(waiting: []),
     List<DeployRunRecord> history = const [],
+    BackupReport backupReport = const BackupReport(apps: []),
   }) async {
     EScreenFixture.ethansIphone.apply(tester);
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
@@ -61,6 +64,7 @@ void main() {
         'runs': [for (final run in history) run.toJson()],
       },
       '/runs': {'runs': <Object>[]},
+      '/backups': backupReport.toJson(),
     };
     final session = PhoneSession(
       serverClient: DeployServerClient(
@@ -129,6 +133,28 @@ void main() {
         );
       }
     }
+    await closePhoneHome(tester);
+  });
+
+  testWidgets('the Backups tab counts backup problems', (tester) async {
+    await openPhoneHome(
+      tester,
+      backupReport: const BackupReport(
+        apps: [
+          AppBackup(
+            database: SyncDatabaseBackup(databaseName: 'books'),
+            tables: [],
+          ),
+        ],
+      ),
+    );
+    expect(badgeColor(tester, '1'), EColors.danger);
+    await tester.tap(inTabBar(find.text('Backups')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      find.text('No\u00A0backups\u00A0on\u00A0the\u00A0Mac'),
+      findsOneWidget,
+    );
     await closePhoneHome(tester);
   });
 

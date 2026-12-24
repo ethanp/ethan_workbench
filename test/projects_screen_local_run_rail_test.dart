@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:workbench/projects/project_workbench_row.dart';
@@ -482,6 +483,7 @@ DeployTrigger _trigger(
     fetchActiveJob: () async => liveDeploy?.activeJob ?? activeJob,
     jobUpdates: liveDeploy?.updates.stream,
     listDeployHistory: () async => const <DeployRunRecord>[],
+    fetchBackupReport: () async => const BackupReport(apps: []),
     fetchDeployQueue: () async => const DeployQueue(),
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

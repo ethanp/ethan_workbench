@@ -1,3 +1,4 @@
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_job.dart';
@@ -15,7 +16,8 @@ import 'workbench_row_source_column.dart';
 
 /// One project in the project list: its name line, then its DEPLOY, RUN
 /// and SOURCE cells in the list's [WorkbenchRowLayout]. A project with no
-/// platforms (a package) has no DEPLOY or RUN cells.
+/// platforms (a package) has no DEPLOY or RUN cells. The whole row is red
+/// while the project's backup is overdue.
 class const ProjectWorkbenchRow({
   super.key,
   required final WorkbenchProject project,
@@ -75,7 +77,22 @@ class const ProjectWorkbenchRow({
         if (source != null) WorkbenchColumn.source: source!.cells(layout),
       },
     );
-    if (guide == null) return row;
-    return WorkbenchRepoGroupGuideLine(guide: guide, row: row);
+    final Widget rowOnGuide = guide == null
+        ? row
+        : WorkbenchRepoGroupGuideLine(guide: guide, row: row);
+    if (!project.isBackupOverdue) return rowOnGuide;
+    return _redForOverdueBackup(rowOnGuide);
   }
+
+  /// Rounded like the inside of the list's panel, so the last row's red
+  /// stays within the panel's corners.
+  Widget _redForOverdueBackup(Widget row) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: EColors.dangerSoft,
+      borderRadius: BorderRadius.circular(
+        WorkbenchRowLayout.panelRadius - WorkbenchRowLayout.panelBorderWidth,
+      ),
+    ),
+    child: row,
+  );
 }
