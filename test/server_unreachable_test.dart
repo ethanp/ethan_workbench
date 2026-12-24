@@ -60,16 +60,16 @@ void main() {
         _clientFailingWith(_hostLookupFailure).listProjects(),
         throwsA(
           isA<ServerUnreachableException>()
-            .having(
-              (error) => error.cause,
-              'cause',
-              ServerUnreachableCause.macNotFound,
-            )
-            .having(
-              (error) => error.message,
-              'message',
-              "Can't reach the Mac.",
-            ),
+              .having(
+                (error) => error.cause,
+                'cause',
+                ServerUnreachableCause.macNotFound,
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                "Can't reach the Mac.",
+              ),
         ),
       );
     });

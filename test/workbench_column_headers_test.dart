@@ -1,5 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:workbench/projects/workbench_list_toolbar.dart';
+import 'package:workbench/projects/workbench_header_actions.dart';
 
 import 'support/workbench_test_list.dart';
 
@@ -21,23 +21,23 @@ void main() {
           MaterialApp(
             theme: ETheme.material3Dark,
             home: Scaffold(
-              body: WorkbenchTestList(
-                entries: const [],
-                children: [
-                  WorkbenchListToolbar(
-                    changesCheck: WorkbenchChangesCheckStatus(
-                      changesProgress: ValueNotifier(null),
-                      checkingShown: false,
-                      busy: false,
-                      lastCheckedAt: DateTime.now(),
-                      recheckInterval: const Duration(seconds: 30),
-                      onCheckNow: () {},
-                    ),
+              appBar: EAppHeader(
+                title: 'Deploy',
+                eyebrow: 'Workbench',
+                actions: [
+                  WorkbenchHeaderActions(
                     actions: [
                       WorkbenchListAction(
                         icon: Icons.rocket_launch_rounded,
                         title: 'Deploy',
                         detail: '12 changed',
+                        accent: EColors.accentGlow,
+                        onActivated: () {},
+                      ),
+                      WorkbenchListAction(
+                        icon: Icons.auto_awesome_rounded,
+                        title: 'Commit all',
+                        detail: '4 repos',
                         accent: EColors.accentGlow,
                         onActivated: () {},
                       ),
@@ -50,8 +50,11 @@ void main() {
                       ),
                     ],
                   ),
-                  const WorkbenchColumnHeaders(),
                 ],
+              ),
+              body: WorkbenchTestList(
+                entries: const [],
+                children: [const WorkbenchColumnHeaders()],
               ),
             ),
           ),
@@ -64,7 +67,16 @@ void main() {
             if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
         ];
         expect(truncated, isEmpty, reason: 'at $windowWidth px');
+        if (windowWidth == 1300) {
+          expect(find.text('Commit all'), findsOneWidget);
+          expect(find.text('Line age'), findsOneWidget);
+        }
       }
+      await tester.tap(find.byTooltip('Project actions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Deploy · 12 changed'), findsOneWidget);
+      expect(find.text('Commit all · 4 repos'), findsOneWidget);
+      expect(find.text('Line age · 187.5k'), findsOneWidget);
     },
   );
 }

@@ -14,7 +14,7 @@ void main() {
   const AppErrorCapture(appName: AppIdentity.displayName).launch(() async {
     await DotEnvSyncBootstrap.loadEnv();
     runApp(
-      EApp(
+      EAppWithFeedback(
         displayName: AppIdentity.displayName,
         home: Platform.isMacOS
             ? const MacosCompanionScreen()

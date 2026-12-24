@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../backups/backups_screen.dart';
+import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
@@ -32,6 +34,7 @@ class const MacosCompanionScreen() extends StatefulWidget {
 }
 
 class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
+  final _feedbackService = FeedbackService.fromEnv();
   DeployServer? _inProcessServer;
   SyncedDeployLedger? _syncedDeployLedger;
   WorkbenchLanSession? _daemonSession;
@@ -42,6 +45,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   bool _busy = false;
   int _tabIndex = 0;
   int _failuresInLatestBatch = 0;
+  int _openFeedback = 0;
   int _backupProblems = 0;
   int _ledgerGeneration = 0;
 
@@ -220,6 +224,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             onLatestBatchFailuresChanged: (failures) =>
                 setState(() => _failuresInLatestBatch = failures),
           ),
+          FeedbackScreen(
+            service: _feedbackService,
+            trigger: _deployTrigger,
+            onOpenCountChanged: (openCount) =>
+                setState(() => _openFeedback = openCount),
+          ),
           BackupsScreen(
             trigger: _deployTrigger,
             onProblemCountChanged: (problems) =>
@@ -237,12 +247,26 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             ESegment(
               icon: Icons.history_rounded,
               label: 'History',
-              alertCount: _failuresInLatestBatch,
+              badge: ETabBadge(
+                count: _failuresInLatestBatch,
+                meaning: ETabBadgeMeaning.needsAttention,
+              ),
+            ),
+            ESegment(
+              icon: Icons.inbox_rounded,
+              label: 'Feedback',
+              badge: ETabBadge(
+                count: _openFeedback,
+                meaning: ETabBadgeMeaning.inProgress,
+              ),
             ),
             ESegment(
               icon: Icons.storage_rounded,
               label: 'Backups',
-              alertCount: _backupProblems,
+              badge: ETabBadge(
+                count: _backupProblems,
+                meaning: ETabBadgeMeaning.needsAttention,
+              ),
             ),
             const ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],

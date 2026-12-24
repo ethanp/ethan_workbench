@@ -4,9 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('compact time left rounds up to whole minutes', () {
     expect(
-      DeployJob.compactTimeLeftCaption(
-        const Duration(minutes: 12, seconds: 1),
-      ),
+      DeployJob.compactTimeLeftCaption(const Duration(minutes: 12, seconds: 1)),
       '~13m left',
     );
     expect(

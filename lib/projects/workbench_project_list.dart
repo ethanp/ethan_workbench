@@ -1,17 +1,17 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'workbench_changes_check_status.dart';
 import 'workbench_column_headers.dart';
-import 'workbench_list_toolbar.dart';
 import 'workbench_row_layout.dart';
 
-/// The project list as one table: its toolbar, then a panel holding the
+/// The project list as one table: its changes check, then a panel holding the
 /// column headers (pinned while the rows scroll under them) and a row per
 /// entry, hairlines between entries. Every row and the pinned header
 /// receive the homescreen's chosen layout.
 class const WorkbenchProjectList({
   required final WorkbenchRowLayout layout,
-  required final WorkbenchListToolbar toolbar,
+  required final WorkbenchChangesCheckStatus changesCheck,
   required final int entryCount,
 
   /// A [ProjectWorkbenchRow] or [WorkbenchRepoGroup] per entry.
@@ -47,7 +47,19 @@ class const WorkbenchProjectList({
                 listPadH,
                 ELayout.spaceSm,
               ),
-              sliver: SliverToBoxAdapter(child: toolbar),
+              sliver: SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal:
+                        WorkbenchRowLayout.panelBorderWidth +
+                        WorkbenchRowLayout.rowPadH,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: changesCheck,
+                  ),
+                ),
+              ),
             ),
             SliverPadding(
               padding: EdgeInsets.fromLTRB(

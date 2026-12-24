@@ -17,8 +17,6 @@ class const LineAgeMonthDetailHeaderAction({
   required final ValueChanged<String?> onHoverDirectory,
   required final VoidCallback onDismissed,
 }) extends StatefulWidget {
-  static const width = 200.0;
-
   @override
   State<LineAgeMonthDetailHeaderAction> createState() =>
       _LineAgeMonthDetailHeaderActionState();
@@ -53,26 +51,25 @@ class _LineAgeMonthDetailHeaderActionState()
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: const BoxConstraints(
-        maxWidth: LineAgeMonthDetailHeaderAction.width,
-      ),
-      child: EPopover(
-        controller: _fileBreakdownPopover,
-        triggerPaintsActive: true,
-        width: LineAgeMonthFileList.width,
-        onDismissed: widget.onDismissed,
-        trigger: (open, toggle) => widget.month == null
-            ? _titleCaption(
-                title: 'File breakdown',
-                caption: 'Click a bar to show',
-              )
-            : _titleCaption(
-                title: widget.month!.month,
-                caption: _selectedMonthCaption(widget.month!),
-              ),
-        panel: _fileBreakdownPanel(),
-      ),
+    final popover = EPopover(
+      controller: _fileBreakdownPopover,
+      triggerPaintsActive: true,
+      width: LineAgeMonthFileList.width,
+      onDismissed: widget.onDismissed,
+      trigger: (open, toggle) => widget.month == null
+          ? _titleCaption(
+              title: 'File breakdown',
+              caption: 'Click a bar to show',
+            )
+          : _titleCaption(
+              title: widget.month!.month,
+              caption: _selectedMonthCaption(widget.month!),
+            ),
+      panel: _fileBreakdownPanel(),
+    );
+    if (widget.month == null) return popover;
+    return Expanded(
+      child: Align(alignment: Alignment.centerRight, child: popover),
     );
   }
 
@@ -124,10 +121,10 @@ class _LineAgeMonthDetailHeaderActionState()
         const SizedBox(height: 2),
         Text(
           caption,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.right,
-          style: EText.caption.copyWith(color: EColors.textMuted),
+          style: EText.caption.copyWith(color: EColors.textMuted, height: 1.1),
         ),
       ],
     );

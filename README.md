@@ -42,6 +42,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | round | One nightly run on the home server that backs up every sync app. The Mac copies its dumps hourly |
 | restore check | The home server's Sunday test: it restores each app's newest dump and compares it with the live database |
 | backup problem | Something wrong with the backups now: a stopped or failed round, an app left out of the last one, a dump that cannot be read, a failed or overdue restore check, or the Mac not reaching the home server for a day. The Backups tab leads with these and its badge counts them. One cause that affects every app counts once |
+| feedback | A message, a screenshot or both, sent from inside a synced app and kept on the home server (the `app-feedback` repo). The Feedback tab reads it straight from there, so it works with the Mac asleep |
+| waiting / in progress / resolved | How a piece of feedback stands. Claude Code moves it over the `feedback` MCP server: **in progress** once a session says it began, **resolved** with a sentence on what was done. **Open** is waiting plus in progress, and the tab's badge counts it |
 | rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
 
 ### Screenshots

@@ -40,7 +40,8 @@ import 'project_list_entry.dart';
 import 'project_local_run_flow.dart';
 import 'project_workbench_row.dart';
 import 'workbench_repo_group.dart';
-import 'workbench_list_toolbar.dart';
+import 'workbench_changes_check_status.dart';
+import 'workbench_header_actions.dart';
 import 'workbench_project_list.dart';
 import 'workbench_row_layout.dart';
 import 'workbench_row_columns.dart';
@@ -461,6 +462,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         eyebrow: AppIdentity.displayName,
         title: widget.trigger.title,
         actions: [
+          if (_catalog.hasProjects)
+            WorkbenchHeaderActions(
+              actions: [
+                _deployChangedAction,
+                if (widget.trigger.showLineAgeAnalysis) _commitAllAction,
+                if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction,
+              ],
+            ),
           if (_macPowerMonitor != null)
             MacPowerGauge(monitor: _macPowerMonitor!),
           if (widget.trigger.showSignOut)
@@ -553,20 +562,13 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
     return WorkbenchProjectList(
       layout: rows,
-      toolbar: WorkbenchListToolbar(
-        changesCheck: WorkbenchChangesCheckStatus(
-          changesProgress: _catalog.changesProgress,
-          checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
-          busy: _catalog.loading || _catalog.evaluatingChanges,
-          lastCheckedAt: _catalog.lastChangesCheckedAt,
-          recheckInterval: _changesRecheckInterval,
-          onCheckNow: () => unawaited(_reload(evaluateChanges: true)),
-        ),
-        actions: [
-          _deployChangedAction,
-          if (widget.trigger.showLineAgeAnalysis) _commitAllAction,
-          if (widget.trigger.showLineAgeAnalysis) _flutterLineAgeAction,
-        ],
+      changesCheck: WorkbenchChangesCheckStatus(
+        changesProgress: _catalog.changesProgress,
+        checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
+        busy: _catalog.loading || _catalog.evaluatingChanges,
+        lastCheckedAt: _catalog.lastChangesCheckedAt,
+        recheckInterval: _changesRecheckInterval,
+        onCheckNow: () => unawaited(_reload(evaluateChanges: true)),
       ),
       entryCount: entries.length,
       entryBuilder: (index) => switch (entries[index]) {

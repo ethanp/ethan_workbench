@@ -8,6 +8,7 @@ import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/line_age/repo_shares_chart.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,6 +61,26 @@ void main() {
         in tester.widget<EChartLegend>(find.byType(EChartLegend)).entries)
       if (entry.dimmed) entry.label,
   ];
+
+  testWidgets('selected month shows the full file count and project size', (
+    tester,
+  ) async {
+    await withClock(Clock.fixed(_today), () async {
+      await pumpFleetScreen(tester);
+      final LineAgeChart chart = tester.widget(find.byType(LineAgeChart));
+      chart.onMonthAndDirectorySelected(chart.report.months.last, null);
+      await tester.pumpAndSettle();
+      for (final double width in <double>[1300, 390]) {
+        await tester.binding.setSurfaceSize(Size(width, 900));
+        await tester.pumpAndSettle();
+        final Finder caption = find.textContaining('last-touched · 3 files ·');
+        expect(
+          tester.renderObject<RenderParagraph>(caption).didExceedMaxLines,
+          isFalse,
+        );
+      }
+    });
+  });
 
   testWidgets('fleet screen opens on Nov 2024 through today', (tester) async {
     await withClock(Clock.fixed(_today), () async {

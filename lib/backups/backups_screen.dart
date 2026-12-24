@@ -98,14 +98,7 @@ class _BackupsScreenState() extends State<BackupsScreen> {
       return;
     }
     if (!mounted) return;
-    setState(() {
-      _iconsByDatabaseName = {
-        for (final project in projects)
-          if (project.syncDatabaseBackup != null &&
-              project.iconPngBytes != null)
-            project.syncDatabaseBackup!.databaseName: project.iconPngBytes!,
-      };
-    });
+    setState(() => _iconsByDatabaseName = projects.iconsBySyncApp);
   }
 
   @override

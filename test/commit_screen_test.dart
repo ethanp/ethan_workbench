@@ -17,7 +17,10 @@ void main() {
     await _submitMessage(tester, buttonLabel: 'Commit');
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    await _pumpUntil(tester, () => find.byType(CommitScreen).evaluate().isEmpty);
+    await _pumpUntil(
+      tester,
+      () => find.byType(CommitScreen).evaluate().isEmpty,
+    );
 
     expect(find.text('Open commit'), findsOneWidget);
     expect(await _headSubject(tester, repo), 'Add class B');
@@ -64,7 +67,10 @@ void main() {
 
     await _git(tester, repo, ['init', '--bare', remote.path]);
     await tester.tap(find.text('Push'));
-    await _pumpUntil(tester, () => find.byType(CommitScreen).evaluate().isEmpty);
+    await _pumpUntil(
+      tester,
+      () => find.byType(CommitScreen).evaluate().isEmpty,
+    );
     expect(find.text('Open commit'), findsOneWidget);
   });
 

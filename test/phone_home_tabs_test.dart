@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
 
+import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 
 /// The signed-in phone app's tab bar against a Mac server's answers.
@@ -50,6 +52,7 @@ void main() {
     DeployQueue queue = const DeployQueue(waiting: []),
     List<DeployRunRecord> history = const [],
     BackupReport backupReport = const BackupReport(apps: []),
+    List<ReceivedFeedback> receivedFeedback = const [],
   }) async {
     EScreenFixture.ethansIphone.apply(tester);
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
@@ -81,7 +84,10 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        home: PhoneHome(session: session),
+        home: PhoneHome(
+          session: session,
+          feedbackService: sampleFeedbackService(received: receivedFeedback),
+        ),
       ),
     );
     for (var frame = 0; frame < 10; frame++) {
@@ -155,6 +161,27 @@ void main() {
       find.text('No\u00A0backups\u00A0on\u00A0the\u00A0Mac'),
       findsOneWidget,
     );
+    await closePhoneHome(tester);
+  });
+
+  testWidgets('the Feedback tab counts feedback left to do', (tester) async {
+    await openPhoneHome(
+      tester,
+      receivedFeedback: [
+        ReceivedFeedback(
+          id: 'one',
+          app: 'books',
+          message: 'Bigger covers',
+          sentAt: DateTime.now(),
+          platform: 'iOS 430x932',
+          hasScreenshot: false,
+        ),
+      ],
+    );
+    expect(badgeColor(tester, '1'), EColors.accent);
+    await tester.tap(inTabBar(find.text('Feedback')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Bigger covers'), findsOneWidget);
     await closePhoneHome(tester);
   });
 

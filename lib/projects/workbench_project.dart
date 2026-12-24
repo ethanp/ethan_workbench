@@ -140,3 +140,13 @@ class const WorkbenchProject({
     return DateTime.tryParse(value);
   }
 }
+
+extension SyncAppIcons on Iterable<WorkbenchProject> {
+  /// Launcher icons by sync app, which is also its database's name. Projects
+  /// that share a database, such as the Viant apps, share the last one's icon.
+  Map<String, Uint8List> get iconsBySyncApp => {
+    for (final project in this)
+      if (project.syncDatabaseBackup != null && project.iconPngBytes != null)
+        project.syncDatabaseBackup!.databaseName: project.iconPngBytes!,
+  };
+}

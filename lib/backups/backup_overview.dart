@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
+import '../ui/dated_fact_row.dart';
 import '../ui/failure_card.dart';
 import '../ui/verdict_header.dart';
 import 'backup_report.dart';
@@ -39,17 +39,13 @@ class const BackupOverview({
           _problemCard(problem),
         ],
         ELayout.vSpace.md,
-        _fact(
-          'Last round',
-          _dayAndTime(report.lastRoundAt),
-          report.lastRoundAt,
+        DatedFactRow(name: 'Last round', moment: report.lastRoundAt),
+        DatedFactRow(name: 'Copied to the Mac', moment: report.lastCopiedAt),
+        DatedFactRow(
+          name: 'Restore check',
+          value: _restoreCheckOutcome,
+          moment: report.lastRestoreCheckAt,
         ),
-        _fact(
-          'Copied to the Mac',
-          _dayAndTime(report.lastCopiedAt),
-          report.lastCopiedAt,
-        ),
-        _fact('Restore check', _restoreCheckOutcome, report.lastRestoreCheckAt),
       ],
     );
   }
@@ -69,52 +65,11 @@ class const BackupOverview({
     );
   }
 
-  static String _dayAndTime(DateTime? moment) => moment == null
-      ? 'Never'
-      : '${moment.relativeDayOrDate}, ${moment.clockTime()}';
-
   String get _restoreCheckOutcome {
     if (report.lastRestoreCheckAt == null) return 'Never';
     final int failed = report.apps
         .where((app) => app.database.restoreCheck?.passed == false)
         .length;
     return failed == 0 ? 'All passed' : '$failed failed';
-  }
-
-  /// One line: what, its value, and how long ago.
-  Widget _fact(String name, String value, DateTime? moment) {
-    return Container(
-      constraints: BoxConstraints(minHeight: ELayout.typeSize(28)),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: EColors.border)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 5,
-            child: Text(
-              name,
-              style: EText.body.small.tertiary.copyWith(height: 1.4),
-            ),
-          ),
-          Expanded(
-            flex: 6,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(value, style: EText.label.medium),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              moment?.relativeTimeAgo() ?? '',
-              textAlign: TextAlign.end,
-              style: EText.body.small.tertiary.copyWith(height: 1.4),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
