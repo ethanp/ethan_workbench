@@ -6,10 +6,11 @@ import 'line_age_directory_groups.dart';
 import 'line_age_histogram_scales.dart';
 import 'line_age_report.dart';
 
-/// Two time-aligned panes: project size above, last-touched bars below.
+/// Two time-aligned panes: project size above, last-touched bars below. The
+/// gutters match because the Y tick labels are drawn on both sides.
 class LineAgeHistogramGeometry(final Size size) {
   static const leftGutter = 56.0;
-  static const rightGutter = 16.0;
+  static const rightGutter = leftGutter;
   static const bottomGutter = 72.0;
   static const topPad = 8.0;
   static const paneTitleHeight = 26.0;

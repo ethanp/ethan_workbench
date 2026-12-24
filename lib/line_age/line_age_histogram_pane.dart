@@ -15,6 +15,8 @@ abstract class const LineAgeHistogramPane({
   required final EChartValueScale scale,
   required final LineAgeHistogramEmphasis emphasis,
 }) {
+  static const _yTickLabelGap = 8.0;
+
   Rect get plot;
   double get titleY;
   String get title;
@@ -71,13 +73,13 @@ abstract class const LineAgeHistogramPane({
     if (scale.max <= 0) return;
     for (final tick in scale.ticks) {
       final LineAgeYTickLabel label = yTickLabel(tick);
+      final labelTop =
+          geometry.yInPlot(plot, tick, scale.max) - label.height / 2;
       label.paint(
         canvas,
-        Offset(
-          geometry.margin.left - label.width - 8,
-          geometry.yInPlot(plot, tick, scale.max) - label.height / 2,
-        ),
+        Offset(plot.left - label.width - _yTickLabelGap, labelTop),
       );
+      label.paint(canvas, Offset(plot.right + _yTickLabelGap, labelTop));
     }
   }
 

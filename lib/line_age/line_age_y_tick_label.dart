@@ -2,7 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
-/// Left-axis tick label: a compact count (`2.5k`) or a share (`75%`).
+/// Y-axis tick label: a compact count (`2.5k`) or a share (`75%`).
 class LineAgeYTickLabel._(final TextPainter _painter) {
   factory count(num value) =>
       LineAgeYTickLabel._text(value.round().asCompactCount);
