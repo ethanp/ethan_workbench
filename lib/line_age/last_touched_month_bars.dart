@@ -201,7 +201,7 @@ class const LastTouchedMonthBars({
           fontWeight: emphasis.isSelected(month.month)
               ? FontWeight.w600
               : FontWeight.w500,
-        ),
+        ).inChartFont,
       ),
       textDirection: TextDirection.ltr,
     )..layout();

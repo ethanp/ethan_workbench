@@ -32,7 +32,12 @@ class const CommitComposer({
           children: [
             if (constraints.hasBoundedHeight)
               Flexible(
-                child: SingleChildScrollView(primary: false, child: draft),
+                // Reversed so the newest notice stays in view as they arrive.
+                child: SingleChildScrollView(
+                  primary: false,
+                  reverse: true,
+                  child: draft,
+                ),
               )
             else
               draft,

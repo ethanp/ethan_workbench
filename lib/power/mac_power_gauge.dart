@@ -47,7 +47,7 @@ class const MacPowerGauge({super.key, required final MacPowerMonitor monitor})
   Widget _unavailable(String reason) {
     return Tooltip(
       message: reason,
-      child: Text('power n/a', style: EText.caption),
+      child: Text('power n/a', style: EText.caption.inChartFont),
     );
   }
 
@@ -101,7 +101,7 @@ class const MacPowerGauge({super.key, required final MacPowerMonitor monitor})
           children: [
             Text(
               'Chip power',
-              style: EText.caption.copyWith(
+              style: EText.caption.inChartFont.copyWith(
                 fontSize: 10,
                 height: 1.2,
                 color: EColors.textMuted,
@@ -131,7 +131,7 @@ class const MacPowerGauge({super.key, required final MacPowerMonitor monitor})
         fit: BoxFit.scaleDown,
         child: Text(
           'power draw data loading',
-          style: EText.caption.copyWith(color: EColors.textMuted),
+          style: EText.caption.inChartFont.copyWith(color: EColors.textMuted),
         ),
       ),
     );

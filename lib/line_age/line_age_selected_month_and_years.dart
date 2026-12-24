@@ -68,7 +68,10 @@ class const LineAgeSelectedMonthAndYears({
       final left = columns.leftAt(band.firstMonthIndex);
       final right = columns.rightAt(band.lastMonthIndex);
       final label = TextPainter(
-        text: TextSpan(text: '${band.year}', style: EText.label.small.semibold),
+        text: TextSpan(
+          text: '${band.year}',
+          style: EText.label.small.semibold.inChartFont,
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
       label.paint(

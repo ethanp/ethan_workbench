@@ -32,7 +32,6 @@ class _CommitScreenState() extends State<CommitScreen> {
   var _loading = true;
   var _running = false;
   var _commitCompleted = false;
-  var _succeeded = false;
   String? _errorMessage;
 
   GitWorkingTree get _workingTree => GitWorkingTree.at(widget.gitRoot);
@@ -76,10 +75,6 @@ class _CommitScreenState() extends State<CommitScreen> {
   }
 
   Future<void> _submit() async {
-    if (_succeeded) {
-      Navigator.of(context).pop();
-      return;
-    }
     if (_running) return;
     setState(() => _running = true);
     try {
@@ -94,16 +89,13 @@ class _CommitScreenState() extends State<CommitScreen> {
           push: _hasPushRemote,
           onNotice: _appendNotice,
         );
-        _commitCompleted = true;
       }
       if (!mounted) return;
-      await UncommittedChangesCache.instance.refreshRepoOf(widget.gitRoot);
-      if (!mounted) return;
-      setState(() {
-        _running = false;
-        _succeeded = true;
-        _showCommittedWorkingTree();
-      });
+      // Still mounted while a manual back animates out; popping then would
+      // close the screen underneath.
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        Navigator.of(context).pop();
+      }
     } on GitWorkingTreeFailed catch (error) {
       if (!mounted) return;
       _appendNotice(GitCommitNotice.danger(error.message));
@@ -133,7 +125,6 @@ class _CommitScreenState() extends State<CommitScreen> {
   }
 
   String get _actionLabel {
-    if (_succeeded) return 'Done';
     if (_running) {
       if (_commitCompleted) return 'Pushing';
       return _hasPushRemote ? 'Commit & push' : 'Commit';
@@ -144,18 +135,14 @@ class _CommitScreenState() extends State<CommitScreen> {
 
   bool get _actionEnabled {
     if (_running) return false;
-    if (_succeeded) return true;
     if (_commitCompleted && _hasPushRemote) return true;
     if (_counts.isClean) return false;
     return _messageController.text.trim().isNotEmpty;
   }
 
-  bool get _messageEnabled => !_running && !_succeeded && !_commitCompleted;
+  bool get _messageEnabled => !_running && !_commitCompleted;
 
   String get _headerSubtitle {
-    if (_succeeded) {
-      return _hasPushRemote ? 'Committed and pushed' : 'Committed';
-    }
     if (_loading) return 'Loading diffs…';
     return _counts.caption;
   }

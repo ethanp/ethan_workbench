@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('commit log keeps Done on screen in a short body', (
+  testWidgets('commit log keeps the newest notice and the button on screen in a short body', (
     tester,
   ) async {
     final messageController = TextEditingController(
@@ -37,7 +37,7 @@ void main() {
                       for (var index = 0; index < 12; index++)
                         GitCommitNotice.info('Commit notice $index'),
                     ],
-                    actionLabel: 'Done',
+                    actionLabel: 'Push',
                     actionEnabled: true,
                     messageEnabled: false,
                     running: false,
@@ -54,6 +54,7 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Working tree is clean'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Push').hitTestable(), findsOneWidget);
+    expect(find.text('Commit notice 11').hitTestable(), findsOneWidget);
   });
 }

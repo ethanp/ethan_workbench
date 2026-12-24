@@ -16,7 +16,10 @@ class LineAgeYTickLabel._(final TextPainter _painter) {
       TextPainter(
         text: TextSpan(
           text: text,
-          style: const TextStyle(color: EColors.textMuted, fontSize: 11),
+          style: const TextStyle(
+            color: EColors.textMuted,
+            fontSize: 11,
+          ).inChartFont,
         ),
         textDirection: TextDirection.ltr,
       )..layout(),

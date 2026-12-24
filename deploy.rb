@@ -426,7 +426,7 @@ class IosDeployer < Deployer
     install = IosInstall.new
     attempt = install.run
     return if attempt.succeeded?
-    raise "No target device found" if attempt.console_output.include?("No target device found")
+    raise "No target device found" if attempt.console_output.include?("The specified device was not found")
 
     install_after_clean_rebuild(install)
   end
@@ -480,7 +480,7 @@ class IosInstall
     puts "Installing existing build on iPhone..."
     attempt = install_with_retry(device_id)
     return if attempt.succeeded?
-    raise "No target device found" if attempt.console_output.include?("No target device found")
+    raise "No target device found" if attempt.console_output.include?("The specified device was not found")
 
     raise "Install failed"
   end
@@ -525,7 +525,11 @@ class IosInstallAttempt
   def run
     @console_output = +""
     puts "── Install attempt #{@number} ──"
-    Open3.popen2e("flutter", "install", "-d", @device_id) do |_stdin, stdout_and_err, wait_thread|
+    # Not `flutter install`: it uninstalls the old app first, which deletes the
+    # app's data on the phone and resets its Apple Health access.
+    built_app = Dir["build/ios/iphoneos/*.app"].first or raise "No .app bundle found"
+    install_over_existing = ["xcrun", "devicectl", "device", "install", "app", "--device", @device_id, built_app]
+    Open3.popen2e(*install_over_existing) do |_stdin, stdout_and_err, wait_thread|
       stdout_and_err.each do |line|
         print line
         $stdout.flush

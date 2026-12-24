@@ -34,7 +34,7 @@ class const ProjectSizePane({
     final label = TextPainter(
       text: TextSpan(
         text: caption,
-        style: EText.label.large.copyWith(
+        style: EText.label.large.inChartFont.copyWith(
           color: WorkbenchActionAccents.lineAge,
         ),
       ),
@@ -176,7 +176,7 @@ class const ProjectSizePane({
                 : EColors.textMuted,
             fontSize: 11,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-          ),
+          ).inChartFont,
         ),
         textDirection: TextDirection.ltr,
       )..layout();

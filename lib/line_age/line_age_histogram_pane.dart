@@ -101,7 +101,7 @@ abstract class const LineAgeHistogramPane({
                 : EColors.textMuted,
             fontSize: 11,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          ),
+          ).inChartFont,
         ),
         textDirection: TextDirection.ltr,
       )..layout();

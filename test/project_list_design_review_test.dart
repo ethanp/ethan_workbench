@@ -119,23 +119,19 @@ void main() {
               greaterThanOrEqualTo(kMinInteractiveDimension),
             );
           }
-          expect(
-            find.byWidgetPredicate(
-              (w) =>
-                  w is WorkbenchRowCell &&
-                  (w.title == 'Simulator' || w.title == 'Sim'),
-            ),
-            findsWidgets,
-          );
-          expect(
-            find.byWidgetPredicate(
-              (w) =>
-                  w is WorkbenchRowCell &&
-                  (w.title == 'iPhone' || w.title == 'Phone') &&
-                  w.tooltip.contains('on iPhone'),
-            ),
-            findsWidgets,
-          );
+          // By tooltip: with very large text a row keeps the device icons and
+          // drops their names.
+          for (final deviceName in ['Simulator', 'iPhone']) {
+            expect(
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is WorkbenchRowCell &&
+                    widget.tooltip.endsWith('on $deviceName'),
+              ),
+              findsWidgets,
+              reason: deviceName,
+            );
+          }
           if (activity.deploy) {
             expect(find.text('Queued', findRichText: true), findsWidgets);
           }
