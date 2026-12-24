@@ -180,17 +180,54 @@ class const WorkbenchRowLayout({
       cellHeight * appIconCells,
     );
     if (edge == appIconSize) return this;
-    return WorkbenchRowLayout(
-      composition: composition,
-      details: details,
-      identityWidth: identityWidth,
-      cellHeight: cellHeight,
-      minimumTargetSize: minimumTargetSize,
-      groupIndent: groupIndent,
-      iconCells: edge / cellHeight,
-      columnWidths: columnWidths,
+    return _resized(iconCells: edge / cellHeight, columnWidths: columnWidths);
+  }
+
+  /// Widen the columns until a row is [rowWidth] wide, evening them out:
+  /// the narrowest grow first, so they end up equal unless one already
+  /// needs more than an equal share. Never narrows a column.
+  WorkbenchRowLayout shareWidthEvenly(double rowWidth) {
+    final double besideColumns = composition == WorkbenchRowComposition.table
+        ? columnsIndent
+        : columnsIndent + (_columnsUnderIcon ? 0 : groupIndent);
+    final List<List<WorkbenchColumn>> widestFirst = _stacks
+      ..sort((a, b) => _stackWidth(b).compareTo(_stackWidth(a)));
+    var unshared = rowWidth - besideColumns - columnGap * (_stacks.length - 1);
+    final Map<WorkbenchColumn, WorkbenchColumnWidths> shared = {};
+    for (final (index, stack) in widestFirst.indexed) {
+      final double width = math.max(
+        _stackWidth(stack),
+        unshared / (widestFirst.length - index),
+      );
+      unshared -= width;
+      for (final column in stack) {
+        shared[column] = WorkbenchColumnWidths(
+          width: width,
+          titleWidth: columnWidths[column]!.titleWidth,
+        );
+      }
+    }
+    return _resized(
+      iconCells: iconCells,
+      columnWidths: {
+        for (final column in columnWidths.keys) column: shared[column]!,
+      },
     );
   }
+
+  WorkbenchRowLayout _resized({
+    required double iconCells,
+    required Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
+  }) => WorkbenchRowLayout(
+    composition: composition,
+    details: details,
+    identityWidth: identityWidth,
+    cellHeight: cellHeight,
+    minimumTargetSize: minimumTargetSize,
+    groupIndent: groupIndent,
+    iconCells: iconCells,
+    columnWidths: columnWidths,
+  );
 
   /// [icon] is a square of [iconEdge] in the row's leading gutter,
   /// pushed in by [indent]; the name line and the columns are centered

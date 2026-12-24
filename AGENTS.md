@@ -19,9 +19,13 @@ tooltip with its full action and state.
   the current text scale. Reserve room for deploy ages and statuses, source
   counts, and a live run's stop control before those values appear.
 - `HomescreenLayout` allocates the list at its chosen arrangement's natural
-  width. A queue on its own takes a compact width and only the height its jobs need. Opening
-  a job log or run can change the arrangement when a full-detail list and
-  detail panel fit together. On a narrower screen, open the detail as a route.
+  width. A compact screen with nothing beside the list gives it the whole
+  width, evens out the columns, and shrinks app icons (to 1.5 cells beside
+  the columns) before dropping a label. iOS sets row text and glyphs larger
+  (`WorkbenchRowCell.touchTextScale`). A queue on its own takes a compact
+  width and only the height its jobs need. Opening a job log or run can
+  change the arrangement when a full-detail list and detail panel fit
+  together. On a narrower screen, open the detail as a route.
 - `WorkbenchRowLayout` supplies the geometry for the pinned headers, repo
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.

@@ -11,6 +11,7 @@ import 'workbench_row_layout.dart';
 /// label.
 class const WorkbenchColumnHeaders() extends StatelessWidget {
   static TextStyle get _labelStyle => EText.body.tiny.copyWith(
+    fontSize: EText.body.tiny.fontSize! * WorkbenchRowCell.touchTextScale,
     color: EColors.textMuted,
     fontWeight: FontWeight.w700,
     letterSpacing: 1.2,

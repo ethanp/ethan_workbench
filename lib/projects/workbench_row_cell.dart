@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// One target in a project list column: a platform to deploy to, a device
@@ -48,7 +49,12 @@ class const WorkbenchRowCell({
 }) extends StatelessWidget {
   /// Inside each edge, before the icon and after the trailing part.
   static double get contentInset => ELayout.typeSize(6);
-  static double get _iconSize => ELayout.typeSize(13);
+  static double get _iconSize => ELayout.typeSize(13) * touchTextScale;
+
+  /// How much larger the list sets its text and glyphs on the phone, where
+  /// every action is a full touch target that small type gets lost in.
+  static double get touchTextScale =>
+      defaultTargetPlatform == TargetPlatform.iOS ? 1.25 : 1;
   static double get _iconGap => ELayout.typeSize(5);
   static double get _partGap => ELayout.typeSize(6);
   static double get _radius => ELayout.typeSize(5);
@@ -61,9 +67,11 @@ class const WorkbenchRowCell({
       : 0;
 
   /// Size of the glyph inside the stop target.
-  static double get trailingControlSize => ELayout.typeSize(14);
+  static double get trailingControlSize =>
+      ELayout.typeSize(14) * touchTextScale;
 
   static TextStyle get _valueStyle => EText.label.small.copyWith(
+    fontSize: EText.label.small.fontSize! * touchTextScale,
     color: EColors.textTertiary,
     height: 1.15,
     letterSpacing: 0.1,

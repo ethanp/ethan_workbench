@@ -106,4 +106,55 @@ void main() {
       expect(below.rows, at(threshold - 1).rows);
     },
   );
+  test('a phone-width list fills the screen, keeping deploy ages', () {
+    const phone = WorkbenchRowColumns(
+      platforms: WorkbenchTestList.platforms,
+      entries: [],
+      canRunLocally: true,
+      showSource: false,
+    );
+    for (final (double width, double textSize) in [
+      (375, 1),
+      (393, 1),
+      (430, 1),
+      (430, 21 / 17),
+    ]) {
+      final layout = HomescreenLayout.of(
+        screenWidth: width,
+        columns: phone,
+        compact: true,
+        textScaler: TextScaler.linear(textSize),
+        sidePanelWidths: const BoxConstraints.tightFor(width: 0),
+        detailOpen: false,
+      );
+      final rows = layout.rows;
+      expect(rows.details.shows(WorkbenchRowDetail.deployAges), isTrue);
+      expect(rows.iconCells, greaterThanOrEqualTo(1.5));
+      expect(layout.listWidth, width);
+      expect(layout.listContentWidth, width);
+      expect(
+        rows.columnsIndent +
+            rows.widthOf(WorkbenchColumn.deploy) +
+            WorkbenchRowLayout.columnGap +
+            rows.widthOf(WorkbenchColumn.run),
+        closeTo(
+          width - WorkbenchRowLayout.listChromeWidth(compact: true),
+          0.01,
+        ),
+      );
+      // Equal shares, except a column that needs more keeps just that.
+      final natural = phone
+          .layouts(TextScaler.linear(textSize))
+          .firstWhere((candidate) => candidate.details == rows.details);
+      final [narrower, wider] = [WorkbenchColumn.deploy, WorkbenchColumn.run]
+        ..sort((a, b) => rows.widthOf(a).compareTo(rows.widthOf(b)));
+      if (rows.widthOf(wider) - rows.widthOf(narrower) > 0.01) {
+        expect(
+          rows.widthOf(wider),
+          natural.widthOf(wider),
+          reason: 'at $width',
+        );
+      }
+    }
+  });
 }

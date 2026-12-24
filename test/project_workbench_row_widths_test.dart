@@ -94,11 +94,11 @@ void main() {
     createdAt: DateTime(2026),
   );
 
-  /// Renders [rows] at the boundary of every level of detail (its
-  /// narrowest width) at the meSim text size, and fails on any line of row
-  /// text that does not fit. Each level is tested compact or not, whichever
-  /// the window at its boundary is.
-  Future<void> expectNoRowTextTruncatesAtAnyLevel(
+  /// Renders [rows] at the meSim text size at every window width from the
+  /// fullest layout's down to the narrowest's, and fails on any line of row
+  /// text that does not fit at whichever level of detail that width gets.
+  /// Returns the levels of detail those widths reached.
+  Future<Set<WorkbenchRowDetails>> expectNoRowTextTruncatesAtAnyLevel(
     WidgetTester tester,
     List<Widget> rows,
   ) async {
@@ -116,13 +116,16 @@ void main() {
       entries: entries,
     );
     final Set<WorkbenchRowDetails> levelsTested = {};
-    var previousWidth = double.infinity;
-    for (final candidate in columns.layouts(_meSimTextScaler)) {
-      if (candidate.contentWidth >= previousWidth) continue;
-      previousWidth = candidate.contentWidth;
-      final windowWidth =
-          candidate.contentWidth +
-          WorkbenchRowLayout.listChromeWidth(compact: true);
+    final List<double> windowWidths = [
+      for (final candidate in columns.layouts(_meSimTextScaler))
+        candidate.contentWidth +
+            WorkbenchRowLayout.listChromeWidth(compact: true),
+    ]..sort();
+    for (
+      var windowWidth = windowWidths.last;
+      windowWidth >= windowWidths.first;
+      windowWidth -= 3
+    ) {
       tester.view.physicalSize = Size(windowWidth, 3000) * 3;
       await tester.pumpWidget(
         MaterialApp(
@@ -140,7 +143,6 @@ void main() {
           .widget<WorkbenchRowLayoutScope>(find.byType(WorkbenchRowLayoutScope))
           .layout
           .details;
-      expect(details, candidate.details);
       levelsTested.add(details);
       expect(tester.takeException(), isNull, reason: '$details');
       final List<String> truncated = [
@@ -151,7 +153,7 @@ void main() {
       ];
       expect(truncated, isEmpty, reason: '$details');
     }
-    expect(levelsTested.length, greaterThan(1));
+    return levelsTested;
   }
 
   testWidgets('deploy, run and change counts keep the same cell bounds', (
@@ -258,7 +260,7 @@ void main() {
   });
 
   testWidgets('no row text truncates at any level of detail', (tester) async {
-    await expectNoRowTextTruncatesAtAnyLevel(tester, [
+    final levelsReached = await expectNoRowTextTruncatesAtAnyLevel(tester, [
       row(
         changedBoth,
         counts: const UncommittedChangeCounts(
@@ -269,6 +271,7 @@ void main() {
       ),
       row(iosOnlyChanged),
     ]);
+    expect(levelsReached.length, greaterThan(1));
   });
 
   testWidgets('no status word truncates at any level of detail', (
@@ -365,6 +368,10 @@ void main() {
       );
     }
 
-    await expectNoRowTextTruncatesAtAnyLevel(tester, rows);
+    final levelsReached = await expectNoRowTextTruncatesAtAnyLevel(
+      tester,
+      rows,
+    );
+    expect(levelsReached.length, greaterThan(1));
   });
 }

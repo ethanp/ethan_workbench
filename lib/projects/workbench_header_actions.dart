@@ -28,7 +28,11 @@ class const WorkbenchHeaderActions({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Expanded(
-    flex: actions.length > 1 ? 2 : 1,
+    // Beside one short title, a row cell's text needs two thirds of the
+    // header; at accessibility text sizes the title needs its half back.
+    flex: actions.length > 1 || MediaQuery.textScalerOf(context).scale(1) < 1.5
+        ? 2
+        : 1,
     child: LayoutBuilder(
       builder: (context, constraints) {
         final TextScaler textScaler = MediaQuery.textScalerOf(context);

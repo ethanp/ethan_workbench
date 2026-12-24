@@ -20,6 +20,7 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
   static double get iconGap => ELayout.typeSize(13);
 
   static TextStyle get nameStyle => EText.label.medium.copyWith(
+    fontSize: EText.label.medium.fontSize! * WorkbenchRowCell.touchTextScale,
     color: EColors.textPrimary,
     fontWeight: FontWeight.w700,
     height: 1.2,
@@ -76,11 +77,15 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
 class const WorkbenchOverdueBackup({
   required final SyncDatabaseBackup syncDatabaseBackup,
 }) extends StatelessWidget {
-  static double get _iconSize => ELayout.typeSize(12);
+  static double get _iconSize =>
+      ELayout.typeSize(12) * WorkbenchRowCell.touchTextScale;
   static double get _iconGap => ELayout.typeSize(3);
 
-  static TextStyle get _captionStyle =>
-      EText.label.small.copyWith(color: EColors.danger, height: 1.15);
+  static TextStyle get _captionStyle => EText.label.small.copyWith(
+    fontSize: EText.label.small.fontSize! * WorkbenchRowCell.touchTextScale,
+    color: EColors.danger,
+    height: 1.15,
+  );
 
   double widthNeeded(TextScaler textScaler) =>
       (_iconSize +
