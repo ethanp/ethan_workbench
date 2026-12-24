@@ -11,6 +11,9 @@ class ActiveDeployCompletion({
   required final Future<void> Function() _clearSession,
   required final Future<void> Function() _onPromoteNext,
 }) {
+  /// Ends a cancelled deploy's log. History tells a cancel from a failure by it.
+  static const cancelledLogLine = '✗ Deploy cancelled';
+
   bool _finishInFlight = false;
 
   Future<void> finish({
@@ -45,7 +48,7 @@ class ActiveDeployCompletion({
     final succeeded = !cancelled && exitCode == 0;
     _console.append(
       cancelled
-          ? '\n✗ Deploy cancelled\n'
+          ? '\n$cancelledLogLine\n'
           : succeeded
           ? '\n✓ Deploy finished successfully\n'
           : '\n✗ Deploy failed (exit $exitCode)\n',

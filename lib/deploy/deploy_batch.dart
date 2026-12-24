@@ -1,0 +1,137 @@
+import 'package:ethan_utils/ethan_utils.dart';
+
+import 'deploy_platform.dart';
+import 'deploy_run_record.dart';
+
+/// Deploys that ran one after another, as when a whole fleet is queued at
+/// once. The History tab answers "did it succeed?" for a batch, not a run.
+class DeployBatch._({
+  /// Newest first; never empty.
+  required final List<DeployRunRecord> runs,
+}) {
+  /// A deploy that starts this long after the previous one finished begins a
+  /// new batch.
+  static const newBatchAfter = Duration(minutes: 10);
+
+  /// Groups [runs], which are newest first, into batches, newest first.
+  ///
+  /// The daemon runs one deploy at a time, so a run that never finished
+  /// although a later one started was interrupted without a result. Those are
+  /// left out.
+  static List<DeployBatch> newestFirst(List<DeployRunRecord> runs) {
+    final batchedRuns = <List<DeployRunRecord>>[];
+    for (final run in runs) {
+      if (run.outcome == DeployOutcome.ongoing && batchedRuns.isNotEmpty) {
+        continue;
+      }
+      final DeployRunRecord? nextRun = batchedRuns.lastOrNull?.last;
+      final bool sameBatch =
+          nextRun != null &&
+          nextRun.startedAt.difference(run.finishedAt ?? run.startedAt) <
+              newBatchAfter;
+      if (sameBatch) {
+        batchedRuns.last.add(run);
+      } else {
+        batchedRuns.add([run]);
+      }
+    }
+    return batchedRuns.mapL((runs) => DeployBatch._(runs: runs));
+  }
+
+  /// Stays the same while the batch grows.
+  String get id => runs.last.runId;
+
+  DateTime get startedAt => runs.last.startedAt;
+
+  /// Null while a deploy is ongoing.
+  DateTime? get finishedAt => outcome == DeployOutcome.ongoing
+      ? null
+      : runs.first.finishedAt ?? runs.first.startedAt;
+
+  /// The newest run of each app on each platform, by app name. A deploy that
+  /// failed and was done again within the batch counts once, by its last try.
+  late final List<DeployRunRecord> latestRuns = _latestRunPerTarget();
+
+  List<DeployRunRecord> _latestRunPerTarget() {
+    final latestByTarget = <String, DeployRunRecord>{};
+    for (final run in runs) {
+      latestByTarget.putIfAbsent(
+        '${run.appName}:${run.platform.name}',
+        () => run,
+      );
+    }
+    return latestByTarget.values.toList()
+      ..sort((left, right) => left.appName.compareTo(right.appName));
+  }
+
+  List<String> get appNames =>
+      latestRuns.map((run) => run.appName).toSet().toList();
+
+  DeployRunRecord? latestRunOf(String appName, DeployPlatform platform) =>
+      latestRuns
+          .where((run) => run.appName == appName && run.platform == platform)
+          .firstOrNull;
+
+  int countOf(DeployOutcome outcome) =>
+      latestRuns.where((run) => run.outcome == outcome).length;
+
+  List<DeployRunRecord> get failedRuns =>
+      latestRuns.whereL((run) => run.outcome == DeployOutcome.failed);
+
+  /// What matters most about the batch: still going, then any failure, then
+  /// any cancel. Unchanged only when nothing in it needed deploying.
+  DeployOutcome get outcome {
+    for (final decisive in const [
+      DeployOutcome.ongoing,
+      DeployOutcome.failed,
+      DeployOutcome.cancelled,
+      DeployOutcome.succeeded,
+    ]) {
+      if (countOf(decisive) > 0) return decisive;
+    }
+    return DeployOutcome.unchanged;
+  }
+
+  /// The answer in one sentence: `All 16 deploys succeeded`.
+  String get verdict {
+    final int total = latestRuns.length;
+    return switch (outcome) {
+      DeployOutcome.ongoing => _progressVerdict,
+      DeployOutcome.failed =>
+        total == 1
+            ? 'Deploy failed'
+            : '${failedRuns.length} of $total deploys failed',
+      DeployOutcome.cancelled =>
+        total == 1
+            ? 'Deploy cancelled'
+            : '${countOf(DeployOutcome.cancelled)} of $total deploys cancelled',
+      DeployOutcome.unchanged => 'Nothing to deploy',
+      DeployOutcome.succeeded => switch (total) {
+        1 => 'Deploy succeeded',
+        2 => 'Both deploys succeeded',
+        _ => 'All $total deploys succeeded',
+      },
+    };
+  }
+
+  String get _progressVerdict {
+    final DeployRunRecord ongoing = latestRuns.firstWhere(
+      (run) => run.outcome == DeployOutcome.ongoing,
+    );
+    if (failedRuns.isNotEmpty) {
+      return '${failedRuns.length} failed, deploying ${ongoing.appName}';
+    }
+    final int done = latestRuns.length - 1;
+    if (done == 0) return 'Deploying ${ongoing.appName}';
+    return '$done done, deploying ${ongoing.appName}';
+  }
+
+  /// The outcome in a word or two for a one-line row: `16`, `2 failed`.
+  String get shortVerdict => switch (outcome) {
+    DeployOutcome.ongoing => 'Deploying',
+    DeployOutcome.failed => '${failedRuns.length} failed',
+    DeployOutcome.cancelled => '${countOf(DeployOutcome.cancelled)} cancelled',
+    DeployOutcome.unchanged => outcome.label,
+    DeployOutcome.succeeded => '${latestRuns.length}',
+  };
+}

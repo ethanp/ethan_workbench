@@ -1,7 +1,24 @@
 import 'dart:convert';
 
+import 'package:ethan_utils/ethan_utils.dart';
+
+import 'active_deploy_completion.dart';
+import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
+
+/// How a deploy ended, as History tells it. [DeployJobStatus] knows only
+/// succeeded and failed; a cancel is not a failure, and a deploy that found
+/// nothing changed installed nothing.
+enum DeployOutcome({final String? _label}) {
+  ongoing(label: 'Deploying'),
+  succeeded(),
+  unchanged(label: 'No change'),
+  cancelled(),
+  failed();
+
+  String get label => _label ?? nameAsCapitalizedWords;
+}
 
 /// One persisted deploy from the ledger (history list row).
 class const DeployRunRecord({
@@ -18,15 +35,48 @@ class const DeployRunRecord({
   /// Wall time of each stage that completed, by checklist stage id; empty for
   /// runs recorded before stage times were kept.
   final Map<String, Duration> stageDurations = const {},
+
+  /// Stopped by a person. Its [status] is failed.
+  final bool cancelled = false,
+
+  /// Set when the deploy failed on its own. Null for a failed deploy reported
+  /// by a daemon that does not send it.
+  final DeployFailure? failure,
 }) {
+  DeployOutcome get outcome {
+    if (!status.isTerminal) return DeployOutcome.ongoing;
+    if (cancelled) return DeployOutcome.cancelled;
+    if (status.isFailed) return DeployOutcome.failed;
+    // A deploy that finds nothing changed stops after its first stage.
+    final bool stoppedAfterChecking =
+        stageDurations.length == 1 && stageDurations.containsKey('checking');
+    return stoppedAfterChecking
+        ? DeployOutcome.unchanged
+        : DeployOutcome.succeeded;
+  }
+
+  /// The app's name without its platform: `viant_ios` and `viant_macos` are
+  /// both `viant`.
+  String get appName => projectName.endsWith('_${platform.name}')
+      ? projectName.substring(0, projectName.length - platform.name.length - 1)
+      : projectName;
+
   /// Wall time from start to finish, or to now while still running.
   Duration get elapsed {
     final end = finishedAt ?? DateTime.now();
     return end.difference(startedAt);
   }
 
+  /// [row] holds a failed run's log, or its tail, as `failed_log`.
   factory fromLedgerRow(Map<String, Object?> row) {
     final finishedMillis = row['finished_at'] as int?;
+    final Map<String, Duration> stageDurations = stageDurationsFromJson(
+      row['stage_durations'] as String?,
+    );
+    final failedLog = row['failed_log'] as String?;
+    final bool cancelled =
+        failedLog != null &&
+        failedLog.trimRight().endsWith(ActiveDeployCompletion.cancelledLogLine);
     return DeployRunRecord(
       runId: row['id'] as String,
       projectId: row['project_id'] as String,
@@ -39,7 +89,11 @@ class const DeployRunRecord({
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),
       exitCode: row['exit_code'] as int?,
-      stageDurations: stageDurationsFromJson(row['stage_durations'] as String?),
+      stageDurations: stageDurations,
+      cancelled: cancelled,
+      failure: failedLog == null || cancelled
+          ? null
+          : DeployFailure.fromLog(failedLog, stageDurations: stageDurations),
     );
   }
 
@@ -74,6 +128,10 @@ class const DeployRunRecord({
           : DateTime.parse(json['finishedAt'] as String),
       exitCode: json['exitCode'] as int?,
       stageDurations: stageDurationsFromJson(json['stageDurations'] as String?),
+      cancelled: json['cancelled'] as bool? ?? false,
+      failure: json['failure'] == null
+          ? null
+          : DeployFailure.fromJson(json['failure'] as Map<String, dynamic>),
     );
   }
 
@@ -88,5 +146,7 @@ class const DeployRunRecord({
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'stageDurations': stageDurationsToJson(stageDurations),
+    'cancelled': cancelled,
+    'failure': ?failure?.toJson(),
   };
 }

@@ -391,6 +391,11 @@ DeployTrigger sampleDeployTrigger(
   DeployJob? activeJob,
   List<DeployRunRecord> deployHistory = const [],
   DeployQueue deployQueue = const DeployQueue(),
+  Future<DeployJob> Function({
+    required String projectId,
+    required Deploy deploy,
+  })?
+  startDeploy,
 }) {
   return DeployTrigger(
     showLineAgeAnalysis: showLineAgeAnalysis,
@@ -400,8 +405,10 @@ DeployTrigger sampleDeployTrigger(
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
           return projects;
         },
-    startDeploy: ({required String projectId, required Deploy deploy}) async =>
-        throw UnimplementedError(),
+    startDeploy:
+        startDeploy ??
+        ({required String projectId, required Deploy deploy}) async =>
+            throw UnimplementedError(),
     fetchJob: (jobId) async {
       if (activeJob?.jobId == jobId) return activeJob!;
       throw UnimplementedError();

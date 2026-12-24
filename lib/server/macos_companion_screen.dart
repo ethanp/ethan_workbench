@@ -41,6 +41,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   StreamSubscription<DeployJob>? _jobSubscription;
   bool _busy = false;
   int _tabIndex = 0;
+  int _failuresInLatestBatch = 0;
   int _ledgerGeneration = 0;
 
   bool get _usingDaemon => _daemonSession != null;
@@ -215,6 +216,8 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           DeployHistoryScreen(
             key: ValueKey(_ledgerGeneration),
             trigger: _deployTrigger,
+            onLatestBatchFailuresChanged: (failures) =>
+                setState(() => _failuresInLatestBatch = failures),
           ),
           BackupsScreen(trigger: _deployTrigger),
           _serverTab(),
@@ -224,11 +227,15 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
         child: ESegmentedControl(
           selectedIndex: _tabIndex,
           onSelected: (index) => setState(() => _tabIndex = index),
-          segments: const [
-            ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
-            ESegment(icon: Icons.history_rounded, label: 'History'),
-            ESegment(icon: Icons.storage_rounded, label: 'Backups'),
-            ESegment(icon: Icons.dns_rounded, label: 'Server'),
+          segments: [
+            const ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
+            ESegment(
+              icon: Icons.history_rounded,
+              label: 'History',
+              alertCount: _failuresInLatestBatch,
+            ),
+            const ESegment(icon: Icons.storage_rounded, label: 'Backups'),
+            const ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],
         ),
       ),

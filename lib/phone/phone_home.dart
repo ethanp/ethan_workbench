@@ -22,6 +22,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
   final _session = PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
+  int _failuresInLatestBatch = 0;
 
   /// Live deploy queue, shared by the Queue tab and its tab-bar count. Exists
   /// only while signed in.
@@ -101,7 +102,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
             localRunRegistry: _session.localRunRegistry,
           ),
           DeployQueueScreen(trigger: trigger, activeDeploy: _activeDeploy!),
-          DeployHistoryScreen(trigger: trigger),
+          DeployHistoryScreen(
+            trigger: trigger,
+            onLatestBatchFailuresChanged: (failures) =>
+                setState(() => _failuresInLatestBatch = failures),
+          ),
           BackupsScreen(trigger: trigger),
         ],
       ),
@@ -112,7 +117,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
           segments: [
             const ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
             ESegment(icon: Icons.layers_rounded, label: _queueTabLabel),
-            const ESegment(icon: Icons.history_rounded, label: 'History'),
+            ESegment(
+              icon: Icons.history_rounded,
+              label: 'History',
+              alertCount: _failuresInLatestBatch,
+            ),
             const ESegment(icon: Icons.storage_rounded, label: 'Backups'),
           ],
         ),

@@ -3,7 +3,10 @@ abstract final class DeployLogErrorSummary() {
   static final _errorLine = RegExp(
     r'(✗|error:|exception|failed|fatal|BUILD FAILED|Command failed|'
     r'Error \(Xcode\)|The following build commands failed|'
-    r'Uncategorized \(Xcode\))',
+    r'Uncategorized \(Xcode\)|'
+    // deploy.rb's own closing messages.
+    r'No physical iPhone connected|No target device found|'
+    r'Could not parse device ID|No \.app bundle found)',
     caseSensitive: false,
   );
 
@@ -13,22 +16,30 @@ abstract final class DeployLogErrorSummary() {
     caseSensitive: false,
   );
 
-  /// Short one-line hint for status JSON / Cursor prompts.
+  /// Short one-line hint for status JSON / Cursor prompts: the specific error,
+  /// else whatever the log closes with. Null only for an empty log.
   static String? failureHint(String log) {
+    final String? specific = specificError(log);
+    if (specific != null) return specific;
     final lines = _meaningfulLines(log);
     if (lines.isEmpty) return null;
-    String? genericCloser;
-    for (var index = lines.length - 1; index >= 0; index--) {
-      final line = lines[index];
-      if (!_errorLine.hasMatch(line)) continue;
-      if (_genericCloser.hasMatch(line)) {
-        genericCloser ??= line;
-        continue;
-      }
+    return _ellipsisAt(
+      lines.reversed.firstWhere(
+        _genericCloser.hasMatch,
+        orElse: () => lines.last,
+      ),
+      240,
+    );
+  }
+
+  /// The last line that names what went wrong. Null when the log only says
+  /// that something did.
+  static String? specificError(String log) {
+    for (final line in _meaningfulLines(log).reversed) {
+      if (!_errorLine.hasMatch(line) || _genericCloser.hasMatch(line)) continue;
       return _ellipsisAt(_xcodebuildFailureReason(line), 240);
     }
-    if (genericCloser != null) return _ellipsisAt(genericCloser, 240);
-    return _ellipsisAt(lines.last, 240);
+    return null;
   }
 
   /// Trailing high-signal slice — prefer this over the full log first.

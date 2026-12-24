@@ -93,11 +93,17 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     });
   }
 
+  /// How much of a failed run's log is read for its reason. The reason is near
+  /// the end, and history is polled.
+  static const _failedLogTailChars = 20000;
+
   /// Newest deploy runs first (activity history).
   Future<List<DeployRunRecord>> listRecentRuns({int limit = 100}) async {
     final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
-      'started_at, finished_at, exit_code, stage_durations '
+      'started_at, finished_at, exit_code, stage_durations, '
+      "CASE WHEN status = 'failed' "
+      'THEN substr(log, -$_failedLogTailChars) END AS failed_log '
       'FROM deploy_runs ORDER BY started_at DESC LIMIT ?',
       [limit],
     );

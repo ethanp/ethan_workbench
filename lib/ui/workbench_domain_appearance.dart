@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
+import '../deploy/deploy_run_record.dart';
 import '../projects/workbench_project.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
@@ -56,6 +57,24 @@ extension DeployJobStatusAppearance on DeployJobStatus {
     DeployJobStatus.running => EStatusTone.accent,
     DeployJobStatus.succeeded => EStatusTone.success,
     DeployJobStatus.failed => EStatusTone.danger,
+  };
+}
+
+extension DeployOutcomeAppearance on DeployOutcome {
+  IconData get icon => switch (this) {
+    DeployOutcome.ongoing => Icons.more_horiz_rounded,
+    DeployOutcome.succeeded => Icons.check_rounded,
+    DeployOutcome.unchanged => Icons.remove_rounded,
+    DeployOutcome.cancelled => Icons.remove_rounded,
+    DeployOutcome.failed => Icons.close_rounded,
+  };
+
+  EStatusTone get statusTone => switch (this) {
+    DeployOutcome.ongoing => EStatusTone.pending,
+    DeployOutcome.succeeded => EStatusTone.success,
+    DeployOutcome.unchanged => EStatusTone.muted,
+    DeployOutcome.cancelled => EStatusTone.muted,
+    DeployOutcome.failed => EStatusTone.danger,
   };
 }
 
