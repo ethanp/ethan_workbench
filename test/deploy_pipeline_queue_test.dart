@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:workbench/build/build_lock_key.dart';
 import 'package:workbench/build/build_locks.dart';
@@ -9,7 +10,11 @@ import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/ruby_deploy_executor.dart';
 import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/server/daemon_restart_after_queue.dart';
+import 'package:workbench/server/deploy_http_routes.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shelf/shelf.dart';
+import 'package:shelf_router/shelf_router.dart';
 
 class _ControllableScriptRunner() extends DeployScriptRunner {
   final _starts = <Completer<int>>[];
@@ -354,6 +359,64 @@ void main() {
       isTrue,
     );
     expect(await pipeline.cancelOngoing(), isTrue);
+  });
+
+  test('named cancel leaves a promoted successor running', () async {
+    final router = Router();
+    DeployHttpRoutes(
+      deployPipeline: pipeline,
+      restartAfterQueue: DaemonRestartAfterQueue(
+        isIdle: () => false,
+        restartDaemon: () {},
+      ),
+    ).mount(router);
+    Future<Response> cancel(String id) => router(
+      Request('DELETE', Uri.parse('http://localhost/jobs/$id/cancel')),
+    );
+
+    final first = await pipeline.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.macos),
+    );
+    await Future<void>.delayed(Duration.zero);
+    final next = await pipeline.startDeploy(
+      projectId: 'b',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+    final waiting = await pipeline.startDeploy(
+      projectId: 'c',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+
+    final removed = await cancel(waiting.jobId);
+    expect(removed.statusCode, 200);
+    expect(jsonDecode(await removed.readAsString()), {
+      'ok': true,
+      'removedFromQueue': true,
+    });
+    expect(pipeline.waitingQueue.map((job) => job.jobId), [next.jobId]);
+    expect(pipeline.activeJob?.jobId, first.jobId);
+
+    final nextRunning = pipeline.jobUpdates.firstWhere(
+      (job) => job.jobId == next.jobId && job.status == DeployJobStatus.running,
+    );
+    scriptRunner.completeLatest();
+    await nextRunning;
+
+    final stale = await cancel(first.jobId);
+    expect(stale.statusCode, 404);
+    expect(pipeline.activeJob?.jobId, next.jobId);
+    expect(pipeline.activeJob?.status, DeployJobStatus.running);
+
+    final cancelled = await cancel(next.jobId);
+    expect(cancelled.statusCode, 200);
+    expect(jsonDecode(await cancelled.readAsString()), {
+      'ok': true,
+      'removedFromQueue': false,
+    });
+    expect(pipeline.activeJob?.jobId, next.jobId);
+    expect(pipeline.activeJob?.status, DeployJobStatus.failed);
+    expect(pipeline.activeJob?.exitCode, 130);
   });
 
   test('install retry skips the build', () async {

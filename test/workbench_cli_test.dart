@@ -187,19 +187,24 @@ void main() {
       expect(requests, ['DELETE /jobs/active']);
     });
 
-    test('cancel removes a waiting job and stops a running one', () async {
+    test('named cancel sends only the identified job to the daemon', () async {
       final requests = <String>[];
-      String statusOf(String path) => path.endsWith('waiting-1')
-          ? 'waiting'
-          : path.endsWith('running-1')
-          ? 'running'
-          : 'succeeded';
+      final lines = <String>[];
       final deployCommands = DeployCommands(
-        writeLine: (_) {},
+        writeLine: lines.add,
         daemonClient: _daemonClient(workbenchPackage, (request) {
           requests.add('${request.method} ${request.url.path}');
+          if (request.url.path == '/jobs/done-1/cancel') {
+            return http.Response(
+              jsonEncode({'error': 'Job done-1 is not waiting or active'}),
+              404,
+            );
+          }
           return http.Response(
-            jsonEncode({'status': statusOf(request.url.path), 'ok': true}),
+            jsonEncode({
+              'ok': true,
+              'removedFromQueue': request.url.path == '/jobs/waiting-1/cancel',
+            }),
             200,
           );
         }),
@@ -209,15 +214,23 @@ void main() {
       await deployCommands.cancel('running-1');
       await expectLater(
         deployCommands.cancel('done-1'),
-        throwsA(isA<CommandFailure>()),
+        throwsA(
+          isA<CommandFailure>().having(
+            (error) => error.message,
+            'message',
+            'Job done-1 is not waiting or active',
+          ),
+        ),
       );
 
       expect(requests, [
-        'GET /jobs/waiting-1',
-        'DELETE /deploy/queue/waiting-1',
-        'GET /jobs/running-1',
-        'DELETE /jobs/active',
-        'GET /jobs/done-1',
+        'DELETE /jobs/waiting-1/cancel',
+        'DELETE /jobs/running-1/cancel',
+        'DELETE /jobs/done-1/cancel',
+      ]);
+      expect(lines, [
+        'removed waiting-1 from the queue',
+        'cancelled running-1',
       ]);
     });
   });

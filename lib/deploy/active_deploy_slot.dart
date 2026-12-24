@@ -288,12 +288,14 @@ class ActiveDeploySlot({
     await persistence.clear(exitCodePath: exitCodePath, logPath: logPath);
   }
 
-  /// Stops the active deploy. Returns false when nothing is running.
+  /// Stops the active deploy if present and matching [expectedJobId], if set.
   ///
   /// The next waiting job still promotes, the same as a failed run.
-  Future<bool> cancelOngoing() async {
-    if (!hasActiveRunner) return false;
-    final jobId = job?.jobId;
+  Future<bool> cancelOngoing({String? expectedJobId}) async {
+    final active = job;
+    if (active == null || !active.status.isActiveRunner) return false;
+    final jobId = active.jobId;
+    if (expectedJobId != null && jobId != expectedJobId) return false;
     final settled = _runSettled;
     _cancelRequested = true;
     final BuildClaim? buildClaim = _buildClaim;

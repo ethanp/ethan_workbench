@@ -240,8 +240,9 @@ class DeployPipeline {
   /// Removes a waiting job. Returns false if [jobId] is not in the queue.
   bool cancelWaiting(String jobId) => _waitQueue.cancel(jobId);
 
-  /// Stops the active deploy. Returns false when nothing is running.
-  Future<bool> cancelOngoing() => _slot.cancelOngoing();
+  /// Stops the active deploy, optionally requiring it to match [expectedJobId].
+  Future<bool> cancelOngoing({String? expectedJobId}) =>
+      _slot.cancelOngoing(expectedJobId: expectedJobId);
 
   /// Moves a waiting job in the FIFO. Returns false if [jobId] is not queued
   /// or [toIndex] is out of range.
