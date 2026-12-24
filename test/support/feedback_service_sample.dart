@@ -10,7 +10,8 @@ FeedbackService sampleFeedbackService({
   List<ReceivedFeedback> received = const [],
   bool Function()? isReachable,
 }) => FeedbackService(
-  appSecret: 'secret',
+  app: 'workbench',
+  password: 'password',
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(

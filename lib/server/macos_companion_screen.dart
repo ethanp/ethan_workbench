@@ -34,7 +34,9 @@ class const MacosCompanionScreen() extends StatefulWidget {
 }
 
 class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
-  final _feedbackService = FeedbackService.fromEnv();
+  final _feedbackService = FeedbackService.fromEnv(
+    app: AppIdentity.syncAppName,
+  );
   DeployServer? _inProcessServer;
   SyncedDeployLedger? _syncedDeployLedger;
   WorkbenchLanSession? _daemonSession;
