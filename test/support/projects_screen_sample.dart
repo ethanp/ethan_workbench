@@ -19,6 +19,7 @@ import 'package:workbench/line_age/line_age_analyzer.dart';
 import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
+import 'package:workbench/line_age/user_code.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
@@ -204,6 +205,9 @@ class SampleCheckouts(final Directory flutterRoot) {
         gitRoot: path.join(checkouts.flutterRoot.path, repoName),
         measured: MeasuredLineAge(
           gitState: stubbedGitState,
+          countingFingerprint: UserCode.of(
+            path.join(checkouts.flutterRoot.path, repoName),
+          ).countingFingerprint,
           report: LineAgeReport(
             repoName: repoName,
             months: const [],

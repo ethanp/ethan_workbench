@@ -4,7 +4,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_pane.dart';
 import 'line_age_report.dart';
 import 'line_age_y_tick_label.dart';
@@ -17,7 +17,7 @@ abstract class const RepoSharePane({
   required super.geometry,
   required super.columns,
   required super.emphasis,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   @override required final Rect plot,
   @override required final double titleY,
 }) extends LineAgeHistogramPane {

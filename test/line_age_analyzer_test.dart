@@ -1,24 +1,10 @@
 import 'dart:io';
 
 import 'package:workbench/line_age/line_age_analyzer.dart';
-import 'package:workbench/line_age/project_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
 void main() {
-  test('generated Dart suffixes stay on project source', () {
-    expect(
-      ProjectSource.generatedDartSuffixes,
-      containsAll([
-        '.g.dart',
-        '.freezed.dart',
-        '.gr.dart',
-        '.gen.dart',
-        '.mocks.dart',
-      ]),
-    );
-  });
-
   test('findGitRoot walks up from a nested app folder', () {
     final root = Directory.systemTemp.createTempSync('line_age_git_');
     addTearDown(() => root.deleteSync(recursive: true));

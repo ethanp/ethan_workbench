@@ -68,7 +68,7 @@ void main() {
     await withClock(Clock.fixed(_today), () async {
       await pumpFleetScreen(tester);
       final LineAgeChart chart = tester.widget(find.byType(LineAgeChart));
-      chart.onMonthAndDirectorySelected(chart.report.months.last, null);
+      chart.onMonthAndGroupSelected(chart.report.months.last, null);
       await tester.pumpAndSettle();
       for (final double width in <double>[1300, 390]) {
         await tester.binding.setSurfaceSize(Size(width, 900));
@@ -181,9 +181,7 @@ void main() {
           .emphasizedRepo;
       expect(hoveredRepo, isNotNull);
       expect(
-        tester
-            .widget<LineAgeChart>(find.byType(LineAgeChart))
-            .emphasizedDirectory,
+        tester.widget<LineAgeChart>(find.byType(LineAgeChart)).emphasizedGroup,
         hoveredRepo,
       );
       expect(

@@ -1,5 +1,5 @@
 import 'package:ethan_utils/ethan_utils.dart';
-import 'package:workbench/line_age/line_age_directory_groups.dart';
+import 'package:workbench/line_age/line_age_legend.dart';
 import 'package:workbench/line_age/line_age_repo_groups.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,13 +34,13 @@ void main() {
       fileCount: files.length,
     );
 
-    final legend = LineAgeRepoGroups.legendFor(report);
+    final legend = LineAgeLegend.groupedBy(
+      LineAgeRepoGroups.keyForFile,
+      report,
+    );
     expect(legend.orderedKeys, hasLength(12));
     expect(legend.orderedKeys.first, 'repo0');
-    expect(
-      legend.orderedKeys.contains(LineAgeDirectoryGroups.otherKey),
-      isFalse,
-    );
+    expect(legend.orderedKeys.contains(LineAgeLegend.otherKey), isFalse);
     expect(legend.resolveKey('repo11/lib/a.dart'), 'repo11');
   });
 }

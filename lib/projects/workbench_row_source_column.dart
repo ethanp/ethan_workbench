@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../commit/uncommitted_change_counts.dart';
 import '../commit/uncommitted_file_diff.dart';
+import '../line_age/line_age_cache.dart';
 import '../ui/workbench_action_accents.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_detail.dart';
@@ -33,8 +34,8 @@ class const WorkbenchRowSourceColumn({
   required final UncommittedChangeCounts? changes,
   required final VoidCallback onChangesSelected,
 
-  /// The repo's size (`10.8k`, `…` while counting). Null leaves out the
-  /// Line age line.
+  /// The repo's size (`10.8k`), or why there is none: `…` while counting,
+  /// `no code`, `failed`. Null leaves out the Line age line.
   required final String? lineAgeSubtitle,
   final VoidCallback? onLineAge,
 }) {
@@ -69,7 +70,11 @@ class const WorkbenchRowSourceColumn({
     final ageWidth = WorkbenchRowCell.widthFor(
       textScaler: textScaler,
       titles: [if (showsTitles) _lineAgeTitle],
-      values: [888800000.asCompactCount],
+      values: [
+        888800000.asCompactCount,
+        LineAgeCache.noCodeCaption,
+        LineAgeCache.failedCaption,
+      ],
     );
     return WorkbenchColumnWidths(
       width: math.max(changesWidth, ageWidth),

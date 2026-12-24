@@ -27,10 +27,6 @@ class LastTouchedMonths(final ProjectSource projectSource) {
     Map<String, Map<String, int>> reusableLinesByFile = const {},
   }) async {
     final countedPaths = projectSource.countedRelativePaths;
-    if (countedPaths.isEmpty) {
-      throw StateError('No project source files found.');
-    }
-
     final linesByFile = <String, Map<String, int>>{
       for (final relativePath in countedPaths)
         relativePath: ?reusableLinesByFile[relativePath],

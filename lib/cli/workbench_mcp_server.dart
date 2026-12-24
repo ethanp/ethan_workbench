@@ -165,8 +165,9 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     McpTool(
       name: 'deploy',
       description:
-          'Queue deploys, one per project, and return immediately; follow '
-          'progress with job.',
+          'Queue deploys, one per project. Returns immediately unless wait is '
+          'set; then it returns once every one has finished, and is an error '
+          'if any failed or was cancelled.',
       properties: {
         'projects': {
           'type': 'array',
@@ -181,12 +182,17 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           'type': 'boolean',
           'description': 'Deploy even when nothing changed.',
         },
+        'wait': {
+          'type': 'boolean',
+          'description': 'Return only when the deploys have finished.',
+        },
       },
       required: ['projects'],
       run: (arguments, writeLine) => _deployCommands(writeLine).deploy([
         ...(arguments['projects'] as List<dynamic>).cast<String>(),
         '--${arguments['platform'] ?? 'ios'}',
         if (arguments['force'] == true) '--force',
+        if (arguments['wait'] == true) '--wait',
       ]),
     ),
     McpTool(
@@ -199,6 +205,21 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       required: [],
       run: (arguments, writeLine) =>
           _deployCommands(writeLine).showJob(arguments['jobId'] as String?),
+    ),
+    McpTool(
+      name: 'deploy_history',
+      description:
+          'Deploys that ran, newest first, with how each ended. Jobs removed '
+          'from the queue before they started are not listed.',
+      properties: {
+        'project': _projectProperty,
+        'limit': {'type': 'integer', 'description': 'Default 10.'},
+      },
+      required: [],
+      run: (arguments, writeLine) => _deployCommands(writeLine).showHistory(
+        projectId: arguments['project'] as String?,
+        limit: arguments['limit'] as int? ?? 10,
+      ),
     ),
     McpTool(
       name: 'deploy_cancel',
@@ -275,13 +296,27 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       );
 
   /// Serves newline-delimited JSON-RPC from stdin until it closes.
-  Future<void> serveStdio() async {
-    final lines = stdin.transform(utf8.decoder).transform(const LineSplitter());
+  Future<void> serveStdio() => serve(
+    stdin.transform(utf8.decoder).transform(const LineSplitter()),
+    stdout.writeln,
+  );
+
+  /// Answers each request of [lines] as it finishes, not in the order asked, so
+  /// a tool that waits (a deploy) does not hold up the others.
+  Future<void> serve(
+    Stream<String> lines,
+    void Function(String reply) writeReply,
+  ) async {
+    final answering = <Future<void>>[];
     await for (final line in lines) {
       if (line.trim().isEmpty) continue;
-      final reply = await handle(jsonDecode(line) as Map<String, dynamic>);
-      if (reply != null) stdout.writeln(jsonEncode(reply));
+      answering.add(
+        handle(jsonDecode(line) as Map<String, dynamic>).then((reply) {
+          if (reply != null) writeReply(jsonEncode(reply));
+        }),
+      );
     }
+    await Future.wait(answering);
   }
 
   /// The JSON-RPC reply to [message], or null for a notification.

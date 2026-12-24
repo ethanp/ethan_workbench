@@ -1,0 +1,194 @@
+import 'dart:typed_data';
+
+import 'package:ethan_sync/ethan_sync.dart';
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../projects/project_app_icon_tile.dart';
+import 'feedback_status_appearance.dart';
+import 'inbox_style.dart';
+
+/// One thing in the inbox: a session's question or a piece of feedback.
+class const InboxEntry({
+  required final String id,
+  required final String title,
+  required final String summary,
+  required final DateTime moment,
+  required final Uint8List? appIcon,
+
+  /// Set only where the section heading does not already say how it stands.
+  final String? stateLabel,
+  final EStatusTone? stateTone,
+
+  /// What its session is doing now.
+  final String? currentStep,
+}) {
+  factory ofQuestion(
+    OpenQuestion question, {
+    required ReceivedFeedback? about,
+    required Uint8List? appIcon,
+  }) {
+    final int pictureCount =
+        question.pictures.length + ((about?.hasScreenshot ?? false) ? 1 : 0);
+    final String asked =
+        question.prompts.firstOrNull?.textWithoutPictures ?? '';
+    return InboxEntry(
+      id: question.id,
+      title: about?.app ?? question.sessionTitle,
+      summary: pictureCount == 0
+          ? asked
+          : '$asked · $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}',
+      moment: question.askedAt,
+      appIcon: appIcon,
+    );
+  }
+
+  factory ofFeedback(
+    ReceivedFeedback feedback, {
+    required Uint8List? appIcon,
+  }) => InboxEntry(
+    id: feedback.id,
+    title: feedback.app,
+    summary: feedback.resolution.trimmedOrEmpty.isNotEmpty
+        ? feedback.resolution!
+        : feedback.message.isEmpty
+        ? 'Screenshot only'
+        : feedback.message,
+    moment: feedback.resolvedAt ?? feedback.sentAt,
+    appIcon: appIcon,
+    stateLabel: feedback.status == FeedbackStatus.resolved
+        ? null
+        : feedback.status.label,
+    stateTone: feedback.status == FeedbackStatus.resolved
+        ? null
+        : feedback.status.tone,
+    currentStep:
+        feedback.status != FeedbackStatus.inProgress ||
+            feedback.progress == null
+        ? null
+        : '${feedback.progress!.stage.nameAsCapitalizedWords} · '
+              '${feedback.progress!.step}',
+  );
+}
+
+/// The entries of one section of the inbox.
+class const InboxSection({
+  required final String title,
+  required final List<InboxEntry> entries,
+});
+
+/// Everything, in the order it is worth acting on.
+class const InboxList({
+  super.key,
+  required final List<InboxSection> sections,
+  required final ValueChanged<String> onEntrySelected,
+
+  /// The one shown beside the list, which is highlighted. Null where selecting
+  /// opens a page.
+  final String? selectedId,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return InboxPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final section in sections.where(
+            (section) => section.entries.isNotEmpty,
+          )) ...[
+            _sectionHeader(section),
+            for (final entry in section.entries) _row(entry),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionHeader(InboxSection section) => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: ELayout.spaceMd,
+      vertical: 6,
+    ),
+    decoration: const BoxDecoration(
+      color: EColors.surface,
+      border: Border(bottom: BorderSide(color: EColors.border)),
+    ),
+    child: Text(section.title.toUpperCase(), style: InboxText.sectionLabel),
+  );
+
+  Widget _row(InboxEntry entry) {
+    return Material(
+      color: entry.id == selectedId ? EColors.accentSoft : Colors.transparent,
+      child: InkWell(
+        onTap: () => onEntrySelected(entry.id),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ELayout.spaceMd,
+            vertical: ELayout.spaceSm,
+          ),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: EColors.border)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ProjectAppIconTile(
+                iconPngBytes: entry.appIcon,
+                size: ELayout.typeSize(24),
+              ),
+              ELayout.hSpace.sm,
+              Expanded(child: _titleAndSummary(entry)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _titleAndSummary(InboxEntry entry) {
+    final EStatusTone? tone = entry.stateTone;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                entry.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: InboxText.rowTitle,
+              ),
+            ),
+            if (tone != null) ...[
+              ELayout.hSpace.sm,
+              Text(
+                entry.stateLabel!,
+                style: InboxText.meta.copyWith(
+                  color: tone.foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            ELayout.hSpace.sm,
+            Text(entry.moment.relativeTimeAgo(), style: InboxText.meta),
+          ],
+        ),
+        Text(
+          entry.summary,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: InboxText.detail,
+        ),
+        if (entry.currentStep != null)
+          Text(
+            entry.currentStep!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: InboxText.meta.copyWith(color: EColors.accentGlow),
+          ),
+      ],
+    );
+  }
+}

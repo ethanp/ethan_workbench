@@ -5,7 +5,7 @@ import 'flutter_git_repos.dart';
 import 'line_age_analysis.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_cache.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_repo_groups.dart';
 import 'line_age_report.dart';
 
@@ -25,8 +25,8 @@ class FlutterLineAge({required final List<String> flutterRoots})
   String get title => LineAgeReport.flutterFleetName;
 
   @override
-  LineAgeDirectoryLegend legendFor(LineAgeReport report) =>
-      LineAgeRepoGroups.legendFor(report);
+  LineAgeLegend legendFor(LineAgeReport report) =>
+      LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, report);
 
   @override
   String? extraCaption(LineAgeReport report) => '${gitRoots.length} repos';

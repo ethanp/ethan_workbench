@@ -142,6 +142,8 @@ class const DeployRunRecord({
     'platform': platform.name,
     'force': force,
     'status': status.name,
+    // For the command line, which cannot load this class.
+    'outcome': outcome.label,
     'startedAt': startedAt.toIso8601String(),
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,

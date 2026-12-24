@@ -3,19 +3,19 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/painting.dart';
 
 import '../ui/workbench_action_accents.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_histogram_pane.dart';
 import 'line_age_report.dart';
 
-/// Last-touched pane: stacked directory bars for each month.
+/// Last-touched pane: stacked group bars for each month.
 class const LastTouchedMonthBars({
   required super.report,
   required super.geometry,
   required super.columns,
   required super.scale,
   required super.emphasis,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
 }) extends LineAgeHistogramPane {
   @override
   Rect get plot => geometry.lastTouchedPlot;
@@ -61,7 +61,7 @@ class const LastTouchedMonthBars({
     );
     canvas.save();
     canvas.clipRRect(barRect);
-    _paintDirectoryStacks(
+    _paintGroupStacks(
       canvas,
       month: month,
       stacks: stacks,
@@ -73,7 +73,7 @@ class const LastTouchedMonthBars({
     _paintLastTouchedCountAboveBar(canvas, barTop: barTop, x: x, month: month);
   }
 
-  void _paintDirectoryStacks(
+  void _paintGroupStacks(
     Canvas canvas, {
     required LineAgeMonth month,
     required List<({String key, int lineCount})> stacks,
@@ -99,7 +99,7 @@ class const LastTouchedMonthBars({
         continue;
       }
       final yTop = yBottom - height;
-      final directoryEmphasized = emphasis.isEmphasized(stack.key);
+      final groupEmphasized = emphasis.isEmphasized(stack.key);
       canvas.drawRect(
         Rect.fromLTWH(x, yTop, columns.width, height),
         Paint()
@@ -107,12 +107,12 @@ class const LastTouchedMonthBars({
               .colorForKey(stack.key)
               .withValues(
                 alpha: emphasis.opacityDimUnemphasizedAndUnselected(
-                  directoryEmphasized: directoryEmphasized,
+                  groupEmphasized: groupEmphasized,
                   yearMonth: month.month,
                 ),
               ),
       );
-      if (height > 2.5 && directoryEmphasized) {
+      if (height > 2.5 && groupEmphasized) {
         canvas.drawLine(
           Offset(x, yTop),
           Offset(x + columns.width, yTop),
@@ -144,7 +144,7 @@ class const LastTouchedMonthBars({
             .colorForKey(stacks.first.key)
             .withValues(
               alpha: emphasis.opacityDimUnemphasizedAndUnselected(
-                directoryEmphasized: emphasis.isEmphasized(stacks.first.key),
+                groupEmphasized: emphasis.isEmphasized(stacks.first.key),
                 yearMonth: month.month,
               ),
             ),

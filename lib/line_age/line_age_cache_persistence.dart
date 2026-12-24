@@ -17,6 +17,7 @@ class const LineAgeCacheRecord({
   Map<String, Object?> toJson() => {
     'gitRoot': gitRoot,
     'gitState': measured.gitState.toJson(),
+    'countingFingerprint': measured.countingFingerprint,
     'report': measured.report.toJson(),
   };
 
@@ -25,6 +26,8 @@ class const LineAgeCacheRecord({
       gitRoot: json['gitRoot'] as String,
       measured: MeasuredLineAge(
         gitState: ProjectSourceGitState.fromJson(json['gitState']),
+        // Missing before `line_age.yaml` existed; empty forces a recount.
+        countingFingerprint: json['countingFingerprint'] as String? ?? '',
         report: LineAgeReport.fromJson(json['report'] as Map<String, dynamic>),
       ),
     );

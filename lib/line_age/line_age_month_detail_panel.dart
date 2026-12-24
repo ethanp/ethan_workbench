@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
 import 'line_age_report.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 
-class const LineAgeMonthDirectoryGroup({
-  required final String directory,
+class const LineAgeMonthGroup({
+  required final String key,
   required final Color color,
   required final List<LineAgeSegment> files,
 });
@@ -15,12 +15,12 @@ class const LineAgeMonthDirectoryGroup({
 /// Scrollable per-file breakdown for a selected month — used in the header popover.
 class const LineAgeMonthFileList({
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   required final LineAgeMonth month,
   required final String? focusedFile,
-  required final String? emphasizedDirectory,
+  required final String? emphasizedGroup,
   required final ValueChanged<String?> onFocusFile,
-  required final ValueChanged<String?> onHoverDirectory,
+  required final ValueChanged<String?> onHoverGroup,
   required final double maxHeight,
 }) extends StatelessWidget {
   static const width = 440.0;
@@ -40,14 +40,14 @@ class const LineAgeMonthFileList({
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: _groupedSegments().mapL(_directorySection),
+            children: _groupedSegments().mapL(_groupSection),
           ),
         ),
       ),
     );
   }
 
-  List<LineAgeMonthDirectoryGroup> _groupedSegments() {
+  List<LineAgeMonthGroup> _groupedSegments() {
     final buckets = <String, List<LineAgeSegment>>{};
     for (final segment in month.segments) {
       final key = legend.resolveKey(segment.file);
@@ -56,22 +56,22 @@ class const LineAgeMonthFileList({
     return [
       for (final key in legend.orderedKeys)
         if (buckets.containsKey(key))
-          LineAgeMonthDirectoryGroup(
-            directory: key,
+          LineAgeMonthGroup(
+            key: key,
             color: legend.colorForKey(key),
             files: buckets[key]!,
           ),
     ];
   }
 
-  Widget _directorySection(LineAgeMonthDirectoryGroup group) {
-    final isEmphasized = emphasizedDirectory == group.directory;
+  Widget _groupSection(LineAgeMonthGroup group) {
+    final isEmphasized = emphasizedGroup == group.key;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MouseRegion(
-          onEnter: (_) => onHoverDirectory(group.directory),
-          onExit: (_) => onHoverDirectory(null),
+          onEnter: (_) => onHoverGroup(group.key),
+          onExit: (_) => onHoverGroup(null),
           child: ColoredBox(
             color: isEmphasized
                 ? group.color.withValues(alpha: 0.14)
@@ -91,7 +91,7 @@ class const LineAgeMonthFileList({
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      group.directory,
+                      group.key,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,

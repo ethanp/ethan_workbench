@@ -28,15 +28,14 @@ import 'workbench_loopback.dart';
 
 const _log = ELogger('MacosCompanion');
 
-class const MacosCompanionScreen() extends StatefulWidget {
+class const MacosCompanionScreen({
+  required final FeedbackService feedbackService,
+}) extends StatefulWidget {
   @override
   State<MacosCompanionScreen> createState() => _MacosCompanionScreenState();
 }
 
 class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
-  final _feedbackService = FeedbackService.fromEnv(
-    app: AppIdentity.syncAppName,
-  );
   DeployServer? _inProcessServer;
   SyncedDeployLedger? _syncedDeployLedger;
   WorkbenchLanSession? _daemonSession;
@@ -227,7 +226,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
                 setState(() => _failuresInLatestBatch = failures),
           ),
           FeedbackScreen(
-            service: _feedbackService,
+            service: widget.feedbackService,
             trigger: _deployTrigger,
             onOpenCountChanged: (openCount) =>
                 setState(() => _openFeedback = openCount),

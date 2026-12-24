@@ -8,7 +8,7 @@ import 'project_source.dart';
 
 /// The git state line age was measured against: HEAD, plus a size/modified
 /// stamp for every counted file whose content is not exactly HEAD's
-/// (edited, staged, untracked, or ignored).
+/// (edited, staged, or untracked).
 class const ProjectSourceGitState({
   required final String? headCommit,
   required final DateTime? headCommittedAt,

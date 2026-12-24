@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:workbench/line_age/line_age_histogram_emphasis.dart';
 import 'package:workbench/line_age/line_age_histogram_geometry.dart';
+import 'package:workbench/line_age/line_age_legend.dart';
 import 'package:workbench/line_age/line_age_month_range_scrubber.dart';
 import 'package:workbench/line_age/line_age_repo_groups.dart';
 import 'package:workbench/line_age/line_age_report.dart';
@@ -125,12 +126,12 @@ void main() {
   });
 
   test('share panes read each repo lines for a month', () {
-    final legend = LineAgeRepoGroups.legendFor(fleet);
+    final legend = LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, fleet);
     final geometry = LineAgeHistogramGeometry(const Size(800, 560));
     const emphasis = LineAgeHistogramEmphasis(
       hoveredMonth: null,
       selectedMonth: null,
-      emphasizedDirectory: null,
+      emphasizedGroup: null,
     );
     final LineAgeMonth january = fleet.timelineMonths.first;
     final projectSizeShares = ProjectSizeSharePane(
@@ -169,7 +170,10 @@ void main() {
         home: Scaffold(
           body: RepoSharesChart(
             report: fleet,
-            legend: LineAgeRepoGroups.legendFor(fleet),
+            legend: LineAgeLegend.groupedBy(
+              LineAgeRepoGroups.keyForFile,
+              fleet,
+            ),
             selectedMonth: '2026-02',
             emphasizedRepo: 'repo_b',
             onRepoHovered: (_) {},

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'last_touched_month_bars.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_emphasis.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_report.dart';
@@ -11,10 +11,10 @@ import 'project_size_pane.dart';
 /// Composes project size, last-touched bars, and selected-month / years.
 class LineAgeHistogramPainter({
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   required final String? hoveredMonth,
   required final String? selectedMonth,
-  required final String? emphasizedDirectory,
+  required final String? emphasizedGroup,
 }) extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -25,7 +25,7 @@ class LineAgeHistogramPainter({
     final emphasis = LineAgeHistogramEmphasis(
       hoveredMonth: hoveredMonth,
       selectedMonth: selectedMonth,
-      emphasizedDirectory: emphasizedDirectory,
+      emphasizedGroup: emphasizedGroup,
     );
     LineAgeSelectedMonthAndYears(
       report: report,
@@ -57,5 +57,5 @@ class LineAgeHistogramPainter({
       oldDelegate.legend != legend ||
       oldDelegate.hoveredMonth != hoveredMonth ||
       oldDelegate.selectedMonth != selectedMonth ||
-      oldDelegate.emphasizedDirectory != emphasizedDirectory;
+      oldDelegate.emphasizedGroup != emphasizedGroup;
 }

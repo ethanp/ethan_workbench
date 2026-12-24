@@ -7,17 +7,19 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../ui/dated_fact_row.dart';
 import '../deploy/deploy_trigger.dart';
 import '../projects/workbench_project.dart';
 import 'feedback_detail.dart';
-import 'feedback_list.dart';
-import 'feedback_overview.dart';
 import 'feedback_queue.dart';
+import 'inbox_list.dart';
+import 'inbox_style.dart';
+import 'question_detail.dart';
 
 const _log = ELogger('FeedbackScreen');
 
-/// What have I asked for from inside my apps, and is Claude Code on it? Reads
-/// the nucbox directly, so the phone shows it with the Mac asleep. A wide
+/// What is Claude Code waiting on me for, what have I asked for from inside my
+/// apps, and is it on that? Reads the nucbox directly, so the phone shows it with the Mac asleep. A wide
 /// window shows one piece of feedback beside the rest.
 class const FeedbackScreen({
   super.key,
@@ -26,8 +28,8 @@ class const FeedbackScreen({
   /// Lists the projects, for their icons.
   required final DeployTrigger trigger,
 
-  /// Called when the number waiting or in progress changes, for the count on
-  /// the Feedback tab.
+  /// Called when the number of things needing the user or Claude Code changes,
+  /// for the count on the Feedback tab.
   final ValueChanged<int>? onOpenCountChanged,
 }) extends StatefulWidget {
   @override
@@ -37,12 +39,28 @@ class const FeedbackScreen({
 class _FeedbackScreenState() extends State<FeedbackScreen> {
   static const _resolvedShown = 20;
 
+  /// Often, since a session is stopped while it asks, and its progress is
+  /// watched while it works.
+  static const _pollInterval = Duration(seconds: 5);
+
   FeedbackQueue? _queue;
+
+  /// Tells a feedback screen opened from the list that there is a newer queue.
+  final ValueNotifier<FeedbackQueue?> _latestQueue = ValueNotifier(null);
   DateTime? _lastAnsweredAt;
   Object? _loadError;
   Map<String, Uint8List> _iconsByApp = const {};
   int _openCount = 0;
-  Timer? _queuePoll;
+  Timer? _poll;
+  List<OpenQuestion> _questions = const [];
+
+  /// Answered here, and so hidden even if a poll that started earlier lists it.
+  final Set<String> _answeredQuestionIds = {};
+  StreamSubscription<void>? _deliveries;
+
+  /// Count loads, so a slow answer never replaces a later one.
+  int _startedLoads = 0;
+  int _shownLoad = 0;
 
   /// Null selects the first in the queue.
   String? _selectedId;
@@ -50,8 +68,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
-    _queuePoll = Timer.periodic(
-      const Duration(minutes: 1),
+    _poll = Timer.periodic(_pollInterval, (_) {
+      unawaited(_loadQuestions());
+      unawaited(_loadQueue());
+    });
+    unawaited(_loadQuestions());
+    _deliveries = widget.service.delivered.listen(
       (_) => unawaited(_loadQueue()),
     );
     unawaited(_loadQueue());
@@ -59,32 +81,78 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   @override
   void dispose() {
-    _queuePoll?.cancel();
+    _poll?.cancel();
+    _latestQueue.dispose();
+    unawaited(_deliveries?.cancel());
     super.dispose();
   }
 
   Future<void> _loadQueue() async {
+    final int load = ++_startedLoads;
     try {
       final queue = FeedbackQueue(
         received: await widget.service.fetchReceived(),
       );
-      if (!mounted) return;
+      if (!mounted || load < _shownLoad) return;
+      _shownLoad = load;
+      _latestQueue.value = queue;
       setState(() {
         _queue = queue;
         _lastAnsweredAt = DateTime.now();
         _loadError = null;
       });
-      if (queue.open.length != _openCount) {
-        _openCount = queue.open.length;
-        widget.onOpenCountChanged?.call(_openCount);
-      }
+      _reportOpenCount();
     } catch (error, stackTrace) {
       _log.warn('Could not load feedback', error, stackTrace);
-      if (!mounted) return;
+      if (!mounted || load < _shownLoad) return;
+      _shownLoad = load;
       setState(() => _loadError = error);
       return;
     }
     if (_iconsByApp.isEmpty) await _loadIcons();
+  }
+
+  /// A failure keeps what was last seen; the queue's load is what reports an
+  /// unreachable server.
+  Future<void> _loadQuestions() async {
+    final List<OpenQuestion> questions;
+    try {
+      questions = await widget.service.fetchOpenQuestions();
+    } catch (error) {
+      _log.log('Could not load open questions: $error');
+      return;
+    }
+    if (!mounted) return;
+    setState(
+      () => _questions = [
+        for (final question in questions)
+          if (!_answeredQuestionIds.contains(question.id)) question,
+      ],
+    );
+    _reportOpenCount();
+  }
+
+  Future<void> _answer(
+    OpenQuestion question,
+    Map<String, String> answers,
+  ) async {
+    await widget.service.answerQuestion(question, answers);
+    if (!mounted) return;
+    setState(() {
+      _answeredQuestionIds.add(question.id);
+      _questions = [
+        for (final open in _questions)
+          if (open.id != question.id) open,
+      ];
+    });
+    _reportOpenCount();
+  }
+
+  void _reportOpenCount() {
+    final int count = _questions.length + _claudeIsOnIt.length;
+    if (count == _openCount) return;
+    _openCount = count;
+    widget.onOpenCountChanged?.call(count);
   }
 
   /// The queue is worth showing without its icons, so a failure here is left
@@ -100,19 +168,54 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     setState(() => _iconsByApp = projects.iconsBySyncApp);
   }
 
-  Future<void> _showFeedbackScreen(ReceivedFeedback feedback) =>
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => EScaffoldShell(
-            contentMaxWidth: ELayout.feedContentMaxWidth,
-            appBar: const EAppHeader(
-              eyebrow: AppIdentity.displayName,
-              title: 'Feedback',
-            ),
-            body: EPageScrollView(child: _detail(feedback)),
-          ),
-        ),
-      );
+  /// Open feedback, except what a question is already asking about: that is
+  /// listed once, under what needs the user.
+  List<ReceivedFeedback> get _claudeIsOnIt {
+    final FeedbackQueue? queue = _queue;
+    if (queue == null) return const [];
+    final Set<String?> askedAbout = {
+      for (final question in _questions) queue.askedAbout(question)?.id,
+    };
+    return [
+      for (final feedback in queue.open)
+        if (!askedAbout.contains(feedback.id)) feedback,
+    ];
+  }
+
+  Future<void> _showEntryScreen(Widget detail) =>
+      Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => _entryScreen(detail)));
+
+  Widget _entryScreen(Widget detail) => EScaffoldShell(
+    contentMaxWidth: ELayout.feedContentMaxWidth,
+    appBar: const EAppHeader(
+      eyebrow: AppIdentity.displayName,
+      title: 'Feedback',
+    ),
+    body: EPageScrollView(child: _onPanel(detail)),
+  );
+
+  Widget _onPanel(Widget detail) =>
+      InboxPanel(padding: const EdgeInsets.all(ELayout.spaceLg), child: detail);
+
+  /// Answering one question on its own screen moves on to the next, and closes
+  /// the screen after the last.
+  Widget _questionScreen(OpenQuestion question) => _entryScreen(
+    Builder(
+      builder: (screenContext) => _questionDetail(
+        question,
+        onAnswered: (answers) async {
+          await _answer(question, answers);
+          if (!screenContext.mounted) return;
+          final OpenQuestion? next = _questions.firstOrNull;
+          if (next == null) return Navigator.of(screenContext).pop();
+          await Navigator.of(screenContext).pushReplacement(
+            MaterialPageRoute<void>(builder: (_) => _questionScreen(next)),
+          );
+        },
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +255,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onRetry: () => unawaited(_loadQueue()),
             );
     }
-    if (queue.isEmpty) {
+    if (queue.isEmpty && _questions.isEmpty) {
       return EEmptyState(
         icon: Icons.inbox_rounded,
         title: 'No feedback yet',
@@ -162,53 +265,105 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       );
     }
     if (!ESplitPanes.showsBothPanes(context)) {
-      return _overviewAndQueue(queue, onSelected: _showFeedbackScreen);
+      return _inbox(
+        queue,
+        onEntrySelected: (id) {
+          final OpenQuestion? question = _questionWith(id);
+          unawaited(
+            question == null
+                ? _showEntryScreen(_liveFeedbackDetail(queue.find(id)!))
+                : Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => _questionScreen(question),
+                    ),
+                  ),
+          );
+        },
+      );
     }
-    final ReceivedFeedback selected =
-        (_selectedId == null ? null : queue.find(_selectedId!)) ??
-        queue.open.firstOrNull ??
-        queue.resolved.first;
+    // An answered question drops out, which moves on to the next one.
+    final String? selectedId = _selectedId;
+    final OpenQuestion? question =
+        _questionWith(selectedId) ??
+        (selectedId != null && queue.find(selectedId) != null
+            ? null
+            : _questions.firstOrNull);
+    final ReceivedFeedback? feedback = question != null
+        ? null
+        : (selectedId == null ? null : queue.find(selectedId)) ??
+              queue.open.firstOrNull ??
+              queue.resolved.firstOrNull;
     return ESplitPanes(
       kind: ESplitPanesKind.browse,
       sizedSide: ESplitPaneSide.left,
       growth: const ESplitPaneGrowth(
-        leftComfortWidth: 520,
-        rightComfortWidth: 760,
+        leftComfortWidth: 380,
+        rightComfortWidth: 860,
       ),
-      left: _overviewAndQueue(
+      left: _inbox(
         queue,
-        selectedId: selected.id,
-        onSelected: (feedback) => setState(() => _selectedId = feedback.id),
+        selectedId: question?.id ?? feedback?.id,
+        onEntrySelected: (id) => setState(() => _selectedId = id),
       ),
       right: EPageScrollView(
         child: Align(
           alignment: Alignment.topLeft,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: _detail(selected),
+            constraints: const BoxConstraints(maxWidth: 780),
+            child: question != null
+                ? _onPanel(
+                    _questionDetail(
+                      question,
+                      onAnswered: (answers) => _answer(question, answers),
+                    ),
+                  )
+                : feedback == null
+                ? const SizedBox.shrink()
+                : _onPanel(_feedbackDetail(feedback)),
           ),
         ),
       ),
     );
   }
 
-  Widget _detail(ReceivedFeedback feedback) => FeedbackDetail(
+  OpenQuestion? _questionWith(String? id) =>
+      _questions.where((question) => question.id == id).firstOrNull;
+
+  Widget _questionDetail(
+    OpenQuestion question, {
+    required Future<void> Function(Map<String, String> answers) onAnswered,
+  }) {
+    final ReceivedFeedback? about = _queue?.askedAbout(question);
+    return QuestionDetail(
+      key: ValueKey(question.id),
+      question: question,
+      service: widget.service,
+      about: about,
+      appIcon: _iconsByApp[about?.app],
+      onAnswered: onAnswered,
+    );
+  }
+
+  Widget _feedbackDetail(ReceivedFeedback feedback) => FeedbackDetail(
     feedback: feedback,
     service: widget.service,
     appIcon: _iconsByApp[feedback.app],
   );
 
-  Widget _overviewAndQueue(
+  /// Follows the polls, as the pane beside a wide list does.
+  Widget _liveFeedbackDetail(ReceivedFeedback opened) => ValueListenableBuilder(
+    valueListenable: _latestQueue,
+    builder: (_, queue, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
+  );
+
+  Widget _inbox(
     FeedbackQueue queue, {
     String? selectedId,
-    required ValueChanged<ReceivedFeedback> onSelected,
+    required ValueChanged<String> onEntrySelected,
   }) {
-    Widget list(Iterable<ReceivedFeedback> feedback) => FeedbackList(
-      feedback: feedback.toList(),
-      iconsByApp: _iconsByApp,
-      selectedId: selectedId,
-      onFeedbackSelected: onSelected,
-    );
+    InboxEntry entryOf(ReceivedFeedback feedback) =>
+        InboxEntry.ofFeedback(feedback, appIcon: _iconsByApp[feedback.app]);
+    final List<ReceivedFeedback> claudeIsOnIt = _claudeIsOnIt;
     return EPullToRefresh(
       onRefresh: _loadQueue,
       child: EPageScrollView(
@@ -216,23 +371,48 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            FeedbackOverview(
-              queue: queue,
-              notAnsweringSince: _loadError == null ? null : _lastAnsweredAt,
-            ),
-            if (queue.open.isNotEmpty) ...[ELayout.vSpace.xl, list(queue.open)],
-            ELayout.vSpace.xl,
-            FeedbackByApp(queue: queue, iconsByApp: _iconsByApp),
-            if (queue.resolved.isNotEmpty) ...[
-              ELayout.vSpace.xl,
-              Text(
-                queue.resolved.length > _resolvedShown
-                    ? 'Last $_resolvedShown resolved'
-                    : 'Resolved',
-                style: EText.label.small.muted,
+            if (_loadError != null) ...[
+              DatedFactRow(
+                name: 'Server not answering',
+                value: 'Last answer',
+                moment: _lastAnsweredAt,
               ),
-              list(queue.resolved.take(_resolvedShown)),
+              ELayout.vSpace.md,
             ],
+            if (_questions.isEmpty && claudeIsOnIt.isEmpty) ...[
+              Text('Nothing needs you', style: EText.title),
+              ELayout.vSpace.md,
+            ],
+            InboxList(
+              selectedId: selectedId,
+              onEntrySelected: onEntrySelected,
+              sections: [
+                InboxSection(
+                  title: 'Needs you · ${_questions.length}',
+                  entries: [
+                    for (final question in _questions)
+                      InboxEntry.ofQuestion(
+                        question,
+                        about: queue.askedAbout(question),
+                        appIcon: _iconsByApp[queue.askedAbout(question)?.app],
+                      ),
+                  ],
+                ),
+                InboxSection(
+                  title: 'Claude is on it · ${claudeIsOnIt.length}',
+                  entries: claudeIsOnIt.mapL(entryOf),
+                ),
+                InboxSection(
+                  title: queue.resolved.length > _resolvedShown
+                      ? 'Last $_resolvedShown resolved'
+                      : 'Resolved',
+                  entries: queue.resolved
+                      .take(_resolvedShown)
+                      .map(entryOf)
+                      .toList(),
+                ),
+              ],
+            ),
           ],
         ),
       ),

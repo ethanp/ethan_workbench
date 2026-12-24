@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/painting.dart';
 
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_scales.dart';
 import 'line_age_report.dart';
 
@@ -133,10 +133,10 @@ class LineAgeHistogramGeometry(final Size size) {
   double yForVisibleBar(num totalLines, double scaleMax) =>
       lastTouchedPlot.bottom - visibleBarHeight(totalLines, scaleMax);
 
-  /// Month column under [position]. Directory only when the pointer is on a stack.
+  /// Month column under [position]. Group only when the pointer is on a stack.
   LineAgeStackHit? hitTestStack({
     required LineAgeReport report,
-    required LineAgeDirectoryLegend legend,
+    required LineAgeLegend legend,
     required Offset position,
   }) {
     if (report.timelineMonths.isEmpty) return null;
@@ -155,7 +155,7 @@ class LineAgeHistogramGeometry(final Size size) {
         continue;
       }
       if (!lastTouchedPlot.contains(position)) {
-        return LineAgeStackHit(month: month, directory: null);
+        return LineAgeStackHit(month: month, group: null);
       }
       return _hitLastTouchedStack(
         month: month,
@@ -169,7 +169,7 @@ class LineAgeHistogramGeometry(final Size size) {
 
   LineAgeStackHit _hitLastTouchedStack({
     required LineAgeMonth month,
-    required LineAgeDirectoryLegend legend,
+    required LineAgeLegend legend,
     required Offset position,
     required double scaleMax,
   }) {
@@ -182,11 +182,11 @@ class LineAgeHistogramGeometry(final Size size) {
           : barHeight * (stack.lineCount / month.totalLines);
       final yTop = yBottom - height;
       if (height >= 0.5 && position.dy >= yTop && position.dy <= yBottom) {
-        return LineAgeStackHit(month: month, directory: stack.key);
+        return LineAgeStackHit(month: month, group: stack.key);
       }
       yBottom = yTop;
     }
-    return LineAgeStackHit(month: month, directory: null);
+    return LineAgeStackHit(month: month, group: null);
   }
 }
 
@@ -206,5 +206,5 @@ class const LineAgeMonthColumns({
 /// Result of probing the histogram at a pointer position.
 class const LineAgeStackHit({
   required final LineAgeMonth month,
-  required final String? directory,
+  required final String? group,
 });

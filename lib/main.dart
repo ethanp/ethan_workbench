@@ -13,12 +13,16 @@ import 'server/macos_companion_screen.dart';
 void main() {
   const AppErrorCapture(appName: AppIdentity.displayName).launch(() async {
     await DotEnvSyncBootstrap.loadEnv();
+    final feedbackService = FeedbackService.fromEnv(
+      app: AppIdentity.syncAppName,
+    );
     runApp(
       EAppWithFeedback(
         displayName: AppIdentity.displayName,
+        feedbackService: feedbackService,
         home: Platform.isMacOS
-            ? const MacosCompanionScreen()
-            : const PhoneHome(),
+            ? MacosCompanionScreen(feedbackService: feedbackService)
+            : PhoneHome(feedbackService: feedbackService),
       ),
     );
   });

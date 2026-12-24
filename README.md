@@ -38,13 +38,40 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | Commit all | The sparkle action beside Deploy (Mac only). Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not |
 | project order | Always alphabetical by the name shown, ignoring case, on the Mac and the phone. Deploys and source changes never move a row. A repo group sorts by its repo name, and its apps are alphabetical within it |
 | repo group | Projects that share one git repo (a monorepo's apps), joined into one block in the project list. Its header row holds the repo's Line age and Commit; each app row's SOURCE shows a Diff of that app's own folder |
+| line age | How many of a repo's lines were last touched in each month. The button shows the repo's line count, `…` while it is first counted, `no code` when nothing in it counts, or `failed` |
+| user code | The files Line age counts: the paths a repo's `line_age.yaml` lists. Without that file, all its code except Flutter's `ios/`, `macos/` and other platform folders |
+| domain | What a part of the code is for, in the app's own words (`Plan retirement`, `Read Apple Health`). `line_age.yaml` names each one, across languages, and Line age colors the chart by it |
 | backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). **Overdue** when the newest is more than 24 hours old or there is none |
 | round | One nightly run on the home server that backs up every sync app. The Mac copies its dumps hourly |
 | restore check | The home server's Sunday test: it restores each app's newest dump and compares it with the live database |
 | backup problem | Something wrong with the backups now: a stopped or failed round, an app left out of the last one, a dump that cannot be read, a failed or overdue restore check, or the Mac not reaching the home server for a day. The Backups tab leads with these and its badge counts them. One cause that affects every app counts once |
 | feedback | A message, a screenshot or both, sent from inside a synced app and kept on the home server (the `app-feedback` repo). The Feedback tab reads it straight from there, so it works with the Mac asleep |
-| waiting / in progress / resolved | How a piece of feedback stands. Claude Code moves it over the `feedback` MCP server: **in progress** once a session says it began, **resolved** with a sentence on what was done. **Open** is waiting plus in progress, and the tab's badge counts it |
+| waiting / in progress / resolved | How a piece of feedback stands. Claude Code moves it over the `feedback` MCP server: **in progress** once a session says it began, **resolved** with a sentence on what was done, plus before and after screenshots when the fix shows on screen. **Open** is waiting plus in progress |
+| question | What a Claude Code session on the Mac is waiting to be told: an open dialog, or a reply that ended in a question. Answered in the Feedback tab or in the session, whichever comes first. It may carry pictures, and a feedback session's question also shows the screenshot that was sent |
+| progress | What a feedback session last reported: its stage (reading, fixing, checking, shipping), current step, when, and the last thing it said |
+| Needs you / Claude is on it | The Feedback tab's two working sections: open questions, then feedback waiting or in progress that no question is already asking about. The tab's badge counts both |
 | rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
+
+### `line_age.yaml`
+
+Each repo keeps its own, at its root. A new repo works without one, grouped by
+folder.
+
+```yaml
+user_code:
+  Read Apple Health:
+    - ios/Runner/HealthKitBridge.swift
+    - lib/**/*health*
+  Rules: rules/**.md
+  App shell and shared UI: lib
+```
+
+- Only listed paths count, and a file goes to the **first** domain that lists
+  it. End with a broad path such as `lib`, so new files still count.
+- A path is a folder, a file, or a glob for either.
+- A folder counts its code in any language, not its prose, JSON or images. To
+  count those, name the file or its type: `rules/**.md`, `scripts/deploy`.
+- Generated Dart, `pubspec.yaml` and files git ignores never count.
 
 ### Screenshots
 

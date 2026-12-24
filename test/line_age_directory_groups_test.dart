@@ -1,3 +1,4 @@
+import 'package:workbench/line_age/line_age_legend.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:workbench/line_age/line_age_directory_groups.dart';
@@ -71,13 +72,13 @@ void main() {
         fileCount: files.length,
       );
 
-      final legend = LineAgeDirectoryGroups.legendFor(report);
-      expect(legend.orderedKeys.length, 21); // 20 + other
-      expect(legend.orderedKeys.last, LineAgeDirectoryGroups.otherKey);
-      expect(
-        legend.resolveKey('pkg22/lib/a.dart'),
-        LineAgeDirectoryGroups.otherKey,
+      final legend = LineAgeLegend.groupedBy(
+        LineAgeDirectoryGroups.keyForFile,
+        report,
       );
+      expect(legend.orderedKeys.length, 21); // 20 + other
+      expect(legend.orderedKeys.last, LineAgeLegend.otherKey);
+      expect(legend.resolveKey('pkg22/lib/a.dart'), LineAgeLegend.otherKey);
       expect(legend.colorForKey('pkg0/lib'), isNot(const Color(0xFF64748B)));
     },
   );

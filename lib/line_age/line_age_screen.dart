@@ -12,12 +12,13 @@ import 'line_age_analysis.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_blame_progress.dart';
 import 'line_age_chart.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_month_detail_header.dart';
 import 'line_age_month_range_scrubber.dart';
 import 'line_age_report.dart';
 import 'repo_shares_chart.dart';
+import 'user_code.dart';
 
 class const LineAgeScreen({required final LineAgeAnalysis analysis})
     extends StatefulWidget {
@@ -45,9 +46,9 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
   DateTime? _lastProgressPaintedAt;
 
   LineAgeMonth? _selectedMonth;
-  String? _selectedDirectory;
+  String? _selectedGroup;
   String? _focusedFile;
-  String? _hoveredDirectory;
+  String? _hoveredGroup;
 
   /// Fleet only: the range scrubber's window as last dragged; null before
   /// the first drag.
@@ -128,27 +129,27 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     _report = report;
     _selectedMonth = nextMonth;
     if (nextMonth == null) {
-      _selectedDirectory = null;
+      _selectedGroup = null;
       _focusedFile = null;
-      _hoveredDirectory = null;
+      _hoveredGroup = null;
     }
   }
 
-  void _selectMonthAndDirectory(LineAgeMonth? month, String? directory) {
+  void _selectMonthAndGroup(LineAgeMonth? month, String? group) {
     setState(() {
       _selectedMonth = month;
-      _selectedDirectory = directory;
+      _selectedGroup = group;
       _focusedFile = null;
-      _hoveredDirectory = null;
+      _hoveredGroup = null;
     });
   }
 
   /// Hover from any chart, legend, or the file breakdown wins; then the
-  /// breakdown's focused file; then the selected directory.
-  String? _emphasizedDirectory(LineAgeDirectoryLegend legend) {
-    if (_hoveredDirectory != null) return _hoveredDirectory;
+  /// breakdown's focused file; then the selected group.
+  String? _emphasizedGroup(LineAgeLegend legend) {
+    if (_hoveredGroup != null) return _hoveredGroup;
     if (_focusedFile != null) return legend.resolveKey(_focusedFile!);
-    return _selectedDirectory;
+    return _selectedGroup;
   }
 
   String? get _headerSubtitle {
@@ -162,8 +163,11 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       final projectSizeCaption = projectSizeToday == null
           ? ''
           : ' · ${projectSizeToday.asCompactCount} project size';
+      final String? languageShares = report.languageSharesCaption;
+      final languagesPart = languageShares == null ? '' : ' · $languageShares';
       return '${report.totalLines.asCompactCount} last-touched · '
-          '$extraPart${report.fileCount} files$projectSizeCaption';
+          '$extraPart${report.fileCount} files$projectSizeCaption'
+          '$languagesPart';
     }
     if (_errorMessage != null) return 'Analysis failed';
     if (_running) {
@@ -193,19 +197,19 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
               legend: legend,
               month: _selectedMonth,
               focusedFile: _focusedFile,
-              emphasizedDirectory: _emphasizedDirectory(legend),
+              emphasizedGroup: _emphasizedGroup(legend),
               onFocusFile: (file) => setState(() {
                 _focusedFile = file;
                 if (file != null) {
-                  _hoveredDirectory = null;
-                  _selectedDirectory = legend.resolveKey(file);
+                  _hoveredGroup = null;
+                  _selectedGroup = legend.resolveKey(file);
                 }
               }),
-              onHoverDirectory: (directory) => setState(() {
-                _hoveredDirectory = directory;
-                if (directory != null) _focusedFile = null;
+              onHoverGroup: (group) => setState(() {
+                _hoveredGroup = group;
+                if (group != null) _focusedFile = null;
               }),
-              onDismissed: () => _selectMonthAndDirectory(null, null),
+              onDismissed: () => _selectMonthAndGroup(null, null),
             ),
         ],
       ),
@@ -215,10 +219,11 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
 
   Widget _body({
     required LineAgeReport? report,
-    required LineAgeDirectoryLegend? legend,
+    required LineAgeLegend? legend,
   }) {
     if (_errorMessage != null && report == null) return _failedAnalysis();
     if (report != null && legend != null) {
+      if (!_running && report.fileCount == 0) return _noCountedCode;
       return _chartWithRefresh(report, legend);
     }
     return Center(
@@ -228,6 +233,14 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       ),
     );
   }
+
+  static const _noCountedCode = EEmptyState(
+    icon: Icons.bar_chart_rounded,
+    title: 'No code to count',
+    message:
+        'List the folders that hold your code under user_code in this '
+        'repo\u2019s ${UserCode.configFileName}.',
+  );
 
   Widget _failedAnalysis() {
     return Center(
@@ -252,10 +265,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     );
   }
 
-  Widget _chartWithRefresh(
-    LineAgeReport report,
-    LineAgeDirectoryLegend legend,
-  ) {
+  Widget _chartWithRefresh(LineAgeReport report, LineAgeLegend legend) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -278,7 +288,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
   /// charts sit below it on the same month columns.
   Widget _fleetChartsInScrubbedMonths(
     LineAgeReport report,
-    LineAgeDirectoryLegend legend,
+    LineAgeLegend legend,
   ) {
     final EChartVisibleRange? shownRange = LineAgeMonthRangeScrubber.shownRange(
       report,
@@ -326,8 +336,8 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
                       report: scrubbedReport,
                       legend: legend,
                       selectedMonth: _selectedMonth?.month,
-                      emphasizedRepo: _emphasizedDirectory(legend),
-                      onRepoHovered: _hoverDirectoryInCharts,
+                      emphasizedRepo: _emphasizedGroup(legend),
+                      onRepoHovered: _hoverGroupInCharts,
                     ),
                   ),
                 ],
@@ -339,20 +349,20 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     );
   }
 
-  void _hoverDirectoryInCharts(String? directory) {
-    if (directory == _hoveredDirectory) return;
-    setState(() => _hoveredDirectory = directory);
+  void _hoverGroupInCharts(String? group) {
+    if (group == _hoveredGroup) return;
+    setState(() => _hoveredGroup = group);
   }
 
-  Widget _lineAgeChart(LineAgeReport report, LineAgeDirectoryLegend legend) {
+  Widget _lineAgeChart(LineAgeReport report, LineAgeLegend legend) {
     return LineAgeChart(
       report: report,
       legend: legend,
       selectedMonth: _selectedMonth,
-      selectedDirectory: _selectedDirectory,
-      emphasizedDirectory: _emphasizedDirectory(legend),
-      onMonthAndDirectorySelected: _selectMonthAndDirectory,
-      onDirectoryHovered: _hoverDirectoryInCharts,
+      selectedGroup: _selectedGroup,
+      emphasizedGroup: _emphasizedGroup(legend),
+      onMonthAndGroupSelected: _selectMonthAndGroup,
+      onGroupHovered: _hoverGroupInCharts,
     );
   }
 }

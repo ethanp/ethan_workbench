@@ -9,13 +9,19 @@ import 'package:http/testing.dart';
 FeedbackService sampleFeedbackService({
   List<ReceivedFeedback> received = const [],
   bool Function()? isReachable,
+
+  /// What `GET /questions` lists, in the service's JSON.
+  List<Map<String, Object?>> questions = const [],
+  void Function(http.Request answer)? onAnswerPosted,
 }) => FeedbackService(
   app: 'workbench',
   password: 'password',
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
-    (request) async => request.url.path.endsWith('/screenshot')
+    (request) async => request.url.path.startsWith('/questions')
+        ? _answerAboutQuestions(request, questions, onAnswerPosted)
+        : request.url.path.endsWith('screenshot')
         ? http.Response.bytes(
             File('screenshots/history-iphone14promax.png').readAsBytesSync(),
             200,
@@ -39,6 +45,17 @@ FeedbackService sampleFeedbackService({
                           ?.toUtc()
                           .toIso8601String(),
                       'resolution': ?feedback.resolution,
+                      'hasBeforeScreenshot': feedback.hasBeforeScreenshot,
+                      'hasAfterScreenshot': feedback.hasAfterScreenshot,
+                      if (feedback.progress case final progress?)
+                        'progress': {
+                          'stage': progress.stage.name,
+                          'step': progress.step,
+                          'updatedAt': progress.updatedAt
+                              .toUtc()
+                              .toIso8601String(),
+                          'note': ?progress.note,
+                        },
                     },
                 ],
               }),
@@ -47,3 +64,21 @@ FeedbackService sampleFeedbackService({
           ),
   ),
 );
+
+http.Response _answerAboutQuestions(
+  http.Request request,
+  List<Map<String, Object?>> questions,
+  void Function(http.Request answer)? onAnswerPosted,
+) {
+  if (request.method == 'POST') onAnswerPosted?.call(request);
+  if (request.url.path.contains('/pictures/')) {
+    return http.Response.bytes(
+      File('screenshots/history-iphone14promax.png').readAsBytesSync(),
+      200,
+    );
+  }
+  return http.Response.bytes(
+    utf8.encode(jsonEncode({'questions': questions})),
+    200,
+  );
+}

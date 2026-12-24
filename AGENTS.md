@@ -61,3 +61,13 @@ tooltip with its full action and state.
 Cell padding, text measurement, and controls belong to `WorkbenchRowCell`.
 Keep the column-specific labels and their measurement in the corresponding
 DEPLOY, RUN or SOURCE column.
+
+## Line age
+
+`UserCode` alone decides which files count and what domain each has, from the
+repo's `line_age.yaml` (format in the README). The blame, the month-end sizes
+and the chart's colors all ask it, by path, so it must also answer for paths
+from old commits: do not decide from file contents.
+
+When you add a feature folder to a repo, add it to the domain it belongs to in
+that repo's `line_age.yaml`, or give it a new one.

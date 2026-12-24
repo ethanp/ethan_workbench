@@ -10,6 +10,7 @@ import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_source.dart';
 import 'package:workbench/line_age/project_source_git_state.dart';
+import 'package:workbench/line_age/user_code.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 
@@ -28,6 +29,7 @@ void main() {
           gitState: await ProjectSourceGitState.read(
             ProjectSource.at(root.path),
           ),
+          countingFingerprint: _fingerprintOf(root),
           report: stored,
         ),
       );
@@ -48,6 +50,7 @@ void main() {
           gitState: await ProjectSourceGitState.read(
             ProjectSource.at(root.path),
           ),
+          countingFingerprint: _fingerprintOf(root),
           report: _reportAllIn2001(['lib/a.dart', 'lib/b.dart']),
         ),
       );
@@ -74,6 +77,7 @@ void main() {
           gitState: await ProjectSourceGitState.read(
             ProjectSource.at(root.path),
           ),
+          countingFingerprint: _fingerprintOf(root),
           report: _reportAllIn2001(['lib/a.dart', 'lib/b.dart']),
         ),
       );
@@ -85,6 +89,49 @@ void main() {
       expect(fresh.totalLines, 2);
     },
   );
+
+  test('listing other paths in line_age.yaml recounts at once', () async {
+    final root = await _committedGitTree();
+    final cache = LineAgeCache.instance;
+    final everything = await cache.analyzeOrCached(root.path);
+    expect(everything.totalLines, 2);
+
+    // Ignored by git, so git state stays the same and only the config differs.
+    File(path.join(root.path, '.git', 'info', 'exclude'))
+        .writeAsStringSync('line_age.yaml\n');
+    File(path.join(root.path, 'line_age.yaml'))
+        .writeAsStringSync('user_code:\n  Only A: lib/a.dart\n');
+
+    final narrowed = await cache.analyzeOrCached(root.path);
+    expect(narrowed.totalLinesByFile.keys, ['lib/a.dart']);
+    expect(narrowed.projectSizeByMonth.linesByYearMonth.values, [1]);
+  });
+
+  test('the button says why there is no count', () async {
+    final root = await _committedGitTree();
+    final config = File(path.join(root.path, 'line_age.yaml'));
+    final cache = LineAgeCache.instance;
+    expect(cache.slocSubtitleForRepoPath(root.path), '…');
+
+    config.writeAsStringSync('user_code:\n  Server: server\n');
+    await cache.analyzeOrCached(root.path);
+    expect(cache.slocSubtitleForRepoPath(root.path), 'no code');
+
+    config.writeAsStringSync('user_code: [lib]\n');
+    await expectLater(
+      cache.analyzeOrCached(root.path),
+      throwsA(isA<FormatException>()),
+    );
+    expect(cache.slocSubtitleForRepoPath(root.path), 'failed');
+
+    config.writeAsStringSync('user_code:\n  App: lib\n');
+    await cache.analyzeOrCached(root.path);
+    expect(cache.slocSubtitleForRepoPath(root.path), '2');
+
+    final outside = Directory.systemTemp.createTempSync('no_git_');
+    addTearDown(() => outside.deleteSync());
+    expect(cache.slocSubtitleForRepoPath(outside.path), isNull);
+  });
 
   test(
     'two concurrent callers share one analysis and the same result',
@@ -214,6 +261,7 @@ void main() {
             headCommittedAt: null,
             uncommittedFileStamps: {'lib/a.dart': '15:1'},
           ),
+          countingFingerprint: _fingerprintOf(root),
           report: _report(totalLines: 314),
         ),
       );
@@ -229,10 +277,13 @@ void main() {
   );
 }
 
+String _fingerprintOf(Directory root) =>
+    UserCode.of(root.path).countingFingerprint;
+
 Directory _dartTree() {
   final root = Directory.systemTemp.createTempSync('line_age_cache_');
   addTearDown(() => root.deleteSync(recursive: true));
-  Directory(path.join(root.path, '.git')).createSync();
+  Process.runSync('git', ['init'], workingDirectory: root.path);
   File(path.join(root.path, 'lib', 'a.dart'))
     ..createSync(recursive: true)
     ..writeAsStringSync('void main() {}\n');

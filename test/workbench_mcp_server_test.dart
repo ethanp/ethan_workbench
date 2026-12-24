@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -81,6 +82,82 @@ void main() {
 
     expect(toolReply['isError'], isTrue);
     expect(toolReply['content'][0]['text'], 'no such run');
+  });
+
+  test('a waiting deploy answers once done, without holding up others', () async {
+    final finished = Completer<void>();
+    server = WorkbenchMcpServer(
+      WorkbenchDaemonClient(
+        workbenchPackage: WorkbenchPackage(Directory('/checkout')),
+        httpClient: MockClient((request) async {
+          if (request.method == 'GET') await finished.future;
+          return http.Response(
+            jsonEncode({'jobId': 'job-1', 'status': 'succeeded'}),
+            200,
+          );
+        }),
+      ),
+    );
+    final lines = StreamController<String>();
+    final replies = <Map<String, dynamic>>[];
+    final served = server.serve(
+      lines.stream,
+      (reply) => replies.add(jsonDecode(reply) as Map<String, dynamic>),
+    );
+
+    lines.add(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': 1,
+        'method': 'tools/call',
+        'params': {
+          'name': 'deploy',
+          'arguments': {
+            'projects': ['weather'],
+            'wait': true,
+          },
+        },
+      }),
+    );
+    lines.add(jsonEncode({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}));
+    await pumpEventQueue();
+    expect(replies.map((reply) => reply['id']), [2]);
+
+    finished.complete();
+    await lines.close();
+    await served;
+    expect(replies.last['id'], 1);
+    expect(replies.last['result']['content'][0]['text'], contains('succeeded'));
+  });
+
+  test('deploy history lists how each deploy of a project ended', () async {
+    Map<String, Object?> run(String projectId, {required bool cancelled}) => {
+      'runId': 'run-$projectId',
+      'projectId': projectId,
+      'projectName': projectId,
+      'platform': 'ios',
+      'status': 'failed',
+      'startedAt': '2026-12-24T15:00:56.000',
+      'finishedAt': '2026-12-24T15:09:16.000',
+      'outcome': cancelled ? 'Cancelled' : 'Failed',
+    };
+    respond = (_) => http.Response(
+      jsonEncode({
+        'runs': [
+          run('books', cancelled: true),
+          run('weather', cancelled: false),
+        ],
+      }),
+      200,
+    );
+
+    final toolReply = await call('deploy_history', {'project': 'books'});
+
+    expect(requests.single.url.path, '/jobs/history');
+    final String listed = toolReply['content'][0]['text'] as String;
+    expect(listed, contains('Cancelled'));
+    expect(listed, contains('took 500s'));
+    expect(listed, isNot(contains('weather')));
   });
 
   test('notifications get no reply', () async {

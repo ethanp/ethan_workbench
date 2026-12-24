@@ -1,89 +1,52 @@
-import 'dart:collection';
-
-import 'package:ethan_utils/ethan_utils.dart';
-
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
-/// Dart and Swift lines that count toward line age and project size.
+import 'user_code.dart';
+
+/// The lines that count toward line age and project size: a repo's
+/// [UserCode], tracked or new, without what git ignores.
 class ProjectSource.at(final String gitRoot) {
-  List<File>? _countedFiles;
+  final UserCode userCode = UserCode.of(gitRoot);
 
-  static const generatedDartSuffixes = [
-    '.g.dart',
-    '.freezed.dart',
-    '.gr.dart',
-    '.gen.dart',
-    '.mocks.dart',
-  ];
+  late final List<String> countedRelativePaths = _listCountedPaths();
 
-  static const skipDirectoryNames = {
-    '.dart_tool',
-    'build',
-    '.symlinks',
-    'Pods',
-  };
-
-  List<File> get countedFiles => _countedFiles ??= _collectCountedFiles();
-
-  List<String> get countedRelativePaths =>
-      countedFiles.mapL((file) => path.relative(file.path, from: gitRoot));
-
-  List<File> _collectCountedFiles() {
-    final counted = <File>[];
-    final queue = Queue<Directory>()..add(Directory(gitRoot));
-    while (queue.isNotEmpty) {
-      _enqueueOrCollect(queue.removeFirst(), queue, counted);
+  List<String> _listCountedPaths() {
+    final process = Process.runSync(
+      'git',
+      ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+      workingDirectory: gitRoot,
+      stdoutEncoding: utf8,
+      stderrEncoding: utf8,
+    );
+    if (process.exitCode != 0) {
+      throw StateError('Could not list the files in $gitRoot.');
     }
-    counted.sort((left, right) => left.path.compareTo(right.path));
-    return counted;
+    // A set, because a file in a merge conflict is listed once per side.
+    final listedPaths = (process.stdout as String).split('\u0000').toSet();
+    return listedPaths.whereL(
+      (relativePath) => includes(relativePath) && _isOnDisk(relativePath),
+    )..sort();
   }
 
-  void _enqueueOrCollect(
-    Directory directory,
-    Queue<Directory> queue,
-    List<File> counted,
-  ) {
-    late final List<FileSystemEntity> children;
-    try {
-      children = directory.listSync(followLinks: false);
-    } on FileSystemException {
-      return;
-    }
-    for (final entity in children) {
-      final name = path.basename(entity.path);
-      if (entity is Directory) {
-        if (skipDirectoryNames.contains(name) || name == '.git') continue;
-        queue.add(entity);
-        continue;
-      }
-      if (entity is! File) continue;
-      if (!includes(path.relative(entity.path, from: gitRoot))) continue;
-      counted.add(entity);
-    }
-  }
+  /// Git still lists a deleted file until the deletion is staged. Symlinks
+  /// are left out: their target counts where it lives.
+  bool _isOnDisk(String relativePath) =>
+      FileSystemEntity.typeSync(
+        path.join(gitRoot, relativePath),
+        followLinks: false,
+      ) ==
+      FileSystemEntityType.file;
 
-  bool includes(String relativePath) {
-    final normalized = relativePath.replaceAll('\\', '/');
-    final segments = normalized.split('/');
-    if (segments.any(_isSkippedDirectory)) return false;
-    final name = segments.last;
-    if (name.endsWith('.swift')) return true;
-    if (!name.endsWith('.dart')) return false;
-    return !generatedDartSuffixes.any(name.endsWith);
-  }
+  bool includes(String relativePath) => userCode.domainOf(relativePath) != null;
 
-  bool _isSkippedDirectory(String segment) =>
-      skipDirectoryNames.contains(segment) || segment == '.git';
-
-  int get lineCountAsOfToday {
-    var lineCount = 0;
-    for (final file in countedFiles) {
-      lineCount += _lineCount(file);
-    }
-    return lineCount;
-  }
+  int get lineCountAsOfToday => countedRelativePaths.fold(
+    0,
+    (sum, relativePath) =>
+        sum + _lineCount(File(path.join(gitRoot, relativePath))),
+  );
 
   int _lineCount(File file) {
     try {

@@ -26,6 +26,9 @@ class LineAgeCache._() extends ChangeNotifier {
 
   final Map<String, MeasuredLineAge> _entries = {};
   final Map<String, _LineAgeInFlight> _inFlight = {};
+
+  /// Git roots whose latest analysis failed, so their stored count is stale.
+  final Set<String> _failedRoots = {};
   LineAgeCachePersistence _persistence = LineAgeCachePersistence();
   bool _persistToDisk = true;
   Future<void>? _loadFuture;
@@ -56,6 +59,7 @@ class LineAgeCache._() extends ChangeNotifier {
     _entries.clear();
     _readGitStateOverride = readGitStateOverride;
     _inFlight.clear();
+    _failedRoots.clear();
     _loadFuture = null;
     _analyzeOverride = analyzeOverride;
     if (persistenceDirectory == null) {
@@ -89,14 +93,23 @@ class LineAgeCache._() extends ChangeNotifier {
   LineAgeReport? lastStoredReport(String gitRoot) =>
       _entries[path.normalize(gitRoot)]?.report;
 
-  /// Compact SLOC for the workbench button from the last stored report.
+  /// What the Line age button says for a repo with nothing to count.
+  static const noCodeCaption = 'no code';
+  static const failedCaption = 'failed';
+
+  /// Compact SLOC for the workbench button from the last stored report, `…`
+  /// until the first one, or why there is no count. Null when [repoPath] is in
+  /// no git repo, so has no line age.
   /// Freshness is checked when opening Line age, not on every list paint.
-  String slocSubtitleForRepoPath(String repoPath) {
+  String? slocSubtitleForRepoPath(String repoPath) {
     final gitRoot = gitRootFor(repoPath);
-    if (gitRoot == null) return '…';
-    final entry = _entries[path.normalize(gitRoot)];
-    if (entry == null) return '…';
-    return entry.report.totalLines.asCompactCount;
+    if (gitRoot == null) return null;
+    final normalizedRoot = path.normalize(gitRoot);
+    if (_failedRoots.contains(normalizedRoot)) return failedCaption;
+    final LineAgeReport? report = _entries[normalizedRoot]?.report;
+    if (report == null) return '…';
+    if (report.fileCount == 0) return noCodeCaption;
+    return report.totalLines.asCompactCount;
   }
 
   void put({required String gitRoot, required MeasuredLineAge measured}) {
@@ -110,8 +123,9 @@ class LineAgeCache._() extends ChangeNotifier {
     }
   }
 
-  /// Returns the stored report when git state is unchanged; otherwise
-  /// reblames only the files that changed since it and stores the result.
+  /// Returns the stored report when git state and the counted paths are
+  /// unchanged; otherwise reblames only the files that changed since it and
+  /// stores the result.
   Future<LineAgeReport> analyzeOrCached(
     String repoPath, {
     void Function(LineAgeProgress progress)? onProgress,
@@ -122,6 +136,27 @@ class LineAgeCache._() extends ChangeNotifier {
       throw StateError('Not inside a git repository: $repoPath');
     }
     final normalizedRoot = path.normalize(gitRoot);
+    try {
+      final report = await _storedOrMeasured(
+        repoPath: repoPath,
+        normalizedRoot: normalizedRoot,
+        onProgress: onProgress,
+      );
+      if (_failedRoots.remove(normalizedRoot)) notifyListeners();
+      return report;
+    } on LineAgeAnalysisCancelled {
+      rethrow;
+    } catch (_) {
+      if (_failedRoots.add(normalizedRoot)) notifyListeners();
+      rethrow;
+    }
+  }
+
+  Future<LineAgeReport> _storedOrMeasured({
+    required String repoPath,
+    required String normalizedRoot,
+    required void Function(LineAgeProgress progress)? onProgress,
+  }) async {
     var flight = _inFlight[normalizedRoot];
     if (flight == null) {
       final projectSource = ProjectSource.at(normalizedRoot);
@@ -130,7 +165,10 @@ class LineAgeCache._() extends ChangeNotifier {
           ? await readGitStateOverride(projectSource)
           : await ProjectSourceGitState.read(projectSource);
       final previous = _entries[normalizedRoot];
-      if (previous != null && previous.gitState == gitState) {
+      if (previous != null &&
+          previous.gitState == gitState &&
+          previous.countingFingerprint ==
+              projectSource.userCode.countingFingerprint) {
         return previous.report;
       }
       flight = _claimInFlight(
@@ -198,7 +236,11 @@ class LineAgeCache._() extends ChangeNotifier {
       }
       put(
         gitRoot: normalizedRoot,
-        measured: MeasuredLineAge(gitState: gitState, report: report),
+        measured: MeasuredLineAge(
+          gitState: gitState,
+          countingFingerprint: projectSource.userCode.countingFingerprint,
+          report: report,
+        ),
       );
       return report;
     }();

@@ -24,47 +24,19 @@ class FeedbackQueue({
 
   bool get isEmpty => _received.isEmpty;
 
-  ReceivedFeedback? get latestSent => _received.lastOrNull;
-
-  int get resolvedInPast7Days {
-    final DateTime weekAgo = DateTime.now().subtract(const Duration(days: 7));
-    return resolved
-        .where((feedback) => feedback.resolvedAt!.isAfter(weekAgo))
-        .length;
-  }
-
   /// Null when it is gone from the service.
   ReceivedFeedback? find(String feedbackId) =>
       _received.where((feedback) => feedback.id == feedbackId).firstOrNull;
 
-  /// Apps that ever sent feedback, those with the most left to do first.
-  late final List<AppFeedbackTally> tallies =
-      [
-        for (final app in {for (final feedback in _received) feedback.app})
-          AppFeedbackTally(
-            app: app,
-            waiting: _countOf(waiting, app),
-            inProgress: _countOf(inProgress, app),
-            resolved: _countOf(resolved, app),
-          ),
-      ]..sort((a, b) {
-        final int byOpen = b.open.compareTo(a.open);
-        return byOpen != 0 ? byOpen : a.app.compareTo(b.app);
-      });
+  /// The feedback the asking session was opened for, when it was.
+  ReceivedFeedback? askedAbout(OpenQuestion question) {
+    final String? idStart = question.feedbackIdStart;
+    if (idStart == null) return null;
+    return _received
+        .where((feedback) => feedback.id.startsWith(idStart))
+        .firstOrNull;
+  }
 
   List<ReceivedFeedback> _withStatus(FeedbackStatus status) =>
       _received.whereL((feedback) => feedback.status == status);
-
-  static int _countOf(List<ReceivedFeedback> feedback, String app) =>
-      feedback.where((item) => item.app == app).length;
-}
-
-/// How one app's feedback stands.
-class const AppFeedbackTally({
-  required final String app,
-  required final int waiting,
-  required final int inProgress,
-  required final int resolved,
-}) {
-  int get open => waiting + inProgress;
 }

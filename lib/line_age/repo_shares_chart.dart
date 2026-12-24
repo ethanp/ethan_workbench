@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_histogram_emphasis.dart';
 import 'line_age_histogram_geometry.dart';
 import 'line_age_report.dart';
@@ -15,7 +15,7 @@ import 'repo_share_panes.dart';
 /// the screen can highlight that repo in every chart and the legend.
 class const RepoSharesChart({
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   required final String? selectedMonth,
   required final String? emphasizedRepo,
 
@@ -37,7 +37,7 @@ class const RepoSharesChart({
             emphasis: LineAgeHistogramEmphasis(
               hoveredMonth: null,
               selectedMonth: selectedMonth,
-              emphasizedDirectory: emphasizedRepo,
+              emphasizedGroup: emphasizedRepo,
             ),
           );
           return MouseRegion(
@@ -60,7 +60,7 @@ class const RepoSharesChart({
 class _RepoShareLayout({
   required final Size size,
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   required final LineAgeHistogramEmphasis emphasis,
 }) {
   /// Rotated month names under each pane; matches the histogram's gap
@@ -151,7 +151,7 @@ class _RepoSharesPainter(final _RepoShareLayout layout) extends CustomPainter {
       oldDelegate.layout.legend != layout.legend ||
       oldDelegate.layout.emphasis.selectedMonth !=
           layout.emphasis.selectedMonth ||
-      oldDelegate.layout.emphasis.emphasizedDirectory !=
-          layout.emphasis.emphasizedDirectory ||
+      oldDelegate.layout.emphasis.emphasizedGroup !=
+          layout.emphasis.emphasizedGroup ||
       oldDelegate.layout.size != layout.size;
 }

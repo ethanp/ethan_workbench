@@ -75,7 +75,7 @@ class ProjectSizeThroughMonths(final ProjectSource projectSource) {
     final emptyTree = await _emptyTree();
     final process = await Process.run(
       'git',
-      ['diff', '--numstat', emptyTree, commit, '--', '*.dart', '*.swift'],
+      ['diff', '--numstat', emptyTree, commit],
       workingDirectory: projectSource.gitRoot,
       stdoutEncoding: utf8,
       stderrEncoding: utf8,

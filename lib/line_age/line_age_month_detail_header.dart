@@ -3,18 +3,18 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'line_age_report.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_month_detail_panel.dart';
 
 /// App-bar trailing slot: empty hint or selected-month summary + file-list popover.
 class const LineAgeMonthDetailHeaderAction({
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
   required final LineAgeMonth? month,
   required final String? focusedFile,
-  required final String? emphasizedDirectory,
+  required final String? emphasizedGroup,
   required final ValueChanged<String?> onFocusFile,
-  required final ValueChanged<String?> onHoverDirectory,
+  required final ValueChanged<String?> onHoverGroup,
   required final VoidCallback onDismissed,
 }) extends StatefulWidget {
   @override
@@ -86,9 +86,9 @@ class _LineAgeMonthDetailHeaderActionState()
         legend: widget.legend,
         month: month,
         focusedFile: widget.focusedFile,
-        emphasizedDirectory: widget.emphasizedDirectory,
+        emphasizedGroup: widget.emphasizedGroup,
         onFocusFile: widget.onFocusFile,
-        onHoverDirectory: widget.onHoverDirectory,
+        onHoverGroup: widget.onHoverGroup,
         maxHeight: (MediaQuery.sizeOf(context).height * 0.55).clamp(
           240.0,
           560.0,

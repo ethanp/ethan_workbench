@@ -1,0 +1,47 @@
+# What Line age in Workbench counts in this repo, by what the code is for.
+# Only the paths listed here count, and each file goes to the first match.
+user_code:
+  Tests:
+    - test
+    - tool
+  Deploys:
+    - lib/deploy
+    - deploy.rb
+    - xcodebuild_error_capture.rb
+    - lib/tooling
+    - lib/cursor
+    - lib/ui/widgets/deploy_*
+  Local runs:
+    - lib/run
+    - scripts/install_powermetrics_sudoers.sh
+    - lib/power
+  Build locks:
+    - lib/build
+  Project list:
+    - lib/projects
+  Line age:
+    - lib/line_age
+  Commits:
+    - lib/commit
+  Backups:
+    - lib/backups
+  Feedback:
+    - lib/feedback
+  Daemon and server:
+    - lib/server
+    - scripts/workbench-daemon
+    - bin/workbench_daemon.dart
+  Command line and MCP:
+    - lib/cli
+    - bin
+    - scripts/workbench
+    - scripts/workbench_mcp
+  Phone app:
+    - lib/phone
+  Deploy ledger:
+    - lib/sync
+    - db
+    - scripts/migrate.sh
+  App shell and shared UI:
+    - lib
+    - scripts

@@ -1,6 +1,8 @@
 import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'source_language.dart';
+
 /// Progress while measuring last-touched months.
 class const LineAgeProgress({
   required final int completedFiles,
@@ -206,6 +208,31 @@ class const LineAgeReport({
   /// Set by [within]: the timeline is exactly these months.
   final LineAgeMonthWindow? monthWindow,
 }) {
+  static const _maxCaptionLanguages = 4;
+
+  /// Each language's share of the lines, largest first (`Dart 96% · SQL 4%`).
+  /// Null for a report in one language.
+  String? get languageSharesCaption {
+    final linesByLanguage = <String, int>{};
+    for (final entry in totalLinesByFile.entries) {
+      linesByLanguage.update(
+        SourceLanguage.of(entry.key)?.label ?? 'Other',
+        (count) => count + entry.value,
+        ifAbsent: () => entry.value,
+      );
+    }
+    if (linesByLanguage.length < 2) return null;
+    final ranked = linesByLanguage.entries.toList()
+      ..sort((left, right) => right.value.compareTo(left.value));
+    return ranked
+        .take(_maxCaptionLanguages)
+        .map((entry) {
+          final percent = (entry.value / totalLines * 100).round();
+          return '${entry.key} ${percent == 0 ? '<1' : percent}%';
+        })
+        .join(' · ');
+  }
+
   List<String> get filesByTotalLines => totalLinesByFile.keys.toList();
 
   /// Relative path → last-touched month → line count.

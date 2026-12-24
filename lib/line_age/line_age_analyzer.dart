@@ -9,15 +9,23 @@ import 'line_age_report.dart';
 import 'project_size_through_months.dart';
 import 'project_source.dart';
 import 'project_source_git_state.dart';
+import 'user_code.dart';
 
-/// A line age report and the git state it was measured against.
+/// A line age report, and the git state and [UserCode] it was measured against.
 class const MeasuredLineAge({
   required final ProjectSourceGitState gitState,
+
+  /// [UserCode.countingFingerprint] at the time.
+  required final String countingFingerprint,
   required final LineAgeReport report,
 }) {
   /// Month-end sizes for months that closed before the measured HEAD commit.
-  /// Commits added on top of that HEAD cannot change them.
-  ProjectSizeByMonth get settledProjectSize {
+  /// Commits added on top of that HEAD cannot change them, but counting other
+  /// files than this report did changes every month.
+  ProjectSizeByMonth settledProjectSizeFor(UserCode userCode) {
+    if (userCode.countingFingerprint != countingFingerprint) {
+      return const ProjectSizeByMonth();
+    }
     final headCommittedAt = gitState.headCommittedAt;
     if (headCommittedAt == null) return const ProjectSizeByMonth();
     return report.projectSizeByMonth.monthsBefore(
@@ -60,7 +68,7 @@ class LineAgeAnalyzer({
 
   /// With [previous], files whose blame cannot have changed between
   /// [previous] and [currentGitState] keep their earlier counts, and so do
-  /// [MeasuredLineAge.settledProjectSize] months.
+  /// [MeasuredLineAge.settledProjectSizeFor] months.
   Future<LineAgeReport> analyze({
     void Function(LineAgeProgress progress)? onProgress,
     MeasuredLineAge? previous,
@@ -106,7 +114,7 @@ class LineAgeAnalyzer({
       yearMonths,
       settledSizes: pathsToReblame == null
           ? const ProjectSizeByMonth()
-          : previous!.settledProjectSize,
+          : previous!.settledProjectSizeFor(analyzedSource.userCode),
     );
     return lastTouched.withProjectSize(projectSizeByMonth);
   }

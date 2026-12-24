@@ -2,6 +2,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
@@ -42,6 +43,12 @@ void main() {
     platform: 'macOS 1440x900',
     hasScreenshot: false,
     startedAt: ago(const Duration(minutes: 12)),
+    progress: FeedbackProgress(
+      stage: FeedbackStage.checking,
+      step: 'Running workbench tests',
+      updatedAt: ago(const Duration(seconds: 20)),
+      note: 'The summary now lists the warmup weight. Checking the layout.',
+    ),
   );
   final resolvedThisWeek = ReceivedFeedback(
     id: 'resolved-this-week',
@@ -141,6 +148,201 @@ void main() {
     );
   }
 
+  final openQuestion = <String, Object?>{
+    'sessionId': '11111111-1111-1111-1111-111111111111',
+    'id': 'question-1',
+    'title': 'Redesign the rest timer',
+    'askedAt': ago(const Duration(minutes: 3)).toUtc().toIso8601String(),
+    'context': '',
+    'questions': [
+      {
+        'question': 'Where should the rest timer go?',
+        'header': 'Timer',
+        'multiSelect': false,
+        'options': [
+          {'label': 'Under the list', 'description': 'Always visible'},
+          {'label': 'Floating', 'description': 'Drag it out of the way'},
+        ],
+      },
+    ],
+  };
+  final replyQuestion = <String, Object?>{
+    'sessionId': '22222222-2222-2222-2222-222222222222',
+    'id': 'question-2',
+    'title': 'Fix the totals row',
+    'askedAt': ago(const Duration(minutes: 1)).toUtc().toIso8601String(),
+    'context': 'The totals row now stays put.',
+    'questions': [
+      {'question': 'Should I deploy it?', 'options': <Object>[]},
+    ],
+  };
+
+  /// Lets the pictures' bytes be decoded, which needs real async work.
+  Future<void> decodePictures(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 50));
+    for (final element in find.byType(Image).evaluate().toList()) {
+      await tester.runAsync(
+        () => precacheImage((element.widget as Image).image, element),
+      );
+    }
+    await tester.pump();
+  }
+
+  final picturedQuestion = <String, Object?>{
+    ...openQuestion,
+    'id': 'question-3',
+    'title': 'Feedback waiting-',
+    'pictures': [
+      {'label': 'Under the list', 'prompt': 0, 'option': 'Under the list'},
+      {'label': 'Floating', 'prompt': 0, 'option': 'Floating'},
+    ],
+  };
+
+  for (final (name, screen) in [
+    ('iphone14promax', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+    ('mac-tall', EScreenFixture.macWindow(width: 1255, height: 1200)),
+  ]) {
+    final bool isPhone = !name.startsWith('mac');
+
+    testWidgets('one tap answers, then the next question shows ($name)', (
+      tester,
+    ) async {
+      final posted = <String>[];
+      final List<int> openCounts = await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: received,
+          questions: [openQuestion, replyQuestion],
+          onAnswerPosted: (answer) =>
+              posted.add('${answer.url.path} ${answer.body}'),
+        ),
+      );
+      expect(openCounts.last, 5);
+      expect(find.text('Needs you · 2'.toUpperCase()), findsOneWidget);
+      if (isPhone) {
+        await updateScreenshot(tester, 'feedback-questions-$name');
+        await tester.tap(find.text('Where should the rest timer go?'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Floating'));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(posted.single, contains('/questions/11111111'));
+      expect(
+        posted.single,
+        contains('"Where should the rest timer go?":"Floating"'),
+      );
+      expect(openCounts.last, 4);
+      expect(find.text('Your answer', findRichText: true), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a feedback session\'s question shows its pictures ($name)', (
+      tester,
+    ) async {
+      final posted = <String>[];
+      final aboutFeedback = ReceivedFeedback(
+        id: '0a1b2c3d-waiting',
+        app: 'workouts',
+        message: 'The rest timer covers the last set.',
+        sentAt: ago(const Duration(hours: 2)),
+        platform: 'iOS 430x932',
+        hasScreenshot: true,
+      );
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [aboutFeedback],
+          questions: [
+            {...picturedQuestion, 'title': 'Feedback 0a1b2c3d'},
+          ],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      // The feedback being asked about is listed once, as its question.
+      expect(find.text('Claude is on it · 1'.toUpperCase()), findsNothing);
+      if (isPhone) {
+        await tester.tap(find.textContaining('3 pictures'));
+        await tester.pumpAndSettle();
+      }
+      await decodePictures(tester);
+      expect(find.text('Your screenshot'), findsOneWidget);
+      expect(find.byType(Image), findsAtLeast(3));
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-pictures-$name');
+
+      await tester.tap(find.widgetWithText(TextButton, 'Choose').last);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(posted.single, contains('"Floating"'));
+    });
+  }
+
+  testWidgets('an opened item says what its session is doing, and keeps up', (
+    tester,
+  ) async {
+    final shown = [started];
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(received: shown),
+    );
+    expect(find.text('Checking · Running workbench tests'), findsOneWidget);
+
+    await tester.tap(find.text(started.message));
+    await tester.pumpAndSettle();
+    expect(find.text('Running workbench tests'), findsOneWidget);
+    expect(find.text('Shipping'), findsOneWidget);
+    await updateScreenshot(tester, 'progress-iphone');
+
+    shown[0] = ReceivedFeedback(
+      id: started.id,
+      app: started.app,
+      message: started.message,
+      sentAt: started.sentAt,
+      platform: started.platform,
+      hasScreenshot: false,
+      startedAt: started.startedAt,
+      progress: FeedbackProgress(
+        stage: FeedbackStage.shipping,
+        step: 'Deploying workbench',
+        updatedAt: DateTime.now(),
+      ),
+    );
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    expect(find.text('Deploying workbench'), findsOneWidget);
+  });
+
+  testWidgets('a number key answers on the Mac', (tester) async {
+    final posted = <String>[];
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(
+        questions: [openQuestion],
+        onAnswerPosted: (answer) => posted.add(answer.body),
+      ),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(posted.single, contains('"Floating"'));
+  });
+
+  testWidgets('a question shows even with no feedback yet', (tester) async {
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(questions: [replyQuestion]),
+    );
+    expect(find.text('Should I deploy it?'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the phone leads with what is left to do, and opens one', (
     tester,
   ) async {
@@ -149,11 +351,7 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: received),
     );
-    expect(find.text('2 waiting'), findsOneWidget);
-    expect(
-      find.text('1 in progress · 1 resolved in the past 7 days'),
-      findsOneWidget,
-    );
+    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(openCounts, [3]);
     expect(
       tester.getTopLeft(find.text(started.message)).dy,
@@ -185,9 +383,11 @@ void main() {
       );
       expect(find.text(started.message), findsNWidgets(2));
 
-      await tester.tap(find.text(resolvedThisWeek.message));
+      // A resolved row says what was done; the detail has both.
+      await tester.tap(find.text(resolvedThisWeek.resolution!));
       await tester.pump();
-      expect(find.text(resolvedThisWeek.resolution!), findsOneWidget);
+      expect(find.text(resolvedThisWeek.resolution!), findsNWidgets(2));
+      expect(find.text(resolvedThisWeek.message), findsOneWidget);
 
       await tester.tap(find.text(waitingLongest.message));
       await tester.pump();
@@ -198,6 +398,40 @@ void main() {
     },
   );
 
+  testWidgets('a resolved item says what was done and pictures the fix', (
+    tester,
+  ) async {
+    final pictured = ReceivedFeedback(
+      id: 'resolved-pictured',
+      app: 'workouts',
+      message: 'The rest timer covers the last set',
+      sentAt: ago(const Duration(hours: 2)),
+      platform: 'iOS 430x932',
+      hasScreenshot: false,
+      startedAt: ago(const Duration(hours: 1)),
+      resolvedAt: ago(const Duration(minutes: 5)),
+      resolution: 'Moved the rest timer under the list.',
+      hasBeforeScreenshot: true,
+      hasAfterScreenshot: true,
+    );
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(received: [pictured]),
+    );
+    await tester.tap(find.text(pictured.resolution!));
+    await tester.pumpAndSettle();
+    await decodePictures(tester);
+    expect(find.text('BEFORE'), findsOneWidget);
+    expect(find.text('AFTER'), findsOneWidget);
+    expectNothingElseCutOff(tester);
+    await updateScreenshot(tester, 'feedback-resolved-iphone14promax');
+
+    await tester.tap(find.byType(Image).last);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ChoiceChip, 'After'), findsOneWidget);
+  });
+
   testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
     await openFeedback(
       tester,
@@ -207,7 +441,7 @@ void main() {
     expectNothingElseCutOff(tester);
   });
 
-  testWidgets('with none waiting it leads with what is in progress', (
+  testWidgets('with no question it leads with what Claude is on', (
     tester,
   ) async {
     await openFeedback(
@@ -215,8 +449,8 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: [started]),
     );
-    expect(find.text('1 in progress'), findsOneWidget);
-    expect(find.textContaining('None waiting'), findsOneWidget);
+    expect(find.text('Claude is on it · 1'.toUpperCase()), findsOneWidget);
+    expect(find.textContaining('NEEDS YOU'), findsNothing);
     expectNothingElseCutOff(tester);
   });
 
@@ -226,8 +460,8 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: [resolvedThisWeek]),
     );
-    expect(find.text('No feedback waiting'), findsOneWidget);
-    expect(find.text('None'), findsOneWidget);
+    expect(find.text('Nothing needs you'), findsOneWidget);
+    expect(find.text('Resolved'.toUpperCase()), findsAtLeast(1));
     expect(openCounts, isEmpty);
     expectNothingElseCutOff(tester);
   });
@@ -240,6 +474,30 @@ void main() {
     );
     expect(find.text('No feedback yet'), findsOneWidget);
   });
+
+  testWidgets(
+    'feedback sent from Workbench shows without waiting for the poll',
+    (tester) async {
+      final onServer = <ReceivedFeedback>[];
+      final FeedbackService service = sampleFeedbackService(received: onServer);
+      final List<int> openCounts = await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: service,
+      );
+      expect(find.text('No feedback yet'), findsOneWidget);
+
+      onServer.add(waitingLongest);
+      await service.deliver(
+        AppFeedback.now(message: waitingLongest.message, platform: 'macOS'),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+
+      expect(find.text('Claude is on it · 1'.toUpperCase()), findsOneWidget);
+      expect(openCounts, [1]);
+    },
+  );
 
   testWidgets('a server that stops answering keeps the queue and says so', (
     tester,
@@ -259,13 +517,13 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump();
-    expect(find.text('2 waiting'), findsOneWidget);
+    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(find.text('Server not answering'), findsNothing);
 
     isReachable = false;
     await tester.pump(const Duration(minutes: 1));
     await tester.pump();
-    expect(find.text('2 waiting'), findsOneWidget);
+    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(find.text('Server not answering'), findsOneWidget);
   });
 }

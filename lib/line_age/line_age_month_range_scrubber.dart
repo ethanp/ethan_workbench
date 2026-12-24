@@ -4,7 +4,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
-import 'line_age_directory_groups.dart';
+import 'line_age_legend.dart';
 import 'line_age_report.dart';
 
 /// All-history miniature of last-touched lines per month, stacked in legend
@@ -13,7 +13,7 @@ import 'line_age_report.dart';
 class const LineAgeMonthRangeScrubber({
   /// The whole report, not one already narrowed to a window.
   required final LineAgeReport report,
-  required final LineAgeDirectoryLegend legend,
+  required final LineAgeLegend legend,
 
   /// The window as last dragged; null before the first drag.
   required final EChartVisibleRange? draggedRange,

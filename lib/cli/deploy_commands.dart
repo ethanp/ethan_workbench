@@ -46,7 +46,8 @@ class DeployRequest({
   }
 }
 
-/// `workbench projects`, `deploy`, and `job`: the deploy queue.
+/// `workbench projects`, `deploy`, `job` and `history`: the deploy queue and
+/// what has been through it.
 class DeployCommands({
   required final WorkbenchDaemonClient daemonClient,
   required final void Function(String line) writeLine,
@@ -116,6 +117,33 @@ class DeployCommands({
     _printJob(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
+  /// The latest deploys that ran, newest first, of one project or of all.
+  Future<void> showHistory({String? projectId, int limit = 10}) async {
+    final response = await daemonClient.get('/jobs/history');
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    final runs = (payload['runs'] as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .where((run) => projectId == null || run['projectId'] == projectId)
+        .take(limit);
+    for (final run in runs) {
+      final startedAt = DateTime.parse(run['startedAt'] as String);
+      final finishedAt = run['finishedAt'] as String?;
+      final failure = run['failure'] as Map<String, dynamic>?;
+      writeLine(
+        [
+          run['runId'],
+          run['projectId'],
+          run['platform'],
+          run['outcome'],
+          'started ${run['startedAt'].toString().substring(0, 19)}',
+          if (finishedAt != null)
+            'took ${DateTime.parse(finishedAt).difference(startedAt).inSeconds}s',
+          ?failure?['reason'],
+        ].join('\t'),
+      );
+    }
+  }
+
   /// Stops the active deploy, or removes a waiting job from the queue.
   ///
   /// With no [jobId] it stops the active deploy. The next waiting job still
@@ -148,16 +176,23 @@ class DeployCommands({
   }
 
   /// Prints each status change; returns 0 for a succeeded job, otherwise
-  /// the job's own exit code (or 1).
+  /// the job's own exit code (or 1). Throws for a job removed from the queue
+  /// before it ran.
   Future<int> _waitForJob(String jobId) async {
+    String? lastStatus;
     while (true) {
       final response = await daemonClient.getPolling(
         '/jobs/$jobId',
         onRetry: writeLine,
+        notFoundOk: true,
       );
+      if (response.statusCode == 404) {
+        throw CommandFailure('$jobId was removed from the queue before it ran');
+      }
       final job = jsonDecode(response.body) as Map<String, dynamic>;
       final status = job['status'] as String;
-      writeLine(status);
+      if (status != lastStatus) writeLine('$jobId\t$status');
+      lastStatus = status;
       if (status == 'succeeded') return 0;
       if (status == 'failed') {
         final jobExitCode = job['exitCode'];
