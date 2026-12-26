@@ -1009,7 +1009,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await decodePictures(tester);
-    expect(find.text('iOS 430x932'), findsOneWidget);
+    // Where it was seen, without the sender's screen size.
+    expect(find.text('iOS'), findsOneWidget);
+    expect(find.textContaining('430x932'), findsNothing);
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'feedback-detail-iphone14promax');
 

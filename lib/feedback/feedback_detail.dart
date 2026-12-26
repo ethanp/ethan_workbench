@@ -27,7 +27,7 @@ class const FeedbackDetail({
         InboxDetailHeading(
           appIcon: appIcon,
           title: feedback.app,
-          subtitle: feedback.platform,
+          subtitle: feedback.platformName,
           trailing: EStatusChip(
             label: feedback.status.label,
             tone: feedback.status.tone,
