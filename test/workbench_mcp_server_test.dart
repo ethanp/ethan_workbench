@@ -75,6 +75,35 @@ void main() {
     expect(toolReply['content'][0]['text'], contains('running'));
   });
 
+  test('a bad line or bad arguments do not end the server', () async {
+    final replies = <Map<String, dynamic>>[];
+    await server.serve(
+      Stream.fromIterable([
+        'not json',
+        '[]',
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'tools/call',
+          'params': {'name': 'run_status', 'arguments': <String, Object?>{}},
+        }),
+        jsonEncode({'jsonrpc': '2.0', 'id': 2, 'method': 'ping'}),
+      ]),
+      (reply) => replies.add(jsonDecode(reply) as Map<String, dynamic>),
+    );
+
+    Map<String, dynamic> replyTo(int id) =>
+        replies.singleWhere((reply) => reply['id'] == id);
+    expect(
+      replies
+          .where((reply) => reply['id'] == null)
+          .map((reply) => reply['error']['code']),
+      [-32700, -32600],
+    );
+    expect(replyTo(1)['result']['isError'], isTrue);
+    expect(replyTo(2)['result'], isEmpty);
+  });
+
   test('a daemon error comes back as a tool error', () async {
     respond = (_) => http.Response(jsonEncode({'error': 'no such run'}), 404);
 

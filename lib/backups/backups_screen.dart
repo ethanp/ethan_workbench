@@ -33,7 +33,7 @@ class const BackupsScreen({
 class _BackupsScreenState() extends State<BackupsScreen> {
   BackupReport? _report;
   Object? _loadError;
-  Map<String, Uint8List> _iconsByDatabaseName = const {};
+  Map<String, Uint8List?> _iconsByDatabaseName = const {};
   int _problemCount = 0;
   Timer? _reportPoll;
 

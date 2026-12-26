@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_batch_apps.dart';
+import 'package:workbench/deploy/deploy_batch_list.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
 import 'package:workbench/deploy/deploy_history_screen.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -289,6 +291,52 @@ void main() {
       screen: EScreenFixture.macWindow(width: 900, height: 700),
       history: fleetHistory(),
     );
+    expectNoTextCutOff(tester);
+  });
+
+  testWidgets('a list row shows app icons and counts what does not fit', (
+    tester,
+  ) async {
+    await openHistory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 900, height: 700),
+      history: fleetHistory(),
+    );
+    final Finder list = find.byType(DeployBatchList);
+    Finder inList(Finder finder) => find.descendant(of: list, matching: finder);
+    expect(inList(find.byTooltip('finances')), findsNWidgets(2));
+    expect(inList(find.text('finances')), findsNothing);
+    // No icon to show, so the name stands in.
+    expect(
+      inList(find.text('a_project_with_a_very_long_name')),
+      findsOneWidget,
+    );
+    expectNoTextCutOff(tester);
+  });
+
+  testWidgets('apps that do not fit on a phone row are counted', (
+    tester,
+  ) async {
+    await openHistory(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      history: [
+        deploy('books', ios, startedAgo: const Duration(minutes: 5)),
+        for (var index = 0; index < 9; index++)
+          deploy(
+            'app_number_$index',
+            ios,
+            startedAgo: Duration(hours: 5, minutes: index),
+          ),
+      ],
+    );
+    final Finder apps = find.byType(DeployBatchApps);
+    final int shown = find
+        .descendant(of: apps, matching: find.textContaining('app_number_'))
+        .evaluate()
+        .length;
+    expect(shown, inInclusiveRange(1, 8));
+    expect(find.text('+${9 - shown}'), findsOneWidget);
     expectNoTextCutOff(tester);
   });
 

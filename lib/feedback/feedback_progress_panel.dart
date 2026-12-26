@@ -20,16 +20,14 @@ class const FeedbackProgressPanel({
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: progress == null
             ? [
-                Text(
-                  feedback.status == FeedbackStatus.waiting
-                      ? 'Waiting for a Claude session to start. One is checked '
-                            'for every minute, and works one item at a time.'
-                      : 'A session has it, and has not reported a step.',
-                  style: InboxText.detail,
-                ),
+                if (feedback.designFirstStep != null) ...[
+                  _stages(),
+                  ELayout.vSpace.md,
+                ],
+                Text(_whatItWaitsFor, style: InboxText.detail),
               ]
             : [
-                _stages(progress.stage),
+                _stages(),
                 ELayout.vSpace.md,
                 Text(progress.step, style: InboxText.rowTitle),
                 Text(
@@ -45,10 +43,32 @@ class const FeedbackProgressPanel({
     );
   }
 
-  Widget _stages(FeedbackStage reached) => Row(
+  String get _whatItWaitsFor {
+    if (feedback.status == FeedbackStatus.waiting) {
+      return 'Waiting for a Claude session to start. One is checked for every '
+          'minute, and works one item at a time.';
+    }
+    return switch (feedback.designFirstStep) {
+      DesignFirstStep.pick => 'Pick a design under Needs you.',
+      DesignFirstStep.review => 'Review what was built under Needs you.',
+      DesignFirstStep.build || DesignFirstStep.ship =>
+        'A session goes on from your answer. One is checked for every minute.',
+      DesignFirstStep.design ||
+      null => 'A session has it, and has not reported a step.',
+    };
+  }
+
+  Widget _stages() {
+    final DesignFirstStep? step = feedback.designFirstStep;
+    return step == null
+        ? _stageBars(FeedbackStage.values, feedback.progress!.stage)
+        : _stageBars(DesignFirstStep.values, step);
+  }
+
+  Widget _stageBars(List<Enum> stages, Enum reached) => Row(
     spacing: ELayout.spaceXs,
     children: [
-      for (final stage in FeedbackStage.values)
+      for (final stage in stages)
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

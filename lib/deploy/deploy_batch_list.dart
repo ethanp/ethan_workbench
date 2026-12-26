@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_domain_appearance.dart';
 import 'deploy_batch.dart';
+import 'deploy_batch_apps.dart';
 import 'deploy_run_record.dart';
 
 /// Batches of deploys, one line each, under a heading for each day.
@@ -12,6 +15,7 @@ class const DeployBatchList({
 
   /// Newest first.
   required final List<DeployBatch> batches,
+  required final Map<String, Uint8List> iconsByProjectId,
   required final ValueChanged<DeployBatch> onBatchSelected,
 
   /// The row to highlight, where the selected batch is shown beside the list.
@@ -43,6 +47,7 @@ class const DeployBatchList({
             ),
           _BatchRow(
             batch: batch,
+            iconsByProjectId: iconsByProjectId,
             selected: batch.id == selectedBatchId,
             inset: _rowInset,
             onSelected: () => onBatchSelected(batch),
@@ -59,6 +64,7 @@ class const DeployBatchList({
 /// Start time, apps, outcome.
 class const _BatchRow({
   required final DeployBatch batch,
+  required final Map<String, Uint8List> iconsByProjectId,
   required final bool selected,
   required final double inset,
   required final VoidCallback onSelected,
@@ -90,10 +96,9 @@ class const _BatchRow({
                 ),
               ),
               Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(_appsCaption, style: EText.label.medium),
+                child: DeployBatchApps(
+                  batch: batch,
+                  iconsByProjectId: iconsByProjectId,
                 ),
               ),
               ELayout.hSpace.sm,
@@ -117,12 +122,5 @@ class const _BatchRow({
         ),
       ),
     );
-  }
-
-  /// Up to three names, else `books, finances +7`.
-  String get _appsCaption {
-    final List<String> appNames = batch.appNames;
-    if (appNames.length <= 3) return appNames.join(', ');
-    return '${appNames.take(2).join(', ')} +${appNames.length - 2}';
   }
 }

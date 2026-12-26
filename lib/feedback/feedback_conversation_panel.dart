@@ -1,0 +1,201 @@
+import 'package:ethan_sync/ethan_sync.dart';
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'follow_up_composer.dart';
+import 'inbox_style.dart';
+import 'question_picture.dart';
+import 'screenshot_thumbnail.dart';
+
+/// What the user and Claude said about feedback since it was sent, and where
+/// the user adds to it.
+class const FeedbackConversationPanel({
+  super.key,
+  required final ReceivedFeedback feedback,
+  required final FeedbackService service,
+}) extends StatefulWidget {
+  @override
+  State<FeedbackConversationPanel> createState() =>
+      _FeedbackConversationPanelState();
+}
+
+class _FeedbackConversationPanelState()
+    extends State<FeedbackConversationPanel> {
+  /// By message, fetched once though the panel rebuilds on every poll.
+  final Map<String, List<QuestionPictureShown>> _pictures = {};
+
+  List<QuestionPictureShown> _picturesOf(FeedbackMessage message) =>
+      _pictures[message.id] ??= [
+        for (final picture in message.pictures)
+          QuestionPictureShown(
+            label: picture.label,
+            png: widget.service.fetchMessagePicture(widget.feedback.id, picture)
+              ..ignore(),
+            markNotes: picture.markNotes,
+          ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final FeedbackOutbox? outbox = SendFeedbackAnywhere.outboxOf(context);
+    final List<FeedbackMessage> conversation = widget.feedback.conversation;
+    if (conversation.isEmpty && outbox == null) return const SizedBox.shrink();
+    return InboxPanel(
+      padding: const EdgeInsets.all(ELayout.spaceMd),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  conversation.isEmpty ? 'ANYTHING TO ADD?' : 'CONVERSATION',
+                  style: InboxText.sectionLabel,
+                ),
+              ),
+              if (outbox != null)
+                TextButton(
+                  style: inboxButtonStyle(),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    // A stray click must not throw away what was typed.
+                    barrierDismissible: false,
+                    builder: (_) => FollowUpComposer(
+                      feedback: widget.feedback,
+                      outbox: outbox,
+                    ),
+                  ),
+                  child: const Text('Follow up'),
+                ),
+            ],
+          ),
+          for (final message in conversation) ...[
+            ELayout.vSpace.sm,
+            _FeedbackMessageBubble(
+              key: ValueKey(message.id),
+              message: message,
+              pictures: _picturesOf(message),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The user's words to the right and tinted, Claude's to the left. A long one
+/// starts folded.
+class const _FeedbackMessageBubble({
+  super.key,
+  required final FeedbackMessage message,
+  required final List<QuestionPictureShown> pictures,
+}) extends StatefulWidget {
+  @override
+  State<_FeedbackMessageBubble> createState() => _FeedbackMessageBubbleState();
+}
+
+class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
+  static const _foldedLines = 6;
+
+  /// Leaves a margin on the other speaker's side.
+  static const _widthShare = 0.88;
+
+  bool _isUnfolded = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Align(
+      alignment: widget.message.isFromUser
+          ? Alignment.centerRight
+          : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: constraints.maxWidth * _widthShare,
+        ),
+        child: _bubble(),
+      ),
+    ),
+  );
+
+  Widget _bubble() => Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: ELayout.spaceMd,
+      vertical: ELayout.spaceSm,
+    ),
+    decoration: BoxDecoration(
+      color: widget.message.isFromUser
+          ? EColors.accentSoft
+          : EColors.surfaceRaised,
+      borderRadius: const BorderRadius.all(Radius.circular(8)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text.rich(
+          TextSpan(
+            text: widget.message.isFromUser ? 'You' : 'Claude',
+            style: InboxText.rowTitle,
+            children: [
+              TextSpan(
+                text:
+                    '  ${widget.message.at.relativeTimeAgo()}'
+                    '${widget.message.isUnread ? ' · Claude has not read this yet' : ''}',
+                style: InboxText.meta,
+              ),
+            ],
+          ),
+        ),
+        _words(),
+        if (widget.pictures.isNotEmpty) ...[
+          ELayout.vSpace.sm,
+          Wrap(
+            spacing: ELayout.spaceSm,
+            runSpacing: ELayout.spaceSm,
+            children: [
+              for (var index = 0; index < widget.pictures.length; index++)
+                ScreenshotThumbnail(pictures: widget.pictures, index: index),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
+
+  Widget _words() => LayoutBuilder(
+    builder: (context, constraints) {
+      // Replies are Markdown; their emphasis marks would only be noise here.
+      final String words = widget.message.text.replaceAll('**', '');
+      final measured = TextPainter(
+        text: TextSpan(text: words, style: InboxText.detail),
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: _foldedLines,
+      )..layout(maxWidth: constraints.maxWidth);
+      final bool isLong = measured.didExceedMaxLines;
+      measured.dispose();
+      if (!isLong) return SelectableText(words, style: InboxText.detail);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_isUnfolded)
+            SelectableText(words, style: InboxText.detail)
+          else
+            Text(
+              words,
+              maxLines: _foldedLines,
+              overflow: TextOverflow.ellipsis,
+              style: InboxText.detail,
+            ),
+          InkWell(
+            onTap: () => setState(() => _isUnfolded = !_isUnfolded),
+            child: Text(
+              _isUnfolded ? 'Show less' : 'Show all',
+              style: InboxText.rowTitle.copyWith(color: EColors.accentGlow),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}

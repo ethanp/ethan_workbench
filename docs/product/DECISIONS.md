@@ -8,6 +8,9 @@
 - **The project list is always alphabetical.** An app keeps its place whatever its state.
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
 - **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.
+- **Design first is a choice for each piece of feedback.** Other feedback still ships without asking.
+- **A follow-up reopens a resolved item.** It stays with its history instead of becoming a new item.
+- **An unapproved build holds up all other feedback.** It sits in the working copy, and other work would mix with it or ship it. Designs waiting to be picked hold up nothing.
 - **The question holding up the most work comes first.** Work is counted in steps left on the session's checklist ([how](RULES.md#what-needs-you-lists)).
 - **Cloud sessions stay out of Needs you.** Listing them would need a service on the public internet that sees every question, would still miss some, and an answer from it would not count as the owner's. Claude's own project Overview lists the threads that wait.
 

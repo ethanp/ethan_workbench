@@ -40,9 +40,8 @@ void main() {
       await GitWorkingTree.at(root.path).commitAll(
         message: 'Add class B',
         push: false,
-        reviewedFingerprint: await GitWorkingTree.at(
-          root.path,
-        ).commitFingerprint,
+        reviewedFingerprint: await GitWorkingTree.at(root.path)
+            .commitFingerprint,
         onNotice: (notice) => notices.add(notice.text),
       );
 

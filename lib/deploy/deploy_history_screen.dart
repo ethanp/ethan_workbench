@@ -285,6 +285,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       ELayout.vSpace.xl,
       DeployBatchList(
         batches: _batches.sublist(1),
+        iconsByProjectId: _iconsByProjectId,
         todayHeading: _batches.first.startedAt.isToday
             ? 'Earlier today'
             : 'Today',
@@ -354,6 +355,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
       left: _scrollLoadingOlder([
         DeployBatchList(
           batches: _batches,
+          iconsByProjectId: _iconsByProjectId,
           selectedBatchId: selectedBatch.id,
           onBatchSelected: (batch) => setState(() {
             _selectedBatchId = batch == _batches.first ? null : batch.id;

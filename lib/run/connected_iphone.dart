@@ -1,14 +1,19 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../tooling/flutter_tool_environment.dart';
+import '../tooling/homebrew_flutter.dart';
+
 /// The physical iPhone `flutter devices` sees, over cable or Wi‑Fi.
 abstract final class ConnectedIphone() {
   /// The phone's `flutter run -d` id. Throws when no phone is reachable.
   static Future<String> deviceId() async {
-    final devicesListing = await Process.run('flutter', [
-      'devices',
-      '--machine',
-    ]);
+    final devicesListing = await Process.run(
+      HomebrewFlutter.executable,
+      ['devices', '--machine'],
+      environment: flutterToolEnvironment(),
+      includeParentEnvironment: false,
+    );
     if (devicesListing.exitCode != 0) {
       final stderrText = (devicesListing.stderr as String).trim();
       throw StateError(

@@ -24,6 +24,9 @@ class const InboxEntry({
 
   /// What its session is doing now.
   final String? currentStep,
+
+  /// The last thing said about it since it was sent, and by whom.
+  final String? lastSaid,
 }) {
   static const _summaryLength = 400;
 
@@ -79,8 +82,14 @@ class const InboxEntry({
         feedback.status != FeedbackStatus.inProgress ||
             feedback.progress == null
         ? null
-        : '${feedback.progress!.stage.nameAsCapitalizedWords} · '
+        : '${(feedback.designFirstStep ?? feedback.progress!.stage).nameAsCapitalizedWords} · '
               '${feedback.progress!.step}',
+    lastSaid: switch (feedback.conversation.lastOrNull) {
+      null => null,
+      final said =>
+        '${said.isFromUser ? 'You' : 'Claude'}: '
+            '${said.text.split('\n').first.replaceAll('**', '')}',
+    },
   );
 }
 
@@ -199,6 +208,13 @@ class const InboxList({
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: InboxText.meta.copyWith(color: EColors.accentGlow),
+          ),
+        if (entry.lastSaid != null)
+          Text(
+            entry.lastSaid!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: InboxText.meta,
           ),
       ],
     );

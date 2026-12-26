@@ -7,6 +7,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import '../tooling/flutter_tool_environment.dart';
 import 'flutter_run_exception.dart';
 import 'os_process_tree.dart';
+import '../tooling/homebrew_flutter.dart';
 
 /// Interprets `flutter run` / `flutter attach` log text.
 abstract final class FlutterRunOutput() {
@@ -275,7 +276,7 @@ class LocalFlutterRun._(final Process _process) {
     required String deviceId,
   }) async {
     final process = await Process.start(
-      'flutter',
+      HomebrewFlutter.executable,
       ['run', '-d', deviceId],
       workingDirectory: projectPath,
       environment: _flutterEnvironment(),
@@ -296,7 +297,7 @@ class LocalFlutterRun._(final Process _process) {
       arguments.addAll(['--debug-uri', vmServiceUri]);
     }
     final process = await Process.start(
-      'flutter',
+      HomebrewFlutter.executable,
       arguments,
       workingDirectory: projectPath,
       environment: _flutterEnvironment(),

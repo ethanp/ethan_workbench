@@ -15,6 +15,7 @@ import 'feedback_queue.dart';
 import 'inbox_list.dart';
 import 'inbox_style.dart';
 import 'question_detail.dart';
+import 'remembered_sync_apps.dart';
 
 const _log = ELogger('FeedbackScreen');
 
@@ -25,8 +26,11 @@ class const FeedbackScreen({
   super.key,
   required final FeedbackService service,
 
-  /// Lists the projects, for their icons.
+  /// Lists the projects, for their names and icons.
   required final DeployTrigger trigger,
+
+  /// What [trigger] last listed, for when the Mac does not answer.
+  final RememberedSyncApps rememberedSyncApps = const RememberedSyncApps(),
 
   /// Called when the number of things needing the user or Claude Code changes,
   /// for the count on the Feedback tab.
@@ -49,7 +53,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   final ValueNotifier<FeedbackQueue?> _latestQueue = ValueNotifier(null);
   DateTime? _lastAnsweredAt;
   Object? _loadError;
-  Map<String, Uint8List> _iconsByApp = const {};
+
+  /// Every synced app the Mac listed, now or when it last could.
+  Map<String, Uint8List?> _iconsByApp = const {};
+  bool _hasMacListedApps = false;
   int _openCount = 0;
   Timer? _poll;
   List<OpenQuestion> _questions = const [];
@@ -77,6 +84,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       (_) => unawaited(_loadQueue()),
     );
     unawaited(_loadQueue());
+    unawaited(_recallApps());
   }
 
   @override
@@ -109,7 +117,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       setState(() => _loadError = error);
       return;
     }
-    if (_iconsByApp.isEmpty) await _loadIcons();
+    if (!_hasMacListedApps) await _loadApps();
   }
 
   /// A failure keeps what was last seen; the queue's load is what reports an
@@ -157,15 +165,27 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// The queue is worth showing without its icons, so a failure here is left
   /// for the next poll.
-  Future<void> _loadIcons() async {
-    final List<WorkbenchProject> projects;
+  Future<void> _loadApps() async {
+    final Map<String, Uint8List?> listed;
     try {
-      projects = await widget.trigger.listProjects();
+      listed = (await widget.trigger.listProjects()).iconsBySyncApp;
     } catch (_) {
       return;
     }
-    if (!mounted) return;
-    setState(() => _iconsByApp = projects.iconsBySyncApp);
+    if (!mounted || listed.isEmpty) return;
+    setState(() {
+      _iconsByApp = listed;
+      _hasMacListedApps = true;
+    });
+    await widget.rememberedSyncApps.remember(listed);
+  }
+
+  /// The Mac's own list, once it is here, is the newer one.
+  Future<void> _recallApps() async {
+    final Map<String, Uint8List?> remembered = await widget.rememberedSyncApps
+        .recall();
+    if (!mounted || _hasMacListedApps) return;
+    setState(() => _iconsByApp = remembered);
   }
 
   /// Open feedback, except what a question is already asking about: that is
@@ -179,6 +199,18 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     return [
       for (final feedback in queue.open)
         if (!askedAbout.contains(feedback.id)) feedback,
+    ];
+  }
+
+  List<RequestableApp> get _requestableApps {
+    final List<String> names = <String>{
+      AppIdentity.displayName.toLowerCase(),
+      ..._iconsByApp.keys,
+      ...?_queue?.apps,
+    }.toList()..sort();
+    return [
+      for (final name in names)
+        RequestableApp(name: name, iconPng: _iconsByApp[name]),
     ];
   }
 
@@ -223,9 +255,18 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       contentMaxWidth: ESplitPanes.showsBothPanes(context)
           ? double.infinity
           : ELayout.feedContentMaxWidth,
-      appBar: const EAppHeader(
+      appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: 'Feedback',
+        actions: [
+          if (SendFeedbackAnywhere.designRequesterOf(context)
+              case final requestDesigns?)
+            TextButton(
+              style: inboxButtonStyle(),
+              onPressed: () => requestDesigns(_requestableApps),
+              child: const Text('Design a feature'),
+            ),
+        ],
       ),
       body: _body(),
     );

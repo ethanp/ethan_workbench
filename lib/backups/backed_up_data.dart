@@ -13,7 +13,7 @@ import 'postgres_dump.dart';
 class const BackedUpAppList({
   super.key,
   required final BackupReport report,
-  required final Map<String, Uint8List> iconsByDatabaseName,
+  required final Map<String, Uint8List?> iconsByDatabaseName,
   required final ValueChanged<AppBackup> onAppSelected,
 
   /// The app whose tables are shown beside the list. Null where they are

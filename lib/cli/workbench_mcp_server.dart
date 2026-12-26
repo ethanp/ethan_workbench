@@ -20,6 +20,9 @@ class McpTool({
   required final String description,
   required final Map<String, Object?> properties,
   required final List<String> required,
+
+  /// Changes nothing, so a client may call it without asking the user.
+  final bool isReadOnly = false,
   required final Future<void> Function(
     Map<String, dynamic> arguments,
     void Function(String line) writeLine,
@@ -33,13 +36,27 @@ class McpTool({
       'type': 'object',
       'properties': properties,
       'required': required,
+      'additionalProperties': false,
     },
+    'annotations': {'readOnlyHint': isReadOnly},
   };
 }
 
 /// An MCP server (JSON-RPC over stdio) for the workbench daemon: the same
 /// commands as the CLI, as typed tools.
 class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
+  /// Newest first; the same list as ethan_sync's stdio_mcp.mjs.
+  static const _protocolVersions = [
+    '2025-11-25',
+    '2025-06-18',
+    '2025-03-26',
+    '2024-11-05',
+  ];
+  static const _instructions =
+      'Runs, reloads and deploys the apps under Flutter/ through the '
+      'Workbench daemon. Check run_status before starting or rebuilding. '
+      'Deploy to the iPhone (platform ios, the default) only when the user '
+      'asked for it.';
   static const _deviceProperty = {
     'type': 'string',
     'enum': ['macos', 'meSim', 'iphone'],
@@ -84,7 +101,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     ),
     _runTool('run_status', 'Status of one local run (idle when none).', [
       'status',
-    ]),
+    ], isReadOnly: true),
     _runTool('run_start', 'Start `flutter run` for a project on a device.', [
       'start',
     ]),
@@ -109,7 +126,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     ),
     _runTool('run_log', 'The local run\'s log (`flutter run` output).', [
       'log',
-    ]),
+    ], isReadOnly: true),
     McpTool(
       name: 'run_info_logs',
       description:
@@ -203,6 +220,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         'jobId': {'type': 'string'},
       },
       required: [],
+      isReadOnly: true,
       run: (arguments, writeLine) =>
           _deployCommands(writeLine).showJob(arguments['jobId'] as String?),
     ),
@@ -216,6 +234,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         'limit': {'type': 'integer', 'description': 'Default 10.'},
       },
       required: [],
+      isReadOnly: true,
       run: (arguments, writeLine) => _deployCommands(writeLine).showHistory(
         projectId: arguments['project'] as String?,
         limit: arguments['limit'] as int? ?? 10,
@@ -241,6 +260,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     }),
   ];
 
+  /// A read-only tool that takes no arguments.
   McpTool _tool(
     String name,
     String description,
@@ -255,17 +275,24 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       description: description,
       properties: {},
       required: [],
+      isReadOnly: true,
       run: run,
     );
   }
 
   /// A tool that runs `workbench run <subcommand> <project> [device]`.
-  McpTool _runTool(String name, String description, List<String> subcommand) {
+  McpTool _runTool(
+    String name,
+    String description,
+    List<String> subcommand, {
+    bool isReadOnly = false,
+  }) {
     return McpTool(
       name: name,
       description: description,
       properties: {'project': _projectProperty, 'device': _deviceProperty},
       required: ['project'],
+      isReadOnly: isReadOnly,
       run: (arguments, writeLine) => _localRuns(writeLine).run([
         ...subcommand,
         arguments['project'] as String,
@@ -310,8 +337,19 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     final answering = <Future<void>>[];
     await for (final line in lines) {
       if (line.trim().isEmpty) continue;
+      final Object? message;
+      try {
+        message = jsonDecode(line);
+      } on FormatException {
+        writeReply(jsonEncode(_error(null, -32700, 'Parse error')));
+        continue;
+      }
+      if (message is! Map<String, dynamic>) {
+        writeReply(jsonEncode(_error(null, -32600, 'Invalid request')));
+        continue;
+      }
       answering.add(
-        handle(jsonDecode(line) as Map<String, dynamic>).then((reply) {
+        handle(message).then((reply) {
           if (reply != null) writeReply(jsonEncode(reply));
         }),
       );
@@ -335,9 +373,13 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     switch (message['method']) {
       case 'initialize':
         return {
-          'protocolVersion': params['protocolVersion'] ?? '2025-06-18',
+          'protocolVersion':
+              _protocolVersions.contains(params['protocolVersion'])
+              ? params['protocolVersion']
+              : _protocolVersions.first,
           'capabilities': {'tools': <String, Object?>{}},
           'serverInfo': {'name': 'workbench', 'version': '1.0.0'},
+          'instructions': _instructions,
         };
       case 'ping':
         return {};
@@ -365,6 +407,10 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     } on CommandFailure catch (failure) {
       failed = true;
       output.add(failure.message);
+    } catch (problem) {
+      // Uncaught, it would end the server and every call it is answering.
+      failed = true;
+      output.add('$problem');
     }
     return {
       'content': [
@@ -374,7 +420,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     };
   }
 
-  Map<String, dynamic> _error(Object id, int code, String message) => {
+  Map<String, dynamic> _error(Object? id, int code, String message) => {
     'jsonrpc': '2.0',
     'id': id,
     'error': {'code': code, 'message': message},

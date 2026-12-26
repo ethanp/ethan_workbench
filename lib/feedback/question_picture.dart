@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -12,7 +13,42 @@ class const QuestionPictureShown({
 
   /// Null for a picture that is only context.
   final String? option,
-});
+
+  /// What there is to know about [option].
+  final String description = '',
+
+  /// What the user wrote on each numbered mark, in order; empty for a mark
+  /// without a note.
+  final List<String> markNotes = const [],
+}) {
+  /// What the user sent with [feedback], with their marks if they made any.
+  factory ofFeedback(ReceivedFeedback feedback, FeedbackService service) =>
+      QuestionPictureShown(
+        label: feedback.hasMarkedScreenshot ? 'Your marks' : 'Your screenshot',
+        png:
+            (feedback.hasMarkedScreenshot
+                  ? service.fetchMarkedScreenshot(feedback.id)
+                  : service.fetchScreenshot(feedback.id))
+              ..ignore(),
+        markNotes: feedback.markNotes,
+      );
+}
+
+/// The user's note on each numbered mark, as text that can be selected.
+class const MarkNotes({super.key, required final List<String> notes})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, note) in notes.indexed)
+        SelectableText(
+          '${index + 1}. ${note.isEmpty ? 'No note' : note}',
+          style: InboxText.detail,
+        ),
+    ],
+  );
+}
 
 /// [picture] in a frame, or why it is not there.
 class const QuestionPictureImage({
@@ -70,6 +106,9 @@ class const QuestionPictureViewer({
 }
 
 class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
+  /// Enough to read small text on a Mac window's screenshot from the phone.
+  static const _maxZoom = 8.0;
+
   late int _shown = widget.startingAt;
 
   @override
@@ -87,14 +126,30 @@ class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
               Expanded(
                 child: InteractiveViewer(
                   key: ValueKey(_shown),
+                  maxScale: _maxZoom,
                   child: QuestionPictureImage(
                     picture: picture,
                     alignment: Alignment.center,
                   ),
                 ),
               ),
+              if (picture.markNotes.isNotEmpty) ...[
+                ELayout.vSpace.sm,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+                  ),
+                  child: SingleChildScrollView(
+                    child: MarkNotes(notes: picture.markNotes),
+                  ),
+                ),
+              ],
               if (picture.option != null) ...[
                 ELayout.vSpace.sm,
+                if (picture.description.isNotEmpty) ...[
+                  Text(picture.description, style: InboxText.detail),
+                  ELayout.vSpace.sm,
+                ],
                 TextButton(
                   style: inboxButtonStyle(isPrimary: true),
                   onPressed: () => Navigator.of(context).pop(picture.option),
@@ -111,18 +166,20 @@ class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
   Widget _picker() => Row(
     children: [
       Expanded(
-        child: Wrap(
-          spacing: ELayout.spaceXs,
-          runSpacing: ELayout.spaceXs,
-          children: [
-            for (final (index, picture) in widget.pictures.indexed)
-              ChoiceChip(
-                label: Text(picture.label),
-                selected: index == _shown,
-                onSelected: (_) => setState(() => _shown = index),
+        child: widget.pictures.length == 1
+            ? Text(widget.pictures.single.label, style: EText.sectionTitle)
+            : Wrap(
+                spacing: ELayout.spaceXs,
+                runSpacing: ELayout.spaceXs,
+                children: [
+                  for (final (index, picture) in widget.pictures.indexed)
+                    ChoiceChip(
+                      label: Text(picture.label),
+                      selected: index == _shown,
+                      onSelected: (_) => setState(() => _shown = index),
+                    ),
+                ],
               ),
-          ],
-        ),
       ),
       IconButton(
         tooltip: 'Close',

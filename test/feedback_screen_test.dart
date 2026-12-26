@@ -1,16 +1,36 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
+import 'package:workbench/feedback/follow_up_composer.dart';
+import 'package:workbench/feedback/remembered_sync_apps.dart';
+import 'package:workbench/feedback/question_picture.dart';
+import 'package:workbench/feedback/screenshot_thumbnail.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 
 /// The Feedback tab on the phone and on the Mac.
+/// Sends without touching the disk, which a widget test's fake clock stalls.
+class _InstantOutbox(final FeedbackService _service) implements FeedbackOutbox {
+  @override
+  Future<FeedbackDelivery> send(OutgoingFeedback feedback) async {
+    await _service.deliver(feedback);
+    return FeedbackDelivery.delivered;
+  }
+
+  @override
+  Future<void> deliverWaiting() async {}
+}
+
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
@@ -26,6 +46,8 @@ void main() {
     sentAt: ago(const Duration(days: 2, hours: 3)),
     platform: 'iOS 430x932',
     hasScreenshot: true,
+    hasMarkedScreenshot: true,
+    markNotes: ['The timer covers this row', ''],
   );
   final waitingScreenshotOnly = ReceivedFeedback(
     id: 'waiting-screenshot-only',
@@ -109,20 +131,6 @@ void main() {
     }
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return openCounts;
-  }
-
-  Future<void> decodeScreenshot(WidgetTester tester) async {
-    await tester.pump(const Duration(milliseconds: 50));
-    final Finder images = find.byWidgetPredicate(
-      (widget) => widget is Image && widget.fit == BoxFit.contain,
-    );
-    await tester.runAsync(
-      () => precacheImage(
-        tester.widget<Image>(images).image,
-        tester.element(images),
-      ),
-    );
-    await tester.pump();
   }
 
   /// A long message is meant to end in an ellipsis in the list.
@@ -373,6 +381,511 @@ void main() {
     expect(find.text('Deploying workbench'), findsOneWidget);
   });
 
+  final designFirstRequest = ReceivedFeedback(
+    id: '0a1b2c3d-design-first',
+    app: 'workouts',
+    message:
+        'Let me plan a week at a time, so I stop guessing what to train next.',
+    sentAt: ago(const Duration(hours: 2)),
+    platform: 'Workbench',
+    hasScreenshot: false,
+    startedAt: ago(const Duration(hours: 1)),
+    designFirstStep: DesignFirstStep.pick,
+  );
+  const designs = {
+    'Week strip': 'Seven days in a row, swiped as one. Hides the details.',
+    'Balance first':
+        'Shows what the week lacks, then fills it. Slower to edit.',
+    'Written plan': 'You type the week in words. No overview while typing.',
+    'Card deck': 'Deal a session onto each day. Needs two hands.',
+    'Rolling next': 'Only ever the next three sessions. No fixed week.',
+  };
+  final designReview = <String, Object?>{
+    'sessionId': designFirstRequest.id,
+    'id': 'review-1',
+    'title': 'Feedback 0a1b2c3d',
+    'askedAt': ago(const Duration(minutes: 4)).toUtc().toIso8601String(),
+    'context':
+        'Training should feel decided for you. A week you can see at once '
+        'removes the daily question of what to do.',
+    'questions': [
+      {
+        'question': 'Which design should be built?',
+        'header': 'Design',
+        'multiSelect': false,
+        'stepsHeldUp': 3,
+        'options': [
+          for (final MapEntry(key: name, value: idea) in designs.entries)
+            {'label': name, 'description': idea},
+        ],
+      },
+    ],
+    'pictures': [
+      for (final name in designs.keys)
+        {'label': name, 'prompt': 0, 'option': name},
+    ],
+  };
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 1500)),
+  ]) {
+    testWidgets('five designs are offered, each with its idea ($name)', (
+      tester,
+    ) async {
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [designFirstRequest],
+          questions: [designReview],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      if (name == 'iphone') {
+        await tester.tap(find.textContaining('Which design should be built?'));
+        await tester.pumpAndSettle();
+      }
+      await decodePictures(tester);
+      for (final idea in designs.values) {
+        expect(find.text(idea), findsOneWidget);
+      }
+      expect(find.widgetWithText(TextButton, 'Choose'), findsNWidgets(5));
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'design-pick-$name');
+
+      final Finder second = find.widgetWithText(TextButton, 'Choose').at(1);
+      await tester.ensureVisible(second);
+      await tester.tap(second);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(posted.single, contains('"Balance first"'));
+      await tester.pumpAndSettle();
+    });
+  }
+
+  testWidgets(
+    'a finished build is shown beside the design, to ship or change',
+    (tester) async {
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1440, height: 1100),
+        service: sampleFeedbackService(
+          received: [designFirstRequest],
+          questions: [
+            {
+              ...designReview,
+              'context':
+                  'Built the balance view. The bars are thinner so that '
+                  'seven days fit.',
+              'questions': [
+                {
+                  'question': 'Is this ready to ship?',
+                  'header': 'Review',
+                  'options': [
+                    {
+                      'label': 'Ship it',
+                      'description':
+                          'Commit, push and deploy it. To change something '
+                          'first, write it below.',
+                    },
+                  ],
+                },
+              ],
+              'pictures': [
+                {'label': 'The design you picked', 'prompt': 0},
+                {'label': 'iPhone', 'prompt': 0},
+              ],
+            },
+          ],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      await decodePictures(tester);
+      expect(find.text('The design you picked'), findsOneWidget);
+      expect(find.text('Say what to change first'), findsOneWidget);
+      await updateScreenshot(tester, 'design-review-mac');
+      await tester.tap(find.text('Ship it'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(posted.single, contains('"Ship it"'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('design-first work shows its own steps', (tester) async {
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(
+        received: [
+          ReceivedFeedback(
+            id: designFirstRequest.id,
+            app: designFirstRequest.app,
+            message: designFirstRequest.message,
+            sentAt: designFirstRequest.sentAt,
+            platform: designFirstRequest.platform,
+            hasScreenshot: false,
+            startedAt: designFirstRequest.startedAt,
+            designFirstStep: DesignFirstStep.build,
+            progress: FeedbackProgress(
+              stage: FeedbackStage.checking,
+              step: 'Running workouts tests',
+              updatedAt: now,
+            ),
+          ),
+        ],
+      ),
+    );
+    expect(find.text('Build · Running workouts tests'), findsOneWidget);
+    await tester.tap(find.text(designFirstRequest.message));
+    await tester.pumpAndSettle();
+    for (final step in ['Design', 'Pick', 'Build', 'Review', 'Ship']) {
+      expect(find.text(step), findsOneWidget);
+    }
+    expectNothingElseCutOff(tester);
+    await updateScreenshot(tester, 'design-steps-iphone');
+  });
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1100, height: 760)),
+  ]) {
+    testWidgets('a feature can be asked for from the tab ($name)', (
+      tester,
+    ) async {
+      await tester.runAsync(ETheme.loadAssetsForWidgetTests);
+      screen.apply(tester);
+      final SampleCheckouts checkouts = (await tester.runAsync(
+        SampleCheckouts.create,
+      ))!;
+      addTearDown(checkouts.delete);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final FeedbackService service = sampleFeedbackService(received: received);
+      await tester.pumpWidget(
+        EApp(
+          displayName: 'Workbench',
+          theme: ETheme.material3Dark,
+          navigatorKey: navigatorKey,
+          aroundRoutes: (routes) => SendFeedbackAnywhere(
+            appName: 'Workbench',
+            outbox: FeedbackOutbox(
+              service: service,
+              directory: () async => checkouts.flutterRoot,
+            ),
+            navigatorKey: navigatorKey,
+            routes: routes,
+          ),
+          home: FeedbackScreen(
+            service: service,
+            trigger: sampleDeployTrigger(checkouts.projects),
+          ),
+        ),
+      );
+      // The icons are read from disk, off the fake clock.
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 40)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      expectNothingElseCutOff(tester);
+      await tester.tap(find.text('Design a feature'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decodePictures(tester);
+      final Finder app = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('workouts'),
+      );
+      await tester.tap(app, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(EditableText),
+              ),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.takeException(), isNull);
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(EApp),
+          matchesGoldenFile('../screenshots/design-request-$name.png'),
+        );
+      }
+    });
+  }
+
+  final talkedAbout = ReceivedFeedback(
+    id: 'talked-about',
+    app: 'workouts',
+    message: 'Let me cut the last 15 minutes from a session.',
+    sentAt: ago(const Duration(hours: 9)),
+    platform: 'iOS 430x932',
+    hasScreenshot: true,
+    startedAt: ago(const Duration(hours: 8)),
+    resolvedAt: ago(const Duration(hours: 7)),
+    resolution: 'Cut opens a sheet with minutes back or a time of day.',
+    conversation: [
+      FeedbackMessage(
+        id: 'question',
+        isFromUser: false,
+        text: 'Should cut time also lose its heart rate?',
+        at: ago(const Duration(hours: 8)),
+      ),
+      FeedbackMessage(
+        id: 'answer',
+        isFromUser: true,
+        text: 'Yes, but keep the sets',
+        at: ago(const Duration(hours: 8)),
+      ),
+      FeedbackMessage(
+        id: 'typed',
+        isFromUser: true,
+        text: 'Make it more generic: how many minutes, or since when.',
+        at: ago(const Duration(hours: 7, minutes: 30)),
+        pictures: const [
+          FeedbackMessagePicture(label: 'Picture', file: 'message_a_0'),
+        ],
+      ),
+      FeedbackMessage(
+        id: 'reply',
+        isFromUser: false,
+        text:
+            'The button is now just **Cut**, and it opens a sheet for '
+            'choosing what to cut.\n\n'
+            '- **Minutes back:** 5, 10, 15 or your own number.\n'
+            '- **Since:** a time of day, no earlier than the start.\n'
+            '- **Timeline:** drag over the heart rate to choose a stretch.\n\n'
+            'Logged sets stay whatever you cut. I checked it with a session '
+            'of 52 minutes on the iPhone size.',
+        at: ago(const Duration(hours: 7)),
+      ),
+    ],
+  );
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1100, height: 1000)),
+  ]) {
+    testWidgets('an item keeps its conversation, and takes a follow-up '
+        'with marked pictures ($name)', (tester) async {
+      screen.apply(tester);
+      final SampleCheckouts checkouts = (await tester.runAsync(
+        SampleCheckouts.create,
+      ))!;
+      addTearDown(checkouts.delete);
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      final followUps = <Map<String, dynamic>>[];
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final FeedbackService service = sampleFeedbackService(
+        received: [talkedAbout, resolvedThisWeek],
+        onFollowUpSent: (request) {
+          expect(request.url.path, startsWith('/feedback/talked-about/'));
+          followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
+        },
+      );
+      await tester.pumpWidget(
+        EApp(
+          displayName: 'Workbench',
+          navigatorKey: navigatorKey,
+          theme: ETheme.material3Dark,
+          aroundRoutes: (routes) => SendFeedbackAnywhere(
+            appName: 'Workbench',
+            outbox: _InstantOutbox(service),
+            navigatorKey: navigatorKey,
+            routes: routes,
+          ),
+          home: FeedbackScreen(
+            service: service,
+            trigger: sampleDeployTrigger(checkouts.projects),
+            rememberedSyncApps: RememberedSyncApps(
+              directory: () async => checkouts.flutterRoot,
+            ),
+          ),
+        ),
+      );
+      for (var frame = 0; frame < 5; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(
+        find.text(
+          'Claude: The button is now just Cut, and it opens a sheet for '
+          'choosing what to cut.',
+        ),
+        findsOneWidget,
+      );
+      if (name == 'iphone') {
+        await updateScreenshot(tester, 'conversation-list-$name');
+        await tester.tap(find.text('workouts'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      await decodePictures(tester);
+      expect(find.text('Yes, but keep the sets'), findsOneWidget);
+      await tester.ensureVisible(find.text('Show all'));
+      await tester.pump();
+      await updateScreenshot(tester, 'conversation-$name');
+      await tester.tap(find.text('Show all'));
+      await tester.pump();
+      expect(find.textContaining('of 52 minutes'), findsOneWidget);
+      expect(find.text('Show less'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Follow up'));
+      await tester.pump();
+      await tester.tap(find.text('Follow up'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('This reopens it'), findsOneWidget);
+      // The device's own picture chooser cannot open in a test.
+      final FollowUpComposer opened = tester.widget(
+        find.byType(FollowUpComposer),
+      );
+      Navigator.of(tester.element(find.byType(FollowUpComposer))).pop();
+      await tester.pump(const Duration(milliseconds: 400));
+      showDialog<void>(
+        context: navigatorKey.currentContext!,
+        builder: (_) => FollowUpComposer(
+          feedback: opened.feedback,
+          outbox: opened.outbox,
+          pickPictures: () async => [
+            for (final picture in ['history-iphone14promax', 'history-mac'])
+              File('screenshots/$picture.png').readAsBytesSync(),
+          ],
+        ),
+      ).ignore();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(FollowUpComposer),
+          matching: find.byType(TextField),
+        ),
+        'Now the sheet covers the clock.',
+      );
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Add pictures'));
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      });
+      await tester.pump();
+      await tester.tap(find.byTooltip('Mark up picture 1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final Rect canvas = tester.getRect(
+        find.byKey(const ValueKey('markup canvas')),
+      );
+      await tester.dragFrom(
+        canvas.topLeft + const Offset(20, 40),
+        const Offset(120, 60),
+      );
+      await tester.pump();
+      await tester.enterText(find.byType(TextFormField), 'This part');
+      await tester.tap(find.text('Done'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await decodePictures(tester);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'follow-up-$name');
+
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Send'));
+        await Future<void>.delayed(const Duration(milliseconds: 1200));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(FollowUpComposer), findsNothing);
+      final Map<String, dynamic> sent = followUps.single;
+      expect(sent['text'], 'Now the sheet covers the clock.');
+      final pictures = sent['pictures'] as List<dynamic>;
+      expect(pictures, hasLength(2));
+      final marked = pictures.first as Map<String, dynamic>;
+      expect(marked['markedPngBase64'], isNotNull);
+      expect(jsonEncode(marked['markup']), contains('This part'));
+      expect((pictures.last as Map<String, dynamic>)['markup'], isNull);
+    });
+  }
+
+  testWidgets('every app can be asked for with the Mac asleep', (tester) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final SampleCheckouts checkouts = (await tester.runAsync(
+      SampleCheckouts.create,
+    ))!;
+    addTearDown(checkouts.delete);
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+
+    /// Opens the app afresh, then the form, and reads which apps it offers.
+    Future<List<RequestableApp>> offeredApps({
+      required bool isMacAsleep,
+    }) async {
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final FeedbackService service = sampleFeedbackService(received: const []);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        EApp(
+          displayName: 'Workbench',
+          navigatorKey: navigatorKey,
+          aroundRoutes: (routes) => SendFeedbackAnywhere(
+            appName: 'Workbench',
+            outbox: FeedbackOutbox(
+              service: service,
+              directory: () async =>
+                  Directory('${checkouts.flutterRoot.path}/feedback_outbox'),
+            ),
+            navigatorKey: navigatorKey,
+            routes: routes,
+          ),
+          home: FeedbackScreen(
+            service: service,
+            trigger: sampleDeployTrigger(
+              checkouts.projects,
+              isMacAsleep: isMacAsleep,
+            ),
+            rememberedSyncApps: RememberedSyncApps(
+              directory: () async => checkouts.flutterRoot,
+            ),
+          ),
+        ),
+      );
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      await tester.tap(find.text('Design a feature'));
+      await tester.pump();
+      return tester
+          .widget<FeedbackComposer>(find.byType(FeedbackComposer))
+          .requestableApps!;
+    }
+
+    final List<RequestableApp> beforeAnyAnswer = await offeredApps(
+      isMacAsleep: true,
+    );
+    expect(beforeAnyAnswer.map((app) => app.name), ['workbench']);
+    final List<RequestableApp> listed = await offeredApps(isMacAsleep: false);
+    expect(listed.length, greaterThan(3));
+    final List<RequestableApp> remembered = await offeredApps(
+      isMacAsleep: true,
+    );
+    expect(
+      [for (final app in remembered) (app.name, app.iconPng?.length)],
+      [for (final app in listed) (app.name, app.iconPng?.length)],
+    );
+    expect(remembered.any((app) => app.iconPng != null), isTrue);
+  });
+
   testWidgets('the question holding up the most work comes first', (
     tester,
   ) async {
@@ -491,10 +1004,37 @@ void main() {
     await tester.tap(find.text(waitingLongest.message));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await decodeScreenshot(tester);
+    await decodePictures(tester);
     expect(find.text('iOS 430x932'), findsOneWidget);
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'feedback-detail-iphone14promax');
+
+    // The screenshot is a small tile until it is selected.
+    expect(tester.getSize(find.byType(ScreenshotThumbnail)).height, 66);
+    expect(find.text('Resolved'), findsOneWidget);
+    expect(find.textContaining(' ago'), findsNothing);
+    await tester.tap(find.byType(ScreenshotThumbnail));
+    await tester.pumpAndSettle();
+    await decodePictures(tester);
+    final Finder enlarged = find.byType(QuestionPictureViewer);
+    expect(
+      tester
+          .getSize(find.descendant(of: enlarged, matching: find.byType(Image)))
+          .height,
+      greaterThan(500),
+    );
+    expect(
+      find.descendant(
+        of: enlarged,
+        matching: find.text('1. The timer covers this row'),
+      ),
+      findsOneWidget,
+    );
+    expectNothingElseCutOff(tester);
+    await updateScreenshot(tester, 'feedback-enlarged-iphone14promax');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(enlarged, findsNothing);
   });
 
   testWidgets(
@@ -515,7 +1055,7 @@ void main() {
 
       await tester.tap(find.text(waitingLongest.message));
       await tester.pump();
-      await decodeScreenshot(tester);
+      await decodePictures(tester);
       expectNothingElseCutOff(tester);
       await tester.pump(const Duration(seconds: 1));
       await updateScreenshot(tester, 'feedback-mac');
@@ -551,9 +1091,56 @@ void main() {
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'feedback-resolved-iphone14promax');
 
-    await tester.tap(find.byType(Image).last);
+    expect(find.text('RESULT'), findsOneWidget);
+    await tester.tap(find.byType(ScreenshotThumbnail).last);
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(ChoiceChip, 'After'), findsOneWidget);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'After'))
+          .selected,
+      isTrue,
+    );
+    expect(find.widgetWithText(ChoiceChip, 'Before'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a result on the Mac puts the pictures beside the words', (
+    tester,
+  ) async {
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(
+        received: [
+          ReceivedFeedback(
+            id: 'resolved-pictured',
+            app: 'workouts',
+            message: 'The rest timer covers the last set',
+            sentAt: ago(const Duration(hours: 2)),
+            platform: 'iOS 430x932',
+            hasScreenshot: true,
+            startedAt: ago(const Duration(hours: 1)),
+            resolvedAt: ago(const Duration(minutes: 5)),
+            resolution: 'Moved the rest timer under the list.',
+            hasBeforeScreenshot: true,
+            hasAfterScreenshot: true,
+          ),
+        ],
+      ),
+    );
+    if (find.text('RESULT').evaluate().isEmpty) {
+      await tester.tap(find.text('Moved the rest timer under the list.'));
+      await tester.pumpAndSettle();
+    }
+    await decodePictures(tester);
+    expect(find.byType(ScreenshotThumbnail), findsNWidgets(3));
+    expect(
+      tester.getTopLeft(find.text('RESULT')).dx,
+      greaterThan(tester.getTopRight(find.byType(ScreenshotThumbnail).last).dx),
+    );
+    expectNothingElseCutOff(tester);
+    await updateScreenshot(tester, 'feedback-resolved-mac');
   });
 
   testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {

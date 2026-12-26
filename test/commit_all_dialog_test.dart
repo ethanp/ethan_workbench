@@ -195,8 +195,7 @@ Future<void> _openDialog(
   int statusCode = 200,
   EScreenFixture? screen,
 }) async {
-  (screen ??
-          EScreenFixture.macWindow(width: 900, height: 640, pixelRatio: 1))
+  (screen ?? EScreenFixture.macWindow(width: 900, height: 640, pixelRatio: 1))
       .apply(tester);
   await tester.pumpWidget(
     RepaintBoundary(

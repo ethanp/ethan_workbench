@@ -13,7 +13,7 @@ import 'backup_report.dart';
 class const BackupOverview({
   super.key,
   required final BackupReport report,
-  required final Map<String, Uint8List> iconsByDatabaseName,
+  required final Map<String, Uint8List?> iconsByDatabaseName,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {

@@ -145,6 +145,33 @@ You send it from inside another app. It shows as **Waiting** until a session tak
 
 If the session has a question about it, the item moves to **Needs you** so that it is never listed twice. You cannot edit, reorder or withdraw feedback here.
 
+## Say more about feedback
+
+Every item keeps its **conversation**: Claude's questions and your answers, wherever you gave them, what you type into its session, and Claude's replies to that. The newest line also shows in the list.
+
+Press **Follow up** on an item at any time to add words, pictures or both. Select a picture to crop it or mark it up. What happens then depends on where the item stands:
+
+| The item is | Your follow-up |
+| --- | --- |
+| Waiting | Is read with the item when a session starts |
+| In progress | Reaches the session as it works. It cannot resolve the item before reading it |
+| Waiting for your pick or review | Counts as your answer |
+| Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
+
+A message no session has seen says **Claude has not read this yet**. Without a connection, a follow-up is kept on the device and sent later.
+
+## Pick a design before anything is built
+
+1. Tick **Design first** in the feedback form of any synced app, or press **Design a feature** in the Feedback tab and choose the app. Say what it should let you do and why.
+2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
+3. A session builds your pick and checks it, but does not commit or deploy it.
+4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. No other feedback starts until this has shipped.
+5. A session commits, pushes and deploys it, then resolves the item.
+
+The item shows these steps as Design, Pick, Build, Review and Ship.
+
+The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
+
 ## Act on a backup problem
 
 The tab diagnoses. It does not run a backup, restore or check. Read the problem, then fix the home server, the network or the app's database there. The problem disappears on a later refresh once the evidence changes.

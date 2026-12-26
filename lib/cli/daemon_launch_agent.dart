@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../tooling/homebrew_flutter.dart';
 import 'workbench_package.dart';
 
 /// The macOS LaunchAgent that keeps the workbench daemon running.
@@ -10,7 +11,6 @@ class DaemonLaunchAgent({
   required final String homeDirectory,
 }) {
   static const label = 'com.ethan.workbench.daemon';
-  static const _flutterSdk = '/opt/homebrew/share/flutter/bin/flutter';
 
   File get plistFile =>
       File(path.join(homeDirectory, 'Library', 'LaunchAgents', '$label.plist'));
@@ -30,7 +30,7 @@ class DaemonLaunchAgent({
   <string>${workbenchPackage.root.path}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>$_flutterSdk</string>
+    <string>${HomebrewFlutter.executable}</string>
     <string>test</string>
     <string>tool/workbench_daemon_harness.dart</string>
     <string>--reporter</string>

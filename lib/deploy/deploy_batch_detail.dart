@@ -123,15 +123,13 @@ class const DeployBatchDetail({
   }
 
   Widget _appRow(String appName) {
-    final Uint8List? iconPngBytes = batch.runs
-        .where((run) => run.appName == appName)
-        .map((run) => iconsByProjectId[run.projectId])
-        .nonNulls
-        .firstOrNull;
     return _tableRow(
       app: Row(
         children: [
-          ProjectAppIconTile(iconPngBytes: iconPngBytes, size: _tableIcon),
+          ProjectAppIconTile(
+            iconPngBytes: batch.iconOf(appName, iconsByProjectId),
+            size: _tableIcon,
+          ),
           ELayout.hSpace.sm,
           Expanded(
             child: FittedBox(

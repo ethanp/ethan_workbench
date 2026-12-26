@@ -25,6 +25,19 @@ void main() {
       expect(plist, contains('<key>AbandonProcessGroup</key>\n  <true/>'));
       expect(plist, contains('<key>KeepAlive</key>\n  <true/>'));
     });
+
+    // launchd finds no Homebrew on its own PATH.
+    test('starts Flutter by its full path', () {
+      final plist = DaemonLaunchAgent(
+        workbenchPackage: workbenchPackage,
+        homeDirectory: '/home',
+      ).plistContents;
+
+      expect(
+        plist,
+        contains('<string>/opt/homebrew/share/flutter/bin/flutter</string>'),
+      );
+    });
   });
 
   group('local run request', () {

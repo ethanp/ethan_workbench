@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'deploy_platform.dart';
@@ -66,6 +68,15 @@ class DeployBatch._({
 
   List<String> get appNames =>
       latestRuns.map((run) => run.appName).toSet().toList();
+
+  /// The app's icon on either platform. Null when neither project has one, as
+  /// for a project that has since been removed.
+  Uint8List? iconOf(String appName, Map<String, Uint8List> iconsByProjectId) =>
+      runs
+          .where((run) => run.appName == appName)
+          .map((run) => iconsByProjectId[run.projectId])
+          .nonNulls
+          .firstOrNull;
 
   DeployRunRecord? latestRunOf(String appName, DeployPlatform platform) =>
       latestRuns

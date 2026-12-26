@@ -35,6 +35,8 @@ The newest batch is selected. Failures come first, with a reason and an action, 
 
 The phone shows the latest batch in full with earlier ones below. **No change** and cancelled deploys are gray, not failures.
 
+Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
+
 ## Backups
 
 ![Backups on the Mac](../../screenshots/backups-mac.png)
@@ -49,11 +51,37 @@ Problems lead. Here `books` has two: its last dump failed, and its restore check
 
 ![Feedback on the Mac](../../screenshots/feedback-mac.png)
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent. **Waiting** here means no session has started.
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent, then when it was sent, started and resolved. A step not reached yet shows a dash. **Waiting** here means no session has started.
+
+The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
+
+![A resolved item on the Mac](../../screenshots/feedback-resolved-mac.png)
+
+A resolved item ends with **Result**: what was done and, when the fix shows on screen, tiles from before and after it. Select either to compare them full size.
+
+![The conversation about an item on the Mac](../../screenshots/conversation-mac.png)
+
+Under it is what you and Claude have said since: your words on the right, Claude's on the left. Long replies are folded until you press **Show all**.
+
+<img src="../../screenshots/follow-up-iphone.png" alt="A follow-up with a marked picture on iPhone" width="300"> <img src="../../screenshots/conversation-iphone.png" alt="The conversation on iPhone" width="300">
+
+**Follow up** takes text and up to six pictures. The line under its title says what sending will do.
 
 ![A question with pictures to choose from](../../screenshots/feedback-pictures-mac.png)
 
 A question shows what you originally asked and the options side by side. **Choose** sends that answer at once. Type in **Something else** if none fits.
+
+![Five designs to pick from on the Mac](../../screenshots/design-pick-mac.png)
+
+Feedback sent as **Design first** asks twice. First come five designs, each with its idea, after what the feature is for. Select a picture to compare them full size.
+
+![A finished build to approve on the Mac](../../screenshots/design-review-mac.png)
+
+Then come the finished screens, beside the design you picked. Nothing ships until you choose **Ship it**.
+
+<img src="../../screenshots/design-request-iphone.png" alt="Asking for a feature on iPhone" width="300"> <img src="../../screenshots/design-steps-iphone.png" alt="The steps of design-first work on iPhone" width="300">
+
+**Design a feature** asks for one in any synced app. The item then shows its own five steps.
 
 <img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
 

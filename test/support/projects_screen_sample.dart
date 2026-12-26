@@ -400,6 +400,7 @@ DeployTrigger sampleDeployTrigger(
   void Function(DateTime? startedBefore)? onHistoryPageRequested,
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
+  bool isMacAsleep = false,
   Future<DeployJob> Function({
     required String projectId,
     required Deploy deploy,
@@ -409,7 +410,8 @@ DeployTrigger sampleDeployTrigger(
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
     showSignOut: onPhone,
-    listProjects: () async => projects,
+    listProjects: () async =>
+        isMacAsleep ? throw const SocketException('asleep') : projects,
     evaluateSourceChanges:
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
           return projects;

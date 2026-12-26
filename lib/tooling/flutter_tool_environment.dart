@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'homebrew_flutter.dart';
 import 'homebrew_ruby.dart';
 
 /// Environment for spawning Flutter / xcodebuild / Ruby child processes.
@@ -36,7 +37,7 @@ Map<String, String> flutterToolEnvironment([Map<String, String>? base]) {
   );
   const toolchainBins = [
     HomebrewRuby.binDirectory,
-    '/opt/homebrew/share/flutter/bin',
+    HomebrewFlutter.binDirectory,
     '/opt/homebrew/bin',
   ];
   final path = environment['PATH'] ?? '';

@@ -287,10 +287,12 @@ void main() {
     final RemoteWorkingTree tree = phoneTree(reachService);
     final UncommittedChanges reviewed = await tree.readChanges();
     await expectLater(
-      phoneTree((request) async {
-        await reachService(request);
-        throw http.ClientException('Connection reset');
-      }).commitAll(message: 'Add class B', reviewed: reviewed, onNotice: (_) {}),
+      phoneTree(
+        (request) async {
+          await reachService(request);
+          throw http.ClientException('Connection reset');
+        },
+      ).commitAll(message: 'Add class B', reviewed: reviewed, onNotice: (_) {}),
       throwsA(_failure(RepoCommitFailureKind.outcomeUnknown)),
     );
     await _until(() => _commitCount(books) == 2);
@@ -373,8 +375,9 @@ void main() {
   });
 
   test('a long diff comes in parts, and secrets stay on the Mac', () async {
-    File(path.join(books.path, 'lib', 'long.dart'))
-        .writeAsStringSync([for (var i = 0; i < 1000; i++) 'line $i'].join('\n'));
+    File(
+      path.join(books.path, 'lib', 'long.dart'),
+    ).writeAsStringSync([for (var i = 0; i < 1000; i++) 'line $i'].join('\n'));
     File(path.join(books.path, '.env')).writeAsStringSync('TOKEN=hush\n');
     File(path.join(books.path, 'blob.bin')).writeAsBytesSync([0, 1, 2, 0]);
     final RemoteWorkingTree tree = phoneTree((request) async {
@@ -401,9 +404,8 @@ void main() {
   });
 
   test('Line age arrives with the grouping only the Mac can read', () async {
-    File(path.join(books.path, 'line_age.yaml')).writeAsStringSync(
-      'user_code:\n  Reading: lib\n',
-    );
+    File(path.join(books.path, 'line_age.yaml'))
+        .writeAsStringSync('user_code:\n  Reading: lib\n');
     final List<Map<String, dynamic>> updates = [
       for (final line in (await (await service(
         shelf.Request(
@@ -463,8 +465,9 @@ Directory _committedRepo(
   return repo;
 }
 
-void _edit(Directory repo) => File(path.join(repo.path, 'lib', 'a.dart'))
-    .writeAsStringSync('class A {}\nclass B {}\n');
+void _edit(Directory repo) =>
+    File(path.join(repo.path, 'lib', 'a.dart'))
+        .writeAsStringSync('class A {}\nclass B {}\n');
 
 Directory _bareRemote(Directory workspace, Directory repo) {
   final remote = Directory(path.join(workspace.path, 'remote.git'));

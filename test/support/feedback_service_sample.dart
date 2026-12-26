@@ -13,6 +13,7 @@ FeedbackService sampleFeedbackService({
   /// What `GET /questions` lists, in the service's JSON.
   List<Map<String, Object?>> questions = const [],
   void Function(http.Request answer)? onAnswerPosted,
+  void Function(http.Request followUp)? onFollowUpSent,
 }) => FeedbackService(
   app: 'workbench',
   password: 'password',
@@ -21,7 +22,10 @@ FeedbackService sampleFeedbackService({
   httpClient: MockClient(
     (request) async => request.url.path.startsWith('/questions')
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
-        : request.url.path.endsWith('screenshot')
+        : request.url.path.contains('/follow-ups/')
+        ? _takeFollowUp(request, onFollowUpSent)
+        : request.url.path.endsWith('screenshot') ||
+              request.url.path.contains('/pictures/')
         ? http.Response.bytes(
             File('screenshots/history-iphone14promax.png').readAsBytesSync(),
             200,
@@ -38,6 +42,15 @@ FeedbackService sampleFeedbackService({
                       'sentAt': feedback.sentAt.toUtc().toIso8601String(),
                       'platform': feedback.platform,
                       'hasScreenshot': feedback.hasScreenshot,
+                      'designFirstStep': ?feedback.designFirstStep?.name,
+                      'hasMarkedScreenshot': feedback.hasMarkedScreenshot,
+                      if (feedback.markNotes.isNotEmpty)
+                        'screenshotMarkup': {
+                          'marks': [
+                            for (final note in feedback.markNotes)
+                              {'note': note},
+                          ],
+                        },
                       'startedAt': ?feedback.startedAt
                           ?.toUtc()
                           .toIso8601String(),
@@ -45,6 +58,20 @@ FeedbackService sampleFeedbackService({
                           ?.toUtc()
                           .toIso8601String(),
                       'resolution': ?feedback.resolution,
+                      'conversation': [
+                        for (final message in feedback.conversation)
+                          {
+                            'id': message.id,
+                            'from': message.isFromUser ? 'user' : 'claude',
+                            'text': message.text,
+                            'at': message.at.toUtc().toIso8601String(),
+                            if (message.isUnread) 'kind': 'followUp',
+                            'pictures': [
+                              for (final picture in message.pictures)
+                                {'label': picture.label, 'file': picture.file},
+                            ],
+                          },
+                      ],
                       'hasBeforeScreenshot': feedback.hasBeforeScreenshot,
                       'hasAfterScreenshot': feedback.hasAfterScreenshot,
                       if (feedback.progress case final progress?)
@@ -64,6 +91,14 @@ FeedbackService sampleFeedbackService({
           ),
   ),
 );
+
+http.Response _takeFollowUp(
+  http.Request request,
+  void Function(http.Request followUp)? onFollowUpSent,
+) {
+  onFollowUpSent?.call(request);
+  return http.Response('{}', 200);
+}
 
 http.Response _answerAboutQuestions(
   http.Request request,

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'feedback_conversation_panel.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
 
@@ -36,6 +37,11 @@ class _QuestionDetailState() extends State<QuestionDetail> {
   /// The narrowest a choice between pictures is still worth comparing side by
   /// side, and the widest it needs to be.
   static const _optionColumnWidths = (least: 110.0, most: 260.0);
+
+  /// Each design has its idea under it, so there are words to read, not only
+  /// shapes to compare.
+  static ({double least, double most}) get _designColumnWidths =>
+      (least: ELayout.typeSize(165), most: 320);
 
   /// Pictures that are only context, such as before and after, are read rather
   /// than compared at a glance, so they stack sooner.
@@ -73,19 +79,18 @@ class _QuestionDetailState() extends State<QuestionDetail> {
       // the same for every column, then need not repeat.
       label: picture.option ?? picture.label,
       option: picture.option,
+      description:
+          widget.question.prompts[promptIndex].options
+              .where((option) => option.label == picture.option)
+              .firstOrNull
+              ?.description ??
+          '',
       png: widget.service.fetchQuestionPicture(widget.question, picture)
         ..ignore(),
     );
     return [
       if (promptIndex == 0 && about != null && about.hasScreenshot)
-        QuestionPictureShown(
-          label: about.hasMarkedScreenshot ? 'Your marks' : 'Your screenshot',
-          png:
-              (about.hasMarkedScreenshot
-                    ? widget.service.fetchMarkedScreenshot(about.id)
-                    : widget.service.fetchScreenshot(about.id))
-                ..ignore(),
-        ),
+        QuestionPictureShown.ofFeedback(about, widget.service),
       ...attached.where((picture) => picture.option == null).map(shown),
       ...attached.where((picture) => picture.option != null).map(shown),
     ];
@@ -207,6 +212,13 @@ class _QuestionDetailState() extends State<QuestionDetail> {
             ),
           ),
         ],
+        if (widget.about != null) ...[
+          ELayout.vSpace.lg,
+          FeedbackConversationPanel(
+            feedback: widget.about!,
+            service: widget.service,
+          ),
+        ],
       ],
     ),
   );
@@ -318,8 +330,9 @@ class _QuestionDetailState() extends State<QuestionDetail> {
 
   Widget _pictureColumns(int index, QuestionPrompt prompt) {
     final List<QuestionPictureShown> pictures = _pictures[index];
-    final ({double least, double most}) widths =
-        pictures.any((picture) => picture.option != null)
+    final ({double least, double most}) widths = prompt.asksForDesign
+        ? _designColumnWidths
+        : pictures.any((picture) => picture.option != null)
         ? _optionColumnWidths
         : _contextColumnWidths;
     return LayoutBuilder(
@@ -381,6 +394,10 @@ class _QuestionDetailState() extends State<QuestionDetail> {
             style: inboxButtonStyle(isPrimary: _chosen[index].contains(option)),
             child: Text(_chosen[index].contains(option) ? 'Chosen' : 'Choose'),
           ),
+          if (prompt.asksForDesign) ...[
+            ELayout.vSpace.xs,
+            Text(picture.description, style: InboxText.detail),
+          ],
         ],
       ],
     );
@@ -395,24 +412,29 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     return TextButton(
       onPressed: _isSending ? null : () => _choose(index, option.label),
       style: inboxButtonStyle(isPrimary: _chosen[index].contains(option.label)),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_isOneChoice) ...[
-            Text('$number', style: InboxText.meta),
-            ELayout.hSpace.sm,
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(option.label, style: InboxText.rowTitle),
-                if (option.description.isNotEmpty)
-                  Text(option.description, style: InboxText.meta),
-              ],
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          vertical: option.description.isEmpty ? 0 : ELayout.spaceXs,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_isOneChoice) ...[
+              Text('$number', style: InboxText.meta),
+              ELayout.hSpace.sm,
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(option.label, style: InboxText.rowTitle),
+                  if (option.description.isNotEmpty)
+                    Text(option.description, style: InboxText.meta),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -433,6 +455,10 @@ class _QuestionDetailState() extends State<QuestionDetail> {
             ? 'Turn it down and say what to do instead'
             : prompt.options.isEmpty
             ? 'Your answer'
+            : prompt.asksForDesign
+            ? 'Combine them, or say what to try instead'
+            : prompt.asksToShip
+            ? 'Say what to change first'
             : 'Something else',
         hintStyle: InboxText.meta,
         isDense: true,
