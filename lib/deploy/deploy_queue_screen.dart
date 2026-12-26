@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
 import '../projects/active_deploy_watch.dart';
+import '../phone/deploy_http_client.dart';
 import 'deploy_job.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
@@ -47,6 +48,8 @@ class _DeployQueueScreenState() extends State<DeployQueueScreen> {
               project.projectId: project.iconPngBytes!,
         };
       });
+    } on ServerUnreachableException {
+      // The offline strip says it; the rows do without icons.
     } catch (error) {
       if (!mounted) return;
       context.textSnackBar('Could not load app icons: $error');

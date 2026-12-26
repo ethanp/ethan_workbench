@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../build/build_requester.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
@@ -26,6 +28,8 @@ class PhoneSession({
   bool get isSignedIn => _signedIn;
 
   LocalRunRegistry get localRunRegistry => _lanSession.localRunRegistry;
+
+  ValueListenable<bool> get isMacOffline => _deployServerClient.isMacOffline;
 
   DeployTrigger deployTrigger({void Function()? onSessionEnded}) {
     Future<void> endSession() async {

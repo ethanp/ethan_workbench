@@ -24,6 +24,12 @@ The phone shows one thing at a time: **Deploy**, **Run** or **Source**, chosen a
 
 In the second picture the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
 
+## MacBook offline
+
+<img src="../../screenshots/job-mac-offline-iphone.png" alt="A deploy's job screen on iPhone while the MacBook is offline" width="300">
+
+When the MacBook stops answering, as while Workbench restarts, an amber strip appears under the title of every screen: **MacBook went offline · reconnecting**. What is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
+
 ## Queue
 
 <img src="../../screenshots/queue-iphone14promax.png" alt="Queue on iPhone" width="300">

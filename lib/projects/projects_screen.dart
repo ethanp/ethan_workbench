@@ -603,8 +603,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     if (_catalog.loadError != null && !_catalog.hasProjects) {
       return _projectsLoadFailure();
     }
-    final Object? failure = _catalog.loadError;
-    final list = WorkbenchProjectList(
+    return WorkbenchProjectList(
       columnHeaders: columnHeaders,
       changesCheck: WorkbenchChangesCheckStatus(
         changesProgress: _catalog.changesProgress,
@@ -623,28 +622,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
       },
       onRefresh: () => _reload(evaluateChanges: true),
-    );
-    if (failure is! ServerUnreachableException) return list;
-    return Column(
-      children: [
-        _unreachableAboveList(failure),
-        Expanded(child: list),
-      ],
-    );
-  }
-
-  /// The listed projects are from before the Mac stopped answering, so the
-  /// explanation stays above them until a load succeeds.
-  Widget _unreachableAboveList(ServerUnreachableException unreachable) {
-    final double listPadH = WorkbenchRowLayout.listPadH(
-      compact: EWidthClass.of(context).isCompact,
-    );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(listPadH, ELayout.spaceSm, listPadH, 0),
-      child: ServerUnreachableNotice(
-        unreachable: unreachable,
-        onRetry: () => unawaited(_reload(evaluateChanges: true)),
-      ),
     );
   }
 

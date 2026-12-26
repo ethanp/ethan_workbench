@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
@@ -39,10 +40,15 @@ class const ServerRequestException(
   bool get isNotFound => statusCode == 404;
 }
 
-/// Why the Mac's server could not be reached at all (no HTTP response).
+/// Why the Mac's server gave no whole answer.
 enum ServerUnreachableCause({
   required final String message,
   required final List<String> osErrorSigns,
+
+  /// Whether this alone shows the Mac is gone. A connection that dropped does
+  /// not: iOS also drops them when the app is suspended, so the next attempt
+  /// to connect decides.
+  final bool meansMacIsOffline = true,
 }) {
   /// The host answered but nothing listens on the port: the Mac is on and
   /// Workbench is not running.
@@ -65,6 +71,19 @@ enum ServerUnreachableCause({
       // What HttpClient.connectionTimeout itself reports.
       'HTTP connection timed out',
     ],
+  ),
+
+  /// An open connection ended early, as when Workbench on the Mac restarts.
+  connectionDropped(
+    message: 'The Mac dropped the connection.',
+    osErrorSigns: [
+      'Connection closed before full header was received',
+      'Connection closed while receiving data',
+      'Connection reset by peer',
+      'Broken pipe',
+      'Software caused connection abort',
+    ],
+    meansMacIsOffline: false,
   );
 
   /// `package:http` flattens the underlying `SocketException` into the
@@ -93,9 +112,12 @@ class ServerUnreachableException({
 
 /// Bounds how long connecting may take, and turns an unreachable server into
 /// [ServerUnreachableException] instead of the raw
-/// `ClientException with SocketException: Failed host lookup …`.
+/// `ClientException with SocketException: Failed host lookup …`, both before
+/// the answer starts and while its body arrives. [isMacOffline] follows what
+/// each request finds.
 class _ServerUnreachableAwareClient({
   required final Uri address,
+  required final ValueNotifier<bool> isMacOffline,
   http.Client? inner,
 }) extends http.BaseClient {
   final http.Client _inner =
@@ -104,13 +126,33 @@ class _ServerUnreachableAwareClient({
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     try {
-      return await _inner.send(request);
+      final http.StreamedResponse response = await _inner.send(request);
+      isMacOffline.value = false;
+      return http.StreamedResponse(
+        response.stream.handleError(
+          (Object error) => throw _unreachableOr(error),
+        ),
+        response.statusCode,
+        contentLength: response.contentLength,
+        request: response.request,
+        headers: response.headers,
+        isRedirect: response.isRedirect,
+        persistentConnection: response.persistentConnection,
+        reasonPhrase: response.reasonPhrase,
+      );
     } on http.ClientException catch (error) {
-      final ServerUnreachableCause? cause =
-          ServerUnreachableCause.fromClientErrorMessage(error.message);
-      if (cause == null) rethrow;
-      throw ServerUnreachableException(cause: cause, address: address);
+      throw _unreachableOr(error);
     }
+  }
+
+  /// [error] itself when it is not the Mac failing to answer.
+  Object _unreachableOr(Object error) {
+    if (error is! http.ClientException) return error;
+    final ServerUnreachableCause? cause =
+        ServerUnreachableCause.fromClientErrorMessage(error.message);
+    if (cause == null) return error;
+    if (cause.meansMacIsOffline) isMacOffline.value = true;
+    return ServerUnreachableException(cause: cause, address: address);
   }
 
   @override
@@ -129,14 +171,24 @@ class DeployServerClient({
     RegExp(r'/+$'),
     '',
   );
-  final http.Client _httpClient = _ServerUnreachableAwareClient(
-    inner: httpClient,
-    address: Uri.parse(baseUrl ?? serverBaseUrl),
-  );
+  final _isMacOffline = ValueNotifier<bool>(false);
+  late final http.Client _httpClient;
+
+  this {
+    _httpClient = _ServerUnreachableAwareClient(
+      inner: httpClient,
+      address: Uri.parse(_baseUrl),
+      isMacOffline: _isMacOffline,
+    );
+  }
   http.Client? _jobEventsClient;
   http.Client? _runEventsClient;
 
   String? get bearerToken => _bearerToken;
+
+  /// True from a request finding the Mac gone until one is answered. Only
+  /// requests move it, so something has to keep asking while it is shown.
+  ValueListenable<bool> get isMacOffline => _isMacOffline;
 
   void setBearerToken(String? token) {
     _bearerToken = token;
@@ -156,8 +208,10 @@ class DeployServerClient({
 
   /// A stream gets a connection of its own, so closing it aborts only that
   /// stream.
-  http.Client _newStreamClient() =>
-      _ServerUnreachableAwareClient(address: Uri.parse(_baseUrl));
+  http.Client _newStreamClient() => _ServerUnreachableAwareClient(
+    address: Uri.parse(_baseUrl),
+    isMacOffline: _isMacOffline,
+  );
 
   Map<String, String> get _headers {
     final headers = <String, String>{
@@ -179,6 +233,18 @@ class DeployServerClient({
     }
     return headers;
   }
+
+  /// A Mac that fell asleep behind an open connection never errors, so
+  /// silence past [_statusPollTimeout] counts as offline too.
+  Future<http.Response> _pollStatus(String url) => _httpClient
+      .get(Uri.parse(url), headers: _headers)
+      .timeout(
+        _statusPollTimeout,
+        onTimeout: () {
+          _isMacOffline.value = true;
+          throw TimeoutException('No answer from $url', _statusPollTimeout);
+        },
+      );
 
   Future<void> checkHealth() async {
     final response = await _httpClient.get(
@@ -272,9 +338,7 @@ class DeployServerClient({
   }
 
   Future<DeployJob> fetchJob(String jobId) async {
-    final response = await _httpClient
-        .get(Uri.parse('$_baseUrl/jobs/$jobId'), headers: _headers)
-        .timeout(_statusPollTimeout);
+    final response = await _pollStatus('$_baseUrl/jobs/$jobId');
     _throwIfFailed(response, 'Failed to load job');
     return DeployJob.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
@@ -282,9 +346,7 @@ class DeployServerClient({
   }
 
   Future<DeployJob?> fetchActiveJob() async {
-    final response = await _httpClient
-        .get(Uri.parse('$_baseUrl/jobs/active'), headers: _headers)
-        .timeout(_statusPollTimeout);
+    final response = await _pollStatus('$_baseUrl/jobs/active');
     if (response.statusCode == 404) return null;
     _throwIfFailed(response, 'Failed to load active job');
     return DeployJob.fromJson(
@@ -293,9 +355,7 @@ class DeployServerClient({
   }
 
   Future<DeployQueue> fetchDeployQueue() async {
-    final response = await _httpClient
-        .get(Uri.parse('$_baseUrl/deploy/queue'), headers: _headers)
-        .timeout(_statusPollTimeout);
+    final response = await _pollStatus('$_baseUrl/deploy/queue');
     _throwIfFailed(response, 'Failed to load deploy queue');
     final queue = DeployQueue.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,

@@ -5,25 +5,52 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_identity.dart';
+import 'phone/deploy_http_client.dart';
+import 'phone/mac_offline_notice.dart';
 import 'phone/phone_home.dart';
+import 'phone/phone_session.dart';
 import 'server/macos_companion_screen.dart';
 
 /// The app never syncs at launch: the deploy ledger belongs to whichever
 /// process runs the deploy server (see `SyncedDeployLedger`).
 void main() {
-  const AppErrorCapture(appName: AppIdentity.displayName).launch(() async {
+  AppErrorCapture(
+    appName: AppIdentity.displayName,
+    // The offline strip says it, and every request retries or reports itself.
+    shouldShowError: (error) => error is! ServerUnreachableException,
+  ).launch(() async {
     await DotEnvSyncBootstrap.loadEnv();
     final feedbackService = FeedbackService.fromEnv(
       app: AppIdentity.syncAppName,
     );
+    if (Platform.isMacOS) {
+      runApp(
+        _workbenchApp(
+          feedbackService,
+          home: MacosCompanionScreen(feedbackService: feedbackService),
+        ),
+      );
+      return;
+    }
+    final phoneSession = PhoneSession();
     runApp(
-      EAppWithFeedback(
-        displayName: AppIdentity.displayName,
-        feedbackService: feedbackService,
-        home: Platform.isMacOS
-            ? MacosCompanionScreen(feedbackService: feedbackService)
-            : PhoneHome(feedbackService: feedbackService),
+      MacOfflineNotice(
+        isMacOffline: phoneSession.isMacOffline,
+        child: _workbenchApp(
+          feedbackService,
+          home: PhoneHome(
+            session: phoneSession,
+            feedbackService: feedbackService,
+          ),
+        ),
       ),
     );
   });
 }
+
+Widget _workbenchApp(FeedbackService feedbackService, {required Widget home}) =>
+    EAppWithFeedback(
+      displayName: AppIdentity.displayName,
+      feedbackService: feedbackService,
+      home: home,
+    );

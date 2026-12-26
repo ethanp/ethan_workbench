@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,15 +10,23 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
+import 'package:workbench/deploy/job_screen.dart';
 import 'package:workbench/line_age/line_age_analysis.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
+import 'package:workbench/phone/mac_offline_notice.dart';
+import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/phone/server_sign_in_screen.dart';
 import 'package:workbench/projects/projects_screen.dart';
 
+import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 
 const String _hostLookupFailure =
@@ -41,6 +50,21 @@ DeployServerClient _clientFailingWith(String clientErrorMessage) {
 }
 
 class _RealSockets() extends HttpOverrides;
+
+/// Event streams open sockets of their own; here they stay unanswered, so only
+/// the mocked requests say whether the Mac is there.
+class _UnansweredStreams() extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => _SilentHttpClient();
+}
+
+class _SilentHttpClient() implements HttpClient {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      invocation.memberName == #openUrl
+      ? Completer<HttpClientRequest>().future
+      : null;
+}
 
 class _LineAgeOfAnUnreachableMac() extends LineAgeAnalysis {
   int measurements = 0;
@@ -147,7 +171,7 @@ void main() {
     test('other client failures are not called unreachable', () {
       expect(
         ServerUnreachableCause.fromClientErrorMessage(
-          'Connection reset by peer',
+          'Redirect limit exceeded',
         ),
         isNull,
       );
@@ -174,11 +198,182 @@ void main() {
 
     test('an unrelated client failure passes through untouched', () {
       expect(
-        _clientFailingWith('Connection reset by peer').listProjects(),
+        _clientFailingWith('Redirect limit exceeded').listProjects(),
         throwsA(isA<http.ClientException>()),
       );
     });
+
+    test(
+      'a refused connection marks the Mac offline until it answers',
+      () async {
+        var macAnswers = false;
+        final client = DeployServerClient(
+          requestedBy: BuildRequester.iphoneApp,
+          baseUrl: 'http://macbook-air-2.local:8787',
+          httpClient: MockClient((request) async {
+            if (!macAnswers) throw http.ClientException(_connectionRefused);
+            return http.Response('{}', 200);
+          }),
+        );
+        await expectLater(
+          client.checkHealth(),
+          throwsA(isA<ServerUnreachableException>()),
+        );
+        expect(client.isMacOffline.value, isTrue);
+
+        macAnswers = true;
+        await client.checkHealth();
+        expect(client.isMacOffline.value, isFalse);
+      },
+    );
+
+    test('a connection that drops mid-answer is neither a raw client error '
+        'nor proof the Mac is gone', () async {
+      final client = DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        baseUrl: 'http://macbook-air-2.local:8787',
+        httpClient: MockClient.streaming(
+          (request, body) async => http.StreamedResponse(
+            Stream.error(
+              http.ClientException('Connection closed while receiving data'),
+            ),
+            200,
+          ),
+        ),
+      );
+      await expectLater(
+        client.listProjects(),
+        throwsA(
+          isA<ServerUnreachableException>().having(
+            (error) => error.cause,
+            'cause',
+            ServerUnreachableCause.connectionDropped,
+          ),
+        ),
+      );
+      expect(client.isMacOffline.value, isFalse);
+    });
+
+    testWidgets('a Mac that stops answering at all is offline', (tester) async {
+      final client = DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        baseUrl: 'http://macbook-air-2.local:8787',
+        httpClient: MockClient((request) => Completer<http.Response>().future),
+      );
+      final poll = expectLater(
+        client.fetchActiveJob(),
+        throwsA(isA<TimeoutException>()),
+      );
+      await tester.pump(const Duration(seconds: 9));
+      await poll;
+      expect(client.isMacOffline.value, isTrue);
+    });
   });
+
+  for (final (size, width) in [('iphone', null), ('narrow', 320.0)]) {
+    testWidgets('a job being watched says the MacBook went offline while '
+        'Workbench restarts ($size)', (tester) async {
+      EScreenFixture.ethansIphone.apply(tester);
+      tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
+      if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
+      SharedPreferences.setMockInitialValues({
+        'deploy_server_password': 'password',
+      });
+      final HttpOverrides? testSockets = HttpOverrides.current;
+      HttpOverrides.global = _UnansweredStreams();
+      addTearDown(() => HttpOverrides.global = testSockets);
+      final DeployJob job = SampleFleetActivity.ongoingDeploy();
+      var macAnswers = true;
+      final session = PhoneSession(
+        serverClient: DeployServerClient(
+          requestedBy: BuildRequester.iphoneApp,
+          baseUrl: 'http://macbook-air-2.local:8787',
+          httpClient: MockClient((request) async {
+            if (!macAnswers) throw http.ClientException(_connectionRefused);
+            final Object? answer = {
+              '/projects': {'projects': <Object>[]},
+              '/jobs/active': job.toJson(),
+              '/jobs/${job.jobId}': job.toJson(),
+              '/deploy/queue': const DeployQueue(waiting: []).toJson(),
+              '/jobs/history': {'runs': <Object>[]},
+              '/runs': {'runs': <Object>[]},
+              '/backups': const BackupReport(apps: []).toJson(),
+            }[request.url.path];
+            return answer == null
+                ? http.Response('{}', 404)
+                : http.Response.bytes(
+                    utf8.encode(jsonEncode(answer)),
+                    200,
+                    headers: {
+                      'content-type': 'application/json; charset=utf-8',
+                    },
+                  );
+          }),
+        ),
+      );
+      await tester.pumpWidget(
+        MacOfflineNotice(
+          isMacOffline: session.isMacOffline,
+          child: MaterialApp(
+            theme: ETheme.material3Dark,
+            debugShowCheckedModeBanner: false,
+            home: PhoneHome(
+              session: session,
+              feedbackService: sampleFeedbackService(),
+            ),
+          ),
+        ),
+      );
+      Future<void> settleFrames() async {
+        for (var frame = 0; frame < 10; frame++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      await settleFrames();
+      await tester.tap(
+        find.descendant(of: find.byType(ETabBar), matching: find.text('Queue')),
+      );
+      await settleFrames();
+      await tester.tap(find.text(job.projectName).first);
+      await settleFrames();
+      expect(find.byType(JobScreen), findsOneWidget);
+      expect(find.textContaining(MacOfflineNotice.message), findsNothing);
+
+      macAnswers = false;
+      await tester.pump(const Duration(seconds: 2));
+      await settleFrames();
+
+      expect(find.textContaining(MacOfflineNotice.message), findsOneWidget);
+      expect(find.textContaining("Can't reach"), findsNothing);
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.takeException(), isNull);
+      // The elapsed times move with the clock, so the picture is written with
+      // `--update-goldens` and never compared.
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/job-mac-offline-$size.png'),
+        );
+        await tester.pageBack();
+        await settleFrames();
+        await settleFrames();
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/queue-mac-offline-$size.png'),
+        );
+      }
+
+      macAnswers = true;
+      await tester.pump(const Duration(seconds: 2));
+      await settleFrames();
+      expect(find.textContaining(MacOfflineNotice.message), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
+  }
 
   testWidgets('Line age says the Mac is unreachable and can try again', (
     tester,
@@ -254,7 +449,7 @@ void main() {
     });
   });
 
-  testWidgets('a listed project list says the Mac stopped answering until a '
+  testWidgets('a listed project list says the Mac went offline until a '
       'check gets through', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -285,12 +480,15 @@ void main() {
     );
     addTearDown(session.close);
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ETheme.material3Dark,
-        debugShowCheckedModeBanner: false,
-        home: ProjectsScreen(
-          trigger: session.deployTrigger(),
-          monitorsMacPower: false,
+      MacOfflineNotice(
+        isMacOffline: session.isMacOffline,
+        child: MaterialApp(
+          theme: ETheme.material3Dark,
+          debugShowCheckedModeBanner: false,
+          home: ProjectsScreen(
+            trigger: session.deployTrigger(),
+            monitorsMacPower: false,
+          ),
         ),
       ),
     );
@@ -302,7 +500,8 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.text("Can't reach the Mac."), findsOneWidget);
+    expect(find.textContaining(MacOfflineNotice.message), findsOneWidget);
+    expect(find.text("Can't reach the Mac."), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
     expect(find.text('books'), findsOneWidget);
     // Never counted is not the same as nothing to commit.
@@ -314,10 +513,10 @@ void main() {
     );
 
     macAnswers = true;
-    await tester.tap(find.text('Try again'));
+    await tester.pump(const Duration(seconds: 30));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.text("Can't reach the Mac."), findsNothing);
+    expect(find.textContaining(MacOfflineNotice.message), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     // Sampling an app icon's color leaves a timeout running.
     await tester.pump(const Duration(seconds: 5));

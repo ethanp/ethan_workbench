@@ -182,9 +182,12 @@ The tab diagnoses. It does not run a backup, restore or check. Read the problem,
 
 Enter the shared password from the Mac. It is kept until you sign out or the Mac rejects it, which returns you to sign-in.
 
+A screen with nothing loaded says why:
+
 | Message | Means |
 | --- | --- |
 | Workbench isn't running on the Mac. | The Mac answered, but nothing is listening |
 | Can't reach the Mac. | Asleep, off, or on another network |
+| The Mac dropped the connection. | The answer was cut off, as when Workbench restarts |
 
-Projects already loaded stay visible below the message, but their status may be old. Feedback does not need the Mac. It needs the home network or Tailscale.
+Once signed in, a [strip under every title](SCREENS.md#macbook-offline) says the MacBook went offline. What is already loaded stays visible below it, but may be old. Feedback does not need the Mac. It needs the home network or Tailscale.

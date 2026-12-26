@@ -50,7 +50,8 @@ class const ServerUnreachableNotice({
 
   IconData get _icon => switch (unreachable.cause) {
     ServerUnreachableCause.workbenchNotRunning => Icons.power_off_rounded,
-    ServerUnreachableCause.macNotFound => Icons.laptop_mac_rounded,
+    ServerUnreachableCause.macNotFound ||
+    ServerUnreachableCause.connectionDropped => Icons.laptop_mac_rounded,
   };
 
   String get _whatToDo {
@@ -69,6 +70,8 @@ class const ServerUnreachableNotice({
             : "${address.host} didn't answer. It is probably asleep or off, "
                   'or this phone is on a different Wi-Fi network. Wake the '
                   'Mac and open Workbench, then try again.',
+      ServerUnreachableCause.connectionDropped =>
+        'Workbench on the Mac may have restarted. Try again.',
     };
   }
 }

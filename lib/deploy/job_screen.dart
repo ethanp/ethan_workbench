@@ -163,6 +163,8 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
         }
         return;
       }
+      // The offline strip says it; the job stays as last heard.
+      if (error is ServerUnreachableException) return;
       if (error.isNotFound) _stopWatchingMissingJob();
       setState(() => _errorMessage = error.message);
     } on DeployJobNotFound catch (error) {
