@@ -58,6 +58,7 @@ FeedbackService sampleFeedbackService({
                           ?.toUtc()
                           .toIso8601String(),
                       'resolution': ?feedback.resolution,
+                      'changeSummary': ?feedback.changeSummary,
                       'conversation': [
                         for (final message in feedback.conversation)
                           {

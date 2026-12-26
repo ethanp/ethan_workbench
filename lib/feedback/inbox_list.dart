@@ -66,7 +66,7 @@ class const InboxEntry({
     id: feedback.id,
     title: feedback.app,
     summary: feedback.resolution.trimmedOrEmpty.isNotEmpty
-        ? feedback.resolution!
+        ? feedback.changeSummary ?? feedback.resolution!
         : feedback.message.isEmpty
         ? 'Screenshot only'
         : feedback.message,

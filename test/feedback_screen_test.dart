@@ -81,7 +81,10 @@ void main() {
     hasScreenshot: false,
     startedAt: ago(const Duration(days: 3)),
     resolvedAt: ago(const Duration(days: 3)),
-    resolution: 'Pinned the totals row to the bottom of the table.',
+    resolution:
+        'Pinned the totals row to the bottom of the table, so it stays in view '
+        'while the accounts above it scroll.',
+    changeSummary: 'The totals row now stays in view.',
   );
   final resolvedLastMonth = ReceivedFeedback(
     id: 'resolved-last-month',
@@ -92,6 +95,7 @@ void main() {
     hasScreenshot: false,
     resolvedAt: ago(const Duration(days: 30)),
     resolution: 'Shortened the dates.',
+    changeSummary: 'Dates fit again.',
   );
   final received = [
     resolvedLastMonth,
@@ -1047,10 +1051,10 @@ void main() {
       );
       expect(find.text(started.message), findsNWidgets(2));
 
-      // A resolved row says what was done; the detail has both.
-      await tester.tap(find.text(resolvedThisWeek.resolution!));
+      // A resolved row says what changed in short; the detail has it in full.
+      await tester.tap(find.text(resolvedThisWeek.changeSummary!));
       await tester.pump();
-      expect(find.text(resolvedThisWeek.resolution!), findsNWidgets(2));
+      expect(find.text(resolvedThisWeek.resolution!), findsOneWidget);
       expect(find.text(resolvedThisWeek.message), findsOneWidget);
 
       await tester.tap(find.text(waitingLongest.message));
