@@ -22,7 +22,6 @@ class const WorkbenchRowColumns({
   /// The screen's preferred platforms, not one project's.
   required final List<DeployPlatform> platforms,
   required final bool canRunLocally,
-  final double minimumTargetSize = 0,
   required final List<ProjectListEntry> entries,
 }) {
   /// Natural row layouts, in preference order. Full-detail compositions
@@ -46,7 +45,6 @@ class const WorkbenchRowColumns({
           details: details,
           identityWidth: identityWidth,
           cellHeight: cellHeight,
-          minimumTargetSize: minimumTargetSize,
           groupIndent: entries.any((entry) => entry is RepoGroupEntry)
               ? WorkbenchRepoGroup.appIndent(cellHeight)
               : 0,
@@ -101,7 +99,6 @@ class const WorkbenchRowColumns({
       if (_hasRunColumn)
         WorkbenchColumn.run: WorkbenchRowRunColumn.measure(
           platforms,
-          minimumTargetSize: minimumTargetSize,
           details: details,
           textScaler: textScaler,
         ),
@@ -116,7 +113,7 @@ class const WorkbenchRowColumns({
           // A column of icons alone is still as wide as its narrowest
           // header label, so the label never runs into the next column.
           width: math.max(
-            math.max(widths.width, minimumTargetSize),
+            widths.width,
             WorkbenchColumnHeaders.labelWidth(
               column.narrowLabel,
               textScaler: textScaler,

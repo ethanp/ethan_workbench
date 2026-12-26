@@ -2,15 +2,13 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'workbench_changes_check_status.dart';
-import 'workbench_column_headers.dart';
 import 'workbench_row_layout.dart';
 
 /// The project list as one table: its changes check, then a panel holding the
 /// column headers (pinned while the rows scroll under them) and a row per
-/// entry, hairlines between entries. Every row and the pinned header
-/// receive the homescreen's chosen layout.
+/// entry, hairlines between entries.
 class const WorkbenchProjectList({
-  required final WorkbenchRowLayout layout,
+  required final Widget columnHeaders,
   required final WorkbenchChangesCheckStatus changesCheck,
   required final int entryCount,
 
@@ -33,45 +31,42 @@ class const WorkbenchProjectList({
   Widget build(BuildContext context) {
     final bool compact = EWidthClass.of(context).isCompact;
     final double listPadH = WorkbenchRowLayout.listPadH(compact: compact);
-    return WorkbenchRowLayoutScope(
-      layout: layout,
-      child: EPullToRefresh(
-        onRefresh: onRefresh,
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                listPadH,
-                ELayout.spaceSm,
-                listPadH,
-                ELayout.spaceSm,
-              ),
-              sliver: SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal:
-                        WorkbenchRowLayout.panelBorderWidth +
-                        WorkbenchRowLayout.rowPadH,
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: changesCheck,
-                  ),
+    return EPullToRefresh(
+      onRefresh: onRefresh,
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              listPadH,
+              ELayout.spaceSm,
+              listPadH,
+              ELayout.spaceSm,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal:
+                      WorkbenchRowLayout.panelBorderWidth +
+                      WorkbenchRowLayout.rowPadH,
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: changesCheck,
                 ),
               ),
             ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                listPadH,
-                0,
-                listPadH,
-                ELayout.spaceXl,
-              ),
-              sliver: _panel(),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(
+              listPadH,
+              0,
+              listPadH,
+              ELayout.spaceXl,
             ),
-          ],
-        ),
+            sliver: _panel(),
+          ),
+        ],
       ),
     );
   }
@@ -117,7 +112,7 @@ class const WorkbenchProjectList({
         ),
         border: Border(bottom: BorderSide(color: _hairlineColor)),
       ),
-      child: const WorkbenchColumnHeaders(),
+      child: columnHeaders,
     );
   }
 }

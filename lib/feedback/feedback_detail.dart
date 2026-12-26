@@ -18,6 +18,10 @@ class const FeedbackDetail({
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
   required final Uint8List? appIcon,
+
+  /// The item blocking this one, when one does.
+  final ReceivedFeedback? blocker,
+  required final ValueChanged<String> onBlockerSelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -29,8 +33,8 @@ class const FeedbackDetail({
           title: feedback.app,
           subtitle: feedback.platformName,
           trailing: EStatusChip(
-            label: feedback.status.label,
-            tone: feedback.status.tone,
+            label: feedback.statusLabel,
+            tone: feedback.statusTone,
           ),
         ),
         ELayout.vSpace.md,
@@ -46,7 +50,11 @@ class const FeedbackDetail({
         _screenshotAndTimes(),
         if (feedback.status != FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,
-          FeedbackProgressPanel(feedback: feedback),
+          FeedbackProgressPanel(
+            feedback: feedback,
+            blocker: blocker,
+            onBlockerSelected: onBlockerSelected,
+          ),
         ],
         if (feedback.status == FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,

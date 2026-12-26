@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import 'workbench_row_cell.dart';
@@ -14,6 +12,9 @@ class const WorkbenchListAction({
   /// Muted count or size after the title (`4 changed`, `226.8k`).
   required final String detail,
   required final Color accent,
+
+  /// The whole action in a few words, for a button that stands alone.
+  required final String buttonLabel,
 
   /// Null disables the action.
   required final VoidCallback? onActivated,
@@ -44,7 +45,6 @@ class const WorkbenchHeaderActions({
                 textScaler: textScaler,
                 titles: [if (showsTitles) action.title],
                 values: [action.detail],
-                minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
               ),
           ];
           if (widths.reduce((sum, width) => sum + gap + width) >
@@ -58,10 +58,7 @@ class const WorkbenchHeaderActions({
               for (final (index, action) in actions.indexed)
                 SizedBox(
                   width: widths[index],
-                  height: math.max(
-                    WorkbenchRowCell.heightFor(textScaler),
-                    WorkbenchRowCell.minimumTargetOf(context),
-                  ),
+                  height: WorkbenchRowCell.heightFor(textScaler),
                   child: WorkbenchRowCell(
                     icon: action.icon,
                     accent: action.accent,
@@ -91,38 +88,6 @@ class const WorkbenchHeaderActions({
           ),
         );
       },
-    ),
-  );
-}
-
-/// The same actions on a phone, whose header has no room for them: a line of
-/// equal cells of their own above the list, so none hides in a menu.
-class const WorkbenchActionLine({
-  required final List<WorkbenchListAction> actions,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: math.max(
-      WorkbenchRowCell.twoLineHeightFor(MediaQuery.textScalerOf(context)),
-      WorkbenchRowCell.minimumTargetOf(context),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: WorkbenchRowLayout.cellGap * 2,
-      children: [
-        for (final action in actions)
-          Expanded(
-            child: WorkbenchRowCell(
-              icon: action.icon,
-              accent: action.accent,
-              title: action.title,
-              value: TextSpan(text: action.detail),
-              valueUnderTitle: true,
-              tooltip: '${action.title} · ${action.detail}',
-              onActivated: action.onActivated,
-            ),
-          ),
-      ],
     ),
   );
 }

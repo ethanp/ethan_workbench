@@ -49,8 +49,15 @@ class const WorkbenchRowDeployColumn({
         titles: titles,
         values: [
           if (details.shows(WorkbenchRowDetail.deployAges)) ..._everyAgeCaption,
-          if (!details.shows(WorkbenchRowDetail.deployStatusWords))
-            ..._everyStatusWord,
+          if (!details.shows(WorkbenchRowDetail.deployStatusWords)) ...[
+            _queuedWord,
+            // An ongoing deploy with no estimate shows its step instead, and
+            // a cell with no age still says Changed.
+            for (final DeployJobStatus jobStatus in DeployJobStatus.values)
+              if (!jobStatus.isTerminal) jobStatus.pillLabel,
+            if (!details.shows(WorkbenchRowDetail.deployAges))
+              ?DeploySourceStatus.changed.chipLabel,
+          ],
         ],
         statusWords: details.shows(WorkbenchRowDetail.deployStatusWords)
             ? _everyStatusWord
@@ -100,8 +107,13 @@ class const WorkbenchRowDeployColumn({
   /// A deploy of this project waiting behind another, by any job status.
   static const _queuedWord = 'Queued';
 
-  List<Widget> cells(WorkbenchRowLayout layout) =>
-      platforms.mapL((platform) => _deployCell(platform, layout: layout));
+  List<Widget> cells(WorkbenchRowLayout layout) => platforms.mapL(
+    (platform) => cellFor(
+      platform,
+      details: layout.details,
+      titleWidth: layout.titleWidthIn(WorkbenchColumn.deploy),
+    ),
+  );
 
   static String? _titleOf(
     DeployPlatform platform,
@@ -110,11 +122,11 @@ class const WorkbenchRowDeployColumn({
       ? platform.deployTargetLabel
       : null;
 
-  Widget _deployCell(
+  Widget cellFor(
     DeployPlatform platform, {
-    required WorkbenchRowLayout layout,
+    required WorkbenchRowDetails details,
+    double? titleWidth,
   }) {
-    final WorkbenchRowDetails details = layout.details;
     final DeployJob? ongoing = ongoingDeploy;
     if (ongoing != null &&
         !ongoing.status.isTerminal &&
@@ -122,7 +134,7 @@ class const WorkbenchRowDeployColumn({
       return _OngoingDeployCell(
         job: ongoing,
         details: details,
-        titleWidth: layout.titleWidthIn(WorkbenchColumn.deploy),
+        titleWidth: titleWidth,
         remaining: ongoingDeployRemaining,
         onActivated: onOpenOngoingDeploy,
       );
@@ -151,7 +163,7 @@ class const WorkbenchRowDeployColumn({
       icon: platform.icon,
       accent: platform.accent,
       title: _titleOf(platform, details),
-      titleWidth: layout.titleWidthIn(WorkbenchColumn.deploy),
+      titleWidth: titleWidth,
       tooltip: [
         'Deploy to ${platform.deployTargetLabel}',
         age,

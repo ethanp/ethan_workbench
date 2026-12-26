@@ -306,21 +306,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       );
     }
     if (!ESplitPanes.showsBothPanes(context)) {
-      return _inbox(
-        queue,
-        onEntrySelected: (id) {
-          final OpenQuestion? question = _questionWith(id);
-          unawaited(
-            question == null
-                ? _showEntryScreen(_liveFeedbackDetail(queue.find(id)!))
-                : Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => _questionScreen(question),
-                    ),
-                  ),
-          );
-        },
-      );
+      return _inbox(queue, onEntrySelected: _showEntry);
     }
     // An answered question drops out, which moves on to the next one.
     final String? selectedId = _selectedId;
@@ -344,7 +330,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       left: _inbox(
         queue,
         selectedId: question?.id ?? feedback?.id,
-        onEntrySelected: (id) => setState(() => _selectedId = id),
+        onEntrySelected: _showEntry,
       ),
       right: EPageScrollView(
         child: Align(
@@ -389,7 +375,36 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     feedback: feedback,
     service: widget.service,
     appIcon: _iconsByApp[feedback.app],
+    blocker: _queue?.blockerOf(feedback),
+    onBlockerSelected: _showItem,
   );
+
+  /// Opens a piece of feedback, or what it asks when it is asking: that is
+  /// where it can be answered. Beside the list on a wide window, else a screen.
+  void _showItem(String feedbackId) {
+    final OpenQuestion? question = _questions
+        .where((open) => _queue?.askedAbout(open)?.id == feedbackId)
+        .firstOrNull;
+    _showEntry(question?.id ?? feedbackId);
+  }
+
+  void _showEntry(String id) {
+    if (ESplitPanes.showsBothPanes(context)) {
+      setState(() => _selectedId = id);
+      return;
+    }
+    final OpenQuestion? question = _questionWith(id);
+    final ReceivedFeedback? feedback = _queue?.find(id);
+    if (question != null) {
+      unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => _questionScreen(question)),
+        ),
+      );
+    } else if (feedback != null) {
+      unawaited(_showEntryScreen(_liveFeedbackDetail(feedback)));
+    }
+  }
 
   /// Follows the polls, as the pane beside a wide list does.
   Widget _liveFeedbackDetail(ReceivedFeedback opened) => ValueListenableBuilder(
@@ -402,9 +417,18 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     String? selectedId,
     required ValueChanged<String> onEntrySelected,
   }) {
-    InboxEntry entryOf(ReceivedFeedback feedback) =>
-        InboxEntry.ofFeedback(feedback, appIcon: _iconsByApp[feedback.app]);
+    InboxEntry entryOf(ReceivedFeedback feedback) => InboxEntry.ofFeedback(
+      feedback,
+      appIcon: _iconsByApp[feedback.app],
+      blocker: queue.blockerOf(feedback),
+    );
     final List<ReceivedFeedback> claudeIsOnIt = _claudeIsOnIt;
+    final List<ReceivedFeedback> unblocked = claudeIsOnIt.whereL(
+      (feedback) => feedback.block == null,
+    );
+    final List<ReceivedFeedback> blocked = claudeIsOnIt.whereL(
+      (feedback) => feedback.block != null,
+    );
     return EPullToRefresh(
       onRefresh: _loadQueue,
       child: EPageScrollView(
@@ -440,8 +464,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                   ],
                 ),
                 InboxSection(
-                  title: 'Claude is on it · ${claudeIsOnIt.length}',
-                  entries: claudeIsOnIt.mapL(entryOf),
+                  title: 'Claude is on it · ${unblocked.length}',
+                  entries: unblocked.mapL(entryOf),
+                ),
+                InboxSection(
+                  title: 'Blocked · ${blocked.length}',
+                  entries: blocked.mapL(entryOf),
                 ),
                 InboxSection(
                   title: queue.resolved.length > _resolvedShown

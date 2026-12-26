@@ -9,6 +9,7 @@ import 'workbench_row_cell.dart';
 import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
 import 'workbench_row_source_column.dart';
+import 'workbench_verb_columns.dart';
 
 /// Projects that share one git repo: the repo's header row, then each app's
 /// row hanging off it on a guide line. The guide runs from under the
@@ -64,31 +65,33 @@ enum WorkbenchRepoGroupGuide() {
   endsAtApp,
 }
 
-/// Draws [guide]'s stretch of the guide line behind [row], down the icon
-/// column of the list's layout.
+/// Draws [guide]'s stretch of the guide line behind [row], down the middle
+/// of the list's leading icons, [iconEdge] square.
 class const WorkbenchRepoGroupGuideLine({
   required final WorkbenchRepoGroupGuide guide,
+  required final double iconEdge,
+
+  /// Where an app's icon sits when not centered on its row.
+  final double? appIconCenterY,
   required final Widget row,
 }) extends StatelessWidget {
   static Color get _guideColor => EColors.borderStrong.withValues(alpha: 0.7);
 
   @override
   Widget build(BuildContext context) {
-    final WorkbenchRowLayout layout = WorkbenchRowLayout.of(context);
-    final double cellHeight = layout.cellHeight;
     final bool startsUnderFolder =
         guide == WorkbenchRepoGroupGuide.startsUnderFolder;
     return CustomPaint(
       painter: _RepoGroupGuidePainter(
         guide: guide,
-        guideX: WorkbenchRowLayout.rowPadH + cellHeight / 2,
-        folderBottom: WorkbenchRowLayout.rowPadV + cellHeight + 2,
+        guideX: WorkbenchRowLayout.rowPadH + iconEdge / 2,
+        folderBottom: WorkbenchRowLayout.rowPadV + iconEdge + 2,
         iconCenterY: startsUnderFolder
-            ? WorkbenchRowLayout.rowPadV + cellHeight / 2
-            : null,
+            ? WorkbenchRowLayout.rowPadV + iconEdge / 2
+            : appIconCenterY,
         branchEndX:
             WorkbenchRowLayout.rowPadH +
-            WorkbenchRepoGroup.appIndent(cellHeight) -
+            WorkbenchRepoGroup.appIndent(iconEdge) -
             ELayout.typeSize(4),
         color: _guideColor,
       ),
@@ -167,20 +170,44 @@ class const WorkbenchRepoGroupHeader({
       _appCount(repoGroup).laidOutWidth(_appCountStyle, textScaler: textScaler);
 
   static String _appCount(RepoGroupEntry repoGroup) =>
-      '${repoGroup.projects.length} apps';
+      repoGroup.projects.length == 1
+      ? '1 app'
+      : '${repoGroup.projects.length} apps';
 
   @override
   Widget build(BuildContext context) {
+    final WorkbenchVerbColumns? verbColumns = WorkbenchVerbColumns.maybeOf(
+      context,
+    );
+    if (verbColumns != null) {
+      return WorkbenchRepoGroupGuideLine(
+        guide: WorkbenchRepoGroupGuide.startsUnderFolder,
+        iconEdge: verbColumns.iconEdge,
+        row: verbColumns.row(
+          icon: _folderTile(verbColumns.iconEdge),
+          identity: _repoNameAndAppCount(),
+          identityWidth: identityWidthNeeded(
+            repoGroup,
+            textScaler: MediaQuery.textScalerOf(context),
+          ),
+          cells: verbColumns.verb == WorkbenchVerb.source
+              ? [
+                  source.changesCell(showsTitle: false),
+                  source.lineAgeCell(showsTitle: false),
+                ]
+              : const [],
+        ),
+      );
+    }
     final WorkbenchRowLayout layout = WorkbenchRowLayout.of(context);
     return WorkbenchRepoGroupGuideLine(
       guide: WorkbenchRepoGroupGuide.startsUnderFolder,
+      iconEdge: layout.cellHeight,
       row: layout.arrange(
         icon: _folderTile(layout.cellHeight),
         iconEdge: layout.cellHeight,
         identity: _repoNameAndAppCount(),
-        cells: {
-          WorkbenchColumn.source: source.cells(layout),
-        },
+        cells: {WorkbenchColumn.source: source.cells(layout)},
       ),
     );
   }

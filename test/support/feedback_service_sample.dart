@@ -43,6 +43,12 @@ FeedbackService sampleFeedbackService({
                       'platform': feedback.platform,
                       'hasScreenshot': feedback.hasScreenshot,
                       'designFirstStep': ?feedback.designFirstStep?.name,
+                      if (feedback.block case final block?)
+                        'blockedOn': {
+                          'id': block.blockerId,
+                          'isAwaitingReview': block.isAwaitingReview,
+                          'aheadCount': block.aheadCount,
+                        },
                       'hasMarkedScreenshot': feedback.hasMarkedScreenshot,
                       if (feedback.markNotes.isNotEmpty)
                         'screenshotMarkup': {

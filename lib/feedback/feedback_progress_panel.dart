@@ -3,6 +3,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 
 /// What is being waited for on open feedback: how far its session has got, what
@@ -10,6 +11,10 @@ import 'inbox_style.dart';
 class const FeedbackProgressPanel({
   super.key,
   required final ReceivedFeedback feedback,
+
+  /// The item blocking this one, when one does.
+  final ReceivedFeedback? blocker,
+  required final ValueChanged<String> onBlockerSelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -18,7 +23,10 @@ class const FeedbackProgressPanel({
       padding: const EdgeInsets.all(ELayout.spaceMd),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: progress == null
+        // A blocked item's last progress is from a session that has ended.
+        children: feedback.block != null
+            ? _blocked(feedback.block!)
+            : progress == null
             ? [
                 if (feedback.designFirstStep != null) ...[
                   _stages(),
@@ -42,6 +50,46 @@ class const FeedbackProgressPanel({
       ),
     );
   }
+
+  List<Widget> _blocked(FeedbackBlock block) => [
+    if (feedback.designFirstStep != null) ...[_stages(), ELayout.vSpace.md],
+    Text(
+      block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
+      style: InboxText.rowTitle.copyWith(color: EColors.warning),
+    ),
+    _blockerLink(block),
+    Text(
+      [
+        block.isAwaitingReview
+            ? 'This one starts by itself once that has shipped.'
+            : 'One item is worked on at a time. This one starts by itself '
+                  'when that is finished, and shipped if you review it.',
+        if (block.aheadCount > 0) '${block.aheadCount} more will go first.',
+      ].join(' '),
+      style: InboxText.meta,
+    ),
+  ];
+
+  Widget _blockerLink(FeedbackBlock block) => Align(
+    alignment: Alignment.centerLeft,
+    child: TextButton(
+      onPressed: () => onBlockerSelected(block.blockerId),
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        alignment: Alignment.centerLeft,
+      ),
+      child: Text(
+        blocker?.messageOrScreenshotOnly ?? 'Other feedback',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: InboxText.detail.copyWith(
+          color: EColors.accentGlow,
+          decoration: TextDecoration.underline,
+          decorationColor: EColors.accentGlow,
+        ),
+      ),
+    ),
+  );
 
   String get _whatItWaitsFor {
     if (feedback.status == FeedbackStatus.waiting) {

@@ -13,9 +13,8 @@ import 'repo_working_tree.dart';
 /// that commits them all and pushes those with a remote. Closes itself once
 /// every ticked repo is through; a failure keeps it open for a retry. Fills
 /// the screen on a phone.
-class const CommitAllDialog({
-  required final List<RepoWorkingTree> workingTrees,
-}) extends StatefulWidget {
+class const CommitAllDialog({required final List<RepoWorkingTree> workingTrees})
+    extends StatefulWidget {
   static Future<void> show(
     BuildContext context, {
     required List<RepoWorkingTree> workingTrees,

@@ -3,7 +3,6 @@ import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/projects/homescreen_layout.dart';
 import 'package:workbench/projects/project_list_entry.dart';
 import 'package:workbench/projects/workbench_row_columns.dart';
-import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:workbench/projects/workbench_row_layout.dart';
 
 /// Renders isolated rows and headers under the same sizing policy as the screen.
@@ -22,9 +21,7 @@ class const WorkbenchTestList({
           platforms: platforms,
           canRunLocally: true,
           entries: entries,
-          minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
         ),
-        compact: true,
         textScaler: MediaQuery.textScalerOf(context),
         sidePanelWidths: const BoxConstraints.tightFor(width: 0),
         detailOpen: false,
@@ -36,7 +33,7 @@ class const WorkbenchTestList({
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal:
-                  WorkbenchRowLayout.listPadH(compact: true) +
+                  WorkbenchRowLayout.listPadH(compact: false) +
                   WorkbenchRowLayout.panelBorderWidth,
             ),
             child: Column(children: children),

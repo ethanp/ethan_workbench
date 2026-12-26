@@ -9,10 +9,12 @@ import 'project_app_icon_tile.dart';
 import 'workbench_project.dart';
 import 'workbench_repo_group.dart';
 import 'workbench_row_deploy_column.dart';
+import 'workbench_row_detail.dart';
 import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
 import 'workbench_row_run_column.dart';
 import 'workbench_row_source_column.dart';
+import 'workbench_verb_columns.dart';
 
 /// One project in the project list: its name line, then its DEPLOY, RUN
 /// and SOURCE cells in the list's [WorkbenchRowLayout]. A project with no
@@ -42,8 +44,99 @@ class const ProjectWorkbenchRow({
   required final ValueChanged<FlutterRunDevice> onStopRun,
   required final VoidCallback onOpenOngoingDeploy,
 }) extends StatelessWidget {
+  WorkbenchRowDeployColumn _deployColumn(List<DeployPlatform> supported) =>
+      WorkbenchRowDeployColumn(
+        project: project,
+        platforms: supported,
+        ongoingDeploy: ongoingDeploy,
+        ongoingDeployRemaining: ongoingDeployRemaining,
+        waitingDeploys: waitingDeploys,
+        onDeploy: onDeploy,
+        onOpenOngoingDeploy: onOpenOngoingDeploy,
+      );
+
+  WorkbenchRowRunColumn _runColumn(List<DeployPlatform> supported) =>
+      WorkbenchRowRunColumn(
+        platforms: supported,
+        runStateFor: runStateFor,
+        onRun: onRun,
+        onStopRun: onStopRun,
+      );
+
   @override
   Widget build(BuildContext context) {
+    final WorkbenchVerbColumns? verbColumns = WorkbenchVerbColumns.maybeOf(
+      context,
+    );
+    final Widget row = verbColumns == null
+        ? _tableRow(context)
+        : _verbRow(verbColumns, MediaQuery.textScalerOf(context));
+    if (!project.isBackupOverdue) return row;
+    return _redForOverdueBackup(row);
+  }
+
+  /// One cell per target of the chosen verb, blank where the project has
+  /// none, so each target keeps its column down the list.
+  Widget _verbRow(WorkbenchVerbColumns columns, TextScaler textScaler) {
+    final WorkbenchRepoGroupGuide? guide = repoGroupGuide;
+    final supported = platforms.where(project.supports).toList();
+    final double indent = guide == null ? 0 : columns.groupIndent;
+    final double identityWidth = WorkbenchRowIdentity.widthNeededStacked(
+      project,
+      iconEdge: columns.iconEdge,
+      textScaler: textScaler,
+    );
+    final List<Widget?> cells = switch (columns.verb) {
+      WorkbenchVerb.deploy => [
+        for (final platform in platforms)
+          supported.contains(platform)
+              ? _deployColumn(supported).cellFor(
+                  platform,
+                  details: WorkbenchRowDetails.underTargetHeaders,
+                )
+              : null,
+      ],
+      WorkbenchVerb.run => [
+        for (final (platform, device) in platforms.runTargets)
+          supported.contains(platform)
+              ? _runColumn(supported).cellFor(
+                  device,
+                  platform: platform,
+                  details: WorkbenchRowDetails.underTargetHeaders,
+                )
+              : null,
+      ],
+      WorkbenchVerb.source => [
+        source.changesCell(showsTitle: false),
+        source.lineAgeCell(showsTitle: false),
+      ],
+    };
+    final Widget row = columns.row(
+      icon: ProjectAppIconTile(
+        iconPngBytes: project.iconPngBytes,
+        size: columns.iconEdge,
+      ),
+      indent: indent,
+      identity: WorkbenchRowIdentity(project: project, backupUnderName: true),
+      identityWidth: identityWidth,
+      cells: cells,
+    );
+    if (guide == null) return row;
+    return WorkbenchRepoGroupGuideLine(
+      guide: guide,
+      iconEdge: columns.iconEdge,
+      appIconCenterY: columns.appIconCenterY(
+        besideName: columns.fitsBesideName(
+          identityWidth: identityWidth,
+          cells: cells,
+          indent: indent,
+        ),
+      ),
+      row: row,
+    );
+  }
+
+  Widget _tableRow(BuildContext context) {
     final WorkbenchRowLayout layout = WorkbenchRowLayout.of(context);
     final WorkbenchRepoGroupGuide? guide = repoGroupGuide;
     final supported = platforms.where(project.supports).toList();
@@ -57,31 +150,19 @@ class const ProjectWorkbenchRow({
       identity: WorkbenchRowIdentity(project: project),
       cells: {
         if (supported.isNotEmpty) ...{
-          WorkbenchColumn.deploy: WorkbenchRowDeployColumn(
-            project: project,
-            platforms: supported,
-            ongoingDeploy: ongoingDeploy,
-            ongoingDeployRemaining: ongoingDeployRemaining,
-            waitingDeploys: waitingDeploys,
-            onDeploy: onDeploy,
-            onOpenOngoingDeploy: onOpenOngoingDeploy,
-          ).cells(layout),
+          WorkbenchColumn.deploy: _deployColumn(supported).cells(layout),
           if (layout.columnWidths.containsKey(WorkbenchColumn.run))
-            WorkbenchColumn.run: WorkbenchRowRunColumn(
-              platforms: supported,
-              runStateFor: runStateFor,
-              onRun: onRun,
-              onStopRun: onStopRun,
-            ).cells(layout),
+            WorkbenchColumn.run: _runColumn(supported).cells(layout),
         },
         WorkbenchColumn.source: source.cells(layout),
       },
     );
-    final Widget rowOnGuide = guide == null
-        ? row
-        : WorkbenchRepoGroupGuideLine(guide: guide, row: row);
-    if (!project.isBackupOverdue) return rowOnGuide;
-    return _redForOverdueBackup(rowOnGuide);
+    if (guide == null) return row;
+    return WorkbenchRepoGroupGuideLine(
+      guide: guide,
+      iconEdge: layout.cellHeight,
+      row: row,
+    );
   }
 
   /// Rounded like the inside of the list's panel, so the last row's red

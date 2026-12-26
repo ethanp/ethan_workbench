@@ -26,7 +26,6 @@ class const WorkbenchRowRunColumn({
     List<DeployPlatform> platforms, {
     required WorkbenchRowDetails details,
     required TextScaler textScaler,
-    required double minimumTargetSize,
   }) {
     final List<String> titles = [
       for (final (_, device) in platforms.runTargets) ?_label(device, details),
@@ -36,7 +35,6 @@ class const WorkbenchRowRunColumn({
         textScaler: textScaler,
         titles: titles,
         hasTrailingControl: true,
-        minimumTargetSize: minimumTargetSize,
       ),
       titleWidth: WorkbenchRowCell.titleWidthFor(
         titles,
@@ -57,10 +55,10 @@ class const WorkbenchRowRunColumn({
 
   List<Widget> cells(WorkbenchRowLayout layout) => [
     for (final (platform, device) in platforms.runTargets)
-      _runCell(device, platform: platform, details: layout.details),
+      cellFor(device, platform: platform, details: layout.details),
   ];
 
-  Widget _runCell(
+  Widget cellFor(
     FlutterRunDevice runDevice, {
     required DeployPlatform platform,
     required WorkbenchRowDetails details,
@@ -92,7 +90,7 @@ class const WorkbenchRowRunColumn({
 
 /// Keep physical devices opposite their install targets. Simulator has no
 /// install counterpart, so it follows every physical device.
-extension on List<DeployPlatform> {
+extension WorkbenchRunTargets on List<DeployPlatform> {
   Iterable<(DeployPlatform, FlutterRunDevice)> get runTargets sync* {
     for (final platform in this) {
       yield (

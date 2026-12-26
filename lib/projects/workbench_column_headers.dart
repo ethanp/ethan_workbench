@@ -10,8 +10,7 @@ import 'workbench_row_layout.dart';
 /// A table also labels its name column PROJECT; a card's name line needs no
 /// label.
 class const WorkbenchColumnHeaders() extends StatelessWidget {
-  static TextStyle get _labelStyle => EText.body.tiny.copyWith(
-    fontSize: EText.body.tiny.fontSize! * WorkbenchRowCell.touchTextScale,
+  static TextStyle get labelStyle => EText.body.tiny.copyWith(
     color: EColors.textMuted,
     fontWeight: FontWeight.w700,
     letterSpacing: 1.2,
@@ -20,14 +19,13 @@ class const WorkbenchColumnHeaders() extends StatelessWidget {
 
   static const _projectLabel = 'PROJECT';
 
-  static double projectLabelWidth(TextScaler scaler) => _projectLabel
-      .laidOutWidth(_labelStyle, textScaler: scaler)
-      .ceilToDouble();
+  static double projectLabelWidth(TextScaler scaler) =>
+      _projectLabel.laidOutWidth(labelStyle, textScaler: scaler).ceilToDouble();
 
   /// Room [label] takes over its column, the cells' inset included.
   static double labelWidth(String label, {required TextScaler textScaler}) =>
       (WorkbenchRowCell.contentInset +
-              label.laidOutWidth(_labelStyle, textScaler: textScaler))
+              label.laidOutWidth(labelStyle, textScaler: textScaler))
           .ceilToDouble();
 
   @override
@@ -51,7 +49,7 @@ class const WorkbenchColumnHeaders() extends StatelessWidget {
   Widget _label(String text, {double? inset}) {
     return Padding(
       padding: EdgeInsets.only(left: inset ?? WorkbenchRowCell.contentInset),
-      child: Text(text, style: _labelStyle, maxLines: 1, softWrap: false),
+      child: Text(text, style: labelStyle, maxLines: 1, softWrap: false),
     );
   }
 }

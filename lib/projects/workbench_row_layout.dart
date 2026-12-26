@@ -75,30 +75,19 @@ class const WorkbenchRowLayout({
   /// line the whole row.
   required final double identityWidth,
   required final double cellHeight,
-  required final double minimumTargetSize,
 
   /// How far an app inside a repo group sits in from the group's header;
   /// zero when the list has no repo group.
   final double groupIndent = 0,
 
-  /// How many cells tall the app icon is: [appIconCells] unless
-  /// [fitIconToWidth] gave some of its gutter back. One cell is as small
-  /// as it gets, and a card then puts its columns under the name line
-  /// instead of beside the icon.
-  final double iconCells = appIconCells,
-
   /// The shown columns, in row order.
   required final Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
 }) {
-  double get actionHeight => math.max(cellHeight, minimumTargetSize);
-
   /// An app's icon is this many cells tall: most of the row's usual stack
   /// of DEPLOY, RUN and SOURCE targets.
   static const double appIconCells = 2.55;
 
-  double get appIconSize => cellHeight * iconCells;
-
-  bool get _columnsUnderIcon => iconCells <= 1;
+  double get appIconSize => cellHeight * appIconCells;
 
   /// Between the name column and a column, and between columns.
   static double get columnGap => ELayout.typeSize(14);
@@ -143,7 +132,7 @@ class const WorkbenchRowLayout({
   double get columnsIndent => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap,
     WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
-      _columnsUnderIcon ? 0 : appIconSize + WorkbenchRowIdentity.iconGap,
+      appIconSize + WorkbenchRowIdentity.iconGap,
   };
 
   List<List<WorkbenchColumn>> get _stacks =>
@@ -163,71 +152,9 @@ class const WorkbenchRowLayout({
   /// A card's name line and its columns share the room beside the icon.
   double get contentWidth => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap + _stacksWidth,
-    WorkbenchRowComposition.card ||
-    WorkbenchRowComposition.tallCard => math.max(
-      identityWidth - (cellHeight * appIconCells - appIconSize),
-      (_columnsUnderIcon ? 0 : groupIndent) + columnsIndent + _stacksWidth,
-    ),
+    WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
+      math.max(identityWidth, groupIndent + columnsIndent + _stacksWidth),
   };
-
-  /// Give up icon size before shortening a label or changing the
-  /// arrangement, down to an icon as tall as the name line. A table's
-  /// name column is fixed, so it keeps its icon.
-  WorkbenchRowLayout fitIconToWidth(double rowWidth) {
-    if (composition == WorkbenchRowComposition.table) return this;
-    final double edge = (appIconSize - (contentWidth - rowWidth)).clamp(
-      cellHeight,
-      cellHeight * appIconCells,
-    );
-    if (edge == appIconSize) return this;
-    return _resized(iconCells: edge / cellHeight, columnWidths: columnWidths);
-  }
-
-  /// Widen the columns until a row is [rowWidth] wide, evening them out:
-  /// the narrowest grow first, so they end up equal unless one already
-  /// needs more than an equal share. Never narrows a column.
-  WorkbenchRowLayout shareWidthEvenly(double rowWidth) {
-    final double besideColumns = composition == WorkbenchRowComposition.table
-        ? columnsIndent
-        : columnsIndent + (_columnsUnderIcon ? 0 : groupIndent);
-    final List<List<WorkbenchColumn>> widestFirst = _stacks
-      ..sort((a, b) => _stackWidth(b).compareTo(_stackWidth(a)));
-    var unshared = rowWidth - besideColumns - columnGap * (_stacks.length - 1);
-    final Map<WorkbenchColumn, WorkbenchColumnWidths> shared = {};
-    for (final (index, stack) in widestFirst.indexed) {
-      final double width = math.max(
-        _stackWidth(stack),
-        unshared / (widestFirst.length - index),
-      );
-      unshared -= width;
-      for (final column in stack) {
-        shared[column] = WorkbenchColumnWidths(
-          width: width,
-          titleWidth: columnWidths[column]!.titleWidth,
-        );
-      }
-    }
-    return _resized(
-      iconCells: iconCells,
-      columnWidths: {
-        for (final column in columnWidths.keys) column: shared[column]!,
-      },
-    );
-  }
-
-  WorkbenchRowLayout _resized({
-    required double iconCells,
-    required Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
-  }) => WorkbenchRowLayout(
-    composition: composition,
-    details: details,
-    identityWidth: identityWidth,
-    cellHeight: cellHeight,
-    minimumTargetSize: minimumTargetSize,
-    groupIndent: groupIndent,
-    iconCells: iconCells,
-    columnWidths: columnWidths,
-  );
 
   /// [icon] is a square of [iconEdge] in the row's leading gutter,
   /// pushed in by [indent]; the name line and the columns are centered
@@ -255,20 +182,6 @@ class const WorkbenchRowLayout({
               ),
               SizedBox(width: columnGap),
               _centeredAgainst(iconEdge, _columns(targets)),
-            ],
-          )
-        : _columnsUnderIcon
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _besideIcon(icon, iconEdge, indent, nameLine),
-              if (targets.isNotEmpty) ...[
-                SizedBox(height: lineGap),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _columns(targets),
-                ),
-              ],
             ],
           )
         : _besideIcon(
@@ -379,11 +292,7 @@ class const WorkbenchRowLayout({
       children: [
         for (final (index, cell) in cells.indexed) ...[
           if (index > 0) SizedBox(height: cellGap),
-          SizedBox(
-            width: _cellWidth(column),
-            height: actionHeight,
-            child: cell,
-          ),
+          SizedBox(width: _cellWidth(column), height: cellHeight, child: cell),
         ],
       ],
     );
@@ -404,9 +313,7 @@ class const WorkbenchRowLayout({
       other.details == details &&
       other.identityWidth == identityWidth &&
       other.cellHeight == cellHeight &&
-      other.minimumTargetSize == minimumTargetSize &&
       other.groupIndent == groupIndent &&
-      other.iconCells == iconCells &&
       mapEquals(other.columnWidths, columnWidths);
 
   @override
@@ -415,9 +322,7 @@ class const WorkbenchRowLayout({
     details,
     identityWidth,
     cellHeight,
-    minimumTargetSize,
     groupIndent,
-    iconCells,
     Object.hashAll(columnWidths.entries.map((entry) => entry.value)),
   );
 }

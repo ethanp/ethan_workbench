@@ -2,7 +2,7 @@
 
 ## Deploy one app
 
-Press a DEPLOY cell. There is no confirmation. What happens depends on what is already going on:
+Press a DEPLOY cell (on the phone, a cell under **Deploy**). There is no confirmation. What happens depends on what is already going on:
 
 | State of that app and platform | Result |
 | --- | --- |
@@ -20,7 +20,7 @@ A Mac deploy replaces the app in Applications. It does not quit or reopen a copy
 
 ## Deploy a changed fleet
 
-1. Press **Deploy N changed**. Each Changed target is requested in list order.
+1. Press **Deploy N changed** (on the phone, **Deploy all N changed**). Each Changed target is requested in list order.
 2. The first one starts and its log opens. An open log moves on to the next deploy as each starts.
 3. Reorder or remove waiting deploys at any time. The ongoing one can only be cancelled.
 4. One failure does not stop the rest.
@@ -169,6 +169,8 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 5. A session commits, pushes and deploys it, then resolves the item.
 
 The item shows these steps as Design, Pick, Build, Review and Ship.
+
+One item is worked on at a time. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, or on your review of it, with that item's message as a link that opens it, or the review it asks for. Nothing else starts while built work waits for review, because it sits unshipped in the checkout.
 
 The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
 

@@ -64,9 +64,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   DeployTrigger get _deployTrigger {
     final daemonSession = _daemonSession;
     if (daemonSession != null) {
-      return daemonSession.deployTrigger(
-        sourceRepos: _sourceRepos,
-      );
+      return daemonSession.deployTrigger(sourceRepos: _sourceRepos);
     }
     return _inProcessServer!.localDeployTrigger;
   }

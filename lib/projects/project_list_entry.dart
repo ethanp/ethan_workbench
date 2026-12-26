@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as path;
 
+import '../deploy/deploy_platform.dart';
 import 'workbench_project.dart';
 
 /// One item of the project list: a project with a repo of its own, or a
@@ -7,6 +8,29 @@ import 'workbench_project.dart';
 sealed class const ProjectListEntry() {
   /// The name the list shows for this entry, and orders it by.
   String get title;
+
+  /// Only the projects that install on one of [platforms], for a list of
+  /// targets; an entry with none of them left is dropped.
+  static List<ProjectListEntry> installableOn(
+    List<ProjectListEntry> entries,
+    List<DeployPlatform> platforms,
+  ) => [
+    for (final ProjectListEntry entry in entries)
+      ...switch (entry) {
+        SingleProjectEntry(:final project) => [
+          if (platforms.any(project.supports)) entry,
+        ],
+        RepoGroupEntry(:final gitRoot, :final projects) => [
+          if (projects.any((project) => platforms.any(project.supports)))
+            RepoGroupEntry(
+              gitRoot: gitRoot,
+              projects: projects
+                  .where((project) => platforms.any(project.supports))
+                  .toList(),
+            ),
+        ],
+      },
+  ];
 
   /// Entries in alphabetical order of [title], ignoring case, whatever order
   /// [projects] come in. Projects sharing a git root collapse into one
@@ -61,7 +85,8 @@ class const SingleProjectEntry(final WorkbenchProject project)
 class const RepoGroupEntry({
   required final String gitRoot,
 
-  /// Two or more, in alphabetical order.
+  /// In alphabetical order: two or more, unless narrowed by
+  /// [ProjectListEntry.installableOn].
   required final List<WorkbenchProject> projects,
 }) extends ProjectListEntry {
   String get repoName => path.basename(gitRoot);

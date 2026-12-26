@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 /// A piece of a project row's labeling, in the order it is given up once
 /// even the tallest row composition is too wide: the first constant goes
 /// first. Every row gives up the same details, so the columns still line up
@@ -24,31 +26,35 @@ enum WorkbenchRowDetail() {
   runDeviceNames,
 }
 
-/// The [WorkbenchRowDetail]s a row shows: every detail from the first one
-/// not yet given up onward.
-class const WorkbenchRowDetails._(final int _droppedCount) {
-  static const all = WorkbenchRowDetails._(0);
+/// The [WorkbenchRowDetail]s a row shows.
+class const WorkbenchRowDetails._(final Set<WorkbenchRowDetail> _shown) {
+  static final all = WorkbenchRowDetails._(WorkbenchRowDetail.values.toSet());
 
-  /// Every level of detail, from [all] to none, in the order a narrowing
-  /// list walks them.
+  /// Cells in a column headed by their own target: only what the header
+  /// does not already say.
+  static const underTargetHeaders = WorkbenchRowDetails._({
+    WorkbenchRowDetail.deployAges,
+  });
+
+  /// Every level of detail a narrowing table walks, from [all] to none.
   static List<WorkbenchRowDetails> get narrowing => [
     for (
       var dropped = 0;
       dropped <= WorkbenchRowDetail.values.length;
       dropped++
     )
-      WorkbenchRowDetails._(dropped),
+      WorkbenchRowDetails._(WorkbenchRowDetail.values.skip(dropped).toSet()),
   ];
 
-  bool shows(WorkbenchRowDetail detail) => detail.index >= _droppedCount;
+  bool shows(WorkbenchRowDetail detail) => _shown.contains(detail);
 
   @override
   bool operator ==(Object other) =>
-      other is WorkbenchRowDetails && other._droppedCount == _droppedCount;
+      other is WorkbenchRowDetails && setEquals(other._shown, _shown);
 
   @override
-  int get hashCode => _droppedCount.hashCode;
+  int get hashCode => Object.hashAllUnordered(_shown);
 
   @override
-  String toString() => 'WorkbenchRowDetails(dropped $_droppedCount)';
+  String toString() => 'WorkbenchRowDetails(${_shown.map((d) => d.name)})';
 }

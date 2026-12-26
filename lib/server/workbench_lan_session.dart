@@ -7,6 +7,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy.dart';
+import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/remote_source_repos.dart';
@@ -46,12 +47,14 @@ class WorkbenchLanSession({
 
     /// The Mac app's own checkouts; the phone reads them through the service.
     SourceRepos? sourceRepos,
+    List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
   }) {
     _onUnauthorized = onUnauthorized;
     _localRunRegistry.setOnUnauthorized(onUnauthorized);
 
     return DeployTrigger(
       title: 'Deploy',
+      preferredPlatforms: preferredPlatforms,
       showSignOut: showSignOut,
       sourceRepos: sourceRepos ?? _remoteSourceRepos,
       listProjects: listProjects,

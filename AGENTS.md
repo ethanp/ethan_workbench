@@ -13,30 +13,39 @@ for every behavioral change and product-doc revision. Start at the
 
 ## Project List Layout
 
-Group actions by verb. The pinned headers name DEPLOY,
-DEBUG RUN and SOURCE once for the list. Each cell identifies its target
-with an icon, shows the labels selected for its column, and provides a
-tooltip with its full action and state.
+Group actions by verb. A compact screen (the phone, or a window that narrow)
+lists one verb at a time; a wider one shows all three as a table. Text is the
+app's standard size on both, and controls are dense: no 48pt minimum.
 
-### Measure and allocate the list once
+### Compact: one verb at a time
+
+- `WorkbenchVerbBar` switches between Deploy, Run and Source and holds that
+  verb's list-wide actions: deploy every changed target; Commit all and the
+  fleet's Line age.
+- `WorkbenchVerbColumns` owns the geometry: a column per target at the
+  trailing edge (iPhone and Mac; Run adds Sim; Source has Changes and Line
+  age), headed once, so cells show only what the header does not say.
+- Deploy and Run leave out projects that install nowhere. Source lists every
+  project, and repo group headers carry Commit and Line age there.
+- A name that does not fit beside its cells takes its own line, the cells
+  staying in their columns. Never truncate or shrink to keep one line.
+
+### Wider: the table
 
 - `WorkbenchRowColumns` measures the catalog's identities, the preferred
   platforms and run devices, and the possible contents of each column at
   the current text scale. Reserve room for deploy ages and statuses, source
   counts, and a live run's stop control before those values appear.
-- `HomescreenLayout` allocates the list at its chosen arrangement's natural
-  width. A compact screen with nothing beside the list gives it the whole
-  width, evens out the columns, and shrinks app icons (to 1.5 cells beside
-  the columns) before dropping a label. iOS sets row text and glyphs larger
-  (`WorkbenchRowCell.touchTextScale`). A queue on its own takes a compact
-  width and only the height its jobs need. Opening a job log or run can
-  change the arrangement when a full-detail list and detail panel fit
-  together. On a narrower screen, open the detail as a route.
+- `HomescreenLayout` allocates the table at its chosen arrangement's natural
+  width. A queue on its own takes a compact width and only the height its
+  jobs need. Opening a job log or run can change the arrangement when a
+  full-detail list and detail panel fit together. Otherwise open the detail
+  as a route.
 - `WorkbenchRowLayout` supplies the geometry for the pinned headers, repo
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.
 
-### Compose before reducing detail
+Compose before reducing detail:
 
 1. In a table, put identity and targets side by side.
 2. In a card, put the name on its own line and the targets below.
@@ -51,18 +60,17 @@ tooltip with its full action and state.
 
 - Keep the app icon at the leading edge of the identity. Give the name a
   bold, light tint sampled from the launcher icon. Use the regular text color
-  for projects without an icon. Align card actions under the name when space permits. Show a backup only when
-  it is overdue: the whole row turns red and the trailing edge of the name line
-  says why. Indent a grouped app's identity while
-  keeping its targets aligned with the list.
-- List supported physical devices in the screen's preferred platform order.
-  Align DEPLOY and RUN for the same device, then put Simulator last in RUN.
-  Omit unsupported targets so short rows can use less height.
-- Stack one target per line. Use the same cell height, title widths and
-  leading insets across repositories. DEPLOY shows status inside the
-  cell. RUN uses a tint and an inline stop control. Under the padded Material
-  tap-target policy, provide 48 logical pixels for each action, including Stop. SOURCE keeps its
-  change counts and line-age values when titles disappear.
+  for projects without an icon. Show a backup only when it is overdue: the
+  whole row turns red and the name says why, beside it in a table and under
+  it on a compact screen. Indent a grouped app's identity while keeping its
+  targets aligned with the list.
+- List supported physical devices in the screen's preferred platform order
+  (the phone puts iPhone first). Align DEPLOY and RUN for the same device,
+  then put Simulator last in RUN.
+- Use the same cell height, title widths and leading insets across
+  repositories. A table's DEPLOY shows status inside the cell; a compact one
+  shows it by tint. RUN uses a tint and an inline stop control. SOURCE keeps
+  its change counts and line-age values when titles disappear.
 
 Cell padding, text measurement, and controls belong to `WorkbenchRowCell`.
 Keep the column-specific labels and their measurement in the corresponding

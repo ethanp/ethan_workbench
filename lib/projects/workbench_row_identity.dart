@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,8 +12,12 @@ import 'workbench_row_layout.dart';
 
 /// A project's name, and at the column's trailing edge its database backup
 /// when that is overdue. The app icon beside it belongs to the row's layout.
-class const WorkbenchRowIdentity({required final WorkbenchProject project})
-    extends StatelessWidget {
+class const WorkbenchRowIdentity({
+  required final WorkbenchProject project,
+
+  /// For a name column too narrow to hold both on one line.
+  final bool backupUnderName = false,
+}) extends StatelessWidget {
   /// Between the leading icon and the name, here and on a repo group's
   /// header.
   static double get leadGap => ELayout.typeSize(8);
@@ -20,7 +26,6 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
   static double get iconGap => ELayout.typeSize(13);
 
   static TextStyle get nameStyle => EText.label.medium.copyWith(
-    fontSize: EText.label.medium.fontSize! * WorkbenchRowCell.touchTextScale,
     color: EColors.textPrimary,
     fontWeight: FontWeight.w700,
     height: 1.2,
@@ -42,8 +47,37 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
                 ).widthNeeded(textScaler)
           : 0);
 
+  /// [widthNeeded] with [backupUnderName], beside an icon [iconEdge] square.
+  static double widthNeededStacked(
+    WorkbenchProject project, {
+    required double iconEdge,
+    required TextScaler textScaler,
+  }) =>
+      iconEdge +
+      iconGap +
+      math.max(
+        project.name.laidOutWidth(nameStyle, textScaler: textScaler),
+        project.isBackupOverdue
+            ? WorkbenchOverdueBackup(
+                syncDatabaseBackup: project.syncDatabaseBackup!,
+              ).widthNeeded(textScaler)
+            : 0,
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (project.isBackupOverdue && backupUnderName) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _appName(),
+          WorkbenchOverdueBackup(
+            syncDatabaseBackup: project.syncDatabaseBackup!,
+          ),
+        ],
+      );
+    }
     return Row(
       children: [
         Expanded(child: _appName()),
@@ -77,15 +111,11 @@ class const WorkbenchRowIdentity({required final WorkbenchProject project})
 class const WorkbenchOverdueBackup({
   required final SyncDatabaseBackup syncDatabaseBackup,
 }) extends StatelessWidget {
-  static double get _iconSize =>
-      ELayout.typeSize(12) * WorkbenchRowCell.touchTextScale;
+  static double get _iconSize => ELayout.typeSize(12);
   static double get _iconGap => ELayout.typeSize(3);
 
-  static TextStyle get _captionStyle => EText.label.small.copyWith(
-    fontSize: EText.label.small.fontSize! * WorkbenchRowCell.touchTextScale,
-    color: EColors.danger,
-    height: 1.15,
-  );
+  static TextStyle get _captionStyle =>
+      EText.label.small.copyWith(color: EColors.danger, height: 1.15);
 
   double widthNeeded(TextScaler textScaler) =>
       (_iconSize +
@@ -109,7 +139,14 @@ class const WorkbenchOverdueBackup({
         children: [
           Icon(Icons.error_rounded, size: _iconSize, color: EColors.danger),
           SizedBox(width: _iconGap),
-          Text(_caption, maxLines: 1, style: _captionStyle),
+          Flexible(
+            child: Text(
+              _caption,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _captionStyle,
+            ),
+          ),
         ],
       ),
     );

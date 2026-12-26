@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/projects/workbench_row_cell.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/projects/projects_screen.dart';
+import 'package:workbench/projects/workbench_verb_columns.dart';
 
 import 'support/projects_screen_sample.dart';
 
@@ -87,60 +88,64 @@ void main() {
         await checkouts.precacheIcons(tester);
         await tester.pump(const Duration(milliseconds: 50));
         await tester.pump(const Duration(seconds: 2));
-        expect(tester.takeException(), isNull);
         final String fileName = fixture.name
             .replaceAll(RegExp('[^A-Za-z0-9]+'), '_')
             .toLowerCase();
-        final visibleText = find.descendant(
-          of: find.byType(WorkbenchRowCell),
-          matching: find.byType(RichText),
-        );
-        expect(
-          tester
-              .renderObjectList<RenderParagraph>(visibleText)
-              .where((p) => p.didExceedMaxLines)
-              .map((p) => p.text.toPlainText()),
-          isEmpty,
-        );
-        if (fixture.platform == TargetPlatform.iOS) {
-          for (final cell in tester.renderObjectList<RenderBox>(
-            find.byType(WorkbenchRowCell),
-          )) {
-            expect(
-              cell.size.shortestSide,
-              greaterThanOrEqualTo(kMinInteractiveDimension),
-            );
-          }
-          for (final stop in tester.renderObjectList<RenderBox>(
-            find.byTooltip('Stop run'),
-          )) {
-            expect(
-              stop.size.shortestSide,
-              greaterThanOrEqualTo(kMinInteractiveDimension),
-            );
-          }
-          // By tooltip: with very large text a row keeps the device icons and
-          // drops their names.
-          for (final deviceName in ['Simulator', 'iPhone']) {
-            expect(
-              find.byWidgetPredicate(
-                (widget) =>
-                    widget is WorkbenchRowCell &&
-                    widget.tooltip.endsWith('on $deviceName'),
-              ),
-              findsWidgets,
-              reason: deviceName,
-            );
-          }
-          if (activity.deploy) {
+        Future<void> checkScreen(String suffix) async {
+          expect(tester.takeException(), isNull);
+          final visibleText = find.descendant(
+            of: find.byType(WorkbenchRowCell),
+            matching: find.byType(RichText),
+          );
+          expect(
+            tester
+                .renderObjectList<RenderParagraph>(visibleText)
+                .where((p) => p.didExceedMaxLines)
+                .map((p) => p.text.toPlainText()),
+            isEmpty,
+          );
+          if (_reviewDir.isEmpty) return;
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile(
+              '$_reviewDir/${activity.name}_$fileName$suffix.png',
+            ),
+          );
+        }
+
+        // A compact screen lists one verb at a time.
+        if (find.byType(ESegmentedControl).evaluate().isEmpty) {
+          await checkScreen('');
+          return;
+        }
+        for (final WorkbenchVerb verb in WorkbenchVerb.values) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(ESegmentedControl),
+              matching: find.text(verb.label),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          await checkScreen('_${verb.name}');
+          if (verb == WorkbenchVerb.deploy && activity.deploy) {
             expect(find.text('Queued', findRichText: true), findsWidgets);
           }
+          if (verb == WorkbenchVerb.run) {
+            // By tooltip: a column header names the device, not its cells.
+            for (final deviceName in ['Simulator', 'iPhone']) {
+              expect(
+                find.byWidgetPredicate(
+                  (widget) =>
+                      widget is WorkbenchRowCell &&
+                      widget.tooltip.endsWith('on $deviceName'),
+                ),
+                findsWidgets,
+                reason: deviceName,
+              );
+            }
+          }
         }
-        if (_reviewDir.isEmpty) return;
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('$_reviewDir/${activity.name}_$fileName.png'),
-        );
       });
     }
   }

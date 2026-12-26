@@ -410,6 +410,9 @@ DeployTrigger sampleDeployTrigger(
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
     showSignOut: onPhone,
+    preferredPlatforms: onPhone
+        ? const [DeployPlatform.ios, DeployPlatform.macos]
+        : DeployPlatform.targetOrder,
     listProjects: () async =>
         isMacAsleep ? throw const SocketException('asleep') : projects,
     evaluateSourceChanges:

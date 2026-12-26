@@ -31,6 +31,12 @@ class FeedbackQueue({
   ReceivedFeedback? find(String feedbackId) =>
       _received.where((feedback) => feedback.id == feedbackId).firstOrNull;
 
+  /// The item that keeps a session from starting on [feedback], when one does.
+  ReceivedFeedback? blockerOf(ReceivedFeedback feedback) {
+    final FeedbackBlock? block = feedback.block;
+    return block == null ? null : find(block.blockerId);
+  }
+
   /// The feedback the asking session was opened for, when it was.
   ReceivedFeedback? askedAbout(OpenQuestion question) {
     final String? idStart = question.feedbackIdStart;

@@ -44,48 +44,57 @@ class const WorkbenchRowSourceColumn({
   static WorkbenchColumnWidths measure({
     required WorkbenchRowDetails details,
     required TextScaler textScaler,
-  }) {
-    final bool showsTitles = details.shows(WorkbenchRowDetail.sourceTitles);
-    final changesTitles = [
-      if (showsTitles)
-        ...WorkbenchSourceChangesScope.values.map((scope) => scope.title),
-    ];
-    final changesWidth = WorkbenchRowCell.widthFor(
+  }) => WorkbenchColumnWidths(
+    width: math.max(
+      changesCellWidth(details: details, textScaler: textScaler),
+      lineAgeCellWidth(details: details, textScaler: textScaler),
+    ),
+    titleWidth: WorkbenchRowCell.titleWidthFor(
+      _changesTitles(details),
       textScaler: textScaler,
-      titles: changesTitles,
-      values: [
-        // Room for changes in the ten thousands. Reserving more would cost a
-        // phone its deploy ages for a commit hardly ever seen.
-        const UncommittedChangeCounts(
-          added: 88800,
-          removed: 88800,
-          isClean: false,
-        ).caption,
-        const UncommittedChangeCounts(
-          added: 0,
-          removed: 0,
-          isClean: false,
-        ).caption,
-        UncommittedChangeCounts.clean.caption,
-      ],
-    );
-    final ageWidth = WorkbenchRowCell.widthFor(
-      textScaler: textScaler,
-      titles: [if (showsTitles) _lineAgeTitle],
-      values: [
-        888800000.asCompactCount,
-        LineAgeCache.noCodeCaption,
-        LineAgeCache.failedCaption,
-      ],
-    );
-    return WorkbenchColumnWidths(
-      width: math.max(changesWidth, ageWidth),
-      titleWidth: WorkbenchRowCell.titleWidthFor(
-        changesTitles,
-        textScaler: textScaler,
-      ),
-    );
-  }
+    ),
+  );
+
+  static double changesCellWidth({
+    required WorkbenchRowDetails details,
+    required TextScaler textScaler,
+  }) => WorkbenchRowCell.widthFor(
+    textScaler: textScaler,
+    titles: _changesTitles(details),
+    values: [
+      // Room for changes in the ten thousands. Reserving more would cost a
+      // phone its deploy ages for a commit hardly ever seen.
+      const UncommittedChangeCounts(
+        added: 88800,
+        removed: 88800,
+        isClean: false,
+      ).caption,
+      const UncommittedChangeCounts(
+        added: 0,
+        removed: 0,
+        isClean: false,
+      ).caption,
+      UncommittedChangeCounts.clean.caption,
+    ],
+  );
+
+  static double lineAgeCellWidth({
+    required WorkbenchRowDetails details,
+    required TextScaler textScaler,
+  }) => WorkbenchRowCell.widthFor(
+    textScaler: textScaler,
+    titles: [if (details.shows(WorkbenchRowDetail.sourceTitles)) _lineAgeTitle],
+    values: [
+      888800000.asCompactCount,
+      LineAgeCache.noCodeCaption,
+      LineAgeCache.failedCaption,
+    ],
+  );
+
+  static List<String> _changesTitles(WorkbenchRowDetails details) => [
+    if (details.shows(WorkbenchRowDetail.sourceTitles))
+      for (final scope in WorkbenchSourceChangesScope.values) scope.title,
+  ];
 
   static const _lineAgeTitle = 'Line age';
 
@@ -93,27 +102,31 @@ class const WorkbenchRowSourceColumn({
     final bool showsTitles = layout.details.shows(
       WorkbenchRowDetail.sourceTitles,
     );
-    final double? titleWidth = layout.titleWidthIn(WorkbenchColumn.source);
-    final String? lineAge = lineAgeSubtitle;
+    final Widget? lineAge = lineAgeCell(showsTitle: showsTitles);
     return [
-      _changesCell(showsTitle: showsTitles, titleWidth: titleWidth),
-      if (lineAge != null)
-        WorkbenchRowCell(
-          icon: Icons.bar_chart_rounded,
-          accent: WorkbenchActionAccents.lineAge,
-          title: showsTitles ? _lineAgeTitle : null,
-          value: TextSpan(text: lineAge),
-          tooltip: '$_lineAgeTitle · $lineAge',
-          onActivated: onLineAge,
-        ),
+      changesCell(
+        showsTitle: showsTitles,
+        titleWidth: layout.titleWidthIn(WorkbenchColumn.source),
+      ),
+      ?lineAge,
     ];
   }
 
+  Widget? lineAgeCell({required bool showsTitle}) {
+    final String? lineAge = lineAgeSubtitle;
+    if (lineAge == null) return null;
+    return WorkbenchRowCell(
+      icon: Icons.bar_chart_rounded,
+      accent: WorkbenchActionAccents.lineAge,
+      title: showsTitle ? _lineAgeTitle : null,
+      value: TextSpan(text: lineAge),
+      tooltip: '$_lineAgeTitle · $lineAge',
+      onActivated: onLineAge,
+    );
+  }
+
   /// `+12 / -3` in diff colors; disabled while unknown or clean.
-  Widget? _changesCell({
-    required bool showsTitle,
-    required double? titleWidth,
-  }) {
+  Widget? changesCell({required bool showsTitle, double? titleWidth}) {
     final WorkbenchSourceChangesScope? scope = changesScope;
     if (scope == null) return null;
     final UncommittedChangeCounts? counts = changes;

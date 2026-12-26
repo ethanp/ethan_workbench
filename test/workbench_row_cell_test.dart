@@ -58,7 +58,6 @@ void main() {
         width: WorkbenchRowCell.widthFor(
           textScaler: TextScaler.noScaling,
           hasTrailingControl: true,
-          minimumTargetSize: kMinInteractiveDimension,
         ),
         tester,
         [

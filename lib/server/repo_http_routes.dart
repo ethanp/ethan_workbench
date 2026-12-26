@@ -159,9 +159,9 @@ class RepoHttpRoutes({
         ? knownRepos.sourceRepos.fleetLineAge()
         : knownRepos.sourceRepos.lineAgeOf(await _repoNamedIn(query));
     return Response.ok(
-      _lineAgeUpdates(
-        analysis,
-      ).map((update) => utf8.encode('data: ${jsonEncode(update.toJson())}\n\n')),
+      _lineAgeUpdates(analysis).map(
+        (update) => utf8.encode('data: ${jsonEncode(update.toJson())}\n\n'),
+      ),
       headers: DeployHttpSse.headers,
       context: DeployHttpSse.context,
     );

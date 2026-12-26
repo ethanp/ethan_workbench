@@ -38,9 +38,11 @@ import 'workbench_repo_group.dart';
 import 'workbench_changes_check_status.dart';
 import 'workbench_header_actions.dart';
 import 'workbench_project_list.dart';
+import 'workbench_column_headers.dart';
+import 'workbench_verb_bar.dart';
+import 'workbench_verb_columns.dart';
 import 'workbench_row_layout.dart';
 import 'workbench_row_columns.dart';
-import 'workbench_row_cell.dart';
 import 'workbench_row_source_column.dart';
 import 'projects_catalog.dart';
 import 'source_repos.dart';
@@ -66,6 +68,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final SourceRepos _sourceRepos = widget.trigger.sourceRepos;
   late final HomescreenSidePanelSelection _sidePanel;
   MacPowerMonitor? _macPowerMonitor;
+
+  /// What a compact list shows.
+  var _verb = WorkbenchVerb.deploy;
 
   Timer? _sourceChangesRefreshTimer;
   // Quick refreshes finish before this fires, so the app bar never flickers.
@@ -235,12 +240,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }
 
   /// A job's log or a run fits in the side panel beside the list.
-  bool _sidePanelFits(BoxConstraints widths) => _homescreenLayout(
-    _rowColumns(_listEntries),
-    availableWidth: context.size!.width,
-    detailOpen: true,
-    sidePanelWidths: widths,
-  ).showsSidePanel;
+  bool _sidePanelFits(BoxConstraints widths) =>
+      !EWidthClass.of(context).isCompact &&
+      _homescreenLayout(
+        _rowColumns(_listEntries),
+        availableWidth: context.size!.width,
+        detailOpen: true,
+        sidePanelWidths: widths,
+      ).showsSidePanel;
 
   Future<void> _pushJobScreen(DeployJob job) async {
     await Navigator.of(context).push(
@@ -345,6 +352,11 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       icon: Icons.rocket_launch_rounded,
       title: 'Deploy',
       detail: changedCount == 0 ? 'none changed' : '$changedCount changed',
+      buttonLabel: switch (changedCount) {
+        0 => 'Nothing changed to deploy',
+        1 => 'Deploy 1 changed',
+        _ => 'Deploy all $changedCount changed',
+      },
       accent: EColors.accentGlow,
       onActivated: changedCount == 0
           ? null
@@ -362,14 +374,16 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     final List<String> changedRepos = _sourceRepos.changedReposAmong(
       _catalog.projects,
     );
+    final String detail = switch (changedRepos.length) {
+      0 => _everyRepoCounted ? 'all clean' : '…',
+      1 => '1 repo',
+      final int repoCount => '$repoCount repos',
+    };
     return WorkbenchListAction(
       icon: Icons.auto_awesome_rounded,
       title: 'Commit all',
-      detail: switch (changedRepos.length) {
-        0 => _everyRepoCounted ? 'all clean' : '…',
-        1 => '1 repo',
-        final int repoCount => '$repoCount repos',
-      },
+      detail: detail,
+      buttonLabel: 'Commit all · $detail',
       accent: WorkbenchActionAccents.commit,
       onActivated: changedRepos.isEmpty
           ? null
@@ -400,6 +414,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     icon: Icons.bar_chart_rounded,
     title: 'Line age',
     detail: _sourceRepos.fleetLineAgeSubtitle,
+    buttonLabel: 'Line age · ${_sourceRepos.fleetLineAgeSubtitle}',
     accent: WorkbenchActionAccents.lineAge,
     onActivated: () => _showLineAgeScreen(_sourceRepos.fleetLineAge()),
   );
@@ -439,7 +454,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final List<ProjectListEntry> entries = _listEntries;
     final bool compact = EWidthClass.of(context).isCompact;
     return EScaffoldShell(
       // The homescreen layout sizes the list; the shell must not.
@@ -460,26 +474,59 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_catalog.hasProjects && compact)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                WorkbenchRowLayout.listPadH(compact: true),
-                ELayout.spaceSm,
-                WorkbenchRowLayout.listPadH(compact: true),
-                0,
-              ),
-              child: WorkbenchActionLine(actions: _listActions),
-            ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) =>
-                  _projectListWithPanel(entries, constraints.maxWidth),
-            ),
+      body: compact ? _oneVerbAtATime() : _tableBesidePanel(),
+    );
+  }
+
+  Widget _tableBesidePanel() => LayoutBuilder(
+    builder: (context, constraints) =>
+        _projectListWithPanel(_listEntries, constraints.maxWidth),
+  );
+
+  Widget _oneVerbAtATime() {
+    final List<WorkbenchVerb> verbs = [
+      WorkbenchVerb.deploy,
+      if (widget.localRunRegistry != null) WorkbenchVerb.run,
+      WorkbenchVerb.source,
+    ];
+    final List<ProjectListEntry> entries = _verb == WorkbenchVerb.source
+        ? _listEntries
+        : ProjectListEntry.installableOn(
+            _listEntries,
+            widget.trigger.preferredPlatforms,
+          );
+    return Column(
+      children: [
+        if (_catalog.hasProjects)
+          WorkbenchVerbBar(
+            verbs: verbs,
+            selected: _verb,
+            onSelected: (verb) => setState(() => _verb = verb),
+            actions: switch (_verb) {
+              WorkbenchVerb.deploy => [_deployChangedAction],
+              WorkbenchVerb.run => const [],
+              WorkbenchVerb.source => [_commitAllAction, _flutterLineAgeAction],
+            },
           ),
-        ],
-      ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = WorkbenchVerbColumns.of(
+                verb: _verb,
+                platforms: widget.trigger.preferredPlatforms,
+                rowWidth:
+                    constraints.maxWidth -
+                    WorkbenchRowLayout.listChromeWidth(compact: true),
+                textScaler: MediaQuery.textScalerOf(context),
+              );
+              return WorkbenchVerbColumnsScope(
+                columns: columns,
+                child: _body(entries, columnHeaders: columns.headers()),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -497,7 +544,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
     final list = SizedBox(
       width: layout.listContentWidth,
-      child: _body(entries, rows: layout.rows),
+      child: WorkbenchRowLayoutScope(
+        layout: layout.rows,
+        child: _body(entries, columnHeaders: const WorkbenchColumnHeaders()),
+      ),
     );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -534,13 +584,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     required BoxConstraints sidePanelWidths,
     required bool detailOpen,
   }) {
-    final bool compact = EWidthClass.of(context).isCompact;
-    final TextScaler textScaler = MediaQuery.textScalerOf(context);
     return HomescreenLayout.of(
       screenWidth: availableWidth,
       columns: columns,
-      compact: compact,
-      textScaler: textScaler,
+      textScaler: MediaQuery.textScalerOf(context),
       detailOpen: detailOpen,
       sidePanelWidths: sidePanelWidths,
     );
@@ -548,7 +595,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   Widget _body(
     List<ProjectListEntry> entries, {
-    required WorkbenchRowLayout rows,
+    required Widget columnHeaders,
   }) {
     if (_catalog.loading && !_catalog.hasProjects) {
       return const Center(child: CircularProgressIndicator());
@@ -558,7 +605,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
     final Object? failure = _catalog.loadError;
     final list = WorkbenchProjectList(
-      layout: rows,
+      columnHeaders: columnHeaders,
       changesCheck: WorkbenchChangesCheckStatus(
         changesProgress: _catalog.changesProgress,
         checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
@@ -648,7 +695,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       WorkbenchRowColumns(
         platforms: widget.trigger.preferredPlatforms,
         canRunLocally: widget.localRunRegistry != null,
-        minimumTargetSize: WorkbenchRowCell.minimumTargetOf(context),
         entries: entries,
       );
 

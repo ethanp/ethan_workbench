@@ -1,4 +1,5 @@
 import '../build/build_requester.dart';
+import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../run/local_run_registry.dart';
 import '../server/workbench_lan_session.dart';
@@ -33,6 +34,7 @@ class PhoneSession({
     }
 
     return _lanSession.deployTrigger(
+      preferredPlatforms: const [DeployPlatform.ios, DeployPlatform.macos],
       onUnauthorized: endSession,
       onSignOut: endSession,
       showSignOut: true,

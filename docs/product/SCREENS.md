@@ -17,7 +17,12 @@ Read across a row: what is installed, what is being debugged, what is uncommitte
 
 <img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
-The phone has the same rows, with the three list-wide actions on a line of their own. In the first picture there is no room for status words, so an amber cell alone means Changed. In the second, the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
+The phone shows one thing at a time: **Deploy**, **Run** or **Source**, chosen at the top. Each column is one target, named once in the header. Under the switch are that view's actions for every app: deploy all changed, or **Commit all** and **Line age**.
+
+- **Deploy** and **Run** list only apps that can be installed. An amber cell means Changed.
+- **Source** lists every project. A repo shared by several apps commits and measures from its own row.
+
+In the second picture the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
 
 ## Queue
 

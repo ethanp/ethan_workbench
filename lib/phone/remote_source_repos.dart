@@ -44,14 +44,13 @@ class RemoteSourceRepos({required final DeployServerClient server})
         .map((project) => gitRootOf(project.path))
         .nonNulls
         .toSet();
-    return gitRoots.whereL(
-      (gitRoot) => !(repoCounts(gitRoot)?.isClean ?? true),
-    )..sort(
-      (left, right) => path
-          .basename(left)
-          .toLowerCase()
-          .compareTo(path.basename(right).toLowerCase()),
-    );
+    return gitRoots.whereL((gitRoot) => !(repoCounts(gitRoot)?.isClean ?? true))
+      ..sort(
+        (left, right) => path
+            .basename(left)
+            .toLowerCase()
+            .compareTo(path.basename(right).toLowerCase()),
+      );
   }
 
   @override
@@ -80,9 +79,7 @@ class RemoteSourceRepos({required final DeployServerClient server})
       _log.warn('Could not read the repos', error, stackTrace);
       return;
     }
-    _reposByGitRoot = {
-      for (final repo in snapshot.repos) repo.gitRoot: repo,
-    };
+    _reposByGitRoot = {for (final repo in snapshot.repos) repo.gitRoot: repo};
     _reposByProjectPath = {
       for (final repo in snapshot.repos)
         for (final project in repo.projects) project.path: repo,

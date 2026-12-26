@@ -46,35 +46,25 @@ class const WorkbenchRowCell({
   /// A control at the trailing edge, in a room every cell of its column
   /// keeps (a live run's stop).
   final Widget? trailingControl,
-
-  /// Puts [value] on a second line, for a cell with [twoLineHeightFor].
-  final bool valueUnderTitle = false,
 }) extends StatelessWidget {
   /// Inside each edge, before the icon and after the trailing part.
   static double get contentInset => ELayout.typeSize(6);
-  static double get _iconSize => ELayout.typeSize(13) * touchTextScale;
+  static double get _iconSize => ELayout.typeSize(13);
 
-  /// How much larger the list sets its text and glyphs on the phone, where
-  /// every action is a full touch target that small type gets lost in.
-  static double get touchTextScale =>
-      defaultTargetPlatform == TargetPlatform.iOS ? 1.25 : 1;
+  static bool get _isTouch => defaultTargetPlatform == TargetPlatform.iOS;
   static double get _iconGap => ELayout.typeSize(5);
   static double get _partGap => ELayout.typeSize(6);
   static double get _radius => ELayout.typeSize(5);
 
-  /// Material's padded interaction policy applies to touch targets
-  /// independently of viewport width and text scale.
-  static double minimumTargetOf(BuildContext context) =>
-      Theme.of(context).materialTapTargetSize == MaterialTapTargetSize.padded
-      ? kMinInteractiveDimension
-      : 0;
+  /// Size of the stop glyph.
+  static double get trailingControlSize => ELayout.typeSize(14);
 
-  /// Size of the glyph inside the stop target.
-  static double get trailingControlSize =>
-      ELayout.typeSize(14) * touchTextScale;
+  /// Room every cell of a column keeps for [trailingControl]: a finger's
+  /// worth on touch, the glyph alone under a pointer.
+  static double get trailingControlRoom =>
+      _isTouch ? ELayout.typeSize(30) : trailingControlSize;
 
   static TextStyle get _valueStyle => EText.label.small.copyWith(
-    fontSize: EText.label.small.fontSize! * touchTextScale,
     color: EColors.textTertiary,
     height: 1.15,
     letterSpacing: 0.1,
@@ -87,10 +77,11 @@ class const WorkbenchRowCell({
       _valueStyle.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.2);
 
   /// Height of every cell: one line of text with a little room above and
-  /// below. Cells stack in their columns, so this sets a row's rhythm.
+  /// below, taller on touch. Cells stack in their columns, so this sets a
+  /// row's rhythm.
   static double heightFor(TextScaler textScaler) => math
       .max(
-        ELayout.typeSize(22),
+        ELayout.typeSize(_isTouch ? 30 : 22),
         textScaler.scale(_valueStyle.fontSize!) * _valueStyle.height! +
             ELayout.typeSize(6),
       )
@@ -113,7 +104,6 @@ class const WorkbenchRowCell({
     Iterable<String> values = const [],
     Iterable<String> statusWords = const [],
     bool hasTrailingControl = false,
-    double minimumTargetSize = 0,
   }) {
     final double titleWidth = titleWidthFor(titles, textScaler: textScaler);
     final double valueWidth = values.widestLaidOutWidth(
@@ -133,16 +123,9 @@ class const WorkbenchRowCell({
       width += _iconGap + parts.reduce((sum, part) => sum + _partGap + part);
     }
     if (statusWidth > 0) width += _partGap + statusWidth;
-    width = math.max(width, minimumTargetSize);
-    if (hasTrailingControl) {
-      width += _partGap + math.max(trailingControlSize, minimumTargetSize);
-    }
+    if (hasTrailingControl) width += _partGap + trailingControlRoom;
     return width.ceilToDouble();
   }
-
-  /// Height of a cell with its [valueUnderTitle].
-  static double twoLineHeightFor(TextScaler textScaler) =>
-      heightFor(textScaler) * 2 - ELayout.typeSize(4);
 
   @override
   Widget build(BuildContext context) {
@@ -161,9 +144,7 @@ class const WorkbenchRowCell({
           hoverColor: accent.withValues(alpha: 0.08),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: contentInset),
-            child: valueUnderTitle
-                ? _iconThenTitleOverValue()
-                : _iconThenText(minimumTargetOf(context)),
+            child: _iconThenText(),
           ),
         ),
       ),
@@ -185,7 +166,7 @@ class const WorkbenchRowCell({
   /// Icon, title, value; the status word and control at the trailing edge.
   /// Whatever comes last before the trailing parts takes the slack, so
   /// those stay at the edge whichever parts the cell shows.
-  Widget _iconThenText(double minimumTargetSize) {
+  Widget _iconThenText() {
     final String? cellTitle = title;
     final InlineSpan? cellValue = value;
     final String? word = statusWord;
@@ -225,33 +206,13 @@ class const WorkbenchRowCell({
         if (trailingControl != null) ...[
           SizedBox(width: _partGap),
           SizedBox.square(
-            dimension: math.max(minimumTargetSize, trailingControlSize),
+            dimension: trailingControlRoom,
             child: trailingControl,
           ),
         ],
       ],
     );
   }
-
-  Widget _iconThenTitleOverValue() => Row(
-    children: [
-      Icon(icon, size: _iconSize, color: _iconColor),
-      SizedBox(width: _iconGap),
-      Expanded(
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _titleText(title!),
-              Text.rich(value!, style: _valueStyle, maxLines: 1),
-            ],
-          ),
-        ),
-      ),
-    ],
-  );
 
   Widget _titleText(String cellTitle) => Text(
     cellTitle,

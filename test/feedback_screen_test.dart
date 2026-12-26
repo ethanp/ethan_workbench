@@ -553,6 +553,69 @@ void main() {
 
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgets('blocked feedback links to what blocks it '
+        '($name)', (tester) async {
+      final blocker = ReceivedFeedback(
+        id: 'bigger-text',
+        app: 'workbench',
+        message: 'The text on this screen is bigger than everywhere else.',
+        sentAt: ago(const Duration(minutes: 40)),
+        platform: 'iOS 430x932',
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 30)),
+        designFirstStep: DesignFirstStep.build,
+      );
+      final blocked = ReceivedFeedback(
+        id: 'offline-message',
+        app: 'workbench',
+        message: 'Say the MacBook went offline, not a client exception.',
+        sentAt: ago(const Duration(minutes: 35)),
+        platform: 'Workbench',
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 28)),
+        designFirstStep: DesignFirstStep.build,
+        block: const FeedbackBlock(
+          blockerId: 'bigger-text',
+          isAwaitingReview: true,
+          aheadCount: 0,
+        ),
+      );
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(received: [blocker, blocked]),
+      );
+      expect(find.text('Blocked'), findsOneWidget);
+      expect(find.text('BLOCKED · 1'), findsOneWidget);
+      expect(find.text('CLAUDE IS ON IT · 1'), findsOneWidget);
+      expect(
+        find.text('Blocked on your review of: ${blocker.message}'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(blocked.message).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Blocked on your review of'), findsOneWidget);
+      expect(find.textContaining('A session goes on'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-blocked-$name');
+
+      await tester.tap(find.widgetWithText(TextButton, blocker.message));
+      await tester.pumpAndSettle();
+      expect(find.text('Blocked on your review of'), findsNothing);
+      expect(
+        find.text(
+          'A session goes on from your answer. One is checked for '
+          'every minute.',
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 760)),
   ]) {
     testWidgets('a feature can be asked for from the tab ($name)', (

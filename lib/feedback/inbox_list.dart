@@ -62,25 +62,28 @@ class const InboxEntry({
   factory ofFeedback(
     ReceivedFeedback feedback, {
     required Uint8List? appIcon,
+
+    /// The item blocking this one, when one does.
+    ReceivedFeedback? blocker,
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
     summary: feedback.resolution.trimmedOrEmpty.isNotEmpty
         ? feedback.changeSummary ?? feedback.resolution!
-        : feedback.message.isEmpty
-        ? 'Screenshot only'
-        : feedback.message,
+        : feedback.messageOrScreenshotOnly,
     moment: feedback.resolvedAt ?? feedback.sentAt,
     appIcon: appIcon,
     stateLabel: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.status.label,
+        : feedback.statusLabel,
     stateTone: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.status.tone,
-    currentStep:
-        feedback.status != FeedbackStatus.inProgress ||
-            feedback.progress == null
+        : feedback.statusTone,
+    currentStep: feedback.block != null
+        ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
+              '${blocker?.messageOrScreenshotOnly ?? 'other feedback'}'
+        : feedback.status != FeedbackStatus.inProgress ||
+              feedback.progress == null
         ? null
         : '${(feedback.designFirstStep ?? feedback.progress!.stage).nameAsCapitalizedWords} · '
               '${feedback.progress!.step}',

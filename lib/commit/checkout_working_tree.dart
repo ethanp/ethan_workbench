@@ -26,9 +26,8 @@ class CheckoutFolderDiff({
 
   @override
   Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
-      (await _gitWorkingTree.fileDiffs(
-        withinFolder: _withinFolder,
-      )).changedFileAt(filePath);
+      (await _gitWorkingTree.fileDiffs(withinFolder: _withinFolder))
+          .changedFileAt(filePath);
 }
 
 /// A checkout on this Mac.

@@ -109,7 +109,6 @@ void main() {
         SingleProjectEntry(row.project),
     ];
     final columns = WorkbenchRowColumns(
-      minimumTargetSize: kMinInteractiveDimension,
       platforms: WorkbenchTestList.platforms,
       canRunLocally: true,
       entries: entries,
@@ -118,7 +117,7 @@ void main() {
     final List<double> windowWidths = [
       for (final candidate in columns.layouts(_meSimTextScaler))
         candidate.contentWidth +
-            WorkbenchRowLayout.listChromeWidth(compact: true),
+            WorkbenchRowLayout.listChromeWidth(compact: false),
     ]..sort();
     for (
       var windowWidth = windowWidths.last;

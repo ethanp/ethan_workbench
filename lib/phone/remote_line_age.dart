@@ -75,9 +75,8 @@ class RemoteLineAge({
             ),
           ),
         );
-    _stopFollowing = () => finish(
-      () => measured.completeError(const LineAgeAnalysisCancelled()),
-    );
+    _stopFollowing = () =>
+        finish(() => measured.completeError(const LineAgeAnalysisCancelled()));
     return measured.future;
   }
 
