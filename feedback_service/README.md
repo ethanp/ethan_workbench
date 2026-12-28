@@ -60,8 +60,9 @@ session by itself.
 
 `start_sessions.mjs` checks the queue once and, for the oldest item nobody has
 begun, starts a background Claude Code session and marks the item started. Run it
-on a timer (cron, launchd) on the machine that holds your code. One session works
-at a time.
+on a timer (cron, launchd) on the machine that holds your code. It starts one
+session a pass. Without a [copy of the code](#a-copy-of-the-code-for-each-item)
+for each item, one session works at a time.
 
 The service decides what comes next (`GET /next`) and what each item's `status`
 is, so nothing else has to work it out:
@@ -80,10 +81,11 @@ with the sessions that worked on it, its reviews and its result.
 
 ### A copy of the code for each item
 
-Without more, sessions share one checkout, so a build that waits for your review
-holds up everything else: other work would mix with it. Set
-`FEEDBACK_COPY_COMMAND` to a program that gives each item its own copy, and it no
-longer does. It is called as
+Without more, sessions share one checkout, so only one works at a time, and a
+build that waits for your review holds up everything else: other work would mix
+with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
+copy, and items no longer wait on each other. Nothing limits how many sessions
+then work at once. It is called as
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
   The session is told that folder.

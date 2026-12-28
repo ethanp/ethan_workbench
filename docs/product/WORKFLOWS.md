@@ -141,7 +141,7 @@ The Mac offers **Open session to allow** only for sessions in the Claude desktop
 
 ## Follow a piece of feedback
 
-You send it from inside another app. It shows as **Waiting** until a session takes it. A session is looked for every minute and works on one item at a time, in the stages Reading, Fixing, Checking and Shipping. A resolved item says what was done and may show before and after pictures.
+You send it from inside another app. It shows as **Waiting** until a session takes it. A new session is started every minute while items wait, one item each, and several work side by side. It goes through the stages Reading, Fixing, Checking and Shipping. A resolved item says what was done and may show before and after pictures.
 
 If the session has a question about it, the item moves to **Needs you** so that it is never listed twice. You cannot edit, reorder or withdraw feedback here.
 
@@ -171,7 +171,7 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 
 The item shows these steps as Design, Pick, Build, Review and Ship.
 
-One item is worked on at a time. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it. A build that waits for your review holds up nothing, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved.
+Items do not wait on each other, and neither does a build that waits for your review, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved. Only an item whose session has no copy holds others up. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it.
 
 An item reads **Stopped** when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 

@@ -704,31 +704,21 @@ test('a session that was cut off reads as stopped, and as working again when it 
   assert.equal(await status(), 'working');
 });
 
-test('a build in a copy of its own waits for review without holding others up', async () => {
-  const [designed, other, third] = [randomUUID(), randomUUID(), randomUUID()];
-  await send(designed, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
-  await send(other, { sentAt: '2026-12-24T19:00:00Z' });
-  await send(third, { sentAt: '2026-12-24T20:00:00Z' });
+test('sessions with copies of their own hold nothing up', async () => {
+  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
+  await send(first, { sentAt: '2026-12-24T18:00:00Z' });
+  await send(second, { sentAt: '2026-12-24T19:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
-  const next = (now) => startNextSession({ request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }), now });
-  const status = async (id) => (await listed()).find((item) => item.id === id).status;
-  const designs = await fiveDesigns();
-  assert.equal(await next(), designed);
-  await tool('review_designs', { id: designed, need: 'Why', designs });
-  await answerQuestion((await openQuestions())[0], 'One');
-  assert.equal(await next(), designed);
-  assert.equal(await status(other), 'blocked');
-  await tool('review_build', { id: designed, summary: 'Built', screenshots: [{ label: 'Mac', imagePath: designs[0].imagePath }] });
-  assert.equal(await status(designed), 'review');
-  assert.equal(await status(other), 'waiting');
-  assert.equal(await next(), other);
-  // Still one at a time, and what the user approved goes before what is new.
-  await answerQuestion((await openQuestions())[0], 'Ship it');
+  const next = () => startNextSession({ request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }) });
+  assert.equal(await next(), first);
+  assert.equal(await next(), second);
+  // Each has its one session, however many are being worked on.
   assert.equal(await next(), null);
-  await call('POST', `/feedback/${other}/progress`, { body: { step: 'Stopped', hasStopped: true } });
-  assert.equal(await next(), null);
-  assert.equal(await next(Date.now() + 5 * 60_000), designed);
-  assert.equal(await status(other), 'stopped');
+  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Stopped', hasStopped: true } });
+  await send(third, { sentAt: '2026-12-24T20:00:00Z' });
+  assert.deepEqual((await listed()).map(({ status, blockedOn }) => [status, blockedOn]),
+    [['stopped', undefined], ['working', undefined], ['waiting', undefined]]);
+  assert.equal(await next(), third);
 });
 
 test('only MCP servers the user approved are kept', async () => {

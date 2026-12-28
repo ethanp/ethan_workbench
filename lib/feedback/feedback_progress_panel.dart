@@ -73,8 +73,8 @@ class const FeedbackProgressPanel({
       [
         block.isAwaitingReview
             ? 'This one starts by itself once that has shipped.'
-            : 'One item is worked on at a time. This one starts by itself '
-                  'when that is done or waits for you.',
+            : 'That one works in the shared code, so this one starts by itself '
+                  'when it is done or waits for you.',
         if (block.aheadCount > 0) '${block.aheadCount} more will go first.',
       ].join(' '),
       style: InboxText.meta,

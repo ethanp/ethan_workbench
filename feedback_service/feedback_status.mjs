@@ -88,17 +88,16 @@ export function statusOf(feedback, now) {
 const isAwaitingBuildReview = (feedback) => designFirstStep(feedback) === 'review' && !currentRound(feedback).result;
 
 /**
- * Whether no session may start while this one stands as it does. One session
- * works at a time. One without a copy of its own also leaves its work in the
- * shared checkout, where the next would build on it and ship it.
+ * Whether no session may start while this one stands as it does. A session
+ * with a copy of the code of its own never holds others up. One without leaves
+ * its work in the shared checkout, where another would build on it and ship it.
  */
 function holdsQueue(feedback, now) {
-  const status = statusOf(feedback, now);
   const session = currentRound(feedback).sessions.at(-1);
-  if (isAwaitingBuildReview(feedback)) return !session?.isIsolated;
-  if (!['working', 'stopped'].includes(status) || session.end) return false;
-  const quietMs = now - Date.parse(session.progress?.updatedAt ?? session.startedAt);
-  return quietMs < (status === 'stopped' && session.isIsolated ? goesOnWithinMs : holdsQueueMs);
+  if (!session || session.isIsolated) return false;
+  if (isAwaitingBuildReview(feedback)) return true;
+  if (!['working', 'stopped'].includes(statusOf(feedback, now)) || session.end) return false;
+  return now - Date.parse(session.progress?.updatedAt ?? session.startedAt) < holdsQueueMs;
 }
 
 /**
