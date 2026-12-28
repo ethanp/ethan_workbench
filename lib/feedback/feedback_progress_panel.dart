@@ -111,7 +111,7 @@ class const FeedbackProgressPanel({
       FeedbackStatus.working =>
         'A session has it, and has not reported a step.',
       FeedbackStatus.stopped => 'No session could begin on it. Send a follow-up to have it tried again.',
-      _ => 'A Claude session starts on it within a minute.',
+      _ => 'Waiting for your Mac to start a Claude session.',
     };
   }
 

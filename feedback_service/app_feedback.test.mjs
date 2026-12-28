@@ -6,6 +6,7 @@ import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
+import { awaitArrival } from './await_arrival.mjs';
 import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
@@ -31,7 +32,7 @@ let clock = Date.now;
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'app_feedback_'));
-  server = createFeedbackServer({ store: new FeedbackStore(root), password, now: () => clock() });
+  server = createFeedbackServer({ store: new FeedbackStore(root), password, now: () => clock(), arrivalHoldMs: 100 });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
@@ -227,6 +228,28 @@ test('one session at a time, oldest first, and a failed start is tried again', a
   assert.equal(await startNextSession({ request, startSession }), newer);
   assert.equal(await startNextSession({ request, startSession, now: Date.now() + 3 * 3_600_000 }), null);
   assert.deepEqual(sessions, [older, newer]);
+});
+
+test('whoever starts sessions hears of feedback and follow-ups as they arrive', async () => {
+  const request = feedbackClient({ urls: baseUrl, password });
+  const nothingSeen = await awaitArrival(request, '');
+  assert.equal(await awaitArrival(request, nothingSeen, { waitMs: 250 }), nothingSeen);
+
+  /** The count once `act` has happened, which must cut the wait short. */
+  const heardOf = async (seen, act) => {
+    const began = Date.now();
+    const heard = awaitArrival(request, seen, { waitMs: 10_000 });
+    await act();
+    const count = await heard;
+    assert.notEqual(count, seen);
+    assert.ok(Date.now() - began < 5_000);
+    return count;
+  };
+  const id = randomUUID();
+  const sent = await heardOf(nothingSeen, () => send(id));
+  await heardOf(sent, () => call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, {
+    body: { text: 'and the timer', sentAt: '2026-12-24T18:05:00Z' },
+  }));
 });
 
 /** Runs one tool of feedback_mcp.mjs, as Claude Code would. */

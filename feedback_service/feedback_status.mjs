@@ -28,7 +28,7 @@ const goesOnWithinMs = 2 * 60 * 1000;
 /** A session silent for longer than this no longer keeps others from starting. */
 const holdsQueueMs = 2 * 60 * 60 * 1000;
 
-/** More would fail the same way, every minute, with nobody told. */
+/** More would fail the same way, again and again, with nobody told. */
 const maxFalseStarts = 3;
 
 export const currentRound = ({ rounds }) => rounds.at(-1);

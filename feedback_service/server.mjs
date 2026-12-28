@@ -10,6 +10,10 @@
 //                                      the same with the user's marks drawn on
 //   GET  /next                         { feedback } the one a new session should
 //                                      take now, or null
+//   GET  /arrivals?after=<n>           { arrivals } a number that changes when
+//                                      the user sends feedback, follows up or
+//                                      answers a review. While it is still
+//                                      <n>, the reply is held back, for a while
 //   POST /feedback/<uuid>/start        { claudeSession?, isIsolated? } a session
 //                                      took it: its id for Claude Code, and
 //                                      whether it has a copy of the code
@@ -82,6 +86,39 @@ const followUpPath =
 const questionPath =
   /^\/questions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:(\/answer)|\/pictures\/(\d{1,2}))?$/;
 
+/**
+ * What the user has sent for a session to act on, counted so that whoever
+ * starts sessions can wait for the next one instead of asking over and over.
+ */
+class Arrivals {
+  // Not from zero: after a restart, a waiter's old count must not match.
+  #count = Date.now();
+  #waiting = new Set();
+
+  note() {
+    this.#count += 1;
+    for (const wake of this.#waiting) wake();
+  }
+
+  /** The count, once it is no longer `seen` or `holdMs` have passed, or `response` has closed. */
+  async since(seen, holdMs, response) {
+    if (seen === String(this.#count)) {
+      await new Promise((resolve) => {
+        const wake = () => {
+          clearTimeout(timer);
+          this.#waiting.delete(wake);
+          response.off('close', wake);
+          resolve();
+        };
+        const timer = setTimeout(wake, holdMs);
+        this.#waiting.add(wake);
+        response.on('close', wake);
+      });
+    }
+    return this.#count;
+  }
+}
+
 /** Null for anything but a PNG or JPEG. */
 function imageType(bytes) {
   if (bytes.subarray(0, 4).toString('hex') === '89504e47') return 'image/png';
@@ -107,9 +144,10 @@ function decodePng(base64, field) {
   return png;
 }
 
-/** @param {{ store: FeedbackStore, password: string, questions?: QuestionBoard, now?: () => number }} options */
-export function createFeedbackServer({ store, password, questions = new QuestionBoard(), now = Date.now }) {
+/** @param {{ store: FeedbackStore, password: string, questions?: QuestionBoard, now?: () => number, arrivalHoldMs?: number }} options */
+export function createFeedbackServer({ store, password, questions = new QuestionBoard(), now = Date.now, arrivalHoldMs = 25_000 }) {
   const expectedAuthorization = digestOf(`Bearer ${password}`);
+  const arrivals = new Arrivals();
 
   function requirePassword(request) {
     const given = digestOf(request.headers.authorization ?? '');
@@ -155,6 +193,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       screenshot,
       markedScreenshot,
     );
+    arrivals.note();
     console.log(`[${app}] feedback ${id} from ${platform}`);
     return { ok: true };
   }
@@ -178,6 +217,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     });
     if (!(await store.find(id))) throw new RequestError(404, `No feedback ${id}`);
     await store.followUp(id, messageId, { at: new Date(sentAt).toISOString(), text: text.trim(), pictures: decoded });
+    arrivals.note();
     return { ok: true };
   }
 
@@ -292,7 +332,10 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (reviewed) {
         const answer = answers[openReview(reviewed).question]?.trim();
         if (!answer) throw new RequestError(400, 'The answer is empty');
-        if (await store.answerReview(sessionId, id, answer)) return { ok: true };
+        if (await store.answerReview(sessionId, id, answer)) {
+          arrivals.note();
+          return { ok: true };
+        }
       }
       const question = questions.open().find((open) => open.sessionId === sessionId);
       if (!questions.answer(sessionId, id, answers)) throw new RequestError(409, 'That question is no longer open');
@@ -318,6 +361,9 @@ export function createFeedbackServer({ store, password, questions = new Question
     if (request.method === 'GET' && pathname === '/next') {
       const { next } = queueOf(await store.all(), now());
       return sendJson(response, 200, { feedback: next && served(next, { now: now() }) });
+    }
+    if (request.method === 'GET' && pathname === '/arrivals') {
+      return sendJson(response, 200, { arrivals: await arrivals.since(searchParams.get('after'), arrivalHoldMs, response) });
     }
 
     const [, pictureSession, , picture] = pathname.match(questionPath) ?? [];

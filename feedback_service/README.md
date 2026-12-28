@@ -58,10 +58,18 @@ session by itself.
 
 ## Start a session for each new item
 
-`start_sessions.mjs` checks the queue once and, for the oldest item nobody has
-begun, starts a background Claude Code session and marks the item started. Run it
-on a timer (cron, launchd) on the machine that holds your code. It starts one
-session a pass. Without a [copy of the code](#a-copy-of-the-code-for-each-item)
+`start_sessions.mjs` checks the queue once and, oldest first, starts a
+background Claude Code session for each item nobody has begun that can start now,
+and marks it started. Run it on the machine that holds your code.
+
+To start on feedback as soon as it arrives, run `await_arrival.mjs` before each
+pass, in a loop. It holds a request open until the service has new feedback, a
+follow-up or an answered review, and returns after a minute regardless, so the
+pass also finds what nothing announces, such as a session that ended silently.
+It prints a count to give it the next time. A timer (cron, launchd) that only
+runs `start_sessions.mjs` works too, and is as slow as its interval.
+
+Without a [copy of the code](#a-copy-of-the-code-for-each-item)
 for each item, one session works at a time.
 
 The service decides what comes next (`GET /next`) and what each item's `status`
@@ -124,7 +132,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 
 | Script | Does |
 |---|---|
-| `install-feedback-sessions.sh` | Installs the LaunchAgent that runs `start-feedback-sessions.sh` every minute. Run it again if this folder moves |
+| `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
 | `feedback-copy.sh` | Makes, lands and removes the copy of the code each item gets, in `Active/.feedback_copies/` |

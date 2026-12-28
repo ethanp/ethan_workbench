@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds "Feedback Sessions.app" into ~/Applications and installs the launchd
-# agent that runs start-feedback-sessions.sh through it every minute. Idempotent.
+# agent that keeps start-feedback-sessions.sh running through it. Idempotent.
 set -euo pipefail
 
 MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -16,11 +16,14 @@ swiftc -O "$MAC_SCRIPTS/feedback_sessions/main.swift" -o "$APP_EXECUTABLE"
 # Signed with a stable identity so the Local Network grant survives rebuilds.
 codesign --force --sign "Apple Development" --identifier "$LABEL" "$APP_BUNDLE"
 
+# Stopped first, so the check below cannot start a session alongside it.
+launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+
 # A launchd agent's first LAN connection is refused before macOS has a Local
 # Network decision for the app; a LaunchServices launch asks for one.
 echo "Checking once (allow Local Network access if asked)"
 open -W -a "$APP_BUNDLE" --stdout "$LOG_FILE" --stderr "$LOG_FILE" \
-  --args "$MAC_SCRIPTS/start-feedback-sessions.sh" || true
+  --args "$MAC_SCRIPTS/start-feedback-sessions.sh" --once || true
 
 cat > "$PLIST" <<PLIST_END
 <?xml version="1.0" encoding="UTF-8"?>
@@ -48,6 +51,5 @@ cat > "$PLIST" <<PLIST_END
 </plist>
 PLIST_END
 
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
 echo "Installed $LABEL. Log: $LOG_FILE"

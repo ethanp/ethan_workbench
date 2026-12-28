@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Starts a Claude Code session for the oldest feedback nobody has begun, or for
-// design-first feedback whose review the user has answered. One pass, meant for a timer; see the README for its settings.
+// design-first feedback whose review the user has answered. One pass over all
+// that can start now; see the README for when to run it and for its settings.
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -185,8 +186,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     password: requireEnv('FEEDBACK_PASSWORD'),
   });
   try {
-    const id = await startNextSession({ request, startSession: startClaudeSession, claudeSessionWith });
-    if (id) console.log(`${new Date().toISOString()} started a session for ${id}`);
+    let id;
+    while ((id = await startNextSession({ request, startSession: startClaudeSession, claudeSessionWith }))) {
+      console.log(`${new Date().toISOString()} started a session for ${id}`);
+    }
     if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);
   } catch (error) {
     console.error(`${new Date().toISOString()} ${error.stderr?.trim() || error.stdout?.trim() || error.message}`);
