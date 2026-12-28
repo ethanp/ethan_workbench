@@ -54,12 +54,15 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
   }
 
   String get _whatHappensNext => switch (widget.feedback.status) {
-    _ when widget.feedback.designFirstStep?.isUsers ?? false =>
+    FeedbackStatus.review =>
       'This answers what Claude asked, and a session goes on from it.',
     FeedbackStatus.resolved =>
       'This reopens it, and a Claude session goes on from here.',
-    FeedbackStatus.inProgress => 'Claude is told while it works on it.',
-    FeedbackStatus.waiting => 'Claude reads this when it starts on it.',
+    FeedbackStatus.working => 'Claude is told while it works on it.',
+    FeedbackStatus.stopped =>
+      'A Claude session goes on from this within a few minutes.',
+    FeedbackStatus.waiting ||
+    FeedbackStatus.blocked => 'Claude reads this when it starts on it.',
   };
 
   bool get _canSend =>

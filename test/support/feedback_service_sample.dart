@@ -41,6 +41,7 @@ FeedbackService sampleFeedbackService({
                       'message': feedback.message,
                       'sentAt': feedback.sentAt.toUtc().toIso8601String(),
                       'platform': feedback.platform,
+                      'status': feedback.status.name,
                       'hasScreenshot': feedback.hasScreenshot,
                       'designFirstStep': ?feedback.designFirstStep?.name,
                       if (feedback.block case final block?)

@@ -33,8 +33,8 @@ class const FeedbackDetail({
           title: feedback.app,
           subtitle: feedback.platformName,
           trailing: EStatusChip(
-            label: feedback.statusLabel,
-            tone: feedback.statusTone,
+            label: feedback.status.label,
+            tone: feedback.status.tone,
           ),
         ),
         ELayout.vSpace.md,
@@ -97,7 +97,7 @@ class const FeedbackDetail({
               EMilestone(
                 label: 'Started',
                 reachedAt: feedback.startedAt,
-                tone: FeedbackStatus.inProgress.tone,
+                tone: FeedbackStatus.working.tone,
               ),
               EMilestone(
                 label: 'Resolved',

@@ -45,6 +45,7 @@ void main() {
         'to scroll to log it. Move it under the list or let me drag it away.',
     sentAt: ago(const Duration(days: 2, hours: 3)),
     platform: 'iOS 430x932',
+    status: FeedbackStatus.waiting,
     hasScreenshot: true,
     hasMarkedScreenshot: true,
     markNotes: ['The timer covers this row', ''],
@@ -55,6 +56,7 @@ void main() {
     message: '',
     sentAt: ago(const Duration(hours: 5)),
     platform: 'iOS 430x932',
+    status: FeedbackStatus.waiting,
     hasScreenshot: true,
   );
   final started = ReceivedFeedback(
@@ -63,6 +65,7 @@ void main() {
     message: 'Show the warmup weight in the summary',
     sentAt: ago(const Duration(hours: 7)),
     platform: 'macOS 1440x900',
+    status: FeedbackStatus.working,
     hasScreenshot: false,
     startedAt: ago(const Duration(minutes: 12)),
     progress: FeedbackProgress(
@@ -78,6 +81,7 @@ void main() {
     message: 'Totals row should stay visible while scrolling',
     sentAt: ago(const Duration(days: 4)),
     platform: 'macOS 1440x900',
+    status: FeedbackStatus.resolved,
     hasScreenshot: false,
     startedAt: ago(const Duration(days: 3)),
     resolvedAt: ago(const Duration(days: 3)),
@@ -92,6 +96,7 @@ void main() {
     message: 'Dates are cut off',
     sentAt: ago(const Duration(days: 31)),
     platform: 'iOS 430x932',
+    status: FeedbackStatus.resolved,
     hasScreenshot: false,
     resolvedAt: ago(const Duration(days: 30)),
     resolution: 'Shortened the dates.',
@@ -318,6 +323,7 @@ void main() {
         message: 'The rest timer covers the last set.',
         sentAt: ago(const Duration(hours: 2)),
         platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
         hasScreenshot: true,
       );
       await openFeedback(
@@ -372,6 +378,7 @@ void main() {
       message: started.message,
       sentAt: started.sentAt,
       platform: started.platform,
+      status: FeedbackStatus.working,
       hasScreenshot: false,
       startedAt: started.startedAt,
       progress: FeedbackProgress(
@@ -392,6 +399,7 @@ void main() {
         'Let me plan a week at a time, so I stop guessing what to train next.',
     sentAt: ago(const Duration(hours: 2)),
     platform: 'Workbench',
+    status: FeedbackStatus.review,
     hasScreenshot: false,
     startedAt: ago(const Duration(hours: 1)),
     designFirstStep: DesignFirstStep.pick,
@@ -529,6 +537,7 @@ void main() {
             message: designFirstRequest.message,
             sentAt: designFirstRequest.sentAt,
             platform: designFirstRequest.platform,
+            status: FeedbackStatus.waiting,
             hasScreenshot: false,
             startedAt: designFirstRequest.startedAt,
             designFirstStep: DesignFirstStep.build,
@@ -563,9 +572,10 @@ void main() {
         message: 'The text on this screen is bigger than everywhere else.',
         sentAt: ago(const Duration(minutes: 40)),
         platform: 'iOS 430x932',
+        status: FeedbackStatus.review,
         hasScreenshot: false,
         startedAt: ago(const Duration(minutes: 30)),
-        designFirstStep: DesignFirstStep.build,
+        designFirstStep: DesignFirstStep.review,
       );
       final blocked = ReceivedFeedback(
         id: 'offline-message',
@@ -573,6 +583,7 @@ void main() {
         message: 'Say the MacBook went offline, not a client exception.',
         sentAt: ago(const Duration(minutes: 35)),
         platform: 'Workbench',
+        status: FeedbackStatus.blocked,
         hasScreenshot: false,
         startedAt: ago(const Duration(minutes: 28)),
         designFirstStep: DesignFirstStep.build,
@@ -589,7 +600,7 @@ void main() {
       );
       expect(find.text('Blocked'), findsOneWidget);
       expect(find.text('BLOCKED · 1'), findsOneWidget);
-      expect(find.text('CLAUDE IS ON IT · 1'), findsOneWidget);
+      expect(find.text('NEEDS YOU · 1'), findsOneWidget);
       expect(
         find.text('Blocked on your review of: ${blocker.message}'),
         findsOneWidget,
@@ -597,7 +608,6 @@ void main() {
       await tester.tap(find.text(blocked.message).first);
       await tester.pumpAndSettle();
       expect(find.text('Blocked on your review of'), findsOneWidget);
-      expect(find.textContaining('A session goes on'), findsNothing);
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-blocked-$name');
 
@@ -605,12 +615,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Blocked on your review of'), findsNothing);
       expect(
-        find.text(
-          'A session goes on from your answer. One is checked for '
-          'every minute.',
-        ),
+        find.text('Review what was built under Needs you.'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('feedback whose session stopped needs the user ($name)', (
+      tester,
+    ) async {
+      final stopped = ReceivedFeedback(
+        id: 'stopped',
+        app: 'workouts',
+        message: 'The rest timer is late after I lock the phone.',
+        sentAt: ago(const Duration(hours: 2)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.stopped,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 50)),
+        progress: FeedbackProgress(
+          stage: FeedbackStage.fixing,
+          step: 'Stopped without resolving it',
+          note: 'I could not make it happen. Which phone was it on?',
+          updatedAt: ago(const Duration(minutes: 20)),
+        ),
+      );
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(received: [started, stopped]),
+      );
+      expect(find.text('NEEDS YOU · 1'), findsOneWidget);
+      expect(find.text('CLAUDE IS ON IT · 1'), findsOneWidget);
+      await tester.tap(find.text(stopped.message).first);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('20m ago. Send a follow-up to have it go on.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-stopped-$name');
     });
   }
 
@@ -697,6 +740,7 @@ void main() {
     message: 'Let me cut the last 15 minutes from a session.',
     sentAt: ago(const Duration(hours: 9)),
     platform: 'iOS 430x932',
+    status: FeedbackStatus.resolved,
     hasScreenshot: true,
     startedAt: ago(const Duration(hours: 8)),
     resolvedAt: ago(const Duration(hours: 7)),
@@ -1140,6 +1184,7 @@ void main() {
       message: 'The rest timer covers the last set',
       sentAt: ago(const Duration(hours: 2)),
       platform: 'iOS 430x932',
+      status: FeedbackStatus.resolved,
       hasScreenshot: false,
       startedAt: ago(const Duration(hours: 1)),
       resolvedAt: ago(const Duration(minutes: 5)),
@@ -1188,6 +1233,7 @@ void main() {
             message: 'The rest timer covers the last set',
             sentAt: ago(const Duration(hours: 2)),
             platform: 'iOS 430x932',
+            status: FeedbackStatus.resolved,
             hasScreenshot: true,
             startedAt: ago(const Duration(hours: 1)),
             resolvedAt: ago(const Duration(minutes: 5)),

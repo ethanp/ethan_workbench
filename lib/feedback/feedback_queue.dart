@@ -6,16 +6,17 @@ class FeedbackQueue({
   /// Oldest first.
   required final List<ReceivedFeedback> _received,
 }) {
-  /// What is left to do: in progress first, then waiting, oldest first within
-  /// each.
-  late final List<ReceivedFeedback> open = [...inProgress, ...waiting];
-
-  late final List<ReceivedFeedback> waiting = _withStatus(
-    FeedbackStatus.waiting,
-  );
-  late final List<ReceivedFeedback> inProgress = _withStatus(
-    FeedbackStatus.inProgress,
-  );
+  /// What is left to do, oldest first within each status.
+  late final List<ReceivedFeedback> open = [
+    for (final status in const [
+      FeedbackStatus.review,
+      FeedbackStatus.stopped,
+      FeedbackStatus.working,
+      FeedbackStatus.waiting,
+      FeedbackStatus.blocked,
+    ])
+      ..._withStatus(status),
+  ];
 
   /// Latest resolved first.
   late final List<ReceivedFeedback> resolved = _withStatus(

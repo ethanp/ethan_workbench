@@ -157,7 +157,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   }
 
   void _reportOpenCount() {
-    final int count = _questions.length + _claudeIsOnIt.length;
+    final int count = _questions.length + _openBesidesQuestions.length;
     if (count == _openCount) return;
     _openCount = count;
     widget.onOpenCountChanged?.call(count);
@@ -190,7 +190,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// Open feedback, except what a question is already asking about: that is
   /// listed once, under what needs the user.
-  List<ReceivedFeedback> get _claudeIsOnIt {
+  List<ReceivedFeedback> get _openBesidesQuestions {
     final FeedbackQueue? queue = _queue;
     if (queue == null) return const [];
     final Set<String?> askedAbout = {
@@ -422,12 +422,16 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       appIcon: _iconsByApp[feedback.app],
       blocker: queue.blockerOf(feedback),
     );
-    final List<ReceivedFeedback> claudeIsOnIt = _claudeIsOnIt;
-    final List<ReceivedFeedback> unblocked = claudeIsOnIt.whereL(
-      (feedback) => feedback.block == null,
+    final List<ReceivedFeedback> openBesidesQuestions = _openBesidesQuestions;
+    final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(
+      (feedback) => feedback.status.needsUser,
     );
-    final List<ReceivedFeedback> blocked = claudeIsOnIt.whereL(
-      (feedback) => feedback.block != null,
+    final List<ReceivedFeedback> blocked = openBesidesQuestions.whereL(
+      (feedback) => feedback.status == FeedbackStatus.blocked,
+    );
+    final List<ReceivedFeedback> underWay = openBesidesQuestions.whereL(
+      (feedback) =>
+          !needsUser.contains(feedback) && !blocked.contains(feedback),
     );
     return EPullToRefresh(
       onRefresh: _loadQueue,
@@ -444,7 +448,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               ),
               ELayout.vSpace.md,
             ],
-            if (_questions.isEmpty && claudeIsOnIt.isEmpty) ...[
+            if (_questions.isEmpty && openBesidesQuestions.isEmpty) ...[
               Text('Nothing needs you', style: EText.title),
               ELayout.vSpace.md,
             ],
@@ -453,7 +457,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onEntrySelected: onEntrySelected,
               sections: [
                 InboxSection(
-                  title: 'Needs you · ${_questions.length}',
+                  title: 'Needs you · ${_questions.length + needsUser.length}',
                   entries: [
                     for (final question in _questions)
                       InboxEntry.ofQuestion(
@@ -461,11 +465,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                         about: queue.askedAbout(question),
                         appIcon: _iconsByApp[queue.askedAbout(question)?.app],
                       ),
+                    ...needsUser.map(entryOf),
                   ],
                 ),
                 InboxSection(
-                  title: 'Claude is on it · ${unblocked.length}',
-                  entries: unblocked.mapL(entryOf),
+                  title: 'Claude is on it · ${underWay.length}',
+                  entries: underWay.mapL(entryOf),
                 ),
                 InboxSection(
                   title: 'Blocked · ${blocked.length}',

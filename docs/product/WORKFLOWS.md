@@ -156,6 +156,7 @@ Press **Follow up** on an item at any time to add words, pictures or both. Selec
 | Waiting | Is read with the item when a session starts |
 | In progress | Reaches the session as it works. It cannot resolve the item before reading it |
 | Waiting for your pick or review | Counts as your answer |
+| Stopped | Starts a new session, which goes on from it |
 | Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
 
 A message no session has seen says **Claude has not read this yet**. Without a connection, a follow-up is kept on the device and sent later.
@@ -164,13 +165,15 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 
 1. Tick **Design first** in the feedback form of any synced app, or press **Design a feature** in the Feedback tab and choose the app. Say what it should let you do and why.
 2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
-3. A session builds your pick and checks it, but does not commit or deploy it.
-4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. No other feedback starts until this has shipped.
-5. A session commits, pushes and deploys it, then resolves the item.
+3. A session builds your pick in its own copy of the code and checks it there. Nothing reaches your apps yet.
+4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.
+5. A session puts it on the newest code, pushes and deploys it, then resolves the item. If it no longer looks as you saw it, you get it to review again.
 
 The item shows these steps as Design, Pick, Build, Review and Ship.
 
-One item is worked on at a time. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, or on your review of it, with that item's message as a link that opens it, or the review it asks for. Nothing else starts while built work waits for review, because it sits unshipped in the checkout.
+One item is worked on at a time. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it. A build that waits for your review holds up nothing, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved.
+
+An item reads **Stopped** when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 
 The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
 

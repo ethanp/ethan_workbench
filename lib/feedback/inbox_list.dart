@@ -75,15 +75,14 @@ class const InboxEntry({
     appIcon: appIcon,
     stateLabel: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.statusLabel,
+        : feedback.status.label,
     stateTone: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.statusTone,
+        : feedback.status.tone,
     currentStep: feedback.block != null
         ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
               '${blocker?.messageOrScreenshotOnly ?? 'other feedback'}'
-        : feedback.status != FeedbackStatus.inProgress ||
-              feedback.progress == null
+        : feedback.progress == null
         ? null
         : '${(feedback.designFirstStep ?? feedback.progress!.stage).nameAsCapitalizedWords} · '
               '${feedback.progress!.step}',

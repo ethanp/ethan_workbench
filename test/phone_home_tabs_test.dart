@@ -176,6 +176,7 @@ void main() {
           message: 'Bigger covers',
           sentAt: DateTime.now(),
           platform: 'iOS 430x932',
+          status: FeedbackStatus.waiting,
           hasScreenshot: false,
         ),
       ],

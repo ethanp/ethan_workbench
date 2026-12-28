@@ -4,24 +4,25 @@ import 'package:ethan_utils/ethan_utils.dart';
 
 extension FeedbackStatusAppearance on FeedbackStatus {
   String get label => switch (this) {
-    FeedbackStatus.inProgress => 'In progress',
-    FeedbackStatus.waiting || FeedbackStatus.resolved => name.capitalize,
+    FeedbackStatus.working => 'In progress',
+    FeedbackStatus.review => 'Your review',
+    FeedbackStatus.waiting ||
+    FeedbackStatus.blocked ||
+    FeedbackStatus.stopped ||
+    FeedbackStatus.resolved => name.capitalize,
   };
 
   EStatusTone get tone => switch (this) {
     FeedbackStatus.waiting => EStatusTone.pending,
-    FeedbackStatus.inProgress => EStatusTone.accent,
+    FeedbackStatus.working => EStatusTone.accent,
+    FeedbackStatus.blocked ||
+    FeedbackStatus.stopped ||
+    FeedbackStatus.review => EStatusTone.warning,
     FeedbackStatus.resolved => EStatusTone.success,
   };
 }
 
 extension ReceivedFeedbackAppearance on ReceivedFeedback {
-  /// Blocked is said over In progress: nothing is working on it.
-  String get statusLabel => block == null ? status.label : 'Blocked';
-
-  EStatusTone get statusTone =>
-      block == null ? status.tone : EStatusTone.warning;
-
   String get messageOrScreenshotOnly =>
       message.isEmpty ? 'Screenshot only' : message;
 }

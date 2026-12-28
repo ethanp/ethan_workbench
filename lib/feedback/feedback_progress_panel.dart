@@ -19,6 +19,7 @@ class const FeedbackProgressPanel({
   @override
   Widget build(BuildContext context) {
     final FeedbackProgress? progress = feedback.progress;
+    final bool isStopped = feedback.status == FeedbackStatus.stopped;
     return InboxPanel(
       padding: const EdgeInsets.all(ELayout.spaceMd),
       child: Column(
@@ -37,9 +38,19 @@ class const FeedbackProgressPanel({
             : [
                 _stages(),
                 ELayout.vSpace.md,
-                Text(progress.step, style: InboxText.rowTitle),
                 Text(
-                  'Updated ${progress.updatedAt.relativeTimeAgo()}',
+                  progress.step,
+                  style: isStopped
+                      ? InboxText.rowTitle.copyWith(
+                          color: feedback.status.tone.foreground,
+                        )
+                      : InboxText.rowTitle,
+                ),
+                Text(
+                  isStopped
+                      ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
+                            'Send a follow-up to have it go on.'
+                      : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
                   style: InboxText.meta,
                 ),
                 if (progress.note != null) ...[
@@ -63,7 +74,7 @@ class const FeedbackProgressPanel({
         block.isAwaitingReview
             ? 'This one starts by itself once that has shipped.'
             : 'One item is worked on at a time. This one starts by itself '
-                  'when that is finished, and shipped if you review it.',
+                  'when that is done or waits for you.',
         if (block.aheadCount > 0) '${block.aheadCount} more will go first.',
       ].join(' '),
       style: InboxText.meta,
@@ -92,17 +103,15 @@ class const FeedbackProgressPanel({
   );
 
   String get _whatItWaitsFor {
-    if (feedback.status == FeedbackStatus.waiting) {
-      return 'Waiting for a Claude session to start. One is checked for every '
-          'minute, and works one item at a time.';
-    }
-    return switch (feedback.designFirstStep) {
-      DesignFirstStep.pick => 'Pick a design under Needs you.',
-      DesignFirstStep.review => 'Review what was built under Needs you.',
-      DesignFirstStep.build || DesignFirstStep.ship =>
-        'A session goes on from your answer. One is checked for every minute.',
-      DesignFirstStep.design ||
-      null => 'A session has it, and has not reported a step.',
+    return switch (feedback.status) {
+      FeedbackStatus.review =>
+        feedback.designFirstStep == DesignFirstStep.pick
+            ? 'Pick a design under Needs you.'
+            : 'Review what was built under Needs you.',
+      FeedbackStatus.working =>
+        'A session has it, and has not reported a step.',
+      FeedbackStatus.stopped => 'No session could begin on it. Send a follow-up to have it tried again.',
+      _ => 'A Claude session starts on it within a minute.',
     };
   }
 
