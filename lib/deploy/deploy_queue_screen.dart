@@ -49,7 +49,7 @@ class _DeployQueueScreenState() extends State<DeployQueueScreen> {
         };
       });
     } on ServerUnreachableException {
-      // The offline strip says it; the rows do without icons.
+      // The unreachable strip says it; the rows do without icons.
     } catch (error) {
       if (!mounted) return;
       context.textSnackBar('Could not load app icons: $error');

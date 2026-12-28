@@ -24,11 +24,18 @@ The phone shows one thing at a time: **Deploy**, **Run** or **Source**, chosen a
 
 In the second picture the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
 
-## MacBook offline
+## MacBook out of reach
 
-<img src="../../screenshots/job-mac-offline-iphone.png" alt="A deploy's job screen on iPhone while the MacBook is offline" width="300">
+<img src="../../screenshots/job-mac-unreachable-iphone.png" alt="A deploy's job screen on iPhone while Workbench is not answering" width="300">
 
-When the MacBook stops answering, as while Workbench restarts, an amber strip appears under the title of every screen: **MacBook went offline · reconnecting**. What is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
+When this iPhone gets no answer from the MacBook, an amber strip appears under the title of every screen. It says what the iPhone found:
+
+| Strip | Means |
+| --- | --- |
+| Can't reach the MacBook · retrying | Nothing answered. The MacBook is asleep or off, or the iPhone is away from the home network |
+| Workbench isn't running · retrying | The MacBook answered, but Workbench did not, as while it restarts |
+
+Deploy, Run and Source reach the MacBook directly, which works only on the home network. Feedback comes through the home server, so Claude's progress there can keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
 
 ## Queue
 

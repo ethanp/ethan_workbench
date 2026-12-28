@@ -45,16 +45,21 @@ enum ServerUnreachableCause({
   required final String message,
   required final List<String> osErrorSigns,
 
-  /// Whether this alone shows the Mac is gone. A connection that dropped does
-  /// not: iOS also drops them when the app is suspended, so the next attempt
-  /// to connect decides.
-  final bool meansMacIsOffline = true,
+  /// What the strip under every title says while this is the latest finding.
+  /// Null when the failure alone does not show the Mac is out of reach: iOS
+  /// also drops connections when the app is suspended, so the next attempt to
+  /// connect decides.
+  ///
+  /// It says only what this device found. The Mac can be on and working while
+  /// the phone, away from the home network, gets no answer from it.
+  required final String? stripMessage,
 }) {
   /// The host answered but nothing listens on the port: the Mac is on and
   /// Workbench is not running.
   workbenchNotRunning(
     message: "Workbench isn't running on the Mac.",
     osErrorSigns: ['Connection refused'],
+    stripMessage: "Workbench isn't running · retrying",
   ),
 
   /// The host is off, asleep, off this network, or its `.local` name no
@@ -71,6 +76,7 @@ enum ServerUnreachableCause({
       // What HttpClient.connectionTimeout itself reports.
       'HTTP connection timed out',
     ],
+    stripMessage: "Can't reach the MacBook · retrying",
   ),
 
   /// An open connection ended early, as when Workbench on the Mac restarts.
@@ -83,7 +89,7 @@ enum ServerUnreachableCause({
       'Broken pipe',
       'Software caused connection abort',
     ],
-    meansMacIsOffline: false,
+    stripMessage: null,
   );
 
   /// `package:http` flattens the underlying `SocketException` into the
@@ -113,11 +119,11 @@ class ServerUnreachableException({
 /// Bounds how long connecting may take, and turns an unreachable server into
 /// [ServerUnreachableException] instead of the raw
 /// `ClientException with SocketException: Failed host lookup …`, both before
-/// the answer starts and while its body arrives. [isMacOffline] follows what
-/// each request finds.
+/// the answer starts and while its body arrives. [whyMacIsUnreachable] follows
+/// what each request finds.
 class _ServerUnreachableAwareClient({
   required final Uri address,
-  required final ValueNotifier<bool> isMacOffline,
+  required final ValueNotifier<ServerUnreachableCause?> whyMacIsUnreachable,
   http.Client? inner,
 }) extends http.BaseClient {
   final http.Client _inner =
@@ -127,7 +133,7 @@ class _ServerUnreachableAwareClient({
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     try {
       final http.StreamedResponse response = await _inner.send(request);
-      isMacOffline.value = false;
+      whyMacIsUnreachable.value = null;
       return http.StreamedResponse(
         response.stream.handleError(
           (Object error) => throw _unreachableOr(error),
@@ -151,7 +157,7 @@ class _ServerUnreachableAwareClient({
     final ServerUnreachableCause? cause =
         ServerUnreachableCause.fromClientErrorMessage(error.message);
     if (cause == null) return error;
-    if (cause.meansMacIsOffline) isMacOffline.value = true;
+    if (cause.stripMessage != null) whyMacIsUnreachable.value = cause;
     return ServerUnreachableException(cause: cause, address: address);
   }
 
@@ -171,14 +177,14 @@ class DeployServerClient({
     RegExp(r'/+$'),
     '',
   );
-  final _isMacOffline = ValueNotifier<bool>(false);
+  final _whyMacIsUnreachable = ValueNotifier<ServerUnreachableCause?>(null);
   late final http.Client _httpClient;
 
   this {
     _httpClient = _ServerUnreachableAwareClient(
       inner: httpClient,
       address: Uri.parse(_baseUrl),
-      isMacOffline: _isMacOffline,
+      whyMacIsUnreachable: _whyMacIsUnreachable,
     );
   }
   http.Client? _jobEventsClient;
@@ -186,9 +192,10 @@ class DeployServerClient({
 
   String? get bearerToken => _bearerToken;
 
-  /// True from a request finding the Mac gone until one is answered. Only
-  /// requests move it, so something has to keep asking while it is shown.
-  ValueListenable<bool> get isMacOffline => _isMacOffline;
+  /// Set from a request finding the Mac out of reach until one is answered.
+  /// Only requests move it, so something has to keep asking while it is shown.
+  ValueListenable<ServerUnreachableCause?> get whyMacIsUnreachable =>
+      _whyMacIsUnreachable;
 
   void setBearerToken(String? token) {
     _bearerToken = token;
@@ -210,7 +217,7 @@ class DeployServerClient({
   /// stream.
   http.Client _newStreamClient() => _ServerUnreachableAwareClient(
     address: Uri.parse(_baseUrl),
-    isMacOffline: _isMacOffline,
+    whyMacIsUnreachable: _whyMacIsUnreachable,
   );
 
   Map<String, String> get _headers {
@@ -235,13 +242,13 @@ class DeployServerClient({
   }
 
   /// A Mac that fell asleep behind an open connection never errors, so
-  /// silence past [_statusPollTimeout] counts as offline too.
+  /// silence past [_statusPollTimeout] counts as not found too.
   Future<http.Response> _pollStatus(String url) => _httpClient
       .get(Uri.parse(url), headers: _headers)
       .timeout(
         _statusPollTimeout,
         onTimeout: () {
-          _isMacOffline.value = true;
+          _whyMacIsUnreachable.value = ServerUnreachableCause.macNotFound;
           throw TimeoutException('No answer from $url', _statusPollTimeout);
         },
       );

@@ -193,4 +193,4 @@ A screen with nothing loaded says why:
 | Can't reach the Mac. | Asleep, off, or on another network |
 | The Mac dropped the connection. | The answer was cut off, as when Workbench restarts |
 
-Once signed in, a [strip under every title](SCREENS.md#macbook-offline) says the MacBook went offline. What is already loaded stays visible below it, but may be old. Feedback does not need the Mac. It needs the home network or Tailscale.
+Once signed in, a [strip under every title](SCREENS.md#macbook-out-of-reach) says when the MacBook does not answer. What is already loaded stays visible below it, but may be old. Feedback does not need the Mac. It needs the home network or Tailscale.

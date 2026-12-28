@@ -2,28 +2,31 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// Puts an amber strip under every screen's title while the MacBook is not
-/// answering. It clears itself once a request gets through.
-class const MacOfflineNotice({
-  required final ValueListenable<bool> isMacOffline,
+import 'deploy_http_client.dart';
+
+/// Puts an amber strip under every screen's title while this device gets no
+/// answer from the MacBook's Workbench. It clears itself once a request gets
+/// through.
+class const MacUnreachableStrip({
+  required final ValueListenable<ServerUnreachableCause?> whyMacIsUnreachable,
   required final Widget child,
   super.key,
 }) extends StatelessWidget {
-  static const message = 'MacBook went offline · reconnecting';
-
   @override
   Widget build(BuildContext context) {
     return EShellNotice(
-      notice: ValueListenableBuilder<bool>(
-        valueListenable: isMacOffline,
-        builder: (context, offline, _) =>
-            offline ? _strip() : const SizedBox.shrink(),
+      notice: ValueListenableBuilder<ServerUnreachableCause?>(
+        valueListenable: whyMacIsUnreachable,
+        builder: (context, cause, _) => switch (cause?.stripMessage) {
+          final String message => _strip(message),
+          null => const SizedBox.shrink(),
+        },
       ),
       child: child,
     );
   }
 
-  Widget _strip() {
+  Widget _strip(String message) {
     return ColoredBox(
       color: EColors.warning,
       child: Padding(
@@ -45,7 +48,7 @@ class const MacOfflineNotice({
                 ),
               ),
               WidgetSpan(child: ELayout.hSpace.sm),
-              const TextSpan(text: message),
+              TextSpan(text: message),
             ],
           ),
           textAlign: TextAlign.center,

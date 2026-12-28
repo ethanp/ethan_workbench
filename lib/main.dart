@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_identity.dart';
 import 'phone/deploy_http_client.dart';
-import 'phone/mac_offline_notice.dart';
+import 'phone/mac_unreachable_strip.dart';
 import 'phone/phone_home.dart';
 import 'phone/phone_session.dart';
 import 'server/macos_companion_screen.dart';
@@ -16,7 +16,7 @@ import 'server/macos_companion_screen.dart';
 void main() {
   AppErrorCapture(
     appName: AppIdentity.displayName,
-    // The offline strip says it, and every request retries or reports itself.
+    // The unreachable strip says it, and every request retries or reports itself.
     shouldShowError: (error) => error is! ServerUnreachableException,
   ).launch(() async {
     await DotEnvSyncBootstrap.loadEnv();
@@ -34,8 +34,8 @@ void main() {
     }
     final phoneSession = PhoneSession();
     runApp(
-      MacOfflineNotice(
-        isMacOffline: phoneSession.isMacOffline,
+      MacUnreachableStrip(
+        whyMacIsUnreachable: phoneSession.whyMacIsUnreachable,
         child: _workbenchApp(
           feedbackService,
           home: PhoneHome(

@@ -29,7 +29,8 @@ class PhoneSession({
 
   LocalRunRegistry get localRunRegistry => _lanSession.localRunRegistry;
 
-  ValueListenable<bool> get isMacOffline => _deployServerClient.isMacOffline;
+  ValueListenable<ServerUnreachableCause?> get whyMacIsUnreachable =>
+      _deployServerClient.whyMacIsUnreachable;
 
   DeployTrigger deployTrigger({void Function()? onSessionEnded}) {
     Future<void> endSession() async {

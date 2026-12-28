@@ -20,7 +20,7 @@ import 'package:workbench/line_age/line_age_analysis.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
-import 'package:workbench/phone/mac_offline_notice.dart';
+import 'package:workbench/phone/mac_unreachable_strip.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/phone/server_sign_in_screen.dart';
@@ -204,7 +204,7 @@ void main() {
     });
 
     test(
-      'a refused connection marks the Mac offline until it answers',
+      'a refused connection says Workbench is not running until it answers',
       () async {
         var macAnswers = false;
         final client = DeployServerClient(
@@ -219,11 +219,14 @@ void main() {
           client.checkHealth(),
           throwsA(isA<ServerUnreachableException>()),
         );
-        expect(client.isMacOffline.value, isTrue);
+        expect(
+          client.whyMacIsUnreachable.value,
+          ServerUnreachableCause.workbenchNotRunning,
+        );
 
         macAnswers = true;
         await client.checkHealth();
-        expect(client.isMacOffline.value, isFalse);
+        expect(client.whyMacIsUnreachable.value, isNull);
       },
     );
 
@@ -251,10 +254,12 @@ void main() {
           ),
         ),
       );
-      expect(client.isMacOffline.value, isFalse);
+      expect(client.whyMacIsUnreachable.value, isNull);
     });
 
-    testWidgets('a Mac that stops answering at all is offline', (tester) async {
+    testWidgets('a Mac that stops answering at all is not found', (
+      tester,
+    ) async {
       final client = DeployServerClient(
         requestedBy: BuildRequester.iphoneApp,
         baseUrl: 'http://macbook-air-2.local:8787',
@@ -266,13 +271,16 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 9));
       await poll;
-      expect(client.isMacOffline.value, isTrue);
+      expect(
+        client.whyMacIsUnreachable.value,
+        ServerUnreachableCause.macNotFound,
+      );
     });
   });
 
   for (final (size, width) in [('iphone', null), ('narrow', 320.0)]) {
-    testWidgets('a job being watched says the MacBook went offline while '
-        'Workbench restarts ($size)', (tester) async {
+    testWidgets('a job being watched says Workbench is not running '
+        'while it restarts ($size)', (tester) async {
       EScreenFixture.ethansIphone.apply(tester);
       tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
       if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
@@ -312,8 +320,8 @@ void main() {
         ),
       );
       await tester.pumpWidget(
-        MacOfflineNotice(
-          isMacOffline: session.isMacOffline,
+        MacUnreachableStrip(
+          whyMacIsUnreachable: session.whyMacIsUnreachable,
           child: MaterialApp(
             theme: ETheme.material3Dark,
             debugShowCheckedModeBanner: false,
@@ -338,13 +346,23 @@ void main() {
       await tester.tap(find.text(job.projectName).first);
       await settleFrames();
       expect(find.byType(JobScreen), findsOneWidget);
-      expect(find.textContaining(MacOfflineNotice.message), findsNothing);
+      expect(
+        find.textContaining(
+          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
+        ),
+        findsNothing,
+      );
 
       macAnswers = false;
       await tester.pump(const Duration(seconds: 2));
       await settleFrames();
 
-      expect(find.textContaining(MacOfflineNotice.message), findsOneWidget);
+      expect(
+        find.textContaining(
+          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining("Can't reach"), findsNothing);
       expect(find.textContaining('Exception'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
@@ -354,21 +372,26 @@ void main() {
       if (autoUpdateGoldenFiles) {
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/job-mac-offline-$size.png'),
+          matchesGoldenFile('../screenshots/job-mac-unreachable-$size.png'),
         );
         await tester.pageBack();
         await settleFrames();
         await settleFrames();
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/queue-mac-offline-$size.png'),
+          matchesGoldenFile('../screenshots/queue-mac-unreachable-$size.png'),
         );
       }
 
       macAnswers = true;
       await tester.pump(const Duration(seconds: 2));
       await settleFrames();
-      expect(find.textContaining(MacOfflineNotice.message), findsNothing);
+      expect(
+        find.textContaining(
+          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
+        ),
+        findsNothing,
+      );
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));
@@ -449,8 +472,8 @@ void main() {
     });
   });
 
-  testWidgets('a listed project list says the Mac went offline until a '
-      'check gets through', (tester) async {
+  testWidgets('a listed project list says the Mac cannot be reached '
+      'until a check gets through', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
       SampleCheckouts.create,
@@ -480,8 +503,8 @@ void main() {
     );
     addTearDown(session.close);
     await tester.pumpWidget(
-      MacOfflineNotice(
-        isMacOffline: session.isMacOffline,
+      MacUnreachableStrip(
+        whyMacIsUnreachable: session.whyMacIsUnreachable,
         child: MaterialApp(
           theme: ETheme.material3Dark,
           debugShowCheckedModeBanner: false,
@@ -500,7 +523,10 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.textContaining(MacOfflineNotice.message), findsOneWidget);
+    expect(
+      find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
+      findsOneWidget,
+    );
     expect(find.text("Can't reach the Mac."), findsNothing);
     expect(find.byType(SnackBar), findsNothing);
     expect(find.text('books'), findsOneWidget);
@@ -516,7 +542,10 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     await tester.pump(const Duration(seconds: 2));
 
-    expect(find.textContaining(MacOfflineNotice.message), findsNothing);
+    expect(
+      find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
+      findsNothing,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     // Sampling an app icon's color leaves a timeout running.
     await tester.pump(const Duration(seconds: 5));
