@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inbox_style.dart';
+import 'received_feedback.dart';
 
 /// A picture the user is about to send, with what they marked on it.
 class const _AttachedPicture({

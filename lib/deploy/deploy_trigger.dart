@@ -52,6 +52,5 @@ class const DeployTrigger({
   final Future<void> Function()? onUnauthorized,
   final Future<void> Function()? onSignOut,
   final bool showSignOut = false,
-  final String title = 'Deploy',
   final List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
 });

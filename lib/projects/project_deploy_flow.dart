@@ -11,26 +11,52 @@ import '../phone/deploy_http_client.dart';
 import 'active_deploy_watch.dart';
 import 'workbench_project.dart';
 
-/// Start deploy → show job UI, or enqueue when busy.
+/// Starts deploys, or enqueues them when busy, and shows an ongoing one.
 class ProjectDeployFlow({
   required final DeployTrigger trigger,
   required final ActiveDeployWatch activeDeploy,
 
-  /// When set (Mac wide workbench), show the job in the side panel instead of
-  /// pushing [JobScreen].
-  final void Function(DeployJob job)? showJobInSidePanelOrJobScreen,
+  /// Shows an ongoing deploy in the Deploys tab (the Mac). A deploy started
+  /// there then leaves the project list on screen. Null shows both a started
+  /// and an ongoing deploy on [JobScreen] (the phone).
+  final void Function(DeployJob job)? showInDeploysTab,
 }) {
-  Future<void> showJobScreen(
+  Future<void> showOngoingDeploy(
     BuildContext context,
     DeployJob job, {
     required Future<void> Function() afterJobScreenClosed,
   }) async {
     activeDeploy.remember(job);
-    final showInSidePanelOrJobScreen = showJobInSidePanelOrJobScreen;
-    if (showInSidePanelOrJobScreen != null) {
-      showInSidePanelOrJobScreen(job);
+    if (showInDeploysTab != null) {
+      showInDeploysTab!(job);
       return;
     }
+    await _showJobScreen(
+      context,
+      job,
+      afterJobScreenClosed: afterJobScreenClosed,
+    );
+  }
+
+  Future<void> _showStartedDeploy(
+    BuildContext context,
+    DeployJob job, {
+    required Future<void> Function() afterJobScreenClosed,
+  }) async {
+    activeDeploy.remember(job);
+    if (showInDeploysTab != null) return;
+    await _showJobScreen(
+      context,
+      job,
+      afterJobScreenClosed: afterJobScreenClosed,
+    );
+  }
+
+  Future<void> _showJobScreen(
+    BuildContext context,
+    DeployJob job, {
+    required Future<void> Function() afterJobScreenClosed,
+  }) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => JobScreen(trigger: trigger, initialJob: job),
@@ -99,7 +125,7 @@ class ProjectDeployFlow({
 
     if (!context.mounted) return;
     if (firstStarted != null) {
-      await showJobScreen(
+      await _showStartedDeploy(
         context,
         firstStarted,
         afterJobScreenClosed: afterJobScreenClosed,
@@ -118,7 +144,7 @@ class ProjectDeployFlow({
         ongoing.status.isActiveRunner &&
         ongoing.projectId == project.projectId &&
         ongoing.platform == platform) {
-      await showJobScreen(
+      await showOngoingDeploy(
         context,
         ongoing,
         afterJobScreenClosed: afterJobScreenClosed,
@@ -146,10 +172,9 @@ class ProjectDeployFlow({
       if (!context.mounted) return;
       if (job.status.isWaiting) {
         await activeDeploy.refresh();
-        if (!context.mounted) return;
         return;
       }
-      await showJobScreen(
+      await _showStartedDeploy(
         context,
         job,
         afterJobScreenClosed: afterJobScreenClosed,
@@ -177,7 +202,7 @@ class ProjectDeployFlow({
         if (!context.mounted) return;
         final refreshed = activeDeploy.ongoing;
         if (refreshed != null) {
-          await showJobScreen(
+          await showOngoingDeploy(
             context,
             refreshed,
             afterJobScreenClosed: afterJobScreenClosed,
@@ -200,7 +225,7 @@ class ProjectDeployFlow({
   }) async {
     final knownJob = error.job;
     if (knownJob != null) {
-      await showJobScreen(
+      await showOngoingDeploy(
         context,
         knownJob,
         afterJobScreenClosed: afterJobScreenClosed,
@@ -210,7 +235,7 @@ class ProjectDeployFlow({
     try {
       final job = await trigger.fetchJob(error.jobId);
       if (!context.mounted) return;
-      await showJobScreen(
+      await showOngoingDeploy(
         context,
         job,
         afterJobScreenClosed: afterJobScreenClosed,
@@ -219,7 +244,7 @@ class ProjectDeployFlow({
       await activeDeploy.refresh();
       final ongoing = activeDeploy.ongoing;
       if (ongoing != null && context.mounted) {
-        await showJobScreen(
+        await showOngoingDeploy(
           context,
           ongoing,
           afterJobScreenClosed: afterJobScreenClosed,

@@ -12,7 +12,6 @@ import '../commit/folder_diff_screen.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
-import '../deploy/job_screen.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_screen.dart';
 import '../phone/deploy_http_client.dart';
@@ -28,8 +27,8 @@ import '../run/local_run_screen.dart';
 import '../run/local_run_state.dart';
 import 'active_deploy_watch.dart';
 import 'homescreen_layout.dart';
-import 'homescreen_side_panel.dart';
-import 'homescreen_side_panel_selection.dart';
+import 'run_side_panel.dart';
+import 'run_side_panel_selection.dart';
 import 'project_deploy_flow.dart';
 import 'project_list_entry.dart';
 import 'project_local_run_flow.dart';
@@ -52,6 +51,10 @@ class const ProjectsScreen({
   required final DeployTrigger trigger,
   final LocalRunRegistry? localRunRegistry,
 
+  /// Shows an ongoing deploy in the Deploys tab. Null opens it on its own
+  /// screen, as a deploy started from here then does too.
+  final void Function(DeployJob job)? showInDeploysTab,
+
   /// Starts the Mac power gauge's `powermetrics` process. Widget tests turn it
   /// off so no real process or timer outlives them.
   final bool monitorsMacPower = true,
@@ -66,7 +69,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectDeployFlow _deployFlow;
   late final ProjectLocalRunFlow _localRunFlow;
   late final SourceRepos _sourceRepos = widget.trigger.sourceRepos;
-  late final HomescreenSidePanelSelection _sidePanel;
+  late final RunSidePanelSelection _runPanel;
   MacPowerMonitor? _macPowerMonitor;
 
   /// What a compact list shows.
@@ -88,7 +91,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       _macPowerMonitor = MacPowerMonitor();
       unawaited(_macPowerMonitor!.start());
     }
-    _sidePanel = HomescreenSidePanelSelection(
+    _runPanel = RunSidePanelSelection(
       onChanged: () {
         if (mounted) setState(() {});
       },
@@ -104,17 +107,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     _activeDeploy = ActiveDeployWatch(
       trigger: widget.trigger,
       onActiveDeployChanged: () {
-        if (!mounted) return;
-        setState(
-          () => _sidePanel.keepJobLogOnOngoingJob(_activeDeploy.ongoing),
-        );
+        if (mounted) setState(() {});
       },
       onDeployFinished: _refreshAfterDeployFinished,
     );
     _deployFlow = ProjectDeployFlow(
       trigger: widget.trigger,
       activeDeploy: _activeDeploy,
-      showJobInSidePanelOrJobScreen: _showJobInSidePanelOrJobScreen,
+      showInDeploysTab: widget.showInDeploysTab,
     );
     _localRunFlow = ProjectLocalRunFlow(
       showRunInSidePanelOrRunScreen: _showRunInSidePanelOrRunScreen,
@@ -128,11 +128,11 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     final localRunRegistry = widget.localRunRegistry;
     if (localRunRegistry != null) {
       _rememberRowChrome(localRunRegistry.knownStates);
-      _sidePanel.adoptRestoredActiveRun(localRunRegistry);
+      _runPanel.adoptRestoredActiveRun(localRunRegistry);
       _localRunSubscription = localRunRegistry.stateUpdates.listen((runState) {
         if (!mounted) return;
         if (!_rowChromeChanged(runState)) return;
-        setState(() => _sidePanel.adoptRestoredActiveRun(localRunRegistry));
+        setState(() => _runPanel.adoptRestoredActiveRun(localRunRegistry));
       });
     }
 
@@ -230,43 +230,19 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     unawaited(_reload(evaluateChanges: true));
   }
 
-  void _showJobInSidePanelOrJobScreen(DeployJob job) {
-    if (!mounted) return;
-    if (!_sidePanelFits(HomescreenSidePanelSelection.jobWidths)) {
-      unawaited(_pushJobScreen(job));
-      return;
-    }
-    _sidePanel.showJob(job);
-  }
-
-  /// A job's log or a run fits in the side panel beside the list.
-  bool _sidePanelFits(BoxConstraints widths) =>
+  /// An open run fits beside the list.
+  bool get _runPanelFits =>
       !EWidthClass.of(context).isCompact &&
       _homescreenLayout(
         _rowColumns(_listEntries),
         availableWidth: context.size!.width,
         detailOpen: true,
-        sidePanelWidths: widths,
+        sidePanelWidths: RunSidePanelSelection.runWidths,
       ).showsSidePanel;
-
-  Future<void> _pushJobScreen(DeployJob job) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) =>
-            JobScreen(trigger: widget.trigger, initialJob: job),
-      ),
-    );
-    await _afterJobScreenClosed();
-  }
-
-  void _closeInlineJob() {
-    _sidePanel.closeJob();
-    unawaited(_afterJobScreenClosed());
-  }
 
   void _showRunInSidePanelOrRunScreen(LocalRunControls controls) {
     if (!mounted) return;
-    if (!_sidePanelFits(HomescreenSidePanelSelection.runWidths)) {
+    if (!_runPanelFits) {
       unawaited(
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -276,7 +252,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       );
       return;
     }
-    _sidePanel.showRun(controls, ongoingDeploy: _activeDeploy.ongoing);
+    _runPanel.showRun(controls);
   }
 
   void _selectRunInPane(LocalRunKey runKey) {
@@ -285,10 +261,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     _showRunInSidePanelOrRunScreen(registry.controlsFor(runKey));
   }
 
-  Future<void> _showOngoingJobScreen() async {
+  Future<void> _showOngoingDeploy() async {
     final job = _activeDeploy.ongoing;
     if (job == null) return;
-    await _deployFlow.showJobScreen(
+    await _deployFlow.showOngoingDeploy(
       context,
       job,
       afterJobScreenClosed: _afterJobScreenClosed,
@@ -460,7 +436,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       contentMaxWidth: double.infinity,
       appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
-        title: widget.trigger.title,
+        title: 'Actions',
         actions: [
           if (_catalog.hasProjects && !compact)
             WorkbenchHeaderActions(actions: _listActions),
@@ -537,11 +513,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     final HomescreenLayout layout = _homescreenLayout(
       _rowColumns(entries),
       availableWidth: availableWidth,
-      sidePanelWidths: _sidePanel.widths(
-        hasQueuePanelContent: _activeDeploy.hasQueuePanelContent,
-      ),
-      detailOpen: _sidePanel.detailOpen,
+      sidePanelWidths: _runPanel.widths,
+      detailOpen: _runPanel.detailOpen,
     );
+    final LocalRunControls? shownRun = _runPanel.shownRun;
     final list = SizedBox(
       width: layout.listContentWidth,
       child: WorkbenchRowLayoutScope(
@@ -561,16 +536,12 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
                 )
               : list,
         ),
-        if (layout.showsSidePanel)
-          HomescreenSidePanel(
+        if (shownRun != null && layout.showsSidePanel)
+          RunSidePanel(
             width: layout.sidePanelWidth,
-            selection: _sidePanel,
-            activeDeploy: _activeDeploy,
-            trigger: widget.trigger,
+            shownRun: shownRun,
+            selection: _runPanel,
             localRunRegistry: widget.localRunRegistry,
-            onShowJob: _showJobInSidePanelOrJobScreen,
-            onCloseJob: _closeInlineJob,
-            onOpenOngoingDeploy: () => unawaited(_showOngoingJobScreen()),
             onRunSelected: _selectRunInPane,
           ),
         const Spacer(),
@@ -707,7 +678,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       onDeploy: (platform) => unawaited(_deploy(project, platform)),
       onRun: (device) => unawaited(_run(project, device)),
       onStopRun: (device) => unawaited(_stopRun(project, device)),
-      onOpenOngoingDeploy: () => unawaited(_showOngoingJobScreen()),
+      onOpenOngoingDeploy: () => unawaited(_showOngoingDeploy()),
     );
   }
 }

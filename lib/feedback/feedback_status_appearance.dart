@@ -1,6 +1,7 @@
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
+
+import 'received_feedback.dart';
 
 extension FeedbackStatusAppearance on FeedbackStatus {
   String get label => switch (this) {

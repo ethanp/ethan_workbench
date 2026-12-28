@@ -10,6 +10,7 @@ import 'feedback_result_panel.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
+import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
 
 /// One piece of feedback in full, with its screenshot and what became of it.

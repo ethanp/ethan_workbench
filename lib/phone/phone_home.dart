@@ -4,10 +4,8 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../deploy/deploy_history_screen.dart';
-import '../deploy/deploy_queue_screen.dart';
 import '../deploy/deploy_trigger.dart';
-import '../projects/active_deploy_watch.dart';
+import '../deploy/deploys_screen.dart';
 import '../backups/backups_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
@@ -29,13 +27,9 @@ class _PhoneHomeState() extends State<PhoneHome> {
   late final PhoneSession _session = widget.session ?? PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
-  int _failuresInLatestBatch = 0;
+  ETabBadge? _deploysBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
-
-  /// Live deploy queue, shared by the Queue tab and its tab-bar count. Exists
-  /// only while signed in.
-  ActiveDeployWatch? _activeDeploy;
 
   @override
   void initState() {
@@ -45,7 +39,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
 
   @override
   void dispose() {
-    unawaited(_activeDeploy?.dispose());
     _session.close();
     super.dispose();
   }
@@ -53,29 +46,19 @@ class _PhoneHomeState() extends State<PhoneHome> {
   Future<void> _restorePhoneSession() async {
     await _session.restore();
     if (!mounted) return;
-    if (_session.isSignedIn) _startWatchingDeployQueue();
     setState(() => _loading = false);
   }
 
-  void _startWatchingDeployQueue() {
-    _activeDeploy = ActiveDeployWatch(
-      trigger: _deployTrigger,
-      onActiveDeployChanged: () {
-        if (mounted) setState(() {});
-      },
-    )..start();
-  }
-
   void _resetTabsAfterSignIn() {
-    _startWatchingDeployQueue();
     setState(() => _tabIndex = 0);
   }
 
   void _resetTabsAfterSessionEnded() {
-    unawaited(_activeDeploy?.dispose());
-    _activeDeploy = null;
     if (!mounted) return;
-    setState(() => _tabIndex = 0);
+    setState(() {
+      _tabIndex = 0;
+      _deploysBadge = null;
+    });
   }
 
   DeployTrigger get _deployTrigger =>
@@ -102,11 +85,9 @@ class _PhoneHomeState() extends State<PhoneHome> {
             trigger: trigger,
             localRunRegistry: _session.localRunRegistry,
           ),
-          DeployQueueScreen(trigger: trigger, activeDeploy: _activeDeploy!),
-          DeployHistoryScreen(
+          DeploysScreen(
             trigger: trigger,
-            onLatestBatchFailuresChanged: (failures) =>
-                setState(() => _failuresInLatestBatch = failures),
+            onTabBadgeChanged: (badge) => setState(() => _deploysBadge = badge),
           ),
           FeedbackScreen(
             service: widget.feedbackService,
@@ -125,22 +106,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
         selectedIndex: _tabIndex,
         onSelected: (index) => setState(() => _tabIndex = index),
         tabs: [
-          const ETab(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
+          const ETab(icon: Icons.bolt_rounded, label: 'Actions'),
           ETab(
-            icon: Icons.layers_rounded,
-            label: 'Queue',
-            badge: ETabBadge(
-              count: _activeDeploy!.jobsInQueue,
-              meaning: ETabBadgeMeaning.inProgress,
-            ),
-          ),
-          ETab(
-            icon: Icons.history_rounded,
-            label: 'History',
-            badge: ETabBadge(
-              count: _failuresInLatestBatch,
-              meaning: ETabBadgeMeaning.needsAttention,
-            ),
+            icon: Icons.rocket_launch_rounded,
+            label: 'Deploys',
+            badge: _deploysBadge,
           ),
           ETab(
             icon: Icons.inbox_rounded,

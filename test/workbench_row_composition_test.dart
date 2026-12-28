@@ -2,8 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/projects/homescreen_layout.dart';
-import 'package:workbench/projects/homescreen_side_panel_selection.dart';
-import 'package:workbench/deploy/deploy_queue_panel.dart';
+import 'package:workbench/projects/run_side_panel_selection.dart';
 import 'package:workbench/projects/project_list_entry.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/projects/workbench_row_columns.dart';
@@ -65,30 +64,33 @@ void main() {
     expect(at(lastWidth).rows.widthOf(WorkbenchColumn.source), greaterThan(0));
   });
 
-  test('a queue uses only leftover width at either side of its threshold', () {
-    final fullList = at(2000).listWidth;
-    const queue = DeployQueuePanel.queueOnlyWidth;
-    for (final width in [
-      fullList - 1,
-      fullList + queue - 1,
-      fullList + queue,
-      fullList + queue + 100,
-    ]) {
-      final idle = at(width);
-      final queued = at(width, panelMinimum: queue);
-      expect(queued.rows, idle.rows);
-      expect(queued.listWidth, idle.listWidth);
-      expect(
-        queued.sidePanelWidth,
-        width >= fullList + queue ? width - fullList : 0.0,
-      );
-    }
-  });
+  test(
+    'a folded run uses only leftover width at either side of its threshold',
+    () {
+      final fullList = at(2000).listWidth;
+      const strip = RunSidePanelSelection.foldedWidth;
+      for (final width in [
+        fullList - 1,
+        fullList + strip - 1,
+        fullList + strip,
+        fullList + strip + 100,
+      ]) {
+        final idle = at(width);
+        final folded = at(width, panelMinimum: strip);
+        expect(folded.rows, idle.rows);
+        expect(folded.listWidth, idle.listWidth);
+        expect(
+          folded.sidePanelWidth,
+          width - idle.listWidth >= strip ? width - idle.listWidth : 0.0,
+        );
+      }
+    },
+  );
 
   test(
     'details can recompose a full-detail list and require their minimum width',
     () {
-      final detail = HomescreenSidePanelSelection.jobWidths.minWidth;
+      final detail = RunSidePanelSelection.runWidths.minWidth;
       final narrowestFull = columns
           .layouts(TextScaler.noScaling)
           .lastWhere((rows) => rows.details == WorkbenchRowDetails.all);

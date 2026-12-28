@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../projects/active_deploy_watch.dart';
 import 'deploy.dart';
 import 'deploy_batch.dart';
 import 'deploy_batch_detail.dart';
@@ -13,6 +14,7 @@ import 'deploy_batch_list.dart';
 import 'deploy_errors.dart';
 import 'deploy_failure.dart';
 import 'deploy_job.dart';
+import 'deploy_queue_section.dart';
 import 'deploy_run_record.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
@@ -20,24 +22,30 @@ import 'loaded_deploy_history.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 
-/// Did the last deploys succeed? The latest batch in full, then earlier ones
-/// in a line each. A wide window lists the batches beside the selected one.
-class const DeployHistoryScreen({
+/// What is deploying, and did the last deploys succeed? The deploy queue while
+/// there is one, then the latest batch in full, then earlier ones in a line
+/// each. A wide window has the queue and the batches on the left, and the
+/// selected batch or a deploy's log on the right.
+class const DeploysScreen({
   super.key,
   required final DeployTrigger trigger,
 
-  /// Called when the number of failed deploys in the latest batch changes, for
-  /// the count on the History tab.
-  final ValueChanged<int>? onLatestBatchFailuresChanged,
+  /// Called when the count on the Deploys tab changes: failed deploys in the
+  /// latest batch, or with none, the deploys ongoing and waiting.
+  final ValueChanged<ETabBadge>? onTabBadgeChanged,
 }) extends StatefulWidget {
   @override
-  State<DeployHistoryScreen> createState() => _DeployHistoryScreenState();
+  State<DeploysScreen> createState() => DeploysScreenState();
 }
 
-class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
+class DeploysScreenState() extends State<DeploysScreen> {
   LoadedDeployHistory _history = LoadedDeployHistory.none;
   List<DeployBatch> _batches = const [];
-  int _latestBatchFailures = 0;
+  ETabBadge _tabBadge = const ETabBadge(
+    count: 0,
+    meaning: ETabBadgeMeaning.inProgress,
+  );
+  late final ActiveDeployWatch _activeDeploy;
 
   /// Null follows the latest batch.
   String? _selectedBatchId;
@@ -59,6 +67,14 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   @override
   void initState() {
     super.initState();
+    _activeDeploy = ActiveDeployWatch(
+      trigger: widget.trigger,
+      onActiveDeployChanged: () {
+        if (!mounted) return;
+        setState(() {});
+        _reportTabBadge();
+      },
+    )..start();
     final jobUpdates = widget.trigger.jobUpdates;
     if (jobUpdates != null) {
       _jobUpdatesSubscription = jobUpdates.listen((_) {
@@ -75,6 +91,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
 
   @override
   void dispose() {
+    unawaited(_activeDeploy.dispose());
     _historyPoll?.cancel();
     unawaited(_jobUpdatesSubscription?.cancel());
     super.dispose();
@@ -100,7 +117,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
         _loading = false;
         _loadError = null;
       });
-      _reportLatestBatchFailures();
+      _reportTabBadge();
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       if (error.isUnauthorized) {
@@ -156,11 +173,20 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     }
   }
 
-  void _reportLatestBatchFailures() {
+  void _reportTabBadge() {
     final int failures = _batches.firstOrNull?.failedRuns.length ?? 0;
-    if (failures == _latestBatchFailures) return;
-    _latestBatchFailures = failures;
-    widget.onLatestBatchFailuresChanged?.call(failures);
+    final tabBadge = failures > 0
+        ? ETabBadge(count: failures, meaning: ETabBadgeMeaning.needsAttention)
+        : ETabBadge(
+            count: _activeDeploy.jobsInQueue,
+            meaning: ETabBadgeMeaning.inProgress,
+          );
+    if (tabBadge.count == _tabBadge.count &&
+        tabBadge.meaning == _tabBadge.meaning) {
+      return;
+    }
+    _tabBadge = tabBadge;
+    widget.onTabBadgeChanged?.call(tabBadge);
   }
 
   Future<Map<String, Uint8List>> _loadIconsByProjectId() async {
@@ -176,20 +202,33 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     }
   }
 
-  Future<void> _showRunDeployPanel(DeployRunRecord run) async {
+  /// Shows the ongoing deploy's log: beside the queue in a wide window, else
+  /// on its own screen. Closing it leaves the batch it belongs to.
+  void showOngoingDeploy(DeployJob job) {
+    setState(() => _selectedBatchId = null);
+    _showJobLog(job);
+  }
+
+  void _showJobLog(DeployJob job) {
+    if (ESplitPanes.showsBothPanes(context)) {
+      setState(() => _selectedRunJob = job);
+      return;
+    }
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) =>
+              JobScreen(trigger: widget.trigger, initialJob: job),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showRunLog(DeployRunRecord run) async {
     try {
       final job = await widget.trigger.fetchJob(run.runId);
       if (!mounted) return;
-      if (!ESplitPanes.showsBothPanes(context)) {
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (context) =>
-                JobScreen(trigger: widget.trigger, initialJob: job),
-          ),
-        );
-        return;
-      }
-      setState(() => _selectedRunJob = job);
+      _showJobLog(job);
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       context.textSnackBar('Could not load deploy: ${error.message}');
@@ -249,48 +288,73 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
           : ELayout.feedContentMaxWidth,
       appBar: const EAppHeader(
         eyebrow: AppIdentity.displayName,
-        title: 'History',
+        title: 'Deploys',
       ),
       body: _body(),
     );
   }
 
   Widget _body() {
-    if (_loading && _history.runs.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+    if (_history.runs.isEmpty && !_activeDeploy.hasQueueContent) {
+      return _withoutPastDeploys();
     }
-    if (_loadError != null && _history.runs.isEmpty) {
+    if (ESplitPanes.showsBothPanes(context)) return _listBesideSelected();
+    return _queueThenBatches();
+  }
+
+  /// What stands in for the past deploys while there are none to show.
+  Widget _withoutPastDeploys() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loadError != null) {
       return ServerLoadFailureView(
-        screenName: 'Deploy history',
+        screenName: 'Deploys',
         error: _loadError!,
         onRetry: () => unawaited(_loadHistory()),
       );
     }
-    if (_history.runs.isEmpty) {
-      return _emptyMessage(
-        title: 'No deploys yet',
-        detail: 'Deploys appear here once one has started.',
-      );
-    }
-    if (ESplitPanes.showsBothPanes(context)) return _batchesBesideSelected();
-    return _latestThenEarlierBatches();
+    return _emptyMessage(
+      title: 'No past deploys',
+      detail: 'Finished deploys appear here.',
+    );
   }
 
-  Widget _latestThenEarlierBatches() {
+  /// Every batch but one that so far holds only the ongoing deploy, which the
+  /// queue already shows in full.
+  List<DeployBatch> get _batchesBelowQueue {
+    final String? ongoingJobId = _activeDeploy.ongoing?.jobId;
+    final DeployBatch? latest = _batches.firstOrNull;
+    if (ongoingJobId == null || latest == null) return _batches;
+    final bool onlyOngoing = latest.runs.every(
+      (run) => run.runId == ongoingJobId,
+    );
+    return onlyOngoing ? _batches.sublist(1) : _batches;
+  }
+
+  Widget _queue() => DeployQueueSection(
+    activeDeploy: _activeDeploy,
+    iconsByProjectId: _iconsByProjectId,
+    onOngoingSelected: showOngoingDeploy,
+  );
+
+  Widget _queueThenBatches() {
+    final List<DeployBatch> batches = _batchesBelowQueue;
     return _scrollLoadingOlder([
-      _batchDetail(
-        _batches.first,
-        onDeployAgainRequested: (run) => unawaited(_deployAgain(run)),
-      ),
-      ELayout.vSpace.xl,
-      DeployBatchList(
-        batches: _batches.sublist(1),
-        iconsByProjectId: _iconsByProjectId,
-        todayHeading: _batches.first.startedAt.isToday
-            ? 'Earlier today'
-            : 'Today',
-        onBatchSelected: (batch) => unawaited(_showBatchScreen(batch)),
-      ),
+      _queue(),
+      if (batches.isNotEmpty) ...[
+        _batchDetail(
+          batches.first,
+          onDeployAgainRequested: (run) => unawaited(_deployAgain(run)),
+        ),
+        ELayout.vSpace.xl,
+        DeployBatchList(
+          batches: batches.sublist(1),
+          iconsByProjectId: _iconsByProjectId,
+          todayHeading: batches.first.startedAt.isToday
+              ? 'Earlier today'
+              : 'Today',
+          onBatchSelected: (batch) => unawaited(_showBatchScreen(batch)),
+        ),
+      ],
     ]);
   }
 
@@ -311,7 +375,10 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
         return false;
       },
       child: EPullToRefresh(
-        onRefresh: () => _loadHistory(showSpinner: false),
+        onRefresh: () => Future.wait([
+          _activeDeploy.refresh(),
+          _loadHistory(showSpinner: false),
+        ]),
         child: EPageScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
@@ -340,11 +407,11 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     );
   }
 
-  Widget _batchesBesideSelected() {
-    final DeployBatch selectedBatch = _batches.firstWhere(
-      (batch) => batch.id == _selectedBatchId,
-      orElse: () => _batches.first,
-    );
+  Widget _listBesideSelected() {
+    final List<DeployBatch> batches = _batchesBelowQueue;
+    final DeployBatch? selectedBatch =
+        batches.where((batch) => batch.id == _selectedBatchId).firstOrNull ??
+        batches.firstOrNull;
     return ESplitPanes(
       kind: ESplitPanesKind.browse,
       sizedSide: ESplitPaneSide.left,
@@ -353,20 +420,26 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
         rightComfortWidth: 900,
       ),
       left: _scrollLoadingOlder([
+        _queue(),
         DeployBatchList(
-          batches: _batches,
+          batches: batches,
           iconsByProjectId: _iconsByProjectId,
-          selectedBatchId: selectedBatch.id,
+          selectedBatchId: selectedBatch?.id,
           onBatchSelected: (batch) => setState(() {
-            _selectedBatchId = batch == _batches.first ? null : batch.id;
+            _selectedBatchId = batch == batches.first ? null : batch.id;
             _selectedRunJob = null;
           }),
         ),
       ]),
-      right: _selectedRunJob == null
-          ? _selectedBatchPane(selectedBatch)
-          : _runLogPane(_selectedRunJob!),
+      right: _selectedPane(selectedBatch),
     );
+  }
+
+  Widget _selectedPane(DeployBatch? selectedBatch) {
+    final DeployJob? runJob = _selectedRunJob;
+    if (runJob != null) return _runLogPane(runJob);
+    if (selectedBatch == null) return _withoutPastDeploys();
+    return _selectedBatchPane(selectedBatch);
   }
 
   Widget _selectedBatchPane(DeployBatch batch) {
@@ -405,7 +478,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
     return DeployBatchDetail(
       batch: batch,
       iconsByProjectId: _iconsByProjectId,
-      onRunSelected: (run) => unawaited(_showRunDeployPanel(run)),
+      onRunSelected: (run) => unawaited(_showRunLog(run)),
       onDeployAgainRequested: onDeployAgainRequested,
       isDeployedAgainSince: _isDeployedAgainSince,
       startingAgainRunId: _startingAgainRunId,
@@ -413,7 +486,7 @@ class _DeployHistoryScreenState() extends State<DeployHistoryScreen> {
   }
 
   /// An earlier batch on its own page. Doing a deploy again returns to
-  /// History, where the new batch is on top.
+  /// the Deploys tab, where the new batch is on top.
   Future<void> _showBatchScreen(DeployBatch batch) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(

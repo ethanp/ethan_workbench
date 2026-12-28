@@ -4,9 +4,9 @@
 
 | Destination | Mac | iPhone |
 | --- | --- | --- |
-| Deploy: the project list | Yes, with the queue and run panel beside it | Yes, on its own |
-| Queue | In the side panel | Its own tab |
-| History, Feedback, Backups | Yes | Yes |
+| Actions: the project list | Yes, with the run panel beside it | Yes, on its own |
+| Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
+| Feedback, Backups | Yes | Yes |
 | Server | Yes | No |
 | Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
 | Power gauge | Yes | No |
@@ -16,8 +16,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Badge | Counts |
 | --- | --- |
-| Queue (iPhone) | Ongoing and waiting deploys |
-| History | Failed deploys in the latest batch |
+| Deploys | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
 | Feedback | Open questions, permission prompts and plans, plus open feedback |
 | Backups | Backup problems |
 
@@ -31,7 +30,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Deploy everything changed | One button | Queues each changed target in list order |
 | Manage the queue | Drag to reorder, remove a waiting deploy, cancel the ongoing one | The next waiting deploy starts |
 | Watch a deploy | Open its checklist and log | Time left comes from past runs |
-| Look back through History | Scroll | Older deploys load as the end nears, back to the first |
+| Look back through past deploys | Scroll | Older deploys load as the end nears, back to the first |
 | Retry | Install only, or in full | A failed iPhone install is retried once before it counts |
 
 ## Debug run

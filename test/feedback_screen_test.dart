@@ -4,15 +4,17 @@ import 'dart:io';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
-import 'package:workbench/feedback/remembered_sync_apps.dart';
 import 'package:workbench/feedback/question_picture.dart';
+import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/feedback/remembered_sync_apps.dart';
 import 'package:workbench/feedback/screenshot_thumbnail.dart';
 
 import 'support/feedback_service_sample.dart';
@@ -871,7 +873,7 @@ void main() {
           feedback: opened.feedback,
           outbox: opened.outbox,
           pickPictures: () async => [
-            for (final picture in ['history-iphone14promax', 'history-mac'])
+            for (final picture in ['deploys-iphone14promax', 'deploys-mac'])
               File('screenshots/$picture.png').readAsBytesSync(),
           ],
         ),

@@ -17,10 +17,10 @@ It is a personal tool on a trusted network. It does not manage users, teams or a
 
 You changed a shared package and several apps now differ from what is installed.
 
-1. On **Deploy**, each affected cell reads **Changed**. The header says how many, such as `Deploy 5 changed`. An app that has never been deployed is not in that count ([what counts as changed](RULES.md#is-an-app-changed)).
+1. On **Actions**, each affected cell reads **Changed**. The header says how many, such as `Deploy 5 changed`. An app that has never been deployed is not in that count ([what counts as changed](RULES.md#is-an-app-changed)).
 2. Press it. Deploys run one at a time and the rest wait in order ([deploy a changed fleet](WORKFLOWS.md#deploy-a-changed-fleet)).
 3. Leave. Closing the app does not stop the queue while the daemon owns it.
-4. Come back to **History**. It says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
+4. Come back to **Deploys**. It says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
 5. One reads **Install failed**, with the install's own error. Press **Install again**, which skips the build ([recover a failed deploy](WORKFLOWS.md#recover-a-failed-deploy)). An iPhone that is away from home is not a failure: it reads **Away**.
 6. The retry counts in the same batch if it starts within 10 minutes of the last deploy finishing. The verdict then drops to one failure.
 

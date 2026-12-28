@@ -88,7 +88,7 @@ class SyncedDeployLedger(
       await SyncLifecycle.start(syncContainer, followAppForeground: false);
     } catch (error, stackTrace) {
       _logger.warn(
-        'PowerSync connect failed; History still reads the local ledger',
+        'PowerSync connect failed; the Deploys tab still reads the local ledger',
         error,
         stackTrace,
       );

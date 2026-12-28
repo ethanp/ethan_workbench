@@ -4,7 +4,9 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback_reading.dart';
 import 'inbox_style.dart';
+import 'received_feedback.dart';
 
 /// A picture that goes with a question, and the option it stands for.
 class const QuestionPictureShown({

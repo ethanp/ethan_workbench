@@ -18,7 +18,7 @@ import 'deploy_trigger.dart';
 
 const _log = ELogger('DeployJobDetail');
 
-/// Live job status + build log. Full-screen ([JobScreen]) or Mac side rail.
+/// Live job status + build log. Full-screen ([JobScreen]) or a pane in a wide window.
 class const DeployJobDetail({
   super.key,
   required final DeployTrigger trigger,

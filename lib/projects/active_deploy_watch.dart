@@ -10,7 +10,7 @@ import '../phone/deploy_http_client.dart';
 
 const _log = ELogger('ActiveDeployWatch');
 
-/// Tracks the active deploy and FIFO wait queue for banner + queue panel.
+/// Tracks the active deploy and FIFO wait queue for the project rows and the Deploys tab.
 class ActiveDeployWatch({
   required final DeployTrigger trigger,
   required final void Function() onActiveDeployChanged,
@@ -36,7 +36,7 @@ class ActiveDeployWatch({
   /// The ongoing deploy plus those waiting behind it.
   int get jobsInQueue => (ongoing == null ? 0 : 1) + waiting.length;
 
-  bool get hasQueuePanelContent =>
+  bool get hasQueueContent =>
       ongoing != null || waiting.isNotEmpty || restartAfterQueue;
 
   /// Remaining wall time vs typical successful runs; null if no baseline yet.
@@ -228,7 +228,7 @@ class ActiveDeployWatch({
         await trigger.onUnauthorized?.call();
         return;
       }
-      // Transient errors: keep the last known banner / queue.
+      // Transient errors: keep the last known deploy / queue.
     } on TimeoutException catch (error, stackTrace) {
       _log.warn('status poll timed out', error, stackTrace);
     } catch (error, stackTrace) {

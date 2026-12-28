@@ -14,10 +14,10 @@ import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
-import 'package:workbench/deploy/deploy_queue_panel.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
 import 'package:workbench/deploy/job_screen.dart';
+import 'package:workbench/projects/run_side_panel.dart';
 import 'package:workbench/projects/projects_screen.dart';
 import 'package:workbench/projects/source_changes_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
@@ -138,97 +138,57 @@ void main() {
     expect(find.byType(LocalRunScreen), findsOneWidget);
   });
 
-  testWidgets(
-    'queue appearing and clearing preserves list and cell rectangles',
-    (tester) async {
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      final deploy = _LiveDeploy(_runningIosJob('books'))..activeJob = null;
-      addTearDown(deploy.dispose);
-      final registry = _StubLocalRunRegistry([]);
-      addTearDown(registry.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: ETheme.material3Dark,
-          home: ProjectsScreen(
-            monitorsMacPower: false,
-            trigger: _trigger([
-              _iosProject('books'),
-              _macosProject('weather'),
-            ], liveDeploy: deploy),
-            localRunRegistry: registry,
-          ),
-        ),
-      );
-      await tester.pump();
-      List<Rect> listGeometry() => [
-        tester.getRect(find.byType(WorkbenchProjectList)),
-        for (final box in tester.renderObjectList<RenderBox>(
-          find.descendant(
-            of: find.byType(ProjectWorkbenchRow),
-            matching: find.byType(WorkbenchRowCell),
-          ),
-        ))
-          box.localToGlobal(Offset.zero) & box.size,
-      ];
-      for (final width in [1600.0, 700.0, 520.0]) {
-        await tester.binding.setSurfaceSize(Size(width, 1000));
-        await tester.pump();
-        final before = listGeometry();
-        expect(find.byType(DeployQueuePanel), findsNothing);
-        deploy.job = _runningIosJob('books');
-        deploy.activeJob = deploy.job;
-        deploy.updates.add(deploy.job);
-        await tester.pump();
-        await tester.pump();
-        expect(
-          find.byType(DeployQueuePanel),
-          width == 1600 ? findsOneWidget : findsNothing,
-        );
-        expect(listGeometry(), before);
-        deploy.succeed();
-        await tester.pump();
-        await tester.pump();
-        expect(find.byType(DeployQueuePanel), findsNothing);
-        expect(listGeometry(), before);
-      }
-    },
-  );
-
-  testWidgets('run and deploy stay visible in the shared side panel', (
+  testWidgets('a deploy starting and ending moves nothing and opens no panel', (
     tester,
   ) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    final registry = _StubLocalRunRegistry([
-      _runningControls(
-        projectId: 'books',
-        projectName: 'books',
-        device: FlutterRunDevice.macos,
-      ),
-    ]);
+    final deploy = _LiveDeploy(_runningIosJob('books'))..activeJob = null;
+    addTearDown(deploy.dispose);
+    final registry = _StubLocalRunRegistry([]);
     addTearDown(registry.dispose);
-
     await tester.pumpWidget(
       MaterialApp(
+        theme: ETheme.material3Dark,
         home: ProjectsScreen(
           monitorsMacPower: false,
           trigger: _trigger([
-            _macosProject('books'),
-          ], activeJob: _runningIosJob('workouts')),
+            _iosProject('books'),
+            _macosProject('weather'),
+          ], liveDeploy: deploy),
           localRunRegistry: registry,
         ),
       ),
     );
     await tester.pump();
-
-    expect(find.byType(LocalRunDetail), findsOneWidget);
-    expect(_runTile('books'), findsOneWidget);
-    expect(find.byType(DeployQueuePanel), findsOneWidget);
-    expect(find.text('workouts'), findsOneWidget);
+    List<Rect> listGeometry() => [
+      tester.getRect(find.byType(WorkbenchProjectList)),
+      for (final box in tester.renderObjectList<RenderBox>(
+        find.descendant(
+          of: find.byType(ProjectWorkbenchRow),
+          matching: find.byType(WorkbenchRowCell),
+        ),
+      ))
+        box.localToGlobal(Offset.zero) & box.size,
+    ];
+    for (final width in [1600.0, 700.0, 520.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 1000));
+      await tester.pump();
+      final before = listGeometry();
+      deploy.job = _runningIosJob('books');
+      deploy.activeJob = deploy.job;
+      deploy.updates.add(deploy.job);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byType(RunSidePanel), findsNothing);
+      expect(listGeometry(), before);
+      deploy.succeed();
+      await tester.pump();
+      await tester.pump();
+      expect(listGeometry(), before);
+    }
   });
 
-  testWidgets('folding and unfolding shared sections restores their content', (
+  testWidgets('folding and unfolding the run keeps the list in place', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
@@ -258,19 +218,9 @@ void main() {
     await tester.tap(find.byTooltip('Fold Run'));
     await tester.pump();
     expect(find.byType(LocalRunDetail), findsNothing);
-    expect(
-      tester.getSize(find.byType(DeployQueuePanel)).width,
-      DeployQueuePanel.queueOnlyWidth,
-    );
-    await tester.tap(find.byTooltip('Fold Queue'));
-    await tester.pump();
-    expect(find.byType(DeployQueuePanel), findsNothing);
     await tester.tap(find.byTooltip('Unfold Run'));
     await tester.pump();
     expect(find.byType(LocalRunDetail), findsOneWidget);
-    await tester.tap(find.byTooltip('Unfold Queue'));
-    await tester.pump();
-    expect(find.byType(DeployQueuePanel), findsOneWidget);
     expect(tester.getRect(find.byType(WorkbenchProjectList)), list);
   });
 
@@ -323,88 +273,65 @@ void main() {
     expect(find.byType(LocalRunScreen), findsNothing);
   });
 
-  testWidgets('starting the simulator closes a finished deploy pane', (
+  testWidgets('an ongoing deploy opens in the Deploys tab on the Mac', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    final liveDeploy = _LiveDeploy(_runningIosJob('books'));
-    addTearDown(liveDeploy.dispose);
-    final registry = _StubLocalRunRegistry([
-      _idleControls(
-        projectId: 'books',
-        projectName: 'books',
-        device: FlutterRunDevice.meSim,
-      ),
-    ]);
-    addTearDown(registry.dispose);
-
+    final shownDeploys = <DeployJob>[];
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
           monitorsMacPower: false,
-          trigger: _trigger([_iosProject('books')], liveDeploy: liveDeploy),
-          localRunRegistry: registry,
+          trigger: _trigger([
+            _iosProject('books'),
+          ], activeJob: _runningIosJob('books')),
+          showInDeploysTab: shownDeploys.add,
         ),
       ),
     );
     await tester.pump();
-
     await tester.tap(find.byTooltip('Deploy to iPhone · Running'));
     await tester.pump();
-    expect(find.byType(DeployJobDetail), findsOneWidget);
-
-    liveDeploy.succeed();
-    await tester.pump();
-    expect(find.byType(DeployJobDetail), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Run on Simulator'));
-    await tester.pump();
-
+    expect(shownDeploys.single.jobId, 'job-books');
     expect(find.byType(DeployJobDetail), findsNothing);
-    expect(find.byType(DeployQueuePanel), findsNothing);
-    expect(find.byType(LocalRunDetail), findsOneWidget);
-    expect(find.byType(LocalRunScreen), findsNothing);
   });
 
-  testWidgets('starting the simulator keeps an in-progress deploy pane', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(1600, 900));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    final liveDeploy = _LiveDeploy(_runningIosJob('books'));
-    addTearDown(liveDeploy.dispose);
-    final registry = _StubLocalRunRegistry([
-      _idleControls(
-        projectId: 'books',
-        projectName: 'books',
-        device: FlutterRunDevice.meSim,
-      ),
-    ]);
-    addTearDown(registry.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: ProjectsScreen(
-          monitorsMacPower: false,
-          trigger: _trigger([_iosProject('books')], liveDeploy: liveDeploy),
-          localRunRegistry: registry,
-        ),
-      ),
+  for (final isMac in [true, false]) {
+    testWidgets(
+      isMac
+          ? 'a deploy started on the Mac leaves the list on screen'
+          : 'a deploy started on the phone opens its log',
+      (tester) async {
+        await tester.binding.setSurfaceSize(
+          isMac ? const Size(1600, 900) : const Size(430, 932),
+        );
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final shownDeploys = <DeployJob>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ProjectsScreen(
+              monitorsMacPower: false,
+              trigger: _trigger([
+                _iosProject('books'),
+              ], startedJob: _runningIosJob('books')),
+              showInDeploysTab: isMac ? shownDeploys.add : null,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip(RegExp('^Deploy to iPhone')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(shownDeploys, isEmpty);
+        expect(find.byType(JobScreen), isMac ? findsNothing : findsOneWidget);
+        if (isMac) {
+          expect(find.byTooltip('Deploy to iPhone · Running'), findsOne);
+        }
+        await tester.pumpWidget(const SizedBox());
+      },
     );
-    await tester.pump();
-
-    await tester.tap(find.byTooltip('Deploy to iPhone · Running'));
-    await tester.pump();
-
-    await tester.tap(find.byTooltip('Run on Simulator'));
-    await tester.pump();
-
-    expect(find.byType(DeployJobDetail), findsOneWidget);
-    expect(find.byType(LocalRunDetail), findsOneWidget);
-  });
+  }
 }
 
 Finder _runCellForProject(String projectId, {required bool running}) {
@@ -466,6 +393,7 @@ DeployTrigger _trigger(
   List<WorkbenchProject> projects, {
   DeployJob? activeJob,
   _LiveDeploy? liveDeploy,
+  DeployJob? startedJob,
 }) {
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
@@ -475,8 +403,9 @@ DeployTrigger _trigger(
           return projects;
         },
     startDeploy: ({required String projectId, required Deploy deploy}) async =>
-        throw UnimplementedError(),
+        startedJob ?? (throw UnimplementedError()),
     fetchJob: (jobId) async {
+      if (startedJob?.jobId == jobId) return startedJob!;
       final liveJob = liveDeploy?.job;
       if (liveJob != null && liveJob.jobId == jobId) return liveJob;
       if (activeJob?.jobId == jobId) return activeJob!;

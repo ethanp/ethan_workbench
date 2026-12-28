@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,14 +7,15 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
+import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
@@ -115,7 +115,21 @@ void main() {
       )
       .backgroundColor!;
 
-  testWidgets('tabs count queued deploys and failures', (tester) async {
+  testWidgets('the Deploys tab counts ongoing and waiting deploys', (
+    tester,
+  ) async {
+    await openPhoneHome(
+      tester,
+      ongoing: SampleFleetActivity.ongoingDeploy(),
+      queue: SampleFleetActivity.deployQueue(),
+    );
+    expect(badgeColor(tester, '2'), EColors.accent);
+    await closePhoneHome(tester);
+  });
+
+  testWidgets('failures come before the queue on the Deploys tab', (
+    tester,
+  ) async {
     await openPhoneHome(
       tester,
       ongoing: SampleFleetActivity.ongoingDeploy(),
@@ -123,23 +137,20 @@ void main() {
       history: [failedDeploy()],
     );
     expect(tester.takeException(), isNull);
-    expect(badgeColor(tester, '2'), EColors.accent);
     expect(badgeColor(tester, '1'), EColors.danger);
+    expect(inTabBar(find.byType(Badge)), findsOneWidget);
 
-    for (final (label, screenshotName) in [
-      ('History', 'phone-tabs-history'),
-      ('Queue', 'phone-tabs-queue'),
-    ]) {
-      await tester.tap(inTabBar(find.text(label)));
-      await tester.pump(const Duration(seconds: 1));
-      // Rows show clock times, so pictures are written with
-      // `--update-goldens` and never compared.
-      if (autoUpdateGoldenFiles) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/$screenshotName.png'),
-        );
-      }
+    await tester.tap(inTabBar(find.text('Deploys')));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Cancel deploy'), findsOneWidget);
+    expect(find.text('Install again'), findsOneWidget);
+    // Rows show clock times, so the picture is written with
+    // `--update-goldens` and never compared.
+    if (autoUpdateGoldenFiles) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/phone-tabs-deploys.png'),
+      );
     }
     await closePhoneHome(tester);
   });
@@ -192,7 +203,7 @@ void main() {
     tester,
   ) async {
     await openPhoneHome(tester);
-    expect(inTabBar(find.text('Queue')), findsOneWidget);
+    expect(inTabBar(find.text('Deploys')), findsOneWidget);
     expect(inTabBar(find.byType(Badge)), findsNothing);
     await closePhoneHome(tester);
   });

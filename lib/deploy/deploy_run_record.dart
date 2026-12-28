@@ -7,7 +7,7 @@ import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
 
-/// How a deploy ended, as History tells it. Unlike [DeployJobStatus] it sets
+/// How a deploy ended, as the Deploys tab tells it. Unlike [DeployJobStatus] it sets
 /// apart a deploy that found nothing changed and so installed nothing.
 enum DeployOutcome({final String? _label}) {
   ongoing(label: 'Deploying'),

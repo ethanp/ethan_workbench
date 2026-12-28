@@ -1,10 +1,10 @@
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
+import 'received_feedback.dart';
 
 /// What is being waited for on open feedback: how far its session has got, what
 /// it is doing now and when it last said so.

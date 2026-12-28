@@ -340,7 +340,10 @@ void main() {
 
       await settleFrames();
       await tester.tap(
-        find.descendant(of: find.byType(ETabBar), matching: find.text('Queue')),
+        find.descendant(
+          of: find.byType(ETabBar),
+          matching: find.text('Deploys'),
+        ),
       );
       await settleFrames();
       await tester.tap(find.text(job.projectName).first);
@@ -379,7 +382,7 @@ void main() {
         await settleFrames();
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/queue-mac-unreachable-$size.png'),
+          matchesGoldenFile('../screenshots/deploys-mac-unreachable-$size.png'),
         );
       }
 

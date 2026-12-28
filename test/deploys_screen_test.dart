@@ -8,17 +8,20 @@ import 'package:workbench/deploy/deploy_batch_apps.dart';
 import 'package:workbench/deploy/deploy_batch_list.dart';
 import 'package:workbench/deploy/deploy_checklist.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
-import 'package:workbench/deploy/deploy_history_screen.dart';
+import 'package:workbench/deploy/deploys_screen.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
 import 'package:workbench/deploy/job_screen.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
 import 'support/projects_screen_sample.dart';
 
-/// The History tab on the phone and on the Mac: no text may be cut off, a
-/// failed deploy can be done again from it, and earlier batches open.
+/// The Deploys tab on the phone and on the Mac: no text may be cut off, the
+/// queue can be managed, a failed deploy can be done again, and earlier
+/// batches open.
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
@@ -132,12 +135,14 @@ void main() {
     ];
   }
 
-  Future<List<Deploy>> openHistory(
+  Future<List<Deploy>> openDeploys(
     WidgetTester tester, {
     required EScreenFixture screen,
     required List<DeployRunRecord> history,
-    ValueChanged<int>? onLatestBatchFailuresChanged,
+    ValueChanged<ETabBadge>? onTabBadgeChanged,
     void Function(DateTime? startedBefore)? onHistoryPageRequested,
+    DeployJob? ongoing,
+    DeployQueue queue = const DeployQueue(),
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -150,25 +155,26 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        home: DeployHistoryScreen(
+        home: DeploysScreen(
           trigger: sampleDeployTrigger(
             projects,
             deployHistory: history,
             onHistoryPageRequested: onHistoryPageRequested,
-            activeJob: SampleFleetActivity.ongoingDeploy(),
+            activeJob: ongoing,
+            deployQueue: queue,
             startDeploy: ({required projectId, required deploy}) async {
               deploysStarted.add(deploy);
               return SampleFleetActivity.ongoingDeploy();
             },
           ),
-          onLatestBatchFailuresChanged: onLatestBatchFailuresChanged,
+          onTabBadgeChanged: onTabBadgeChanged,
         ),
       ),
     );
     await tester.pump();
     await tester.pump();
     await checkouts.precacheIcons(tester);
-    // The history screen polls on a timer; end it before the test ends.
+    // The screen polls on a timer; end it before the test ends.
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return deploysStarted;
   }
@@ -194,24 +200,25 @@ void main() {
   }
 
   testWidgets('the phone leads with the latest batch', (tester) async {
-    final failureCounts = <int>[];
-    await openHistory(
+    final badges = <ETabBadge>[];
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: fleetHistory(),
-      onLatestBatchFailuresChanged: failureCounts.add,
+      onTabBadgeChanged: badges.add,
     );
     expect(find.text('2 of 14 deploys failed'), findsOneWidget);
     expect(find.text('No physical iPhone connected'), findsOneWidget);
-    expect(failureCounts, [2]);
+    expect(badges.single.count, 2);
+    expect(badges.single.meaning, ETabBadgeMeaning.needsAttention);
     expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'history-iphone14promax');
+    await updateScreenshot(tester, 'deploys-iphone14promax');
   });
 
   testWidgets('a failed install is installed again, a failed build deployed', (
     tester,
   ) async {
-    final List<Deploy> deploysStarted = await openHistory(
+    final List<Deploy> deploysStarted = await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: fleetHistory(),
@@ -230,7 +237,7 @@ void main() {
   testWidgets('a build the iPhone never got is a success that says so', (
     tester,
   ) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: [
@@ -247,7 +254,7 @@ void main() {
     expect(find.text('Away'), findsOneWidget);
     expect(find.text('Install again'), findsNothing);
     expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'history-not-on-iphone');
+    await updateScreenshot(tester, 'deploys-not-on-iphone');
   });
 
   testWidgets('its job screen offers to install the build later', (
@@ -303,7 +310,7 @@ void main() {
   testWidgets('an earlier batch opens on its own page on the phone', (
     tester,
   ) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: fleetHistory(),
@@ -320,18 +327,18 @@ void main() {
     expect(find.text('Deployed again since'), findsOneWidget);
     expect(find.text('Install again'), findsNothing);
     expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'history-earlier-batch-iphone14promax');
+    await updateScreenshot(tester, 'deploys-earlier-batch-iphone14promax');
   });
 
   testWidgets('the Mac shows batches beside the selected one', (tester) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
       history: fleetHistory(),
     );
     expect(find.text('2 of 14 deploys failed'), findsOneWidget);
     expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'history-mac');
+    await updateScreenshot(tester, 'deploys-mac');
 
     await tester.tap(find.text('1 cancelled'));
     await tester.pump();
@@ -340,10 +347,16 @@ void main() {
   });
 
   testWidgets('a deploy log opens over the batch on the Mac', (tester) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
       history: [
+        deploy(
+          'books',
+          ios,
+          startedAgo: const Duration(minutes: 1),
+          took: const Duration(seconds: 20),
+        ),
         deploy(
           'finances',
           ios,
@@ -351,19 +364,20 @@ void main() {
           runId: SampleFleetActivity.ongoingDeploy().jobId,
         ),
       ],
+      ongoing: SampleFleetActivity.ongoingDeploy(),
     );
     await tester.tap(find.text('1:02'));
     await tester.pump();
     await tester.pump();
     expect(find.byType(DeployJobDetail), findsOneWidget);
-    expect(find.text('Deploy succeeded'), findsNothing);
+    expect(find.text('Both deploys succeeded'), findsNothing);
     await tester.tap(find.byTooltip('Close Deploy'));
     await tester.pump();
-    expect(find.text('Deploy succeeded'), findsOneWidget);
+    expect(find.text('Both deploys succeeded'), findsOneWidget);
   });
 
   testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 900, height: 700),
       history: fleetHistory(),
@@ -374,7 +388,7 @@ void main() {
   testWidgets('a list row shows app icons and counts what does not fit', (
     tester,
   ) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 900, height: 700),
       history: fleetHistory(),
@@ -394,7 +408,7 @@ void main() {
   testWidgets('apps that do not fit on a phone row are counted', (
     tester,
   ) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: [
@@ -434,7 +448,7 @@ void main() {
     testWidgets('scrolling on the $deviceName reaches the first deploy', (
       tester,
     ) async {
-      await openHistory(tester, screen: screen, history: dailyHistory(250));
+      await openDeploys(tester, screen: screen, history: dailyHistory(250));
       expect(find.text('first_app'), findsNothing);
       for (var drag = 0; drag < 60; drag++) {
         await tester.dragFrom(const Offset(150, 600), const Offset(0, -500));
@@ -454,7 +468,7 @@ void main() {
   testWidgets('one long batch loads on until the list has more to show', (
     tester,
   ) async {
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: [
@@ -472,7 +486,7 @@ void main() {
   ) async {
     var isFailing = true;
     var olderRequests = 0;
-    await openHistory(
+    await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
       history: dailyHistory(101),
@@ -496,14 +510,213 @@ void main() {
   });
 
   testWidgets('no failures, no count on the tab', (tester) async {
-    final failureCounts = <int>[];
-    await openHistory(
+    final badges = <ETabBadge>[];
+    await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: [deploy('books', ios, startedAgo: const Duration(minutes: 3))],
-      onLatestBatchFailuresChanged: failureCounts.add,
+      onTabBadgeChanged: badges.add,
     );
     expect(find.text('Deploy succeeded'), findsOneWidget);
-    expect(failureCounts, isEmpty);
+    expect(badges, isEmpty);
+  });
+
+  DeployJob queuedJob(String projectName, DeployPlatform platform) => DeployJob(
+    jobId: '$projectName-${platform.name}-waiting',
+    projectId: projectName,
+    projectName: projectName,
+    platform: platform,
+    force: projectName == 'a_project_with_a_very_long_name',
+    status: DeployJobStatus.waiting,
+    log: '',
+    createdAt: DateTime.now(),
+  );
+
+  DeployJob ongoingBuild() {
+    final DateTime startedAt = DateTime.now().subtract(
+      const Duration(seconds: 42),
+    );
+    return DeployJob(
+      jobId: 'weather-ongoing',
+      projectId: 'weather',
+      projectName: 'weather',
+      platform: ios,
+      force: false,
+      status: DeployJobStatus.running,
+      log: 'building\n',
+      createdAt: startedAt,
+      checklist: DeployChecklist.advanceToPhase(
+        Deploy.full(platform: ios).plannedChecklist(),
+        'building',
+        at: startedAt,
+      ),
+    );
+  }
+
+  /// The ongoing deploy is in the ledger too, on top of the fleet's batch.
+  List<DeployRunRecord> historyWithOngoing(DeployJob ongoing) => [
+    DeployRunRecord(
+      runId: ongoing.jobId,
+      projectId: ongoing.projectId,
+      projectName: ongoing.projectName,
+      platform: ongoing.platform,
+      force: false,
+      status: DeployJobStatus.running,
+      startedAt: ongoing.createdAt,
+    ),
+    ...fleetHistory().skip(14),
+  ];
+
+  for (final (deviceName, screen) in [
+    ('iphone14promax', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+    ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
+  ]) {
+    testWidgets('the queue leads the past deploys on $deviceName', (
+      tester,
+    ) async {
+      final badges = <ETabBadge>[];
+      final DeployJob ongoing = ongoingBuild();
+      await openDeploys(
+        tester,
+        screen: screen,
+        history: historyWithOngoing(ongoing),
+        ongoing: ongoing,
+        queue: DeployQueue(
+          waiting: [
+            queuedJob('finances', macos),
+            queuedJob('a_project_with_a_very_long_name', ios),
+          ],
+          restartAfterQueue: true,
+        ),
+        onTabBadgeChanged: badges.add,
+      );
+      expect(find.text('Cancel deploy'), findsOneWidget);
+      expect(find.byTooltip('Remove from queue'), findsNWidgets(2));
+      expect(find.byType(ReorderableDragStartListener), findsNWidgets(2));
+      expect(find.text('Restart after queue'), findsOneWidget);
+      // The queue shows it in full; its batch would only repeat it.
+      expect(find.text('Deploying weather'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Up next')).dy,
+        lessThan(tester.getTopLeft(find.byType(DeployBatchList)).dy),
+      );
+      expect(badges.last.count, 3);
+      expect(badges.last.meaning, ETabBadgeMeaning.inProgress);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'deploys-queue-$deviceName');
+
+      // The ongoing deploy's log: beside the queue when both fit.
+      await tester.tap(find.text('Step 3 of 5'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(DeployJobDetail), findsOneWidget);
+      final bool isPhone = deviceName == 'iphone14promax';
+      expect(find.byType(JobScreen), isPhone ? findsOneWidget : findsNothing);
+      expect(
+        find.text('Cancel deploy'),
+        isPhone ? findsNothing : findsOneWidget,
+      );
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'deploys-log-$deviceName');
+    });
+  }
+
+  testWidgets('a batch under way shows its results so far below the queue', (
+    tester,
+  ) async {
+    for (final screen in [
+      EScreenFixture.ethansIphone,
+      EScreenFixture.macWindow(width: 1440, height: 900),
+    ]) {
+      final badges = <ETabBadge>[];
+      final DeployJob ongoing = ongoingBuild();
+      await openDeploys(
+        tester,
+        screen: screen,
+        history: [historyWithOngoing(ongoing).first, ...fleetHistory()],
+        ongoing: ongoing,
+        onTabBadgeChanged: badges.add,
+      );
+      expect(find.text('2 failed, deploying weather'), findsOneWidget);
+      expect(badges.last.count, 2);
+      expect(badges.last.meaning, ETabBadgeMeaning.needsAttention);
+      expectNoTextCutOff(tester);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('a first deploy shows before any has finished', (tester) async {
+    for (final screen in [
+      EScreenFixture.ethansIphone,
+      EScreenFixture.macWindow(width: 1440, height: 900),
+    ]) {
+      await openDeploys(
+        tester,
+        screen: screen,
+        history: const [],
+        ongoing: ongoingBuild(),
+      );
+      expect(find.text('Cancel deploy'), findsOneWidget);
+      expectNoTextCutOff(tester);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('waiting deploys are dragged into order and removed', (
+    tester,
+  ) async {
+    EScreenFixture.macWindow(width: 1440, height: 900).apply(tester);
+    final calls = <String>[];
+    final DeployTrigger queued = sampleDeployTrigger(
+      const [],
+      deployQueue: DeployQueue(
+        waiting: [
+          queuedJob('finances', macos),
+          queuedJob('books', ios),
+          queuedJob('stocks', ios),
+        ],
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        home: DeploysScreen(
+          trigger: DeployTrigger(
+            sourceRepos: queued.sourceRepos,
+            listProjects: queued.listProjects,
+            evaluateSourceChanges: queued.evaluateSourceChanges,
+            startDeploy: queued.startDeploy,
+            fetchJob: queued.fetchJob,
+            fetchActiveJob: queued.fetchActiveJob,
+            listDeployHistory: queued.listDeployHistory,
+            fetchBackupReport: queued.fetchBackupReport,
+            fetchDeployQueue: queued.fetchDeployQueue,
+            cancelQueuedDeploy: (jobId) async => calls.add('remove $jobId'),
+            cancelOngoingDeploy: queued.cancelOngoingDeploy,
+            reorderQueuedDeploy: ({required jobId, required toIndex}) async =>
+                calls.add('move $jobId to $toIndex'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final Finder handles = find.byType(ReorderableDragStartListener);
+    final TestGesture drag = await tester.startGesture(
+      tester.getCenter(handles.first),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var step = 0; step < 10; step++) {
+      await drag.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await drag.up();
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(calls, ['move finances-macos-waiting to 2']);
+    await tester.tap(find.byTooltip('Remove from queue').first);
+    await tester.pump();
+    expect(calls.last, startsWith('remove '));
+    await tester.pumpWidget(const SizedBox());
   });
 }

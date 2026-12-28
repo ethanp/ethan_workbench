@@ -37,11 +37,9 @@ class const DeployBatchList({
           if (index == 0 ||
               !batch.startedAt.sameDayAs(batches[index - 1].startedAt))
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                _rowInset,
-                index == 0 ? 0 : ELayout.spaceMd,
-                _rowInset,
-                2,
+              padding: EdgeInsets.only(
+                top: index == 0 ? 0 : ELayout.spaceMd,
+                bottom: 2,
               ),
               child: Text(_dayHeading(batch.startedAt), style: EText.cardTitle),
             ),

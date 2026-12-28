@@ -6,9 +6,9 @@ Press a DEPLOY cell (on the phone, a cell under **Deploy**). There is no confirm
 
 | State of that app and platform | Result |
 | --- | --- |
-| Nothing deploying | Starts, and its log opens |
+| Nothing deploying | Starts. The phone opens its log. The Mac stays on the list, where the cell shows progress |
 | Another app deploying | Joins the end of the queue |
-| Already deploying | Opens the ongoing deploy |
+| Already deploying | Opens the ongoing deploy, on the Mac in the Deploys tab |
 | Already waiting | Refused: a deploy is already queued |
 | Current | Runs the change check, then ends as **No change** without installing |
 
@@ -21,31 +21,31 @@ A Mac deploy replaces the app in Applications. It does not quit or reopen a copy
 ## Deploy a changed fleet
 
 1. Press **Deploy N changed** (on the phone, **Deploy all N changed**). Each Changed target is requested in list order.
-2. The first one starts and its log opens. An open log moves on to the next deploy as each starts.
-3. Reorder or remove waiting deploys at any time. The ongoing one can only be cancelled.
+2. The first one starts. The phone opens its log; the Mac stays on the list.
+3. In **Deploys**, reorder or remove waiting deploys at any time. The ongoing one can only be cancelled.
 4. One failure does not stop the rest.
 
 Targets already deploying or waiting are passed over. If the Mac refuses a request for another reason, the remaining targets are not requested. Press the button again to pick up what is still Changed. Never-deployed targets are skipped, so deploy those once from their own cells.
 
 ## Cancel a deploy
 
-Cancelling stops the build and its child processes, and starts the next waiting deploy. The queue, the log and History all call it cancelled, and it does not count as a failure. The app keeps the Changed or Current status it had.
+Cancelling stops the build and its child processes, and starts the next waiting deploy. The log and the Deploys tab both call it cancelled, and it does not count as a failure. The app keeps the Changed or Current status it had.
 
 ## Recover a failed deploy
 
 | It failed at | Offered | Does |
 | --- | --- | --- |
-| Install | Retry, or **Install again** in History | Installs the build already on disk |
+| Install | Retry, or **Install again** in Deploys | Installs the build already on disk |
 | Install | Full retry | Starts over |
-| Anything earlier | Retry, or **Deploy again** in History | Starts over |
+| Anything earlier | Retry, or **Deploy again** in Deploys | Starts over |
 
 Use Full retry if you edited the source since the failure. Installing again installs the older build, and the app then still reads Changed.
 
 On the Mac, the new app is copied beside the installed one and swapped in only when the copy is complete. If the copy fails, the installed app is untouched.
 
-Once a newer deploy of that app and platform exists, History replaces the button with **Deployed again since**.
+Once a newer deploy of that app and platform exists, the Deploys tab replaces the button with **Deployed again since**.
 
-## Look back through History
+## Look back through past deploys
 
 Scroll down. Older deploys load by themselves until the first one recorded. If they cannot be loaded, the end of the list says so, and **Try again** is the only thing that asks again. New deploys keep appearing at the top meanwhile.
 

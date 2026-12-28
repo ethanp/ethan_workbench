@@ -2,9 +2,9 @@
 
 The apps, counts and dates shown are made up.
 
-## Deploy
+## Actions
 
-![Project list on the Mac with the queue and run panel](../../screenshots/projects.png)
+![Project list on the Mac with the run panel](../../screenshots/projects.png)
 
 Read across a row: what is installed, what is being debugged, what is uncommitted. Press a cell to act on that target.
 
@@ -13,7 +13,7 @@ Read across a row: what is installed, what is being debugged, what is uncommitte
 - `ethan_ui` has only source actions.
 - `monorepo` commits once for its three apps. Each has its own Diff.
 - `stocks` has a red Mac cell under DEBUG RUN: the app is up and threw an exception.
-- The panel follows the ongoing deploy above and the chosen debug run below. Each half folds.
+- The panel shows the chosen debug run, and folds. A deploying cell shows its time left; press it to open that deploy in the Deploys tab.
 
 <img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
@@ -37,21 +37,21 @@ When this iPhone gets no answer from the MacBook, an amber strip appears under t
 
 Deploy, Run and Source reach the MacBook directly, which works only on the home network. Feedback comes through the home server, so Claude's progress there can keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
 
-## Queue
+## Deploys
 
-<img src="../../screenshots/queue-iphone14promax.png" alt="Queue on iPhone" width="300">
+![Deploys on the Mac with a queue](../../screenshots/deploys-queue-mac.png)
 
-The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. **Restart after queue** appears once a daemon restart has been requested.
+The queue is on top while there is one, with past deploys below it. The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. The time beside **Up next** is for the whole queue. **Restart after queue** appears once a daemon restart has been requested.
 
-## History
+Press the ongoing deploy for its log. On the Mac it opens on the right.
 
-![History on the Mac](../../screenshots/history-mac.png)
+<img src="../../screenshots/deploys-queue-iphone14promax.png" alt="Deploys with a queue on iPhone" width="300"> <img src="../../screenshots/deploys-iphone14promax.png" alt="Deploys with nothing in the queue on iPhone" width="300">
 
-The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not.
+The phone has the same order on one page: queue, latest batch in full, then earlier ones.
 
-<img src="../../screenshots/history-iphone14promax.png" alt="History on iPhone" width="300">
+![Deploys on the Mac with nothing in the queue](../../screenshots/deploys-mac.png)
 
-The phone shows the latest batch in full with earlier ones below. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**.
+The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. A batch joins the list once it holds more than the ongoing deploy.
 
 Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
 

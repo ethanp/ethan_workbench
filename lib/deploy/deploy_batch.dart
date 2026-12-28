@@ -6,7 +6,7 @@ import 'deploy_platform.dart';
 import 'deploy_run_record.dart';
 
 /// Deploys that ran one after another, as when a whole fleet is queued at
-/// once. The History tab answers "did it succeed?" for a batch, not a run.
+/// once. The Deploys tab answers "did it succeed?" for a batch, not a run.
 class DeployBatch._({
   /// Newest first; never empty.
   required final List<DeployRunRecord> runs,

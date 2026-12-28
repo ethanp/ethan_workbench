@@ -1,0 +1,73 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:ethan_sync/ethan_sync.dart';
+
+import 'feedback_message.dart';
+import 'open_question.dart';
+import 'received_feedback.dart';
+
+/// What the feedback service gives Workbench: everything the apps sent, and what
+/// Claude Code sessions ask. Each call throws [FeedbackServiceUnreachable] or
+/// [FeedbackRefused].
+extension FeedbackReading on FeedbackService {
+  /// Everything ever received, resolved included, oldest first.
+  Future<List<ReceivedFeedback>> fetchReceived() async => [
+    for (final feedback in await _fetchList('/feedback?status=all', 'feedback'))
+      ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
+  ];
+
+  /// The PNG sent with it.
+  Future<Uint8List> fetchScreenshot(String feedbackId) =>
+      _fetchPng('/feedback/$feedbackId/screenshot');
+
+  /// The copy with the user's marks drawn on it.
+  Future<Uint8List> fetchMarkedScreenshot(String feedbackId) =>
+      _fetchPng('/feedback/$feedbackId/marked-screenshot');
+
+  /// The fix's `before` picture.
+  Future<Uint8List> fetchBeforeScreenshot(String feedbackId) =>
+      _fetchPng('/feedback/$feedbackId/before-screenshot');
+
+  /// The fix's `after` picture.
+  Future<Uint8List> fetchAfterScreenshot(String feedbackId) =>
+      _fetchPng('/feedback/$feedbackId/after-screenshot');
+
+  Future<Uint8List> fetchMessagePicture(
+    String feedbackId,
+    FeedbackMessagePicture picture,
+  ) => _fetchPng('/feedback/$feedbackId/pictures/${picture.file}');
+
+  Future<Uint8List> fetchQuestionPicture(
+    OpenQuestion question,
+    QuestionPicture picture,
+  ) => _fetchPng('/questions/${question.sessionId}/pictures/${picture.index}');
+
+  /// What Claude Code sessions are waiting to be told, in the order of
+  /// [OpenQuestion.byWorkHeldUp].
+  Future<List<OpenQuestion>> fetchOpenQuestions() async => [
+    for (final question in await _fetchList('/questions', 'questions'))
+      OpenQuestion.fromJson(question as Map<String, dynamic>),
+  ]..sort(OpenQuestion.byWorkHeldUp);
+
+  /// [answers] maps each prompt's question to what was chosen or typed. Refused
+  /// when the session no longer waits for it.
+  Future<void> answerQuestion(
+    OpenQuestion question,
+    Map<String, String> answers,
+  ) => request(
+    'POST',
+    '/questions/${question.sessionId}/answer',
+    body: jsonEncode({'id': question.id, 'answers': answers}),
+  );
+
+  Future<List<dynamic>> _fetchList(String path, String key) async {
+    final json = jsonDecode(
+      utf8.decode((await request('GET', path)).bodyBytes),
+    );
+    return (json as Map<String, dynamic>)[key] as List<dynamic>;
+  }
+
+  Future<Uint8List> _fetchPng(String path) async =>
+      (await request('GET', path)).bodyBytes;
+}

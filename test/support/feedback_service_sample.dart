@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workbench/feedback/received_feedback.dart';
 
 /// The nucbox's feedback service answering with [received], in its own JSON.
 FeedbackService sampleFeedbackService({
@@ -27,7 +28,7 @@ FeedbackService sampleFeedbackService({
         : request.url.path.endsWith('screenshot') ||
               request.url.path.contains('/pictures/')
         ? http.Response.bytes(
-            File('screenshots/history-iphone14promax.png').readAsBytesSync(),
+            File('screenshots/deploys-iphone14promax.png').readAsBytesSync(),
             200,
           )
         : http.Response.bytes(
@@ -116,7 +117,7 @@ http.Response _answerAboutQuestions(
   if (request.method == 'POST') onAnswerPosted?.call(request);
   if (request.url.path.contains('/pictures/')) {
     return http.Response.bytes(
-      File('screenshots/history-iphone14promax.png').readAsBytesSync(),
+      File('screenshots/deploys-iphone14promax.png').readAsBytesSync(),
       200,
     );
   }

@@ -97,7 +97,6 @@ class DeployServer({
 
   /// In-process deploy UI trigger (iOS + macOS).
   DeployTrigger get localDeployTrigger => DeployTrigger(
-    title: 'Deploy',
     sourceRepos: _sourceRepos,
     listProjects: listProjects,
     evaluateSourceChanges: evaluateSourceChanges,

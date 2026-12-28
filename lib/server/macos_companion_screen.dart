@@ -6,9 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../build/build_requester.dart';
 import '../app_identity.dart';
-import '../deploy/deploy_history_screen.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
+import '../deploy/deploys_screen.dart';
 import '../phone/deploy_http_client.dart';
 import '../backups/backups_screen.dart';
 import '../feedback/feedback_screen.dart';
@@ -47,10 +47,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   StreamSubscription<DeployJob>? _jobSubscription;
   bool _busy = false;
   int _tabIndex = 0;
-  int _failuresInLatestBatch = 0;
+  ETabBadge? _deploysBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
-  int _ledgerGeneration = 0;
+
+  /// Replaced once the ledger is attached, so the tab loads from it afresh.
+  var _deploysScreen = GlobalKey<DeploysScreenState>();
 
   late final _sourceRepos = CheckoutSourceRepos(
     flutterRoots: ServerConfig().flutterRoots,
@@ -146,7 +148,17 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     final inProcessServer = _inProcessServer;
     if (inProcessServer == null) return;
     _syncedDeployLedger = await SyncedDeployLedger.attachTo(inProcessServer);
-    if (mounted) setState(() => _ledgerGeneration++);
+    if (mounted) {
+      setState(() {
+        _deploysScreen = GlobalKey();
+        _deploysBadge = null;
+      });
+    }
+  }
+
+  void _showInDeploysTab(DeployJob job) {
+    setState(() => _tabIndex = 1);
+    _deploysScreen.currentState?.showOngoingDeploy(job);
   }
 
   void _showServerMessage(String message) {
@@ -223,12 +235,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           ProjectsScreen(
             trigger: _deployTrigger,
             localRunRegistry: _localRunRegistry,
+            showInDeploysTab: _showInDeploysTab,
           ),
-          DeployHistoryScreen(
-            key: ValueKey(_ledgerGeneration),
+          DeploysScreen(
+            key: _deploysScreen,
             trigger: _deployTrigger,
-            onLatestBatchFailuresChanged: (failures) =>
-                setState(() => _failuresInLatestBatch = failures),
+            onTabBadgeChanged: (badge) => setState(() => _deploysBadge = badge),
           ),
           FeedbackScreen(
             service: widget.feedbackService,
@@ -249,14 +261,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           selectedIndex: _tabIndex,
           onSelected: (index) => setState(() => _tabIndex = index),
           segments: [
-            const ESegment(icon: Icons.rocket_launch_rounded, label: 'Deploy'),
+            const ESegment(icon: Icons.bolt_rounded, label: 'Actions'),
             ESegment(
-              icon: Icons.history_rounded,
-              label: 'History',
-              badge: ETabBadge(
-                count: _failuresInLatestBatch,
-                meaning: ETabBadgeMeaning.needsAttention,
-              ),
+              icon: Icons.rocket_launch_rounded,
+              label: 'Deploys',
+              badge: _deploysBadge,
             ),
             ESegment(
               icon: Icons.inbox_rounded,

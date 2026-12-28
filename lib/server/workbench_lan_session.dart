@@ -53,7 +53,6 @@ class WorkbenchLanSession({
     _localRunRegistry.setOnUnauthorized(onUnauthorized);
 
     return DeployTrigger(
-      title: 'Deploy',
       preferredPlatforms: preferredPlatforms,
       showSignOut: showSignOut,
       sourceRepos: sourceRepos ?? _remoteSourceRepos,

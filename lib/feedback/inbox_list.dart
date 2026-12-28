@@ -1,7 +1,6 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
+import 'open_question.dart';
+import 'received_feedback.dart';
 
 /// One thing in the inbox: a session's question or a piece of feedback.
 class const InboxEntry({

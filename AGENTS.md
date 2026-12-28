@@ -37,10 +37,9 @@ app's standard size on both, and controls are dense: no 48pt minimum.
   the current text scale. Reserve room for deploy ages and statuses, source
   counts, and a live run's stop control before those values appear.
 - `HomescreenLayout` allocates the table at its chosen arrangement's natural
-  width. A queue on its own takes a compact width and only the height its
-  jobs need. Opening a job log or run can change the arrangement when a
-  full-detail list and detail panel fit together. Otherwise open the detail
-  as a route.
+  width. Opening a run can change the arrangement when a full-detail list
+  and the run fit together. Otherwise open the run as a route. Deploys never
+  open a panel here: the Deploys tab shows the queue, logs and results.
 - `WorkbenchRowLayout` supplies the geometry for the pinned headers, repo
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.
@@ -85,3 +84,15 @@ from old commits: do not decide from file contents.
 
 When you add a feature folder to a repo, add it to the domain it belongs to in
 that repo's `line_age.yaml`, or give it a new one.
+
+## Feedback service
+
+`feedback_service/` runs on the home server and on this Mac, not in the app. Its
+README covers both, and `node --test` there runs its tests.
+
+- Installing Workbench does not update it. After a change to the server's files,
+  run `infra/deploy.sh --up` from `Active/`; the container, its volume and the
+  backups are defined in `infra`. The scripts in `mac/` are live as saved.
+- The apps send feedback with the client in `ethan_sync`. The code that reads it
+  is in `lib/feedback`, so a field the service adds to its answers goes there.
+- This repo is public: keep addresses, passwords and home folder paths out of it.

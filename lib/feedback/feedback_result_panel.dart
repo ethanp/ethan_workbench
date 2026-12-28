@@ -3,8 +3,10 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback_reading.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
+import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
 
 /// What came of resolved feedback: what was done about it, and the fix

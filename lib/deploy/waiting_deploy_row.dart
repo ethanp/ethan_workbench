@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
 import '../ui/workbench_domain_appearance.dart';
+import 'deploy_checklist.dart';
 import 'deploy_job.dart';
 
 /// A deploy waiting in the queue: place in line, app, target, a handle to drag
@@ -19,6 +20,9 @@ class const WaitingDeployRow({
   /// Index in the surrounding reorderable list; the handle drags this item.
   required final int reorderIndex,
   required final Uint8List? iconPngBytes,
+
+  /// Typical run time; null with no past deploy to go by.
+  required final Duration? typicalDuration,
   required final VoidCallback onRemove,
 }) extends StatelessWidget {
   @override
@@ -77,7 +81,12 @@ class const WaitingDeployRow({
             Icon(job.platform.icon, color: job.platform.accent, size: 13),
             ELayout.hSpace.sm,
             Text(
-              job.force ? '${job.platform.label} · force' : job.platform.label,
+              [
+                job.platform.label,
+                if (job.force) 'force',
+                if (typicalDuration != null)
+                  '~${DeployChecklist.formatElapsed(typicalDuration!)}',
+              ].join(' · '),
               style: EText.caption,
             ),
           ],
