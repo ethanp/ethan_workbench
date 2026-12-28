@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unreadFollowUps, withExchange, withMessage } from './conversation.mjs';
-import { openReview } from './design_first.mjs';
+import { currentRound, openReview, openSession } from './feedback_status.mjs';
 
 /** Work cannot be handed over before the session has read what the user added. */
 export class UnreadFollowUp extends Error {
@@ -20,7 +20,9 @@ const picturesOnly = 'See the pictures.';
  * Feedback on disk, one folder each: `<id>/feedback.json`, plus
  * `<id>/screenshot.png` when one was sent and `<id>/marked_screenshot.png` when
  * the user marked it, `<id>/review_*` for the pictures of its reviews and
- * `<id>/message_*` for those of its conversation. A folder without feedback.json is a
+ * `<id>/message_*` for those of its conversation, and `<id>/result_<round>_*` for
+ * those of each round's fix. What feedback.json holds is described in
+ * feedback_status.mjs and conversation.mjs. A folder without feedback.json is a
  * save that never finished and does not count as feedback.
  */
 export class FeedbackStore {
@@ -37,7 +39,7 @@ export class FeedbackStore {
     await mkdir(join(this.root, feedback.id), { recursive: true });
     if (screenshot) await writeFile(this.#screenshotPath(feedback.id), screenshot);
     if (markedScreenshot) await writeFile(this.#markedScreenshotPath(feedback.id), markedScreenshot);
-    await this.#write(feedback);
+    await this.#write({ ...feedback, rounds: [{ sessions: [] }] });
   }
 
   /** Oldest first. */
@@ -62,13 +64,17 @@ export class FeedbackStore {
     return readOrNull(this.#markedScreenshotPath(id));
   }
 
-  /**
-   * A session takes it, now. `startedAt` stays when the first one did;
-   * `sessionStartedAt` moves, since that session may have been abandoned.
-   */
-  start(id) {
-    const now = new Date().toISOString();
-    return this.#update(id, ({ startedAt }) => ({ startedAt: startedAt ?? now, sessionStartedAt: now, progress: undefined }));
+  /** A session takes it, now, from any that had it. */
+  start(id, { claudeSession, isIsolated } = {}) {
+    const startedAt = new Date().toISOString();
+    return this.#updateRound(id, (feedback) => ({
+      sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated }],
+    }));
+  }
+
+  /** Its session is over, or cannot start, and had done nothing. */
+  neverBegan(id) {
+    return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'neverBegan') }));
   }
 
   /**
@@ -85,17 +91,16 @@ export class FeedbackStore {
       kept.push({ label, option, file });
     }
     const review = { id: reviewId, askedAt: new Date().toISOString(), question, context, options, pictures: kept };
-    return this.#update(id, (feedback) => {
+    return this.#updateRound(id, (feedback) => {
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
-      const { designReview } = feedback;
+      const { designReview } = currentRound(feedback);
       // Shown beside what was built, to compare them.
       const picked = designReview?.pictures.find(({ option }) => option && option === designReview.answer);
       return {
         ...(kind === 'design'
           ? { designReview: review, buildReview: undefined }
           : { buildReview: { ...review, pictures: [...(picked ? [{ label: 'The design you picked', file: picked.file }] : []), ...kept] } }),
-        sessionStartedAt: undefined,
-        progress: undefined,
+        sessions: sessionsEnded(feedback, 'handedOver'),
       };
     });
   }
@@ -126,7 +131,7 @@ export class FeedbackStore {
       const { conversation = [] } = feedback;
       if (question) return { conversation: withExchange(conversation, { question, answer: text }) };
       const isDue = from === 'user' || conversation.at(-1)?.from === 'user' || text.endsWith('?')
-        || !(feedback.resolvedAt || openReview(feedback));
+        || !(currentRound(feedback).result || openReview(feedback));
       return isDue ? { conversation: withMessage(conversation, { from, text }) } : {};
     });
   }
@@ -134,8 +139,8 @@ export class FeedbackStore {
   /**
    * Adds what the user has to say since, with `pictures` of
    * `{ bytes, markedBytes?, markup? }`. Repeating a `messageId` changes nothing.
-   * It answers an open review, and reopens resolved feedback, whose result then
-   * becomes part of the conversation.
+   * It answers an open review, and begins another round of resolved feedback,
+   * whose result then becomes part of the conversation.
    */
   async followUp(id, messageId, { at, text, pictures }) {
     const kept = [];
@@ -151,7 +156,7 @@ export class FeedbackStore {
       });
     }
     const message = { id: messageId, at, from: 'user', kind: 'followUp', text: text || picturesOnly, ...(kept.length ? { pictures: kept } : {}) };
-    return this.#update(id, async (feedback) => {
+    return this.#update(id, (feedback) => {
       const { conversation = [] } = feedback;
       if (conversation.some((said) => said.id === messageId)) return {};
       const review = openReview(feedback);
@@ -160,36 +165,21 @@ export class FeedbackStore {
         const asked = withMessage(conversation, { from: 'claude', text: question, at: askedAt, pictures: shown });
         return { ...reviewAnswered(feedback, message.text, at), conversation: withMessage(asked, message) };
       }
-      if (!feedback.resolvedAt) {
-        // It starts another round, so the stages begin again.
-        const { progress } = feedback;
+      const { result, designReview } = currentRound(feedback);
+      if (result) {
         return {
-          conversation: withMessage(conversation, message),
-          progress: progress && { ...progress, stage: 'reading' },
+          conversation: withMessage(withMessage(conversation, resultAsMessage(result)), message),
+          // A design that was picked still holds; it is changed, not drawn anew.
+          rounds: [...feedback.rounds, { sessions: [], designReview }],
         };
       }
-      const result = await this.#resultAsMessage(feedback);
+      const session = openSession(feedback);
       return {
-        conversation: withMessage(withMessage(conversation, result), message),
-        // The next fix has a result, a session and a review of its own.
-        ...Object.fromEntries(
-          ['resolvedAt', 'resolution', 'changeSummary', 'hasBeforeScreenshot', 'hasAfterScreenshot', 'startedAt', 'sessionStartedAt', 'progress', 'buildReview']
-            .map((field) => [field, undefined]),
-        ),
+        conversation: withMessage(conversation, message),
+        // The session has more to do, so its stages begin again.
+        ...(session?.progress ? withSession(feedback, { progress: { ...session.progress, stage: 'reading' } }) : {}),
       };
     });
-  }
-
-  /** The next resolve writes over the fix's pictures, so the message has copies. */
-  async #resultAsMessage({ id, resolvedAt, resolution, hasBeforeScreenshot, hasAfterScreenshot }) {
-    const messageId = randomUUID();
-    const pictures = [];
-    for (const moment of [hasBeforeScreenshot && 'before', hasAfterScreenshot && 'after'].filter(Boolean)) {
-      const file = `message_${messageId}_${pictures.length}`;
-      await copyFile(this.#fixScreenshotPath(id, moment), join(this.root, id, file));
-      pictures.push({ label: moment === 'before' ? 'Before' : 'After', file });
-    }
-    return { id: messageId, at: resolvedAt, from: 'claude', kind: 'result', text: resolution, ...(pictures.length ? { pictures } : {}) };
   }
 
   /** A session was told of these follow-ups. */
@@ -199,28 +189,33 @@ export class FeedbackStore {
     }));
   }
 
-  /** `file` is as a picture of a review or of the conversation names it. */
+  /** `file` is as a review, a result or a message of the conversation names it. */
   picture(id, file) {
     return readOrNull(join(this.root, id, file));
   }
 
-  /** What the session on it reports. What is left out stays as it was. */
+  /**
+   * What the session on it reports. What is left out stays as it was. Nothing
+   * changes when no session has it: one that handed it over or closed it still
+   * reports its own end.
+   */
   progress(id, { stage, step, note, hasStopped }) {
     return this.#update(id, (feedback) => {
-      // The session that asked for a review reports its own end after asking.
-      if (openReview(feedback)) return {};
-      const { progress } = feedback;
+      const session = openSession(feedback);
+      if (!session) return {};
+      const { progress } = session;
+      const updatedAt = new Date().toISOString();
       // What shipped is verified too. Only more fixing takes it back.
       const isVerifyingShipped = progress?.stage === 'shipping' && stage === 'checking';
-      return {
+      return withSession(feedback, {
         progress: {
           stage: isVerifyingShipped ? 'shipping' : stage ?? progress?.stage ?? 'reading',
           step,
           note: note ?? progress?.note,
-          ...(hasStopped ? { hasStopped } : {}),
-          updatedAt: new Date().toISOString(),
+          updatedAt,
         },
-      };
+        stoppedAt: hasStopped ? updatedAt : undefined,
+      });
     });
   }
 
@@ -230,27 +225,37 @@ export class FeedbackStore {
    * given, and keeps when it was first resolved.
    */
   async resolve(id, resolution, { changeSummary, before, after } = {}) {
-    if (!(await this.find(id))) return null;
-    if (unreadFollowUps(await this.find(id)).length > 0) throw new UnreadFollowUp();
-    if (before) await writeFile(this.#fixScreenshotPath(id, 'before'), before);
-    if (after) await writeFile(this.#fixScreenshotPath(id, 'after'), after);
-    return this.#update(id, (feedback) => {
+    const found = await this.find(id);
+    if (!found) return null;
+    if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
+    const kept = {};
+    for (const [moment, bytes] of Object.entries({ before, after })) {
+      if (!bytes) continue;
+      kept[moment] = `result_${found.rounds.length - 1}_${moment}`;
+      await writeFile(join(this.root, id, kept[moment]), bytes);
+    }
+    return this.#updateRound(id, (feedback) => {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
+      const { result } = currentRound(feedback);
       return {
-        resolvedAt: feedback.resolvedAt ?? new Date().toISOString(),
-        resolution,
-        // Left out, an earlier one goes: it may no longer say what was done.
-        changeSummary,
-        ...(before ? { hasBeforeScreenshot: true } : {}),
-        ...(after ? { hasAfterScreenshot: true } : {}),
+        sessions: sessionsEnded(feedback, 'resolved'),
+        // Left out, an earlier summary goes: it may no longer say what was done.
+        result: { ...result, at: result?.at ?? new Date().toISOString(), resolution, changeSummary, ...kept },
       };
     });
   }
 
   /** @param {'before' | 'after'} moment */
-  fixScreenshotOf(id, moment) {
-    return readOrNull(this.#fixScreenshotPath(id, moment));
+  async fixScreenshotOf(id, moment) {
+    const feedback = await this.find(id);
+    const file = feedback && currentRound(feedback).result?.[moment];
+    return file ? this.picture(id, file) : null;
+  }
+
+  /** `changesTo(feedback)` gives what changes in its current round. */
+  #updateRound(id, changesTo) {
+    return this.#update(id, (feedback) => withRound(feedback, changesTo(feedback)));
   }
 
   /**
@@ -277,10 +282,6 @@ export class FeedbackStore {
     return join(this.root, id, 'marked_screenshot.png');
   }
 
-  #fixScreenshotPath(id, moment) {
-    return join(this.root, id, `${moment}_screenshot.png`);
-  }
-
   async #write(feedback) {
     const path = join(this.root, feedback.id, 'feedback.json');
     // Renamed into place so a crash mid-write cannot leave half a file.
@@ -289,15 +290,37 @@ export class FeedbackStore {
   }
 }
 
-const reviewAnswered = (feedback, answer, answeredAt) => ({
-  [feedback.buildReview ? 'buildReview' : 'designReview']: { ...openReview(feedback), answer, answeredAt },
+const withRound = (feedback, changes) => ({ rounds: feedback.rounds.with(-1, { ...currentRound(feedback), ...changes }) });
+
+/** Changes to the latest session of the current round. */
+const withSession = (feedback, changes) => {
+  const { sessions } = currentRound(feedback);
+  return withRound(feedback, { sessions: sessions.with(-1, { ...sessions.at(-1), ...changes }) });
+};
+
+/** The current round's sessions once the one that has it, if any, is over. */
+const sessionsEnded = (feedback, end) => currentRound(feedback).sessions.map((session) => (
+  session.end ? session : { ...session, stoppedAt: undefined, endedAt: new Date().toISOString(), end }
+));
+
+const reviewAnswered = (feedback, answer, answeredAt) => withRound(feedback, {
+  [currentRound(feedback).buildReview ? 'buildReview' : 'designReview']: { ...openReview(feedback), answer, answeredAt },
 });
+
+function resultAsMessage({ at, resolution, before, after }) {
+  const pictures = [
+    ...(before ? [{ label: 'Before', file: before }] : []),
+    ...(after ? [{ label: 'After', file: after }] : []),
+  ];
+  return { at, from: 'claude', kind: 'result', text: resolution, ...(pictures.length ? { pictures } : {}) };
+}
 
 /** The open review as Claude asked it, with the pictures `answer` was about. */
 function exchangeOf(feedback, answer) {
   const { question, context, askedAt, pictures } = openReview(feedback);
+  const { designReview, buildReview } = currentRound(feedback);
   const picked = pictures.filter(({ option }) => option && option === answer);
-  const designs = new Set(feedback.buildReview ? feedback.designReview.pictures.map(({ file }) => file) : []);
+  const designs = new Set(buildReview ? designReview.pictures.map(({ file }) => file) : []);
   return {
     question: [context, question].filter(Boolean).join('\n\n'),
     askedAt,

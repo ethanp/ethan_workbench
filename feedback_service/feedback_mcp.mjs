@@ -2,10 +2,13 @@
 // Stdio MCP server for Claude Code: works through the feedback that apps sent to
 // server.mjs. Runs wherever Claude Code does.
 // Takes the settings listed in feedback_client.mjs.
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { unreadFollowUps } from './conversation.mjs';
-import { designCount, shipIt } from './design_first.mjs';
+import { designCount } from './design_first.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
+import { shipIt } from './feedback_status.mjs';
 import { runStdioMcpServer } from './stdio_mcp.mjs';
 
 const request = feedbackClient({
@@ -15,19 +18,27 @@ const request = feedbackClient({
 
 const textBlock = (text) => ({ type: 'text', text });
 
+const localTime = (time) => new Date(time).toLocaleString();
+
+function statusLine({ status, startedAt, blockedOn, resolvedAt, resolution }) {
+  switch (status) {
+    case 'waiting': return 'Waiting for a session';
+    case 'blocked': return `Waiting behind ${blockedOn.id}`;
+    case 'working': return `In progress since ${localTime(startedAt)}`;
+    case 'stopped': return 'Its session stopped without finishing it';
+    case 'review': return 'Waiting for the user to answer a review';
+    case 'resolved': return `Resolved ${localTime(resolvedAt)}: ${resolution}`;
+  }
+}
+
 function describe(feedback) {
   return [
     `${feedback.id}`,
-    `${feedback.app} on ${feedback.platform}, sent ${new Date(feedback.sentAt).toLocaleString()}` +
+    `${feedback.app} on ${feedback.platform}, sent ${localTime(feedback.sentAt)}` +
       (feedback.hasScreenshot ? ', with a screenshot' : ''),
     feedback.message || '(no message)',
-    ...(feedback.designFirstStep && !feedback.resolvedAt ? [`Design first, at the step: ${feedback.designFirstStep}`] : []),
-    ...(feedback.startedAt && !feedback.resolvedAt
-      ? [`In progress since ${new Date(feedback.startedAt).toLocaleString()}`]
-      : []),
-    ...(feedback.resolvedAt
-      ? [`Resolved ${new Date(feedback.resolvedAt).toLocaleString()}: ${feedback.resolution}`]
-      : []),
+    ...(feedback.designFirstStep && feedback.status !== 'resolved' ? [`Design first, at the step: ${feedback.designFirstStep}`] : []),
+    statusLine(feedback),
   ].join('\n');
 }
 
@@ -36,9 +47,17 @@ const nowDo = {
   pick: 'It waits for the user to pick a design. Nothing to do.',
   build: "Build what the user's last answer asks for, without committing or deploying, then call review_build.",
   review: 'It waits for the user to review what was built. Nothing to do.',
-  ship: 'The user approved the build, which sits uncommitted in the checkout. Ship it as it is, then resolve this. ' +
+  ship: 'The user approved the build. Ship it as it is, then resolve this. ' +
     'If the user has asked for a change since, make it and call review_build again instead.',
 };
+
+/** Rejects when the feedback's copy of the code holds work that has not shipped. */
+async function requireLanded(id) {
+  if (!process.env.FEEDBACK_COPY_COMMAND) return;
+  await promisify(execFile)(process.env.FEEDBACK_COPY_COMMAND, ['check', id]).catch((error) => {
+    throw new Error(error.stderr?.trim() || error.message);
+  });
+}
 
 const base64Of = async (file) => file && (await readFile(file)).toString('base64');
 
@@ -67,15 +86,15 @@ async function designFirstBlocks(feedback, imageBlock) {
 }
 
 /** What was said since it was sent, with the pictures the user added. */
-async function conversationBlocks({ conversation = [], resolvedAt }, imageBlock) {
+async function conversationBlocks({ conversation = [], status }, imageBlock) {
   if (conversation.length === 0) return [];
-  const wasReopened = !resolvedAt && conversation.some(({ kind }) => kind === 'result');
+  const wasReopened = status !== 'resolved' && conversation.some(({ kind }) => kind === 'result');
   const blocks = [textBlock(
     `WHAT WAS SAID SINCE, oldest first.${wasReopened ? ' It was resolved before, and the user reopened it with a follow-up: do what that asks.' : ''}`,
   )];
   for (const { from, kind, at, text, pictures = [] } of conversation) {
     const speaker = from === 'user' ? 'The user' : kind === 'result' ? 'Claude, resolving it' : 'Claude';
-    blocks.push(textBlock(`${speaker}, ${new Date(at).toLocaleString()}: ${text}`));
+    blocks.push(textBlock(`${speaker}, ${localTime(at)}: ${text}`));
     if (kind !== 'followUp') continue;
     for (const { label, file, markedFile, markup } of pictures) {
       blocks.push(textBlock(`${label} from the user${markup ? `, marked up in pixels of it: ${JSON.stringify(markup)}` : ''}`));
@@ -88,7 +107,7 @@ async function conversationBlocks({ conversation = [], resolvedAt }, imageBlock)
 
 const handedOver =
   'The user has it now, in Workbench. End your turn: when they answer, a new session goes on from there. ' +
-  'Leave the checkout as it is.';
+  'Leave the code as it is.';
 
 const idProperty = { type: 'string', description: 'Id from list_feedback.' };
 
@@ -101,8 +120,6 @@ runStdioMcpServer({
     'Call start_feedback when you begin on an item: it then reads as in progress, so the user and other ' +
     'sessions can see it is taken. ' +
     'The user can add a follow-up at any time, also to an item that was resolved, which reopens it. ' +
-    'An item marked DESIGN FIRST is built only after the user picks a design, and ships only after they approve the ' +
-    'build: get_feedback says which step it is at and what to do. ' +
     'Resolve an item only once its fix is made and checked, or the user says to drop it.',
   tools: [
     {
@@ -156,7 +173,7 @@ runStdioMcpServer({
           content.push(textBlock('The same image with the numbered marks drawn on it:'));
           content.push(await imageBlock('marked-screenshot'));
         }
-        if (feedback.designFirst && !feedback.resolvedAt) content.push(...(await designFirstBlocks(feedback, imageBlock)));
+        if (feedback.designFirst && feedback.status !== 'resolved') content.push(...(await designFirstBlocks(feedback, imageBlock)));
         content.push(...(await conversationBlocks(feedback, imageBlock)));
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);
         if (messageIds.length > 0) await request('POST', `${path}/read`, { messageIds });
@@ -286,7 +303,7 @@ runStdioMcpServer({
               'PNG file of what was wrong, when the fix shows on screen. Leave out if the screenshot ' +
               'sent with the feedback already shows it. Never capture an app the user forbids capturing.',
           },
-          isDropped: { type: 'boolean', description: 'True only when the user said to drop DESIGN FIRST feedback before it shipped.' },
+          isDropped: { type: 'boolean', description: 'True only when the user said to drop it instead of having it done.' },
           afterScreenshotPath: {
             type: 'string',
             description: 'PNG file of the same view once fixed, such as one taken while checking it. Shown beside the before.',
@@ -296,6 +313,7 @@ runStdioMcpServer({
         additionalProperties: false,
       },
       async run({ id, resolution, changeSummary, isDropped, beforeScreenshotPath, afterScreenshotPath }) {
+        if (!isDropped) await requireLanded(id);
         const path = `/feedback/${encodeURIComponent(id)}/resolve`;
         const body = {
           resolution,

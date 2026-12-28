@@ -51,21 +51,46 @@ session by itself.
 
 `start_sessions.mjs` checks the queue once and, for the oldest item nobody has
 begun, starts a background Claude Code session and marks the item started. Run it
-on a timer (cron, launchd) on the machine that holds your code. While one item is
-in progress it starts nothing, so two sessions never edit the same checkout; an
-item started over two hours ago no longer holds the others back.
+on a timer (cron, launchd) on the machine that holds your code. One session works
+at a time.
 
-`GET /feedback` marks each item blocked this way with `blockedOn`: the `id`
-of the item holding the queue, `isAwaitingReview` when it waits for your build
-review, and `aheadCount`, how many blocked items start first. An app can show it
-as blocked, in place of "in progress".
+The service decides what comes next (`GET /next`) and what each item's `status`
+is, so nothing else has to work it out:
+
+| `status` | Means |
+|---|---|
+| `waiting` | A session starts on it next |
+| `blocked` | Ready for a session, but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
+| `working` | A session is on it |
+| `review` | Waits for you to pick a design or approve a build |
+| `stopped` | Its session ended without resolving it, or three in a row never began. A follow-up starts a new one |
+| `resolved` | Done |
+
+On disk an item is a list of `rounds`, a new one each time it is reopened, each
+with the sessions that worked on it, its reviews and its result.
+
+### A copy of the code for each item
+
+Without more, sessions share one checkout, so a build that waits for your review
+holds up everything else: other work would mix with it. Set
+`FEEDBACK_COPY_COMMAND` to a program that gives each item its own copy, and it no
+longer does. It is called as
+
+- `make <id>`: make the copy, or find the one already there, and print its folder.
+  The session is told that folder.
+- `check <id>`: exit with an error, saying why, while the copy has work that is
+  not in the real checkout. `resolve_feedback` refuses until it passes, unless the
+  item is dropped.
+- `prune <id>...`: remove every copy but these.
 
 | Variable | Means |
 |---|---|
 | `FEEDBACK_URLS`, `FEEDBACK_PASSWORD` | As above |
 | `FEEDBACK_SESSION_DIR` | Folder the session works in |
 | `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The item's id is added |
+| `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
+| `FEEDBACK_COPY_COMMAND` | Optional program that gives each item its own copy of the code. Set it for the MCP server too |
 | `CLAUDE_BIN` | The `claude` command, signed in. Default `claude` |
 
 Run `claude` in that folder once first, to sign in and accept the folder; a
@@ -92,11 +117,12 @@ other answer goes to a session as the changes to make.
 Both reviews are listed at `GET /questions` under the feedback's own id, and are
 answered like any other question. They are kept on disk with the feedback, so no
 session has to wait for the answer. While a build waits for its review,
-`start_sessions.mjs` starts nothing else, because that work is still uncommitted
-in the session's folder.
+`start_sessions.mjs` starts nothing else, unless each item has its own copy of the
+code.
 
-The session's instructions say how each step is done; `get_feedback` says which
-one an item is at.
+`FEEDBACK_DESIGN_FIRST_PROMPT` says how each step is done; `get_feedback` says
+which one an item is at. Sessions for other feedback get neither those
+instructions nor the two review tools.
 
 ## Follow up
 

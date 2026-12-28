@@ -10,10 +10,14 @@ import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { createFeedbackServer } from './server.mjs';
-import { feedbackSessionSettings, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
+import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
 
-/** Its sessions are at work unless a test says otherwise. */
-const startNextSession = (options) => startNextSessionOf({ sessionOf: async () => ({ id: 'abc', state: 'working' }), ...options });
+/** Its sessions are at work unless a test says otherwise. `now` is the service's clock too. */
+const startNextSession = ({ now = Date.now(), ...options }) => {
+  clock = () => now;
+  return startNextSessionOf({ claudeSessionWith: async (id) => ({ id, state: 'working' }), now, ...options })
+    .finally(() => { clock = Date.now; });
+};
 
 const password = 'long shared password';
 const png = Buffer.concat([
@@ -23,10 +27,11 @@ const png = Buffer.concat([
 let root;
 let server;
 let baseUrl;
+let clock = Date.now;
 
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'app_feedback_'));
-  server = createFeedbackServer({ store: new FeedbackStore(root), password });
+  server = createFeedbackServer({ store: new FeedbackStore(root), password, now: () => clock() });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
@@ -121,6 +126,7 @@ test('started feedback stays open until resolved, and cannot be started after', 
 test('progress keeps the stage and note it is not told again, and never undoes a resolve', async () => {
   const id = randomUUID();
   await send(id);
+  await call('POST', `/feedback/${id}/start`);
   const report = (body) => call('POST', `/feedback/${id}/progress`, { body });
   await report({ stage: 'fixing', step: 'Editing a.dart', note: 'Found it' });
   await report({ step: 'Reading b.dart' });
@@ -128,7 +134,7 @@ test('progress keeps the stage and note it is not told again, and never undoes a
   assert.deepEqual([progress.stage, progress.step, progress.note], ['fixing', 'Reading b.dart', 'Found it']);
   assert.equal((await report({ stage: 'napping', step: 's' })).status, 400);
   await Promise.all([call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } }), report({ step: 'late' })]);
-  assert.ok((await (await call('GET', `/feedback/${id}`)).json()).resolvedAt);
+  assert.equal((await (await call('GET', `/feedback/${id}`)).json()).status, 'resolved');
 });
 
 test('a resolve says what was done, and keeps the pictures of the fix', async () => {
@@ -209,7 +215,7 @@ test('one session at a time, oldest first, and a failed start is tried again', a
   await send(older, { sentAt: '2026-12-24T18:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
   const sessions = [];
-  const startSession = async (feedback) => sessions.push(feedback.id);
+  const startSession = async (feedback) => { sessions.push(feedback.id); };
 
   const signedOut = async () => { throw new Error('Not logged in'); };
   await assert.rejects(startNextSession({ request, startSession: signedOut }), /Not logged in/);
@@ -270,8 +276,8 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   assert.equal(await step(), 'pick');
 
   // The session's own last report must not hide that it waits for the user.
-  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Stopped' } });
-  assert.equal((await listed())[0].progress, undefined);
+  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Stopped', hasStopped: true } });
+  assert.equal((await listed())[0].status, 'review');
   assert.equal((await call('POST', `/feedback/${id}/start`)).status, 409);
 
   const [pick] = await openQuestions();
@@ -290,6 +296,7 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   const blockedOn = async (held) => (await listed()).find((item) => item.id === held).blockedOn;
   assert.deepEqual(await blockedOn(id), { id: other, isAwaitingReview: false, aheadCount: 0 });
   assert.equal(await blockedOn(other), undefined);
+  assert.deepEqual((await listed()).map(({ status }) => status), ['blocked', 'working']);
   await call('POST', `/feedback/${other}/resolve`, { body: { resolution: 'done' } });
 
   assert.equal(await nextSession(), id);
@@ -560,6 +567,7 @@ test("a dialog's pictures can be read while it waits", async () => {
 test('a tool call of a feedback session is reported with its stage, step and note', async () => {
   const id = randomUUID();
   await send(id);
+  await call('POST', `/feedback/${id}/start`);
   const transcript = join(root, 'transcript.jsonl');
   await writeFile(transcript, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Found the cause.' }] } })}\n`);
   const reporter = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
@@ -579,6 +587,7 @@ test('a tool call of a feedback session is reported with its stage, step and not
 test('a session stays at shipping while it verifies what it shipped, until it fixes more', async () => {
   const id = randomUUID();
   await send(id);
+  await call('POST', `/feedback/${id}/start`);
   const stageAfter = async (tool_name, tool_input) => {
     const reporter = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
       env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password },
@@ -609,13 +618,14 @@ test('a session stays at shipping while it verifies what it shipped, until it fi
 test('a follow-up to work in progress starts the stages again', async () => {
   const id = randomUUID();
   await send(id);
+  await call('POST', `/feedback/${id}/start`);
   await call('POST', `/feedback/${id}/progress`, { body: { stage: 'shipping', step: 'Deploying' } });
   assert.equal((await followUp(id, 'Also the title')).status, 200);
   assert.equal((await (await call('GET', `/feedback/${id}`)).json()).progress.stage, 'reading');
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {
-  const settings = JSON.parse(feedbackSessionSettings('/hook.sh', 'item-1', {
+  const settings = JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'item-1' }, {
     autoMode: { allow: ['$defaults', 'Deploying is authorized.'] },
     hooks: {},
   }));
@@ -624,33 +634,101 @@ test("an owner's settings apply to a feedback session without displacing its pro
   assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, '"/hook.sh" item-1');
 });
 
+test('only a session for design-first feedback is told of design reviews and can ask for one', async () => {
+  const promptPath = join(root, 'prompt.md');
+  const designFirstPromptPath = join(root, 'design-first.md');
+  await writeFile(promptPath, 'Fix it.\n');
+  await writeFile(designFirstPromptPath, 'Draw designs.\n');
+  const told = (feedback) => sessionInstructions(feedback, { promptPath, designFirstPromptPath });
+  assert.equal(await told({ id: 'x' }), 'Fix it.\n\nFeedback id: x');
+  assert.equal(await told({ id: 'x', designFirst: true }), 'Fix it.\n\nDraw designs.\n\nFeedback id: x');
+
+  const permissions = (feedback) =>
+    JSON.parse(feedbackSessionSettings('/hook.sh', feedback, { permissions: { allow: ['Bash(git push)'], deny: ['WebFetch'] } })).permissions;
+  assert.deepEqual(permissions({ id: 'x' }), {
+    allow: ['Bash(git push)'], deny: ['WebFetch', 'mcp__feedback__review_designs', 'mcp__feedback__review_build'],
+  });
+  assert.deepEqual(permissions({ id: 'x', designFirst: true }).deny, ['WebFetch']);
+  assert.match(await sessionInstructions({ id: 'x' }, { promptPath, copyFolder: '/copies/x' }), /Your copy of the code: \/copies\/x\n\nFeedback id: x$/);
+});
+
 test('a session that never began gives its feedback back, or says it is stuck', async () => {
   const [stuck, waiting] = [randomUUID(), randomUUID()];
   await send(stuck, { sentAt: '2026-12-24T18:00:00Z' });
   await send(waiting, { sentAt: '2026-12-24T19:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
   const pass = (minutes, session) => startNextSession({
-    request, startSession: async () => {}, sessionOf: async () => session, now: Date.now() + minutes * 60_000,
+    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
   });
-  const progress = async () => (await listed()).find(({ id }) => id === stuck).progress;
+  const stands = async () => (await listed()).find(({ id }) => id === stuck);
   assert.equal(await pass(0), stuck);
   assert.equal(await pass(1), null);
   assert.equal(await pass(3, { id: 'abc', state: 'working' }), null);
-  assert.equal(await progress(), undefined);
+  assert.equal((await stands()).progress, undefined);
 
   assert.equal(await pass(3, { id: 'abc', state: 'blocked' }), null);
-  assert.equal((await progress()).step, stuckStep);
-  assert.match((await progress()).note, /claude attach abc/);
+  assert.equal((await stands()).progress.step, stuckStep);
+  assert.match((await stands()).progress.note, /claude attach abc/);
 
-  for (const over of [undefined, { id: 'abc', state: 'stopped' }]) {
-    assert.equal(await pass(4, over), stuck);
-    assert.equal(await progress(), undefined);
-  }
+  assert.equal(await pass(4, undefined), stuck);
+  assert.equal((await stands()).progress, undefined);
+  assert.equal(await pass(8, { id: 'abc', state: 'stopped' }), stuck);
+  // The third in a row to fail is the last: the next item gets its turn.
+  assert.equal(await pass(12, { id: 'abc', state: 'failed' }), waiting);
+  assert.equal((await stands()).status, 'stopped');
+  await call('POST', `/feedback/${waiting}/resolve`, { body: { resolution: 'done' } });
+  assert.equal(await pass(20), null);
+  await followUp(stuck, 'Try again', { sentAt: new Date(Date.now() + 60_000).toISOString() });
+  assert.equal(await pass(20), stuck);
+});
 
-  await call('POST', `/feedback/${stuck}/progress`, { body: { step: 'Reading main.dart' } });
-  assert.equal(await pass(5, undefined), null);
-  assert.equal(await pass(5, { id: 'abc', state: 'blocked' }), null);
-  assert.equal((await progress()).step, 'Reading main.dart');
+test('a session that was cut off reads as stopped, and as working again when it goes on', async () => {
+  const id = randomUUID();
+  await send(id);
+  const request = feedbackClient({ urls: baseUrl, password });
+  const pass = (minutes, session) => startNextSession({
+    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
+  });
+  const status = async () => (await listed())[0].status;
+  const report = () => call('POST', `/feedback/${id}/progress`, { body: { stage: 'fixing', step: 'Reading main.dart' } });
+  assert.equal(await status(), 'waiting');
+  await pass(0);
+  await report();
+  assert.equal(await pass(1, undefined), null);
+  assert.equal(await status(), 'working');
+  assert.equal(await pass(3, undefined), null);
+  assert.equal(await status(), 'stopped');
+  assert.equal((await listed())[0].progress.stage, 'fixing');
+  assert.equal(await pass(30, undefined), null);
+  await report();
+  assert.equal(await status(), 'working');
+});
+
+test('a build in a copy of its own waits for review without holding others up', async () => {
+  const [designed, other, third] = [randomUUID(), randomUUID(), randomUUID()];
+  await send(designed, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
+  await send(other, { sentAt: '2026-12-24T19:00:00Z' });
+  await send(third, { sentAt: '2026-12-24T20:00:00Z' });
+  const request = feedbackClient({ urls: baseUrl, password });
+  const next = (now) => startNextSession({ request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }), now });
+  const status = async (id) => (await listed()).find((item) => item.id === id).status;
+  const designs = await fiveDesigns();
+  assert.equal(await next(), designed);
+  await tool('review_designs', { id: designed, need: 'Why', designs });
+  await answerQuestion((await openQuestions())[0], 'One');
+  assert.equal(await next(), designed);
+  assert.equal(await status(other), 'blocked');
+  await tool('review_build', { id: designed, summary: 'Built', screenshots: [{ label: 'Mac', imagePath: designs[0].imagePath }] });
+  assert.equal(await status(designed), 'review');
+  assert.equal(await status(other), 'waiting');
+  assert.equal(await next(), other);
+  // Still one at a time, and what the user approved goes before what is new.
+  await answerQuestion((await openQuestions())[0], 'Ship it');
+  assert.equal(await next(), null);
+  await call('POST', `/feedback/${other}/progress`, { body: { step: 'Stopped', hasStopped: true } });
+  assert.equal(await next(), null);
+  assert.equal(await next(Date.now() + 5 * 60_000), designed);
+  assert.equal(await status(other), 'stopped');
 });
 
 test('only MCP servers the user approved are kept', async () => {
@@ -661,7 +739,7 @@ test('only MCP servers the user approved are kept', async () => {
   await mkdir(join(project, '.claude'));
   await writeFile(join(project, '.claude/settings.local.json'), JSON.stringify({ enabledMcpjsonServers: ['old'] }));
   assert.deepEqual(await unapprovedMcpServers(project, home), ['added']);
-  assert.deepEqual(JSON.parse(feedbackSessionSettings('/hook.sh', 'x', {}, ['added'])).disabledMcpjsonServers, ['added']);
+  assert.deepEqual(JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'x' }, {}, ['added'])).disabledMcpjsonServers, ['added']);
   await rm(project, { recursive: true });
   await rm(home, { recursive: true });
 });
@@ -688,6 +766,7 @@ function progressHook(id, event) {
 test('what the user types into the session is kept with the replies to it, and nothing the machine typed', async () => {
   const id = randomUUID();
   await send(id);
+  await call('POST', `/feedback/${id}/start`);
   const type = (prompt) => progressHook(id, { hook_event_name: 'UserPromptSubmit', prompt });
   const reply = (last_assistant_message) => progressHook(id, { hook_event_name: 'Stop', last_assistant_message });
   await type(`Handle one piece of feedback.\n\nFeedback id: ${id}`);
@@ -778,8 +857,16 @@ test('a follow-up on resolved feedback reopens it for a new session, and keeps t
 
   const started = [];
   const request = feedbackClient({ urls: baseUrl, password });
-  await startNextSession({ request, startSession: async (feedback) => started.push(feedback.id) });
+  await startNextSession({ request, startSession: async (feedback) => { started.push(feedback.id); } });
   assert.deepEqual(started, [id]);
+
+  // The next fix shows its own picture, and the earlier one stays in the conversation.
+  await call('POST', `/feedback/${id}/read`, { body: { messageIds: [(await conversationOf(id)).at(-1).id] } });
+  const second = Buffer.concat([png, Buffer.from('second')]);
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Moved again', afterScreenshotPngBase64: second.toString('base64') } });
+  const pictureAt = async (path) => Buffer.from(await (await call('GET', `/feedback/${id}/${path}`)).arrayBuffer());
+  assert.deepEqual(await pictureAt('after-screenshot'), second);
+  assert.deepEqual(await pictureAt(`pictures/${after.file}`), png);
 });
 
 test('a session that stopped unresolved is followed by a new one once the user writes', async () => {

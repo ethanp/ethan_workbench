@@ -8,7 +8,12 @@
 //   GET  /feedback/<uuid>/screenshot   PNG, cropped as the user cropped it
 //   GET  /feedback/<uuid>/marked-screenshot
 //                                      the same with the user's marks drawn on
-//   POST /feedback/<uuid>/start        work on it began
+//   GET  /next                         { feedback } the one a new session should
+//                                      take now, or null
+//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated? } a session
+//                                      took it: its id for Claude Code, and
+//                                      whether it has a copy of the code
+//   POST /feedback/<uuid>/never-began  that session ended before it did anything
 //   POST /feedback/<uuid>/progress     { stage?, step, note?, hasStopped? } what
 //                                      the session on it is doing
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
@@ -31,7 +36,10 @@
 //   POST /feedback/<uuid>/conversation { from: user | claude, text, question? }
 //                                      what was said in its session
 //   GET  /feedback/<uuid>/pictures/<file>
-//                                      one of its reviews or conversation
+//                                      one of its reviews, results or conversation
+//
+// What is served says where it stands in `status`: see feedback_status.mjs.
+//
 //   GET  /feedback/<uuid>/before-screenshot
 //   GET  /feedback/<uuid>/after-screenshot
 //   PUT  /questions/<session uuid>     a hook posts or keeps up a question;
@@ -49,7 +57,8 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { spokenQuestion, unreadFollowUps } from './conversation.mjs';
-import { designCount, designFirstStep, openReview, blockedOn, questionOfReview, shipIt } from './design_first.mjs';
+import { designCount, questionOfReview } from './design_first.mjs';
+import { currentRound, designFirstStep, openReview, queueOf, served, shipIt } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 
@@ -63,9 +72,9 @@ const maxFollowUpPictures = 6;
 const progressStages = ['reading', 'fixing', 'checking', 'shipping'];
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/progress|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
 
-const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?)$/;
+const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
 const followUpPath =
   /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/follow-ups\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -98,8 +107,8 @@ function decodePng(base64, field) {
   return png;
 }
 
-/** @param {{ store: FeedbackStore, password: string, questions?: QuestionBoard }} options */
-export function createFeedbackServer({ store, password, questions = new QuestionBoard() }) {
+/** @param {{ store: FeedbackStore, password: string, questions?: QuestionBoard, now?: () => number }} options */
+export function createFeedbackServer({ store, password, questions = new QuestionBoard(), now = Date.now }) {
   const expectedAuthorization = digestOf(`Bearer ${password}`);
 
   function requirePassword(request) {
@@ -186,17 +195,24 @@ export function createFeedbackServer({ store, password, questions = new Question
   async function list(query) {
     const status = query.get('status') ?? 'open';
     const app = query.get('app');
-    const feedback = await store.all();
-    // Of everything unresolved: another app's feedback can hold this one up.
-    const blocked = blockedOn(feedback.filter(({ resolvedAt }) => !resolvedAt), { now: Date.now() });
+    const all = await allServed();
     return {
-      feedback: feedback.filter(
+      feedback: all.filter(
         (item) =>
           (!app || item.app === app) &&
-          (status === 'all' || (status === 'resolved') === Boolean(item.resolvedAt)),
-      ).map((item) => ({ ...withStep(item), blockedOn: blocked.get(item.id) })),
+          (status === 'all' || (status === 'resolved') === (item.status === 'resolved')),
+      ),
     };
   }
+
+  /** Everything, since another app's feedback can hold an item up. */
+  async function allServed() {
+    const all = await store.all();
+    const { blockedOn } = queueOf(all, now());
+    return all.map((item) => served(item, { now: now(), blockedOn: blockedOn.get(item.id) }));
+  }
+
+  const servedWithId = async (id) => (await allServed()).find((item) => item.id === id);
 
   /** What a session shows the user, checked. */
   async function reviewIn(request) {
@@ -299,6 +315,10 @@ export function createFeedbackServer({ store, password, questions = new Question
     if (request.method === 'GET' && pathname === '/feedback') {
       return sendJson(response, 200, await list(searchParams));
     }
+    if (request.method === 'GET' && pathname === '/next') {
+      const { next } = queueOf(await store.all(), now());
+      return sendJson(response, 200, { feedback: next && served(next, { now: now() }) });
+    }
 
     const [, pictureSession, , picture] = pathname.match(questionPath) ?? [];
     if (request.method === 'GET' && picture !== undefined) {
@@ -327,7 +347,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /progress', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -344,23 +364,28 @@ export function createFeedbackServer({ store, password, questions = new Question
       response.writeHead(200, { 'Content-Type': 'image/png' }).end(screenshot);
       return;
     }
-    let feedback = await store.find(id);
+    const feedback = await store.find(id);
     if (!feedback) throw new RequestError(404, `No feedback ${id}`);
+    const isResolved = Boolean(currentRound(feedback).result);
     if (action === 'POST /start') {
-      if (feedback.resolvedAt) throw new RequestError(409, 'Already resolved');
+      const { claudeSession, isIsolated } = await readJson(request);
+      if (claudeSession !== undefined && typeof claudeSession !== 'string') throw new RequestError(400, 'claudeSession must be text');
+      if (isResolved) throw new RequestError(409, 'Already resolved');
       if (openReview(feedback)) throw new RequestError(409, 'It waits for the user to answer its review');
-      feedback = await store.start(id);
+      await store.start(id, { claudeSession, isIsolated: isIsolated === true });
+    } else if (action === 'POST /never-began') {
+      await store.neverBegan(id);
     } else if (action === 'POST /progress') {
       const { stage, step, note, hasStopped } = await readJson(request);
       if (typeof step !== 'string' || (stage !== undefined && !progressStages.includes(stage))) {
         throw new RequestError(400, 'Progress needs a step, and a known stage if it names one');
       }
       if (note !== undefined && typeof note !== 'string') throw new RequestError(400, 'note must be text');
-      feedback = await store.progress(id, { stage, step, note, hasStopped: hasStopped === true });
+      await store.progress(id, { stage, step, note, hasStopped: hasStopped === true });
     } else if (action === 'POST /read') {
       const { messageIds } = await readJson(request);
       if (!Array.isArray(messageIds)) throw new RequestError(400, 'messageIds must be a list');
-      feedback = await store.read(id, messageIds);
+      await store.read(id, messageIds);
     } else if (action === 'POST /conversation') {
       const { from, text, question } = await readJson(request);
       if (!['user', 'claude'].includes(from) || typeof text !== 'string' || !text.trim()) {
@@ -369,13 +394,13 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (question !== undefined && (typeof question !== 'string' || from !== 'user')) {
         throw new RequestError(400, 'question must be text that the user answered');
       }
-      feedback = await store.say(id, { from, text: text.trim().slice(0, maxMessageLength), question });
+      await store.say(id, { from, text: text.trim().slice(0, maxMessageLength), question });
     } else if (action === 'POST /review') {
       const { kind, ...review } = await reviewIn(request);
-      if (feedback.resolvedAt) throw new RequestError(409, 'Already resolved');
+      if (isResolved) throw new RequestError(409, 'Already resolved');
       if (!feedback.designFirst) throw new RequestError(409, 'The user did not ask to see designs first');
-      if (kind === 'build' && !feedback.designReview?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
-      feedback = await store.askReview(id, kind, review);
+      if (kind === 'build' && !currentRound(feedback).designReview?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
+      await store.askReview(id, kind, review);
     } else if (action === 'POST /resolve') {
       const { resolution, changeSummary, isDropped, beforeScreenshotPngBase64, afterScreenshotPngBase64 } = await readJson(request);
       if (typeof resolution !== 'string' || !resolution.trim()) {
@@ -384,16 +409,16 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (changeSummary !== undefined && (typeof changeSummary !== 'string' || !changeSummary.trim() || changeSummary.trim().length > maxChangeSummaryLength)) {
         throw new RequestError(400, `changeSummary must be one sentence of at most ${maxChangeSummaryLength} characters`);
       }
-      if (!feedback.resolvedAt && !isDropped && ![null, 'ship'].includes(designFirstStep(feedback))) {
+      if (!isResolved && !isDropped && ![null, 'ship'].includes(designFirstStep(feedback))) {
         throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
       }
-      feedback = await store.resolve(id, resolution.trim(), {
+      await store.resolve(id, resolution.trim(), {
         changeSummary: changeSummary?.trim(),
         before: decodePng(beforeScreenshotPngBase64, 'beforeScreenshotPngBase64'),
         after: decodePng(afterScreenshotPngBase64, 'afterScreenshotPngBase64'),
       });
     }
-    sendJson(response, 200, withStep(feedback));
+    sendJson(response, 200, await servedWithId(id));
   }
 
   return createServer(async (request, response) => {
@@ -408,12 +433,6 @@ export function createFeedbackServer({ store, password, questions = new Question
   });
 }
 
-/** What is read of design-first feedback says where it stands. */
-function withStep(feedback) {
-  const step = designFirstStep(feedback);
-  return step ? { ...feedback, designFirstStep: step } : feedback;
-}
-
 function sendJson(response, status, body) {
   response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(body));
 }
@@ -426,6 +445,7 @@ async function readJson(request) {
     if (byteCount > maxBodyBytes) throw new RequestError(413, 'Feedback is too large');
     chunks.push(chunk);
   }
+  if (byteCount === 0) return {};
   try {
     const body = JSON.parse(Buffer.concat(chunks).toString());
     if (body && typeof body === 'object') return body;
@@ -440,8 +460,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('Set FEEDBACK_PASSWORD');
     process.exit(1);
   }
+  const root = process.env.FEEDBACK_ROOT ?? '/data';
   createFeedbackServer({
-    store: new FeedbackStore(process.env.FEEDBACK_ROOT ?? '/data'),
+    store: new FeedbackStore(root),
     password,
   }).listen(port, () => console.log(`App feedback listening on port ${port}`));
 }
