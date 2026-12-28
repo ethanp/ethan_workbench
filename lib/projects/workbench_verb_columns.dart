@@ -17,11 +17,12 @@ import 'workbench_row_layout.dart';
 import 'workbench_row_run_column.dart';
 import 'workbench_row_source_column.dart';
 
-/// What a compact project list is for right now. It shows one at a time.
+/// What a compact project list is for right now. It shows one at a time,
+/// switched in the order of the table's [WorkbenchColumn]s.
 enum WorkbenchVerb({required final IconData icon}) {
+  source(icon: Icons.commit_rounded),
   deploy(icon: Icons.rocket_launch_rounded),
-  run(icon: Icons.play_arrow_rounded),
-  source(icon: Icons.commit_rounded);
+  run(icon: Icons.play_arrow_rounded);
 
   String get label => nameAsCapitalizedWords;
 }

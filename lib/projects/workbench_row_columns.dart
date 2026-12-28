@@ -91,21 +91,24 @@ class const WorkbenchRowColumns({
     TextScaler textScaler,
   ) {
     final Map<WorkbenchColumn, WorkbenchColumnWidths> measuredWidths = {
-      WorkbenchColumn.deploy: WorkbenchRowDeployColumn.measure(
-        platforms,
-        details: details,
-        textScaler: textScaler,
-      ),
-      if (_hasRunColumn)
-        WorkbenchColumn.run: WorkbenchRowRunColumn.measure(
-          platforms,
-          details: details,
-          textScaler: textScaler,
-        ),
-      WorkbenchColumn.source: WorkbenchRowSourceColumn.measure(
-        details: details,
-        textScaler: textScaler,
-      ),
+      for (final column in WorkbenchColumn.values)
+        if (column != WorkbenchColumn.run || _hasRunColumn)
+          column: switch (column) {
+            WorkbenchColumn.source => WorkbenchRowSourceColumn.measure(
+              details: details,
+              textScaler: textScaler,
+            ),
+            WorkbenchColumn.deploy => WorkbenchRowDeployColumn.measure(
+              platforms,
+              details: details,
+              textScaler: textScaler,
+            ),
+            WorkbenchColumn.run => WorkbenchRowRunColumn.measure(
+              platforms,
+              details: details,
+              textScaler: textScaler,
+            ),
+          },
     };
     return {
       for (final MapEntry(key: column, value: widths) in measuredWidths.entries)

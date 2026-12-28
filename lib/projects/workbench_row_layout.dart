@@ -11,9 +11,9 @@ import 'workbench_row_identity.dart';
 /// A column of the project list, in the order a row shows them. Each one
 /// stacks its cells, one target per line.
 enum WorkbenchColumn({final String? _label, final String? _narrowLabel}) {
+  source(),
   deploy(),
-  run(label: 'DEBUG RUN', narrowLabel: 'RUN'),
-  source();
+  run(label: 'DEBUG RUN', narrowLabel: 'RUN');
 
   /// Over the column in the list's header band.
   String get label => _label ?? name.toUpperCase();
@@ -31,17 +31,19 @@ enum WorkbenchRowComposition() {
   /// The name across the row; the columns side by side under it.
   card,
 
-  /// SOURCE follows DEPLOY in the first stack, with RUN alongside.
+  /// SOURCE on a line of its own, with DEPLOY and RUN side by side under it,
+  /// so a device's two cells still line up.
   tallCard;
 
-  List<List<WorkbenchColumn>> stacks(Iterable<WorkbenchColumn> columns) {
+  /// The lines of side-by-side columns, top to bottom.
+  List<List<WorkbenchColumn>> lines(Iterable<WorkbenchColumn> columns) {
     if (this == tallCard) {
       return [
-        columns.whereL((column) => column != WorkbenchColumn.run),
-        if (columns.contains(WorkbenchColumn.run)) [WorkbenchColumn.run],
+        [WorkbenchColumn.source],
+        columns.whereL((column) => column != WorkbenchColumn.source),
       ];
     }
-    return columns.mapL((column) => [column]);
+    return [columns.toList()];
   }
 }
 
@@ -84,7 +86,7 @@ class const WorkbenchRowLayout({
   required final Map<WorkbenchColumn, WorkbenchColumnWidths> columnWidths,
 }) {
   /// An app's icon is this many cells tall: most of the row's usual stack
-  /// of DEPLOY, RUN and SOURCE targets.
+  /// of SOURCE, DEPLOY and RUN targets.
   static const double appIconCells = 2.55;
 
   double get appIconSize => cellHeight * appIconCells;
@@ -135,25 +137,30 @@ class const WorkbenchRowLayout({
       appIconSize + WorkbenchRowIdentity.iconGap,
   };
 
-  List<List<WorkbenchColumn>> get _stacks =>
-      composition.stacks(columnWidths.keys);
+  List<List<WorkbenchColumn>> get _lines =>
+      composition.lines(columnWidths.keys);
 
-  double _stackWidth(List<WorkbenchColumn> stack) =>
-      stack.map(widthOf).reduce(math.max);
+  /// A tall card's SOURCE cells are as wide as the DEPLOY cells under them.
+  double _cellWidth(WorkbenchColumn column) {
+    if (composition != WorkbenchRowComposition.tallCard ||
+        column == WorkbenchColumn.run) {
+      return widthOf(column);
+    }
+    return math.max(
+      widthOf(WorkbenchColumn.source),
+      widthOf(WorkbenchColumn.deploy),
+    );
+  }
 
-  /// Cells fill their stack, so SOURCE lines are as wide as the DEPLOY
-  /// lines above them.
-  double _cellWidth(WorkbenchColumn column) =>
-      _stackWidth(_stacks.firstWhere((stack) => stack.contains(column)));
-
-  double get _stacksWidth =>
-      _stacks.map(_stackWidth).reduce((a, b) => a + columnGap + b);
+  double get _linesWidth => _lines
+      .map((line) => line.map(_cellWidth).reduce((a, b) => a + columnGap + b))
+      .reduce(math.max);
 
   /// A card's name line and its columns share the room beside the icon.
   double get contentWidth => switch (composition) {
-    WorkbenchRowComposition.table => identityWidth + columnGap + _stacksWidth,
+    WorkbenchRowComposition.table => identityWidth + columnGap + _linesWidth,
     WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
-      math.max(identityWidth, groupIndent + columnsIndent + _stacksWidth),
+      math.max(identityWidth, groupIndent + columnsIndent + _linesWidth),
   };
 
   /// [icon] is a square of [iconEdge] in the row's leading gutter,
@@ -262,24 +269,24 @@ class const WorkbenchRowLayout({
   }
 
   Widget _columns(Map<WorkbenchColumn, Widget> targets) {
-    return Row(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (index, stack) in _stacks.indexed) ...[
-          if (index > 0) SizedBox(width: columnGap),
-          SizedBox(
-            width: _stackWidth(stack),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (i, column)
-                    in stack.where(targets.containsKey).indexed) ...[
-                  if (i > 0) SizedBox(height: lineGap),
-                  SizedBox(width: _cellWidth(column), child: targets[column]),
-                ],
+        for (final (lineIndex, line)
+            in _lines
+                .where((line) => line.any(targets.containsKey))
+                .indexed) ...[
+          if (lineIndex > 0) SizedBox(height: lineGap),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final (index, column) in line.indexed) ...[
+                if (index > 0) SizedBox(width: columnGap),
+                SizedBox(width: _cellWidth(column), child: targets[column]),
               ],
-            ),
+            ],
           ),
         ],
       ],

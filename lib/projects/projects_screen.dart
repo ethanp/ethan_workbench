@@ -461,9 +461,8 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   Widget _oneVerbAtATime() {
     final List<WorkbenchVerb> verbs = [
-      WorkbenchVerb.deploy,
-      if (widget.localRunRegistry != null) WorkbenchVerb.run,
-      WorkbenchVerb.source,
+      for (final verb in WorkbenchVerb.values)
+        if (verb != WorkbenchVerb.run || widget.localRunRegistry != null) verb,
     ];
     final List<ProjectListEntry> entries = _verb == WorkbenchVerb.source
         ? _listEntries

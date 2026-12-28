@@ -181,7 +181,7 @@ void main() {
   });
 
   testWidgets(
-    'narrow rows keep the same labels and put SOURCE directly below DEPLOY',
+    'narrow rows keep the same labels and put SOURCE directly above DEPLOY',
     (tester) async {
       await pump(tester, grouped: false, width: 320);
       for (final project in [finances, workouts]) {
@@ -191,18 +191,25 @@ void main() {
         final source = target(id, 'Commit');
         expect(tester.getTopLeft(source).dx, tester.getTopLeft(deploy).dx);
         expect(
-          tester.getTopLeft(source).dy,
-          greaterThan(tester.getBottomLeft(deploy).dy),
-        );
-        expect(
-          tester.getTopLeft(source).dy,
-          lessThan(tester.getBottomLeft(target(id, 'Run on Simulator')).dy),
+          tester.getBottomLeft(source).dy,
+          lessThan(tester.getTopLeft(deploy).dy),
         );
         expect(tester.getCenter(run).dy, tester.getCenter(deploy).dy);
         expect(tester.widget<WorkbenchRowCell>(deploy).title, isNull);
       }
     },
   );
+
+  testWidgets('a wide row reads Source, Deploy, Debug run', (tester) async {
+    await pump(tester, grouped: false, width: 1400);
+    final id = finances.projectId;
+    final List<double> leftEdges = [
+      for (final action in ['Commit', 'Deploy to iPhone', 'Run on iPhone'])
+        tester.getTopLeft(target(id, action)).dx,
+    ];
+    expect(leftEdges, orderedEquals([...leftEdges]..sort()));
+    expect(leftEdges.toSet(), hasLength(3));
+  });
 
   Future<void> pumpBackedUp(
     WidgetTester tester,

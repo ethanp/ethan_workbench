@@ -50,4 +50,4 @@
 ## Layout
 
 - **Change the arrangement before removing information.** A narrow list becomes cards before it loses words.
-- **Group actions by verb.** Deploy, debug run and source are columns, so the same target lines up down the list.
+- **Group actions by verb.** Source, deploy and debug run are columns, so the same target lines up down the list.

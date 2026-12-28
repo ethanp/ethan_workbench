@@ -16,8 +16,8 @@ import 'workbench_row_run_column.dart';
 import 'workbench_row_source_column.dart';
 import 'workbench_verb_columns.dart';
 
-/// One project in the project list: its name line, then its DEPLOY, RUN
-/// and SOURCE cells in the list's [WorkbenchRowLayout]. A project with no
+/// One project in the project list: its name line, then its SOURCE,
+/// DEPLOY and RUN cells in the list's [WorkbenchRowLayout]. A project with no
 /// platforms (a package) has no DEPLOY or RUN cells. The whole row is red
 /// while the project's backup is overdue.
 class const ProjectWorkbenchRow({

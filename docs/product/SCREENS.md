@@ -6,7 +6,7 @@ The apps, counts and dates shown are made up.
 
 ![Project list on the Mac with the run panel](../../screenshots/projects.png)
 
-Read across a row: what is installed, what is being debugged, what is uncommitted. Press a cell to act on that target.
+Read across a row: what is uncommitted, what is installed, what is being debugged. Press a cell to act on that target.
 
 - `books` was deployed 7 hours ago and is **Changed**. Pressing the cell deploys it.
 - `health` is red because its last backup is 5 days old. Its **Never** is unrelated.
@@ -17,7 +17,7 @@ Read across a row: what is installed, what is being debugged, what is uncommitte
 
 <img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
-The phone shows one thing at a time: **Deploy**, **Run** or **Source**, chosen at the top. Each column is one target, named once in the header. Under the switch are that view's actions for every app: deploy all changed, or **Commit all** and **Line age**.
+The phone shows one thing at a time: **Source**, **Deploy** or **Run**, chosen at the top. It opens on Deploy. Each column is one target, named once in the header. Under the switch are that view's actions for every app: deploy all changed, or **Commit all** and **Line age**.
 
 - **Deploy** and **Run** list only apps that can be installed. An amber cell means Changed.
 - **Source** lists every project. A repo shared by several apps commits and measures from its own row.

@@ -19,7 +19,7 @@ app's standard size on both, and controls are dense: no 48pt minimum.
 
 ### Compact: one verb at a time
 
-- `WorkbenchVerbBar` switches between Deploy, Run and Source and holds that
+- `WorkbenchVerbBar` switches between Source, Deploy and Run and holds that
   verb's list-wide actions: deploy every changed target; Commit all and the
   fleet's Line age.
 - `WorkbenchVerbColumns` owns the geometry: a column per target at the
@@ -44,11 +44,15 @@ app's standard size on both, and controls are dense: no 48pt minimum.
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.
 
+Columns and verbs read Source, Deploy, Debug run everywhere, in the order of
+`WorkbenchColumn` and `WorkbenchVerb`.
+
 Compose before reducing detail:
 
 1. In a table, put identity and targets side by side.
 2. In a card, put the name on its own line and the targets below.
-3. In a tall card, stack SOURCE directly below DEPLOY, with RUN beside both.
+3. In a tall card, give SOURCE its own line, with DEPLOY and RUN side by side
+   directly below it.
 4. When the full-detail arrangements exceed the available width, follow
    `WorkbenchRowDetail` for the whole list. Drop DEPLOY target names,
    SOURCE titles, the separate DEPLOY status word. Shorten iPhone and
