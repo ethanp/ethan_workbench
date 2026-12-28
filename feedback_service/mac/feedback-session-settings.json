@@ -1,4 +1,36 @@
 {
+  "promptCacheTtl": "5m",
+  "claudeMdExcludes": [
+    "**/Active/AGENTS.md",
+    "**/rules/leave-finished-work-uncommitted.md",
+    "**/rules/never-ask-to-deploy-to-phone.md",
+    "**/rules/open-active-workspace.md"
+  ],
+  "disableBundledSkills": true,
+  "skillOverrides": {
+    "name-the-choice-sweep": "off",
+    "clean-up-huge-class": "off",
+    "plugin-authoring": "off",
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:built-in-browser": "off",
+    "anthropic-skills:chrome-browser": "off",
+    "anthropic-skills:computer-use": "off",
+    "anthropic-skills:consolidate-memory": "off",
+    "anthropic-skills:deep-research": "off",
+    "anthropic-skills:docs": "off",
+    "anthropic-skills:docx": "off",
+    "anthropic-skills:explain-usage": "off",
+    "anthropic-skills:google-workspace": "off",
+    "anthropic-skills:import-memory": "off",
+    "anthropic-skills:iphone-widget-builder": "off",
+    "anthropic-skills:learn": "off",
+    "anthropic-skills:morning": "off",
+    "anthropic-skills:pdf": "off",
+    "anthropic-skills:pptx": "off",
+    "anthropic-skills:setup-claude": "off",
+    "anthropic-skills:skill-creator": "off",
+    "anthropic-skills:xlsx": "off"
+  },
   "permissions": {
     "allow": [
       "Bash(git add .)",

@@ -5,7 +5,10 @@
 // git worktree of every repo but agent-rules, laid out as under Active/ so that
 // paths between repos hold. Worktrees are detached: no branch is ever made.
 //
-//   feedback_copy.mjs make <id>            prints the copy's folder; keeps one there is
+// Feedback that one session handles together shares a copy. It is named after all
+// of them, `<8>_<8>.../`, and `.feedback_copies/<8>` is then a link to it.
+//
+//   feedback_copy.mjs make <id>...         prints the folder of the copy they share; keeps one there is
 //   feedback_copy.mjs check <id>           fails when the copy holds work that has not landed
 //   feedback_copy.mjs land <id>            brings its commits to each repo's main, and pushes them
 //   feedback_copy.mjs prune <id to keep>...   removes every other copy
@@ -13,7 +16,7 @@
 // Takes FEEDBACK_CODE_ROOT, the Active/ folder.
 import { execFile } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
-import { cp, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -47,6 +50,12 @@ const gitIn = (folder) => async (...args) =>
 /** Ends the name of a copy whose removal has begun. */
 const halfRemoved = '.removing';
 
+const isIdName = (name) => /^[0-9a-f]{8}$/.test(name);
+const isSharedName = (name) => /^[0-9a-f]{8}(_[0-9a-f]{8})+$/.test(name);
+
+/** In a copy made for an item that left a shared one: a link to that one. */
+const earlierCopy = 'earlier_copy';
+
 export class FeedbackCopies {
   constructor(codeRoot) {
     this.codeRoot = codeRoot;
@@ -66,11 +75,68 @@ export class FeedbackCopies {
       .filter((path) => path !== withoutCopy && existsSync(join(this.codeRoot, path, '.git')));
   }
 
+  /** The ids, cut to 8, whose feedback works in the shared copy `name`. */
+  async #sharersOf(name) {
+    const sharers = [];
+    for (const entry of await readdir(this.root, { withFileTypes: true })) {
+      if (!isIdName(entry.name) || !entry.isSymbolicLink()) continue;
+      if (await this.#sharedBy(entry.name) === name) sharers.push(entry.name);
+    }
+    return sharers;
+  }
+
+  /** The name of the shared copy that `idName` links to, or null. */
+  async #sharedBy(idName) {
+    const path = join(this.root, idName);
+    if (!(await lstat(path).catch(() => null))?.isSymbolicLink()) return null;
+    return basename(await realpath(path).catch(() => ''));
+  }
+
+  /**
+   * One copy for all of `ids`, which one session handles; resolves to its folder.
+   * Another round of the same feedback goes on with what is there, unless others
+   * share that: their session may still work in it.
+   */
+  async make(...ids) {
+    const names = ids.map((id) => basename(this.folderOf(id)));
+    const shared = await this.#sharedBy(names[0]);
+    if (shared && (await this.#sharersOf(shared)).every((name) => names.includes(name))) {
+      await this.#share(shared, names);
+      return join(this.root, shared);
+    }
+    if (names.length > 1) {
+      const together = names.join('_');
+      await this.#makeCopy(join(this.root, together));
+      await this.#share(together, names);
+      return join(this.root, together);
+    }
+    const folder = join(this.root, names[0]);
+    if (shared) await unlink(folder);
+    await this.#makeCopy(folder);
+    if (shared) await symlink(join('..', shared), join(folder, earlierCopy));
+    return folder;
+  }
+
+  /** Has each of `names` work in the shared copy `together`. */
+  async #share(together, names) {
+    for (const name of names) {
+      if (await this.#sharedBy(name) === together) continue;
+      await this.#leave(name);
+      await symlink(together, join(this.root, name));
+    }
+  }
+
+  /** Removes the item's own copy, or its link to a shared one. */
+  async #leave(name) {
+    const path = join(this.root, name);
+    const entry = await lstat(path).catch(() => null);
+    if (entry?.isSymbolicLink()) await unlink(path);
+    else if (entry) await this.#removeKeepingWork(name);
+  }
+
   /** From what is committed: another session's unfinished edits stay out. */
-  async make(id) {
-    const folder = this.folderOf(id);
-    // Another round of the same feedback goes on with what is there.
-    if (existsSync(join(folder, '.complete'))) return folder;
+  async #makeCopy(folder) {
+    if (existsSync(join(folder, '.complete'))) return;
     await this.#remove(folder);
     for (const path of await this.repos()) {
       const original = join(this.codeRoot, path);
@@ -88,7 +154,6 @@ export class FeedbackCopies {
     }
     if (existsSync(join(this.codeRoot, '.mcp.json'))) await cp(join(this.codeRoot, '.mcp.json'), join(folder, '.mcp.json'));
     await writeFile(join(folder, '.complete'), '');
-    return folder;
   }
 
   /** What the copy holds that its repos' main branches do not. */
@@ -169,21 +234,30 @@ export class FeedbackCopies {
     return unlanded.map(({ path }) => path);
   }
 
-  /** Resolves to the names of the copies it removed. */
+  /** A shared copy stays while any of its items does. Resolves to the names of the copies it removed. */
   async prune(idsToKeep) {
     for (const leftover of existsSync(this.root) ? await readdir(this.root) : []) {
       if (leftover.endsWith(halfRemoved)) await this.#delete(join(this.root, leftover));
     }
     const kept = new Set(idsToKeep.map((id) => basename(this.folderOf(id))));
-    const names = existsSync(this.root)
-      ? (await readdir(this.root)).filter((name) => /^[0-9a-f]{8}$/.test(name) && !kept.has(name))
-      : [];
-    for (const name of names) {
-      const folder = join(this.root, name);
-      await this.#saveUnlanded(folder, name);
-      await this.#remove(folder);
+    const entries = existsSync(this.root) ? await readdir(this.root, { withFileTypes: true }) : [];
+    const removed = [];
+    for (const entry of entries.filter(({ name }) => isIdName(name) && !kept.has(name))) {
+      await this.#leave(entry.name);
+      if (!entry.isSymbolicLink()) removed.push(entry.name);
     }
-    return names;
+    for (const { name } of entries.filter(({ name }) => isSharedName(name))) {
+      if ((await this.#sharersOf(name)).length > 0) continue;
+      await this.#removeKeepingWork(name);
+      removed.push(name);
+    }
+    return removed;
+  }
+
+  async #removeKeepingWork(name) {
+    const folder = join(this.root, name);
+    await this.#saveUnlanded(folder, name);
+    await this.#remove(folder);
   }
 
   /** A dropped design's code goes with its copy, but can still be had back. */
@@ -216,7 +290,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [verb, ...ids] = process.argv.slice(2);
   const copies = new FeedbackCopies(process.env.FEEDBACK_CODE_ROOT);
   try {
-    if (verb === 'make') console.log(await copies.make(ids[0]));
+    if (verb === 'make') console.log(await copies.make(...ids));
     else if (verb === 'check') await copies.check(ids[0]);
     else if (verb === 'land') console.log(`On main: ${(await copies.land(ids[0])).join(', ') || 'nothing new'}`);
     else if (verb === 'prune') for (const name of await copies.prune(ids)) console.log(`Removed the copy of ${name}`);

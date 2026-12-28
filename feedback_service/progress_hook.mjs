@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Claude Code hook for a session started for one piece of feedback: tells the
+// Claude Code hook for a session started for one or more pieces of feedback: tells the
 // service what the session is doing and what the user and it say to each other,
 // so the app can show both, and tells the session when the user adds a
 // follow-up. start_sessions.mjs registers it for that session only:
@@ -8,7 +8,7 @@
 //   UserPromptSubmit                what the user typed into the session
 //   PostToolUse (AskUserQuestion)   what the user answered, wherever they did
 //
-//   progress_hook.mjs <feedback id>
+//   progress_hook.mjs <feedback id>...
 //
 // Takes the settings listed in feedback_client.mjs.
 import { readFile } from 'node:fs/promises';
@@ -80,13 +80,30 @@ const request = feedbackClient({
   urls: requireEnv('FEEDBACK_URLS'),
   password: requireEnv('FEEDBACK_PASSWORD'),
 });
-const report = (part, body) => request('POST', `/feedback/${process.argv[2]}/${part}`, body);
+const ids = process.argv.slice(2);
+const report = (id, part, body) => request('POST', `/feedback/${id}/${part}`, body);
+
+/** Its feedback as it stands now. A session outlives the items it resolves first. */
+const itsFeedback = () => Promise.all(ids.map(async (id) => (await request('GET', `/feedback/${id}`)).json()));
+
+const isAnothers = ({ claudeSession }) => Boolean(claudeSession && event.session_id && !event.session_id.startsWith(claudeSession));
+
+/** Not what it closed, even if the user reopened it since: that gets a new session. */
+const isWorkingOn = (feedback) => Boolean(feedback.sessionStartedAt) && !isAnothers(feedback);
+
+/** Keeps `message` with what the session works on, or once that is all closed, with what it closed. */
+async function reportMessage(message) {
+  const all = await itsFeedback();
+  const open = all.filter(isWorkingOn);
+  const about = open.length > 0 ? open : all.filter((feedback) => !isAnothers(feedback));
+  await Promise.all(about.map(({ id }) => report(id, 'conversation', message)));
+}
 
 /** What the user typed into the session; null for what the machine put there. */
 function typedByUser(prompt) {
   const typed = prompt.replace(/<!--[\s\S]*?-->/g, '').trim();
   const isFromMachine = /^(<[a-z]|Another Claude session sent|\/\w+$)/.test(typed)
-    || typed.includes(`Feedback id: ${process.argv[2]}`) || typed.includes('The user answered from Workbench.')
+    || typed.includes(`Feedback id: ${ids[0]}`) || typed.includes('The user answered from Workbench.')
     || typed.includes(tellOfFollowUp);
   return typed && !isFromMachine ? typed : null;
 }
@@ -94,12 +111,12 @@ function typedByUser(prompt) {
 async function reportSaid() {
   if (event.hook_event_name === 'UserPromptSubmit') {
     const text = typedByUser(event.prompt);
-    if (text) await report('conversation', { from: 'user', text });
+    if (text) await reportMessage({ from: 'user', text });
     return;
   }
   const { answers } = event.tool_response ?? {};
   for (const [question, text] of Object.entries(answers ?? event.tool_input.answers ?? {})) {
-    if (text) await report('conversation', { from: 'user', question, text });
+    if (text) await reportMessage({ from: 'user', question, text });
   }
 }
 
@@ -108,20 +125,22 @@ async function reportProgress() {
   const reply = event.last_assistant_message?.trim();
   const note = isStop ? reply : await latestNote();
   const step = isStop ? 'Stopped without resolving it' : stepOf(event.tool_name, event.tool_input);
-  const feedback = await (await report('progress', {
+  const reported = await Promise.all((await itsFeedback()).filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
     stage: isStop ? undefined : stageOf(event.tool_name, event.tool_input),
     step: step.slice(0, maxStepLength),
     note: note?.slice(-maxNoteLength),
     hasStopped: isStop,
-  })).json();
-  if (isStop && reply) await report('conversation', { from: 'claude', text: reply });
-  if (unreadFollowUps(feedback).length === 0) return;
+  })).json()));
+  if (isStop && reply) await reportMessage({ from: 'claude', text: reply });
+  const followedUp = reported.filter((feedback) => unreadFollowUps(feedback).length > 0).map(({ id }) => id);
+  if (followedUp.length === 0) return;
+  const notice = `${tellOfFollowUp} It is on: ${followedUp.join(', ')}`;
   if (!isStop) {
-    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: tellOfFollowUp } }));
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: notice } }));
   } else if (!event.stop_hook_active) {
     // Exit code 2 wakes the idle session and shows it this. Once: a session that
     // stops again without reading leaves the follow-up to a new one.
-    process.stderr.write(tellOfFollowUp);
+    process.stderr.write(notice);
     process.exitCode = 2;
   }
 }

@@ -10,6 +10,7 @@
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
 - **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.
 - **Design first is a choice for each piece of feedback.** Other feedback still ships without asking.
+- **Small items of one app share a session.** Starting a session costs far more than one more small fix. The price is a wait of a few minutes before it starts, and that a session that fails leaves all its unfinished items open.
 - **A follow-up reopens a resolved item.** It stays with its history instead of becoming a new item.
 - **Nothing waiting for you holds up other feedback.** An unapproved build used to, because it sat in the working copy. Each feedback session now has its own copy of the code. This is the one exception to working straight on `main`.
 - **The feedback service decides an item's status.** The Mac, the iPhone and the queue used to work it out separately and could disagree.

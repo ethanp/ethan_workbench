@@ -148,3 +148,53 @@ test('copies nobody needs go, and what never landed is kept as a patch', async (
   assert.deepEqual(await copies.prune([]), []);
   assert.deepEqual(await readdir(join(root, '.feedback_copies')), ['removed']);
 });
+
+const [second, third] = ['1111aaaa-0000-4000-8000-000000000000', '2222bbbb-0000-4000-8000-000000000000'];
+const together = '0a1b2c3d_1111aaaa_2222bbbb';
+
+test('feedback handled together shares a copy that checks and lands under each id', async () => {
+  const folder = await copies.make(id, second, third);
+  assert.equal(folder, join(root, '.feedback_copies', together));
+  assert.equal(await copies.make(id, second, third), folder);
+  await writeFile(join(folder, 'infra/infra.txt'), 'two\n');
+  for (const each of [id, second, third]) await assert.rejects(copies.check(each), /infra: uncommitted changes/);
+  commit(`.feedback_copies/${together}/infra`, 'second');
+  assert.deepEqual(await copies.land(second), ['infra']);
+  assert.equal(await read('infra/infra.txt'), 'two\n');
+  for (const each of [id, second, third]) await copies.check(each);
+});
+
+test('a shared copy stays until none of its feedback needs it', async () => {
+  await copies.make(id, second);
+  const shared = '0a1b2c3d_1111aaaa';
+  await write(`.feedback_copies/${shared}/infra/infra.txt`, 'half done\n');
+  assert.deepEqual(await copies.prune([second]), []);
+  assert.deepEqual((await readdir(join(root, '.feedback_copies'))).sort(), [shared, '1111aaaa']);
+  // The last one left goes on in it.
+  assert.equal(await copies.make(second), join(root, '.feedback_copies', shared));
+  assert.deepEqual(await copies.prune([]), [shared]);
+  assert.deepEqual(await readdir(join(root, '.feedback_copies/removed')), [`${shared}_infra.patch`]);
+  assert.equal(git('infra', 'worktree', 'list').split('\n').length, 1);
+});
+
+test('feedback that leaves a shared copy gets its own, with a way back to what was begun', async () => {
+  const shared = await copies.make(id, second);
+  await writeFile(join(shared, 'infra/infra.txt'), 'half done\n');
+  const own = await copies.make(second);
+  assert.equal(own, join(root, '.feedback_copies/1111aaaa'));
+  assert.equal(await readFile(join(own, 'infra/infra.txt'), 'utf8'), 'one\n');
+  assert.equal(await readFile(join(own, 'earlier_copy/infra/infra.txt'), 'utf8'), 'half done\n');
+  await copies.check(second);
+  await assert.rejects(copies.check(id), /not on main yet/);
+  assert.deepEqual(await copies.prune([second]), ['0a1b2c3d_1111aaaa']);
+  assert.equal(await copies.make(second), own);
+});
+
+test('feedback that comes to share takes no copy of its own along', async () => {
+  await copies.make(second);
+  const folder = await copies.make(id, second);
+  assert.equal(await realpath(join(root, '.feedback_copies/1111aaaa')), folder);
+  // One more joins the same session on its next try.
+  assert.equal(await copies.make(id, second, third), folder);
+  assert.equal(await realpath(join(root, '.feedback_copies/2222bbbb')), folder);
+});

@@ -8,4 +8,4 @@ ACTIVE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 # shellcheck source=feedback-env.sh
 source "$MAC_SCRIPTS/feedback-env.sh"
 
-exec /opt/homebrew/bin/node "$MAC_SCRIPTS/../progress_hook.mjs" "$1"
+exec /opt/homebrew/bin/node "$MAC_SCRIPTS/../progress_hook.mjs" "$@"

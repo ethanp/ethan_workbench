@@ -60,7 +60,8 @@ session by itself.
 
 `start_sessions.mjs` checks the queue once and, oldest first, starts a
 background Claude Code session for each item nobody has begun that can start now,
-and marks it started. Run it on the machine that holds your code.
+and marks it started. [Small items of one app](#small-items-share-a-session) share
+one. Run it on the machine that holds your code.
 
 To start on feedback as soon as it arrives, run `await_arrival.mjs` before each
 pass, in a loop. It holds a request open until the service has new feedback, a
@@ -72,8 +73,8 @@ runs `start_sessions.mjs` works too, and is as slow as its interval.
 Without a [copy of the code](#a-copy-of-the-code-for-each-item)
 for each item, one session works at a time.
 
-The service decides what comes next (`GET /next`) and what each item's `status`
-is, so nothing else has to work it out:
+The service decides whether anything may start, what comes first (`GET /next`) and
+what each item's `status` is, so nothing else has to work it out:
 
 | `status` | Means |
 |---|---|
@@ -87,6 +88,23 @@ is, so nothing else has to work it out:
 On disk an item is a list of `rounds`, a new one each time it is reopened, each
 with the sessions that worked on it, its reviews and its result.
 
+### Small items share a session
+
+Starting a session costs far more than one more small fix, so one session takes up
+to 4 waiting items of the same app (`feedback_batches.mjs`). Only new items share:
+one that is design-first, has a follow-up, was reopened, or that a session has
+worked on before gets a session of its own, at once.
+
+To have something to share, a new item waits until its app has sent nothing for 3
+minutes, or until 4 are waiting, and never more than 10 minutes after the oldest
+was sent. It reads as `waiting` meanwhile, and holds up no other item.
+
+The session is given every id and marked as the one on each. Each item has its own
+progress, follow-ups and result, and is resolved on its own. A session that ends
+early leaves the rest as any session does: given back if it never began, otherwise
+stopped until a follow-up. The session is named after the first item, so a question
+it asks is listed under that one.
+
 ### A copy of the code for each item
 
 Without more, sessions share one checkout, so only one works at a time, and a
@@ -95,18 +113,21 @@ with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
 copy, and items no longer wait on each other. Nothing limits how many sessions
 then work at once. It is called as
 
-- `make <id>`: make the copy, or find the one already there, and print its folder.
-  The session is told that folder.
+- `make <id>...`: make the copy, or find the one already there, and print its
+  folder. The session is told that folder. Several ids are items that share a
+  session, and so a copy. An item that later gets a session of its own, while
+  others still use that copy, gets a new one with a link `earlier_copy` to it.
 - `check <id>`: exit with an error, saying why, while the copy has work that is
   not in the real checkout. `resolve_feedback` refuses until it passes, unless the
   item is dropped.
-- `prune <id>...`: remove every copy but these.
+- `prune <id>...`: remove every copy but these. A shared one stays while any of its
+  items does.
 
 | Variable | Means |
 |---|---|
 | `FEEDBACK_URLS`, `FEEDBACK_PASSWORD` | As above |
 | `FEEDBACK_SESSION_DIR` | Folder the session works in |
-| `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The item's id is added |
+| `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The id of each item is added |
 | `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
 | `FEEDBACK_COPY_COMMAND` | Optional program that gives each item its own copy of the code. Set it for the MCP server too |
@@ -137,7 +158,13 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
 | `feedback-copy.sh` | Makes, lands and removes the copy of the code each item gets, in `Active/.feedback_copies/` |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
-| `feedback-session-settings.json` | The sessions' own permissions |
+| `feedback-session-settings.json` | The sessions' own permissions, and what they go without to use fewer tokens |
+
+Those sessions leave out rules that do not apply to them (`claudeMdExcludes`) and
+every skill but `product-spec` and `flutter-widget-decomposition`
+(`disableBundledSkills`, `skillOverrides`). A skill added to the claude.ai account
+is listed to them until it is named there. `Active/AGENTS.md` is left out because it
+only lists the rules, which load by themselves; what else it says is in the prompt.
 
 `agent-rules` is not copied: its git hooks repoint the live rules at whatever
 checkout they run in.
@@ -192,7 +219,7 @@ and passes on follow-ups. The stage is read off the commands the session runs:
 once it has committed, pushed or deployed it stays at shipping while it verifies,
 until it edits a file again or a follow-up arrives. `start_sessions.mjs` registers it with
 `--settings` on the sessions it starts and no others; `FEEDBACK_PROGRESS_HOOK`
-names the command, which gets the feedback id as its argument.
+names the command, which gets the session's feedback ids as its arguments.
 
 `question_hook.mjs` is a Claude Code hook. While a session waits on an
 `AskUserQuestion` dialog, or ends a reply with a question, the question is also

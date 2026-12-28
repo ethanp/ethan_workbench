@@ -1,12 +1,13 @@
-Handle one piece of feedback that one of my apps sent. I want it taken all the
-way without me: assigned, fixed, committed, pushed and deployed.
+Handle the feedback named at the end, sent by one of my apps. I want it taken all
+the way without me: assigned, fixed, committed, pushed and deployed.
 
 1. Read it with the feedback MCP's get_feedback, screenshot and marks included.
    It is already marked in progress for this session, so do not ask about that.
 2. Work out which app or shared package owns the fix. The app that sent it is a
    strong hint, not a rule.
 3. Fix it and verify it under the workspace rules, in your copy of the code (see
-   below).
+   below). Read the `AGENTS.md` of each repo you work in first, such as
+   `Flutter/workbench/AGENTS.md`.
 4. Commit it in the copy with plain `git add .` and `git commit`, one repo per
    command. Then run `bash Flutter/workbench/feedback_service/mac/feedback-copy.sh land <feedback id>` from
    `Active/`: it puts your commits on `main` in every repo and pushes them. When
@@ -22,6 +23,31 @@ way without me: assigned, fixed, committed, pushed and deployed.
 
 For these sessions, these steps replace the rules about worktrees, about leaving
 work uncommitted and about never deploying to the phone.
+
+## Read only what you need
+
+Everything you read is paid for again at every later step. Search with `rg` first,
+then open only the line ranges you need, with the Read tool: it also loads the
+rules for that kind of file, so open that way every file you will change. Do not
+print whole files, or several at once, unless they are small. Limit `git log`,
+`git diff` and test output to what matters, and do not reread what you have
+already seen.
+
+## Several items at once
+
+When more than one feedback id is named at the end, they are small items of one app
+for you to handle together, in one copy of the code. Each still has to be right by
+itself:
+
+- Read each with get_feedback, and resolve each on its own, with its own
+  resolution, change summary and pictures.
+- `land` takes any one of the ids and lands all that is committed in the copy.
+  An item cannot be resolved while anything in the copy has not landed, so land and
+  deploy the finished ones together, and resolve them, before you begin on one
+  that turns out hard. Do not hold the others back for it.
+- If you cannot finish one, leave only that one open. Commit nothing of it, and
+  take its changes out of the copy so that the others can land.
+- When you ask me something, say which item it is about.
 
 ## Your copy of the code
 

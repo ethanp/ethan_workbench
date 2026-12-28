@@ -13,10 +13,14 @@ import { QuestionBoard } from './question_board.mjs';
 import { createFeedbackServer } from './server.mjs';
 import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
 
-/** Its sessions are at work unless a test says otherwise. `now` is the service's clock too. */
+/**
+ * Resolves to the ids as text. Its sessions are at work unless a test says
+ * otherwise. `now` is the service's clock too.
+ */
 const startNextSession = ({ now = Date.now(), ...options }) => {
   clock = () => now;
   return startNextSessionOf({ claudeSessionWith: async (id) => ({ id, state: 'working' }), now, ...options })
+    .then((ids) => ids && ids.join(' '))
     .finally(() => { clock = Date.now; });
 };
 
@@ -212,11 +216,11 @@ test('refuses what is not feedback', async () => {
 
 test('one session at a time, oldest first, and a failed start is tried again', async () => {
   const [older, newer] = [randomUUID(), randomUUID()];
-  await send(newer, { sentAt: '2026-12-24T19:00:00Z' });
+  await send(newer, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
   await send(older, { sentAt: '2026-12-24T18:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
   const sessions = [];
-  const startSession = async (feedback) => { sessions.push(feedback.id); };
+  const startSession = async ([feedback]) => { sessions.push(feedback.id); };
 
   const signedOut = async () => { throw new Error('Not logged in'); };
   await assert.rejects(startNextSession({ request, startSession: signedOut }), /Not logged in/);
@@ -648,7 +652,7 @@ test('a follow-up to work in progress starts the stages again', async () => {
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {
-  const settings = JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'item-1' }, {
+  const settings = JSON.parse(feedbackSessionSettings('/hook.sh', [{ id: 'item-1' }], {
     autoMode: { allow: ['$defaults', 'Deploying is authorized.'] },
     hooks: {},
   }));
@@ -662,23 +666,23 @@ test('only a session for design-first feedback is told of design reviews and can
   const designFirstPromptPath = join(root, 'design-first.md');
   await writeFile(promptPath, 'Fix it.\n');
   await writeFile(designFirstPromptPath, 'Draw designs.\n');
-  const told = (feedback) => sessionInstructions(feedback, { promptPath, designFirstPromptPath });
+  const told = (feedback) => sessionInstructions([feedback], { promptPath, designFirstPromptPath });
   assert.equal(await told({ id: 'x' }), 'Fix it.\n\nFeedback id: x');
   assert.equal(await told({ id: 'x', designFirst: true }), 'Fix it.\n\nDraw designs.\n\nFeedback id: x');
 
   const permissions = (feedback) =>
-    JSON.parse(feedbackSessionSettings('/hook.sh', feedback, { permissions: { allow: ['Bash(git push)'], deny: ['WebFetch'] } })).permissions;
+    JSON.parse(feedbackSessionSettings('/hook.sh', [feedback], { permissions: { allow: ['Bash(git push)'], deny: ['WebFetch'] } })).permissions;
   assert.deepEqual(permissions({ id: 'x' }), {
     allow: ['Bash(git push)'], deny: ['WebFetch', 'mcp__feedback__review_designs', 'mcp__feedback__review_build'],
   });
   assert.deepEqual(permissions({ id: 'x', designFirst: true }).deny, ['WebFetch']);
-  assert.match(await sessionInstructions({ id: 'x' }, { promptPath, copyFolder: '/copies/x' }), /Your copy of the code: \/copies\/x\n\nFeedback id: x$/);
+  assert.match(await sessionInstructions([{ id: 'x' }], { promptPath, copyFolder: '/copies/x' }), /Your copy of the code: \/copies\/x\n\nFeedback id: x$/);
 });
 
 test('a session that never began gives its feedback back, or says it is stuck', async () => {
   const [stuck, waiting] = [randomUUID(), randomUUID()];
   await send(stuck, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(waiting, { sentAt: '2026-12-24T19:00:00Z' });
+  await send(waiting, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
   const pass = (minutes, session) => startNextSession({
     request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
@@ -730,7 +734,7 @@ test('a session that was cut off reads as stopped, and as working again when it 
 test('sessions with copies of their own hold nothing up', async () => {
   const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
   await send(first, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(second, { sentAt: '2026-12-24T19:00:00Z' });
+  await send(second, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
   const request = feedbackClient({ urls: baseUrl, password });
   const next = () => startNextSession({ request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }) });
   assert.equal(await next(), first);
@@ -752,7 +756,7 @@ test('only MCP servers the user approved are kept', async () => {
   await mkdir(join(project, '.claude'));
   await writeFile(join(project, '.claude/settings.local.json'), JSON.stringify({ enabledMcpjsonServers: ['old'] }));
   assert.deepEqual(await unapprovedMcpServers(project, home), ['added']);
-  assert.deepEqual(JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'x' }, {}, ['added'])).disabledMcpjsonServers, ['added']);
+  assert.deepEqual(JSON.parse(feedbackSessionSettings('/hook.sh', [{ id: 'x' }], {}, ['added'])).disabledMcpjsonServers, ['added']);
   await rm(project, { recursive: true });
   await rm(home, { recursive: true });
 });
@@ -763,9 +767,9 @@ const said = async (id) => (await conversationOf(id)).map(({ from, text }) => `$
 const followUp = (id, text, { messageId = randomUUID(), sentAt = new Date().toISOString(), pictures } = {}) =>
   call('PUT', `/feedback/${id}/follow-ups/${messageId}`, { body: { text, sentAt, pictures } });
 
-/** Runs progress_hook.mjs as Claude Code would in the session on `id`. */
-function progressHook(id, event) {
-  const child = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
+/** Runs progress_hook.mjs as Claude Code would in the session on `ids`, one or a list. */
+function progressHook(ids, event) {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), ...[ids].flat()], {
     env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password },
   });
   let stdout = '';
@@ -870,7 +874,7 @@ test('a follow-up on resolved feedback reopens it for a new session, and keeps t
 
   const started = [];
   const request = feedbackClient({ urls: baseUrl, password });
-  await startNextSession({ request, startSession: async (feedback) => { started.push(feedback.id); } });
+  await startNextSession({ request, startSession: async ([feedback]) => { started.push(feedback.id); } });
   assert.deepEqual(started, [id]);
 
   // The next fix shows its own picture, and the earlier one stays in the conversation.
@@ -921,4 +925,126 @@ test('a follow-up answers an open design review, and the picks stay in the conve
     ['See it at once.\n\nWhich design should be built?', 5], ['B, but with the bar of D', undefined],
     ['See it at once.\n\nWhich design should be built?', 1], ['C', undefined],
   ]);
+});
+
+const minute = 60_000;
+const batchClock = Date.parse('2026-12-24T18:00:00Z');
+const minutesIn = (minutes) => new Date(batchClock + minutes * minute).toISOString();
+
+/** What passes at these minutes start, each a list of the names in `ids`. */
+async function startedAt(ids, minutes, options) {
+  const request = feedbackClient({ urls: baseUrl, password });
+  const nameOf = Object.fromEntries(Object.entries(ids).map(([name, id]) => [id, name]));
+  const started = await startNextSession({
+    request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }), now: batchClock + minutes * minute, ...options,
+  });
+  return started && started.split(' ').map((id) => nameOf[id]);
+}
+
+test('small items of one app wait for each other and share a session', async () => {
+  const ids = { a: randomUUID(), b: randomUUID(), other: randomUUID() };
+  await send(ids.a, { sentAt: minutesIn(0) });
+  assert.equal(await startedAt(ids, 2.9), null);
+  await send(ids.b, { sentAt: minutesIn(2) });
+  await send(ids.other, { app: 'books', sentAt: minutesIn(1) });
+  assert.equal(await startedAt(ids, 3.5), null);
+  // Books has been quiet long enough, and the older items held back do not hold it up.
+  assert.deepEqual(await startedAt(ids, 4.5), ['other']);
+  assert.deepEqual(await startedAt(ids, 5), ['a', 'b']);
+  assert.deepEqual((await listed('?app=workouts')).map(({ status, claudeSession }) => [status, claudeSession]), [['working', 'abc'], ['working', 'abc']]);
+  assert.equal(await startedAt(ids, 5), null);
+});
+
+test('an app that keeps sending is held ten minutes at most, and four items go at once', async () => {
+  const ids = { a: randomUUID(), b: randomUUID(), c: randomUUID(), d: randomUUID(), e: randomUUID(), f: randomUUID() };
+  await send(ids.a, { sentAt: minutesIn(0) });
+  await send(ids.b, { sentAt: minutesIn(9) });
+  assert.equal(await startedAt(ids, 9.9), null);
+  assert.deepEqual(await startedAt(ids, 10), ['a', 'b']);
+  await send(ids.c, { sentAt: minutesIn(19.8) });
+  await send(ids.d, { sentAt: minutesIn(19.9) });
+  await send(ids.e, { sentAt: minutesIn(20) });
+  assert.equal(await startedAt(ids, 20.1), null);
+  await send(ids.f, { sentAt: minutesIn(20.2) });
+  await send(randomUUID(), { sentAt: minutesIn(20.3) });
+  assert.deepEqual(await startedAt(ids, 20.4), ['c', 'd', 'e', 'f']);
+  assert.equal(await startedAt(ids, 20.4), null);
+});
+
+test('what needs a session of its own is neither held nor shared', async () => {
+  const ids = { small: randomUUID(), designed: randomUUID(), followedUp: randomUUID(), reopened: randomUUID(), late: randomUUID() };
+  await send(ids.reopened, { sentAt: minutesIn(-60) });
+  await call('POST', `/feedback/${ids.reopened}/start`);
+  await call('POST', `/feedback/${ids.reopened}/resolve`, { body: { resolution: 'done' } });
+  await followUp(ids.reopened, 'Not yet', { sentAt: minutesIn(1) });
+  await send(ids.small, { sentAt: minutesIn(0) });
+  await send(ids.designed, { sentAt: minutesIn(1), designFirst: true });
+  await send(ids.followedUp, { sentAt: minutesIn(1) });
+  await followUp(ids.followedUp, 'Also this', { sentAt: minutesIn(1) });
+  const alone = [await startedAt(ids, 1.1), await startedAt(ids, 1.1), await startedAt(ids, 1.1)];
+  assert.deepEqual(alone.flat().sort(), ['designed', 'followedUp', 'reopened']);
+  assert.equal(await startedAt(ids, 1.1), null);
+  assert.deepEqual(await startedAt(ids, 4), ['small']);
+  // A phone whose clock is an hour ahead is not kept waiting for it.
+  await send(ids.late, { sentAt: minutesIn(65) });
+  assert.deepEqual(await startedAt(ids, 5), ['late']);
+});
+
+test('a shared session that never began gives every item back', async () => {
+  const ids = { a: randomUUID(), b: randomUUID() };
+  await send(ids.a, { sentAt: minutesIn(0) });
+  await send(ids.b, { sentAt: minutesIn(1) });
+  // The service stamps the start with the real time, so passes are timed from it.
+  const inMinutes = (minutes) => (Date.now() - batchClock) / minute + minutes;
+  assert.deepEqual(await startedAt(ids, inMinutes(0)), ['a', 'b']);
+  assert.deepEqual(await startedAt(ids, inMinutes(3), { claudeSessionWith: async () => undefined }), ['a', 'b']);
+  await call('POST', `/feedback/${ids.a}/progress`, { body: { step: 'Reading' } });
+  await call('POST', `/feedback/${ids.b}/progress`, { body: { step: 'Reading' } });
+  await call('POST', `/feedback/${ids.a}/resolve`, { body: { resolution: 'done' } });
+  assert.equal(await startedAt(ids, inMinutes(6), { claudeSessionWith: async () => undefined }), null);
+  assert.deepEqual((await listed()).map(({ id, status }) => [id, status]), [[ids.b, 'stopped']]);
+  await followUp(ids.b, 'Go on');
+  assert.deepEqual(await startedAt(ids, inMinutes(12)), ['b']);
+});
+
+test('a shared session is told every id and nothing else of its feedback', async () => {
+  const promptPath = join(root, 'prompt.md');
+  await writeFile(promptPath, 'Fix it.');
+  const batch = [{ id: 'x', app: 'evil app', message: 'evil message' }, { id: 'y', app: 'evil app' }];
+  assert.equal(await sessionInstructions(batch, { promptPath }), 'Fix it.\n\nFeedback id: x\nFeedback id: y');
+  assert.equal(JSON.parse(feedbackSessionSettings('/hook.sh', batch)).hooks.Stop[0].hooks[0].command, '"/hook.sh" x y');
+  const copyFolder = join(root, 'copy');
+  await mkdir(join(copyFolder, 'earlier_copy'), { recursive: true });
+  assert.match(await sessionInstructions([{ id: 'x' }], { promptPath, copyFolder }), /unfinished is in .*earlier_copy/);
+});
+
+test('a shared session reports on what it still works on, and hears of follow-ups to that alone', async () => {
+  const [first, second] = [randomUUID(), randomUUID()];
+  const session = randomUUID();
+  const tool = { session_id: session, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls', description: 'Look' } };
+  const stopped = { session_id: session, hook_event_name: 'Stop', last_assistant_message: 'Which one?' };
+  const itemOf = async (id) => (await call('GET', `/feedback/${id}`)).json();
+  for (const id of [first, second]) {
+    await send(id);
+    await call('POST', `/feedback/${id}/start`, { body: { claudeSession: session.slice(0, 8) } });
+  }
+  await progressHook([first, second], tool);
+  assert.deepEqual([(await itemOf(first)).progress.step, (await itemOf(second)).progress.step], ['Look', 'Look']);
+
+  await followUp(second, 'Bigger');
+  const { additionalContext } = JSON.parse((await progressHook([first, second], tool)).stdout).hookSpecificOutput;
+  assert.ok(additionalContext.includes(second) && !additionalContext.includes(first));
+  await call('POST', `/feedback/${second}/read`, { body: { messageIds: [(await conversationOf(second)).at(-1).id] } });
+
+  // Reopened, the first belongs to another session. This one must not speak for it.
+  await call('POST', `/feedback/${first}/resolve`, { body: { resolution: 'Moved it' } });
+  await followUp(first, 'Not there');
+  assert.equal((await progressHook([first, second], tool)).stdout, '');
+  await call('POST', `/feedback/${first}/start`, { body: { claudeSession: 'ffffffff' } });
+  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Another session' } });
+  assert.equal((await progressHook([first, second], stopped)).code, 0);
+  assert.deepEqual([(await itemOf(first)).status, (await itemOf(first)).progress.step], ['working', 'Another session']);
+  assert.equal((await itemOf(second)).status, 'stopped');
+  assert.deepEqual(await said(first), ['claude: Moved it', 'user: Not there']);
+  assert.deepEqual(await said(second), ['user: Bigger', 'claude: Which one?']);
 });
