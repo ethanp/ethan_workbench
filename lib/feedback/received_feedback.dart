@@ -67,8 +67,8 @@ class const FeedbackProgress({
   );
 }
 
-/// Why no session has started on feedback that is ready for one: the service
-/// runs one at a time, and another item holds the queue.
+/// Why no session has started on feedback that is ready for one: another item
+/// holds the queue.
 class const FeedbackBlock({
   /// The item holding the queue.
   required final String blockerId,
