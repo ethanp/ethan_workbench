@@ -194,6 +194,13 @@ class DeployCommands({
       if (status != lastStatus) writeLine('$jobId\t$status');
       lastStatus = status;
       if (status == 'succeeded') return 0;
+      if (status == 'notOnPhone') {
+        writeLine(
+          'Built, not installed: the iPhone is not on the home network or a '
+          'cable. This counts as a successful deploy.',
+        );
+        return 0;
+      }
       if (status == 'failed' || status == 'cancelled') {
         final jobExitCode = job['exitCode'];
         return jobExitCode is int && jobExitCode != 0 ? jobExitCode : 1;

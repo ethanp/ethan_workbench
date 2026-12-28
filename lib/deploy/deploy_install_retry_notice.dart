@@ -24,6 +24,7 @@ class _DeployInstallRetryNoticeState() extends State<DeployInstallRetryNotice> {
 
   String get _outcomeSentence => switch (widget.jobStatus) {
     DeployJobStatus.succeeded => 'The second attempt worked.',
+    DeployJobStatus.notOnPhone => 'The iPhone then left the home network.',
     DeployJobStatus.failed => 'The second attempt failed too.',
     DeployJobStatus.cancelled => 'The deploy was then cancelled.',
     _ => 'Trying again.',

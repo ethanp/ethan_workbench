@@ -33,7 +33,7 @@ A **repo** is the unit of committing and measuring. When two or more projects sh
 | Batch | Deploys that ran one after another, judged together |
 | Ledger | The synced record of past deploys behind History |
 
-A job is waiting, then queued, then running, and ends succeeded, failed, or cancelled when a person stopped it. "Queued" means it is next but still waiting for its build lock. History sets apart one more ending: **no change**, where nothing was installed.
+A job is waiting, then queued, then running, and ends succeeded, failed, or cancelled when a person stopped it. "Queued" means it is next but still waiting for its build lock. An iPhone deploy can also end **not on iPhone**: the app was built, but the Mac could see no iPhone on the home network or a cable, so nothing was installed. It is a success, and the app stays Changed. History sets apart one more ending: **no change**, where nothing was installed.
 
 Installs go over the existing app. On the iPhone that keeps the app's data and its Health access.
 

@@ -215,7 +215,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   }
 
   Future<void> _retryDeploy(Deploy deploy) async {
-    if (_retrying || !_job.status.endedWithoutDeploying) return;
+    if (_retrying || !_job.status.isTerminal) return;
     setState(() {
       _retrying = true;
       _retryingInstall = deploy.installStep.existingBuild;
@@ -424,6 +424,10 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             const SizedBox(height: ELayout.spaceMd + 2),
             DeployProgressChecklist(items: _job.checklist),
           ],
+          if (_job.status == DeployJobStatus.notOnPhone) ...[
+            const SizedBox(height: ELayout.spaceMd + 2),
+            _installLaterAction(),
+          ],
           if (_job.status.endedWithoutDeploying) ...[
             const SizedBox(height: ELayout.spaceMd + 2),
             _retryActions(),
@@ -445,9 +449,32 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(_job.modeLabel, style: EText.body.medium),
-              if (_job.exitCode != null)
+              if (_job.exitCode != null &&
+                  _job.status != DeployJobStatus.notOnPhone)
                 Text('Exit ${_job.exitCode}', style: EText.caption),
             ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _installLaterAction() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Built. The iPhone was not on the home network or a cable.',
+          style: EText.body.medium,
+        ),
+        ELayout.vSpace.sm,
+        _retryButton(
+          icon: Icons.phone_iphone_rounded,
+          title: 'Install on iPhone',
+          subtitle: 'Once it is home; no rebuild',
+          deploy: Deploy.retryingInstall(
+            platform: _job.platform,
+            force: _job.force,
           ),
         ),
       ],

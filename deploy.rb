@@ -178,6 +178,16 @@ class LocalPathDependencyClosure
   end
 end
 
+# The build is made but no iPhone can be seen to put it on. Not a failure.
+class PhoneNotReachable < StandardError
+  # Read by Workbench, as DeployScriptRunner.notOnPhoneExitStatus.
+  EXIT_STATUS = 3
+
+  def message
+    "iPhone is not on the home network or a cable, so it was not installed there"
+  end
+end
+
 class Deployer
   def initialize(force:, from_install: false)
     @force = force
@@ -487,10 +497,9 @@ class IosDeployer < Deployer
 
   def install_to_device
     install = IosInstall.new
-    attempt = install.run
-    return if attempt.succeeded?
-    raise "No target device found" if attempt.console_output.include?("The specified device was not found")
+    return if install.run.succeeded?
 
+    install.require_reachable_phone
     install_after_clean_rebuild(install)
   end
 
@@ -500,6 +509,7 @@ class IosDeployer < Deployer
     after_clean = install.run_again
     return if after_clean.succeeded?
 
+    install.require_reachable_phone
     raise "Install failed after clean rebuild"
   end
 
@@ -557,25 +567,32 @@ class IosInstall
 
   def run_existing_build
     puts "Installing existing build on iPhone..."
-    attempt = install_with_retry(device_id)
-    return if attempt.succeeded?
-    raise "No target device found" if attempt.console_output.include?("The specified device was not found")
+    return if install_with_retry(device_id).succeeded?
 
+    require_reachable_phone
     raise "Install failed"
+  end
+
+  # The id of the phone on the home network or a cable, asked afresh.
+  # Raises PhoneNotReachable when there is none.
+  def require_reachable_phone
+    listing, status = Open3.capture2("flutter", "devices", "--machine", "--device-timeout", "15")
+    raise "flutter devices failed (exit #{status.exitstatus})" unless status.success?
+
+    # Status lines can come before the JSON list.
+    list_start = listing.index("[") or raise "flutter devices printed no device list"
+    phone = JSON.parse(listing[list_start..]).find do |device|
+      device["targetPlatform"] == "ios" && !device["emulator"] && device["isSupported"] != false
+    end
+    raise PhoneNotReachable unless phone
+
+    phone["id"]
   end
 
   private
 
   def device_id
-    @device_id ||= find_device
-  end
-
-  def find_device
-    line = `flutter devices`.lines.grep(/ios/i).reject { |l| l.include?("simulator") }.first
-    raise "No physical iPhone connected" unless line
-    id = line.split("•")[1]&.strip or raise "Could not parse device ID"
-    puts "Found device: #{id}"
-    id
+    @device_id ||= require_reachable_phone.tap { |id| puts "Found device: #{id}" }
   end
 
   # One retry after a failed first attempt. Each attempt's output is framed by
@@ -642,6 +659,9 @@ if $PROGRAM_NAME == __FILE__
     else
       deployer.run
     end
+  rescue PhoneNotReachable => not_reachable
+    puts not_reachable.message
+    exit PhoneNotReachable::EXIT_STATUS
   rescue => error
     abort error.message
   end

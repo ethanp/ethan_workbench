@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:workbench/build/build_lock_key.dart';
 import 'package:workbench/build/build_locks.dart';
+import 'package:workbench/deploy/deploy_checklist.dart';
 import 'package:workbench/deploy/deploy_errors.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_pipeline.dart';
@@ -86,6 +87,27 @@ void main() {
 
   tearDown(() async {
     await pipeline.dispose();
+  });
+
+  test('a build with no iPhone to take it ends as a success', () async {
+    final job = await pipeline.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+    await pumpEventQueue();
+    final ended = pipeline.jobUpdates.firstWhere(
+      (update) => update.status.isTerminal,
+    );
+    scriptRunner.completeLatest(
+      exitCode: DeployScriptRunner.notOnPhoneExitStatus,
+    );
+    final finished = await ended;
+
+    expect(finished.jobId, job.jobId);
+    expect(finished.status, DeployJobStatus.notOnPhone);
+    expect(finished.status.endedWithoutDeploying, isFalse);
+    expect(finished.installStep?.status, DeployChecklistItemStatus.skipped);
+    expect(finished.log, contains('not on iPhone'));
   });
 
   test('second start enqueues while first is running', () async {

@@ -22,7 +22,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |
 | batch | Deploys that ran one after another, each starting within 10 minutes of the previous one finishing. History gives one verdict per batch; a deploy done again within it counts by its last try |
-| no change / cancelled | How a deploy can end besides succeeded and failed: it found nothing changed and installed nothing, or a person stopped it |
+| no change / cancelled | How a deploy can end besides succeeded and failed: it found nothing changed and installed nothing, it built the app but the iPhone was not home (not on iPhone, a success), or a person stopped it |
 | install step | The deploy step that puts the built app on the iPhone or into /Applications |
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
 | ledger | PowerSync `deploy_runs` / History tab (not the live queue) |

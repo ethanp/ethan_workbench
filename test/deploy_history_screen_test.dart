@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_batch_apps.dart';
 import 'package:workbench/deploy/deploy_batch_list.dart';
+import 'package:workbench/deploy/deploy_checklist.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
 import 'package:workbench/deploy/deploy_history_screen.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -30,6 +31,7 @@ void main() {
     bool cancelled = false,
     bool unchanged = false,
     String? runId,
+    DeployJobStatus? status,
   }) {
     final DateTime startedAt = DateTime.now().subtract(startedAgo);
     return DeployRunRecord(
@@ -38,11 +40,13 @@ void main() {
       projectName: projectName,
       platform: platform,
       force: false,
-      status: cancelled
-          ? DeployJobStatus.cancelled
-          : failure != null
-          ? DeployJobStatus.failed
-          : DeployJobStatus.succeeded,
+      status:
+          status ??
+          (cancelled
+              ? DeployJobStatus.cancelled
+              : failure != null
+              ? DeployJobStatus.failed
+              : DeployJobStatus.succeeded),
       startedAt: startedAt,
       finishedAt: startedAt.add(took),
       failure: failure,
@@ -221,6 +225,79 @@ void main() {
       true,
       false,
     ]);
+  });
+
+  testWidgets('a build the iPhone never got is a success that says so', (
+    tester,
+  ) async {
+    await openHistory(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      history: [
+        deploy('workouts', macos, startedAgo: const Duration(minutes: 3)),
+        deploy(
+          'workouts',
+          ios,
+          startedAgo: const Duration(minutes: 5),
+          status: DeployJobStatus.notOnPhone,
+        ),
+      ],
+    );
+    expect(find.text('1 of 2 deploys not on iPhone'), findsOneWidget);
+    expect(find.text('Away'), findsOneWidget);
+    expect(find.text('Install again'), findsNothing);
+    expectNoTextCutOff(tester);
+    await updateScreenshot(tester, 'history-not-on-iphone');
+  });
+
+  testWidgets('its job screen offers to install the build later', (
+    tester,
+  ) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final DateTime startedAt = DateTime.now();
+    final job = DeployJob(
+      jobId: 'away',
+      projectId: 'workouts',
+      projectName: 'workouts',
+      platform: ios,
+      force: false,
+      status: DeployJobStatus.notOnPhone,
+      log: 'iPhone is not on the home network or a cable\n',
+      createdAt: startedAt,
+      finishedAt: startedAt,
+      exitCode: 3,
+      checklist: DeployChecklist.advanceToPhase(
+        Deploy.full(platform: ios).plannedChecklist(),
+        'notOnPhone',
+        at: startedAt,
+      ),
+    );
+    final deploysStarted = <Deploy>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        debugShowCheckedModeBanner: false,
+        home: JobScreen(
+          trigger: sampleDeployTrigger(
+            const [],
+            startDeploy: ({required projectId, required deploy}) async {
+              deploysStarted.add(deploy);
+              return job;
+            },
+          ),
+          initialJob: job,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Not on iPhone'), findsOneWidget);
+    expectNoTextCutOff(tester);
+    await updateScreenshot(tester, 'job-not-on-iphone');
+
+    await tester.tap(find.text('Install on iPhone').last);
+    await tester.pump();
+    expect(deploysStarted.single.installStep.existingBuild, isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('an earlier batch opens on its own page on the phone', (

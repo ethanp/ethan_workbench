@@ -8,22 +8,26 @@ import 'deploy_checklist.dart';
 import 'deploy_platform.dart';
 import 'install.dart';
 
-enum DeployJobStatus() {
+enum DeployJobStatus({final String? _pillLabel}) {
   /// Waiting in the FIFO behind the active deploy.
-  waiting,
+  waiting(),
 
   /// Accepted; deploy script is about to start.
-  queued,
-  running,
-  succeeded,
+  queued(),
+  running(),
+  succeeded(),
+
+  /// Built, but the iPhone was not on the home network or a cable, so nothing
+  /// was installed. A success: there is nothing to fix.
+  notOnPhone(pillLabel: 'Not on iPhone'),
 
   /// Ended on its own without deploying.
-  failed,
+  failed(),
 
   /// Stopped by a person.
-  cancelled;
+  cancelled();
 
-  String get pillLabel => nameAsCapitalizedWords;
+  String get pillLabel => _pillLabel ?? nameAsCapitalizedWords;
 
   static DeployJobStatus fromName(String name) {
     return DeployJobStatus.values.firstWhere(
@@ -33,7 +37,9 @@ enum DeployJobStatus() {
   }
 
   bool get isTerminal =>
-      this == DeployJobStatus.succeeded || endedWithoutDeploying;
+      this == DeployJobStatus.succeeded ||
+      this == DeployJobStatus.notOnPhone ||
+      endedWithoutDeploying;
 
   bool get endedWithoutDeploying => isFailed || this == cancelled;
 

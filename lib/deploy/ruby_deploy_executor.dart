@@ -9,6 +9,10 @@ import 'deploy_platform.dart';
 
 /// Runs `deploy.rb <ios|macos>` for a project and streams build output.
 class DeployScriptRunner() {
+  /// `deploy.rb` ends with this when it built the app but could see no iPhone
+  /// to install it on.
+  static const notOnPhoneExitStatus = 3;
+
   /// When [exitCodePath] is set, wraps ruby in bash so the exit code (and a
   /// durable [logPath] tee) survive workbench hot restart when the Dart
   /// [Process] handle is lost.

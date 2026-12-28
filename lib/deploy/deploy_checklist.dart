@@ -145,6 +145,18 @@ abstract final class DeployChecklist() {
           if (item.id == 'checking') item.asDone(at: at) else item.asSkipped(),
       ];
     }
+    if (phaseId == 'notOnPhone') {
+      final int installIndex = items.indexWhere(
+        (item) => item.id == InstallStep.phaseId,
+      );
+      return [
+        for (var index = 0; index < items.length; index++)
+          if (index >= installIndex)
+            items[index].asSkipped()
+          else
+            items[index].asDone(at: at),
+      ];
+    }
     if (phaseId == 'done') {
       return [
         for (final item in items)

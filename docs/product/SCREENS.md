@@ -51,7 +51,7 @@ The newest batch is selected. Failures come first, with a reason and an action, 
 
 <img src="../../screenshots/history-iphone14promax.png" alt="History on iPhone" width="300">
 
-The phone shows the latest batch in full with earlier ones below. **No change** and cancelled deploys are gray, not failures.
+The phone shows the latest batch in full with earlier ones below. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**.
 
 Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
 

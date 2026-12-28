@@ -12,6 +12,7 @@ import 'deploy_platform.dart';
 enum DeployOutcome({final String? _label}) {
   ongoing(label: 'Deploying'),
   succeeded(),
+  notOnPhone(label: 'Not on iPhone'),
   unchanged(label: 'No change'),
   cancelled(),
   failed();
@@ -46,6 +47,7 @@ class const DeployRunRecord({
     if (!status.isTerminal) return DeployOutcome.ongoing;
     if (status == DeployJobStatus.cancelled) return DeployOutcome.cancelled;
     if (status.isFailed) return DeployOutcome.failed;
+    if (status == DeployJobStatus.notOnPhone) return DeployOutcome.notOnPhone;
     // A deploy that finds nothing changed stops after its first stage.
     final bool stoppedAfterChecking =
         stageDurations.length == 1 && stageDurations.containsKey('checking');

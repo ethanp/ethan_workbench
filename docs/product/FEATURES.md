@@ -27,7 +27,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | --- | --- | --- |
 | Find projects | None: every Flutter project under the configured folder appears | Repos beside that folder appear with source actions only. Apps sharing a repo are grouped |
 | Spot changes | Refresh by hand | Rechecked every 30 seconds and after each deploy |
-| Deploy one app | Mac or iPhone | A second request waits its turn. Unchanged source ends as **No change** |
+| Deploy one app | Mac or iPhone | A second request waits its turn. Unchanged source ends as **No change**, and an iPhone that is not home as **Not on iPhone** |
 | Deploy everything changed | One button | Queues each changed target in list order |
 | Manage the queue | Drag to reorder, remove a waiting deploy, cancel the ongoing one | The next waiting deploy starts |
 | Watch a deploy | Open its checklist and log | Time left comes from past runs |

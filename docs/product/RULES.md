@@ -41,7 +41,7 @@ A deploy joins the batch when it starts less than 10 minutes after the previous 
 | 9:00:00 | 9:09:59 | Same |
 | 9:00:00 | 9:10:00 | New |
 
-Within a batch, each app and platform counts once, by its last try. The first of these that applies is the verdict: ongoing, failed, cancelled, succeeded, nothing to deploy.
+Within a batch, each app and platform counts once, by its last try. The first of these that applies is the verdict: ongoing, failed, cancelled, not on iPhone, succeeded, nothing to deploy.
 
 Example: `books` on iPhone, `books` on Mac and `health` on iPhone run together, and `health` fails. That reads `1 of 3 deploys failed`. Deploy `health` again 4 minutes later and it succeeds. There were four deploys but three count, so it reads `All 3 deploys succeeded`. Wait 10 minutes instead, and the old batch keeps its failure while a new batch says `Deploy succeeded`.
 

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'deploy_checklist.dart';
 import 'deploy_console.dart';
 import 'deploy_job.dart';
+import 'ruby_deploy_executor.dart';
 
 /// Finish or fail the active deploy, then promote the next waiter.
 class ActiveDeployCompletion({
@@ -46,28 +47,34 @@ class ActiveDeployCompletion({
   }) async {
     await _stopLogFollow();
     _console.flush();
-    final succeeded = !cancelled && exitCode == 0;
-    _console.append(
-      cancelled
-          ? '\n$cancelledLogLine\n'
-          : succeeded
-          ? '\n✓ Deploy finished successfully\n'
-          : '\n✗ Deploy failed (exit $exitCode)\n',
-    );
+    final DeployJobStatus status = cancelled
+        ? DeployJobStatus.cancelled
+        : switch (exitCode) {
+            0 => DeployJobStatus.succeeded,
+            DeployScriptRunner.notOnPhoneExitStatus =>
+              DeployJobStatus.notOnPhone,
+            _ => DeployJobStatus.failed,
+          };
+    _console.append(switch (status) {
+      DeployJobStatus.cancelled => '\n$cancelledLogLine\n',
+      DeployJobStatus.succeeded => '\n✓ Deploy finished successfully\n',
+      DeployJobStatus.notOnPhone => '\n✓ Deploy finished, not on iPhone\n',
+      _ => '\n✗ Deploy failed (exit $exitCode)\n',
+    });
     final finishedJob = _console.job ?? currentJob;
     final finishedAt = DateTime.now();
     await _recordTerminalAndPromote(
       finishedJob: finishedJob.copyWith(
-        status: cancelled
-            ? DeployJobStatus.cancelled
-            : succeeded
-            ? DeployJobStatus.succeeded
-            : DeployJobStatus.failed,
+        status: status,
         finishedAt: finishedAt,
         exitCode: exitCode,
         checklist: DeployChecklist.advanceToPhase(
           finishedJob.checklist,
-          succeeded ? 'done' : 'failed',
+          switch (status) {
+            DeployJobStatus.succeeded => 'done',
+            DeployJobStatus.notOnPhone => 'notOnPhone',
+            _ => 'failed',
+          },
           at: finishedAt,
         ),
       ),

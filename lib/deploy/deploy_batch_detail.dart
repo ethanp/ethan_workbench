@@ -233,6 +233,7 @@ class const _BatchRunCell({
     DeployOutcome.succeeded => run.elapsed.formattedElapsed,
     DeployOutcome.failed =>
       run.failure?.step.nameAsCapitalizedWords ?? run.outcome.label,
+    DeployOutcome.notOnPhone => 'Away',
     DeployOutcome.unchanged => null,
     DeployOutcome.cancelled => null,
   };
