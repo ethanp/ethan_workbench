@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add .)",
+      "Bash(git commit *)",
+      "Bash(git push)",
+      "Bash(git push -q)",
+      "Bash(bash Flutter/workbench/feedback_service/mac/feedback-copy.sh land *)"
+    ],
+    "deny": [
+      "Edit(~/code/my-code/Active/Flutter/**)",
+      "Edit(~/code/my-code/Active/chrome-extensions/**)",
+      "Edit(~/code/my-code/Active/infra/**)"
+    ]
+  },
+  "autoMode": {
+    "allow": [
+      "$defaults",
+      "Running infra/deploy.sh --up from ~/code/my-code/Active, to deploy to the user's own home server including its rsync --delete and container rebuild, is authorized.",
+      "Running Flutter/workbench/feedback_service/mac/feedback-copy.sh land from ~/code/my-code/Active is authorized. It fast-forwards main in the user's own repos to the session's commits and pushes them where a repo has a remote."
+    ]
+  }
+}

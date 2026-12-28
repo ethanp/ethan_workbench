@@ -14,7 +14,7 @@ After permission prompts and plans were added, these passed 21 and 22 tests:
 
 ```sh
 flutter test --no-pub test/feedback_screen_test.dart
-cd ../../app-feedback && node --test
+cd feedback_service && node --test
 ```
 
 With older pages in History and the fixes to change checks, installs, cancelled deploys, backup limits, daemon restarts and drafted messages, the whole suite passed, 454 tests. That run used a copy with lib/commit as last committed plus credential redaction, because commit on the phone was being built at the time. The ledger query for older pages was run against a throwaway SQLite table, not through PowerSync.
@@ -48,7 +48,7 @@ deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaw
 | Commits and drafts | lib/commit | commit_screen_test, commit_all_dialog_test, commit_message_writer_test, git_working_tree_test |
 | Line age | lib/line_age | user_code_test, line_age_analyzer_test, line_age_cache_test, line_age_repo_shares_test |
 | Backups | lib/backups | backup_report_test, backups_screen_test, postgres_dump_test |
-| Feedback and questions | lib/feedback, ../../app-feedback | feedback_screen_test |
+| Feedback and questions | lib/feedback, feedback_service | feedback_screen_test |
 | Phone and sign-in | lib/phone | phone_home_tabs_test, server_unreachable_test |
 | Layout | lib/projects/homescreen_layout.dart and row columns | workbench_row_composition_test, project_workbench_row_widths_test |
 | Command line and MCP | lib/cli, bin | workbench_cli_test, workbench_mcp_server_test, smoke_server_api_test |
@@ -58,7 +58,7 @@ deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaw
 
 - A daemon restart waits for a starting debug run through `needsDaemonUntilUp`. The rule is tested, the wait with a live run is not.
 - The 7:30 PM example and the gap a 24-hour limit left follow from the 03:30 dump timer and hourly copy in ../../infra/backup, a copy that keeps file times, and `overdueAfter` in lib/backups/sync_database_backup.dart.
-- Which questions are listed comes from ../../app-feedback/README.md and question_hook.mjs.
+- Which questions are listed comes from feedback_service/README.md and question_hook.mjs.
 - The time-left and batch examples were worked by hand from the rules.
 
 DECISIONS.md draws on the owner's statements, README.md, AGENTS.md, comments beside the code and commit messages.

@@ -1,6 +1,7 @@
-# app-feedback
+# Feedback service
 
-Send feedback from inside your own apps, and have Claude Code work through it.
+Takes the feedback sent from inside the apps and has Claude Code work through it.
+Workbench's Feedback tab shows it.
 
 - `server.mjs` receives a message, a screenshot, or both from each app and keeps
   them on disk.
@@ -9,7 +10,15 @@ Send feedback from inside your own apps, and have Claude Code work through it.
   what was done, a shorter one for the app's list, and, when the fix shows on screen, screenshots from before and
   after it.
 
-Node 20 or later, no npm dependencies.
+- `mac/` runs all of that on this Mac; see [On this Mac](#on-this-mac).
+
+Node 20 or later, no npm dependencies. `feedback_mcp.mjs` takes the MCP protocol
+from `ethan_sync`, which sits beside `workbench`.
+
+The home server's container, deploy and backups are in `infra`
+(`docker-compose.yml`, `deploy.sh`, `backup/`). Installing Workbench does not
+update the service: run `infra/deploy.sh --up`. The apps send feedback with the
+client in `ethan_sync` (`lib/src/feedback`).
 
 ## Run the service
 
@@ -26,7 +35,7 @@ FEEDBACK_ROOT=./data node server.mjs
 | `FEEDBACK_ROOT` | Folder the feedback is kept in. Default `/data` |
 | `PORT` | Default `3005` |
 
-Or with Docker: `docker build -t app-feedback .`, with a volume on `/data`.
+Or with Docker: `docker build -t feedback-service .`, with a volume on `/data`.
 
 The service speaks plain HTTP, so the password and the screenshots cross the
 network unencrypted. Keep it on a home network or a VPN, or put it behind a TLS
@@ -38,7 +47,7 @@ proxy. An app you give to other people would give them the password too.
 claude mcp add feedback \
   --env FEEDBACK_URLS="http://localhost:3005" \
   --env FEEDBACK_PASSWORD="$FEEDBACK_PASSWORD" \
-  -- node /path/to/app-feedback/feedback_mcp.mjs
+  -- node /path/to/feedback_service/feedback_mcp.mjs
 ```
 
 `FEEDBACK_URLS` can hold several addresses separated by spaces. The first that
@@ -105,6 +114,23 @@ never began, the item gets a new one.
 The session runs unattended on text that came from your apps. Anyone who has the
 password can put text in front of it, so give your instructions and its
 permissions with that in mind.
+
+## On this Mac
+
+The scripts in `mac/` set those variables for this workspace. The addresses and
+the password come from `Flutter/ethan_sync/home_server.env`.
+
+| Script | Does |
+|---|---|
+| `install-feedback-sessions.sh` | Installs the LaunchAgent that runs `start-feedback-sessions.sh` every minute. Run it again if this folder moves |
+| `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
+| `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
+| `feedback-copy.sh` | Makes, lands and removes the copy of the code each item gets, in `Active/.feedback_copies/` |
+| `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
+| `feedback-session-settings.json` | The sessions' own permissions |
+
+`agent-rules` is not copied: its git hooks repoint the live rules at whatever
+checkout they run in.
 
 ## Pick a design before anything is built
 

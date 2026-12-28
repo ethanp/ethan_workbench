@@ -3,6 +3,8 @@
 user_code:
   Tests:
     - test
+    - feedback_service/app_feedback.test.mjs
+    - feedback_service/mac/feedback_copies/feedback_copy.test.mjs
     - tool
   Deploys:
     - lib/deploy
@@ -27,6 +29,7 @@ user_code:
     - lib/backups
   Feedback:
     - lib/feedback
+    - feedback_service
   Daemon and server:
     - lib/server
     - scripts/workbench-daemon

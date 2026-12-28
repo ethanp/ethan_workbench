@@ -1,0 +1,150 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { FeedbackCopies } from './feedback_copy.mjs';
+
+const id = '0a1b2c3d-0000-4000-8000-000000000000';
+let root;
+let copies;
+
+const git = (path, ...args) =>
+  execFileSync('git', ['-C', join(root, path), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const write = (path, text) => writeFile(join(root, path), text);
+const read = (path) => readFile(join(root, path), 'utf8');
+const commit = (path, message) => { git(path, 'add', '.'); git(path, 'commit', '-qm', message); };
+
+async function repo(path, files) {
+  await mkdir(join(root, path), { recursive: true });
+  git(path, 'init', '-q', '-b', 'main');
+  git(path, 'config', 'user.name', 'Test');
+  git(path, 'config', 'user.email', 'test@example.com');
+  for (const [file, text] of Object.entries(files)) await write(join(path, file), text);
+  commit(path, 'first');
+}
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'feedback_copies_')));
+  copies = new FeedbackCopies(root);
+  await repo('Flutter/app', { 'app.txt': 'one\n', 'other.txt': 'one\n', '.gitignore': '.env\nbuild/\n' });
+  await repo('Flutter/shared', { 'shared.txt': 'one\n' });
+  await repo('infra', { 'infra.txt': 'one\n' });
+  await mkdir(join(root, 'plans'));
+});
+afterEach(() => rm(root, { recursive: true }));
+
+test('a copy has every repo as committed, with its settings and without builds or edits under way', async () => {
+  await write('Flutter/app/.env', 'secret');
+  await mkdir(join(root, 'Flutter/app/build'));
+  await write('Flutter/app/build/out', 'big');
+  await write('Flutter/app/app.txt', 'half done');
+  await repo('agent-rules', { 'rule.md': 'one\n' });
+  await write('Flutter/app/.git/hooks/post-checkout', '#!/bin/sh\ntouch "$(git rev-parse --show-toplevel)/hook-ran"\n');
+  await chmod(join(root, 'Flutter/app/.git/hooks/post-checkout'), 0o755);
+  const folder = await copies.make(id);
+  assert.equal(existsSync(join(folder, 'agent-rules')), false);
+  assert.equal(existsSync(join(folder, 'Flutter/app/hook-ran')), false);
+  assert.equal(folder, join(root, '.feedback_copies/0a1b2c3d'));
+  assert.deepEqual((await readdir(join(folder, 'Flutter'))).sort(), ['app', 'shared']);
+  assert.equal(await readFile(join(folder, 'Flutter/app/app.txt'), 'utf8'), 'one\n');
+  assert.equal(await readFile(join(folder, 'Flutter/app/.env'), 'utf8'), 'secret');
+  assert.equal(existsSync(join(folder, 'Flutter/app/build')), false);
+  assert.equal(git('Flutter/app', 'branch', '--list').replace('* ', ''), 'main');
+
+  await writeFile(join(folder, 'infra/infra.txt'), 'kept');
+  assert.equal(await copies.make(id), folder);
+  assert.equal(await readFile(join(folder, 'infra/infra.txt'), 'utf8'), 'kept');
+});
+
+test('work lands on main in every repo it touched, beside edits under way there', async () => {
+  const copy = '.feedback_copies/0a1b2c3d';
+  await copies.make(id);
+  await copies.check(id);
+  await write(`${copy}/Flutter/app/app.txt`, 'two\n');
+  await assert.rejects(copies.check(id), /Flutter\/app: uncommitted changes/);
+  await assert.rejects(copies.land(id), /Commit these in the copy first/);
+  commit(`${copy}/Flutter/app`, 'second');
+  await write(`${copy}/Flutter/shared/new.txt`, 'new\n');
+  commit(`${copy}/Flutter/shared`, 'second');
+  await assert.rejects(copies.check(id), /Flutter\/shared: 1 commits/);
+
+  await write('Flutter/app/other.txt', 'someone else\n');
+  assert.deepEqual(await copies.land(id), ['Flutter/app', 'Flutter/shared']);
+  assert.equal(await read('Flutter/app/app.txt'), 'two\n');
+  assert.equal(await read('Flutter/app/other.txt'), 'someone else\n');
+  assert.equal(await read('Flutter/shared/new.txt'), 'new\n');
+  assert.equal(git('Flutter/app', 'branch', '--show-current'), 'main');
+  await copies.check(id);
+  assert.deepEqual(await copies.land(id), []);
+});
+
+test('nothing lands anywhere while one repo cannot', async () => {
+  const copy = '.feedback_copies/0a1b2c3d';
+  await copies.make(id);
+  for (const path of ['Flutter/app', 'infra']) {
+    await write(`${copy}/${path}/new.txt`, 'mine\n');
+    commit(`${copy}/${path}`, 'mine');
+  }
+  const appMain = git('Flutter/app', 'rev-parse', 'HEAD');
+  await write('infra/new.txt', 'theirs\n');
+  await assert.rejects(copies.land(id), /infra has unfinished edits by someone else in files you changed: new.txt/);
+  assert.equal(git('Flutter/app', 'rev-parse', 'HEAD'), appMain);
+  assert.equal(await read('infra/new.txt'), 'theirs\n');
+});
+
+test('a main that moved is built on, and checked again, before anything lands', async () => {
+  const copy = '.feedback_copies/0a1b2c3d';
+  await copies.make(id);
+  await write(`${copy}/Flutter/app/app.txt`, 'mine\n');
+  commit(`${copy}/Flutter/app`, 'mine');
+  await write('Flutter/app/other.txt', 'theirs\n');
+  commit('Flutter/app', 'theirs');
+  await assert.rejects(copies.land(id), /Run the checks again/);
+  assert.equal(await read('Flutter/app/app.txt'), 'one\n');
+  assert.deepEqual(await copies.land(id), ['Flutter/app']);
+  assert.deepEqual([await read('Flutter/app/app.txt'), await read('Flutter/app/other.txt')], ['mine\n', 'theirs\n']);
+
+  await write(`${copy}/Flutter/app/app.txt`, 'mine again\n');
+  commit(`${copy}/Flutter/app`, 'mine again');
+  await write('Flutter/app/app.txt', 'theirs again\n');
+  commit('Flutter/app', 'theirs again');
+  await assert.rejects(copies.land(id), /same lines as you in Flutter\/app/);
+  await assert.rejects(copies.land(id), /Commit these in the copy first/);
+  await write(`${copy}/Flutter/app/app.txt`, 'both\n');
+  git(`${copy}/Flutter/app`, 'add', '.');
+  git(`${copy}/Flutter/app`, '-c', 'core.editor=true', 'rebase', '--continue');
+  assert.deepEqual(await copies.land(id), ['Flutter/app']);
+  assert.equal(await read('Flutter/app/app.txt'), 'both\n');
+});
+
+test('what lands is pushed where there is a remote', async () => {
+  execFileSync('git', ['init', '-q', '--bare', join(root, 'remote.git')]);
+  git('infra', 'remote', 'add', 'origin', join(root, 'remote.git'));
+  git('infra', 'push', '-q', '-u', 'origin', 'main');
+  await copies.make(id);
+  await write('.feedback_copies/0a1b2c3d/infra/infra.txt', 'two\n');
+  commit('.feedback_copies/0a1b2c3d/infra', 'second');
+  await copies.land(id);
+  assert.equal(git('remote.git', 'rev-parse', 'main'), git('infra', 'rev-parse', 'HEAD'));
+});
+
+test('copies nobody needs go, and what never landed is kept as a patch', async () => {
+  const kept = 'ffffffff-0000-4000-8000-000000000000';
+  await copies.make(id);
+  await copies.make(kept);
+  await write('.feedback_copies/0a1b2c3d/infra/infra.txt', 'dropped\n');
+  assert.deepEqual(await copies.prune([kept]), ['0a1b2c3d']);
+  assert.deepEqual((await readdir(join(root, '.feedback_copies'))).sort(), ['ffffffff', 'removed']);
+  assert.equal(git('infra', 'worktree', 'list').split('\n').length, 2);
+  git('infra', 'apply', join(root, '.feedback_copies/removed/0a1b2c3d_infra.patch'));
+  assert.equal(await read('infra/infra.txt'), 'dropped\n');
+  assert.deepEqual(await copies.prune([]), ['ffffffff']);
+  await assert.rejects(copies.land(kept), /no copy of the code/);
+  // What an interrupted removal left is cleared, not taken for a session's work.
+  await mkdir(join(root, '.feedback_copies/0a1b2c3d.removing/infra'), { recursive: true });
+  assert.deepEqual(await copies.prune([]), []);
+  assert.deepEqual(await readdir(join(root, '.feedback_copies')), ['removed']);
+});

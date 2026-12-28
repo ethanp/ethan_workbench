@@ -9,7 +9,7 @@ import { unreadFollowUps } from './conversation.mjs';
 import { designCount } from './design_first.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { shipIt } from './feedback_status.mjs';
-import { runStdioMcpServer } from './stdio_mcp.mjs';
+import { runStdioMcpServer } from '../../ethan_sync/scripts/stdio_mcp.mjs';
 
 const request = feedbackClient({
   urls: requireEnv('FEEDBACK_URLS'),
