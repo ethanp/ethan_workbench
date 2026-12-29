@@ -274,6 +274,18 @@ void main() {
     await tester.pump();
   }
 
+  /// Waits for work that reads files or calls the server, which takes real
+  /// time and far longer on a busy machine, until [isDone].
+  Future<void> pumpUntil(WidgetTester tester, bool Function() isDone) async {
+    final waited = Stopwatch()..start();
+    while (!isDone() && waited.elapsed < const Duration(seconds: 30)) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
   final picturedQuestion = <String, Object?>{
     ...openQuestion,
     'id': 'question-3',
@@ -1118,11 +1130,11 @@ void main() {
         ),
         'Now the sheet covers the clock.',
       );
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Add pictures'));
-        await Future<void>.delayed(const Duration(milliseconds: 900));
-      });
-      await tester.pump();
+      await tester.runAsync(() => tester.tap(find.text('Add pictures')));
+      await pumpUntil(
+        tester,
+        () => find.byTooltip('Mark up picture 1').evaluate().isNotEmpty,
+      );
       await tester.tap(find.byTooltip('Mark up picture 1'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
@@ -1142,11 +1154,11 @@ void main() {
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'follow-up-$name');
 
-      await tester.runAsync(() async {
-        await tester.tap(find.text('Send'));
-        await Future<void>.delayed(const Duration(milliseconds: 1200));
-      });
-      await tester.pump();
+      await tester.runAsync(() => tester.tap(find.text('Send')));
+      await pumpUntil(
+        tester,
+        () => find.byType(FollowUpComposer).evaluate().isEmpty,
+      );
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.byType(FollowUpComposer), findsNothing);
       final Map<String, dynamic> sent = followUps.single;
