@@ -38,7 +38,8 @@ const commandStart = String.raw`(?:^|[;&|({]|\b(?:then|do)\b)[ \t]*(?:(?:\w+=\S*
 const commandMatching = (program) => new RegExp(commandStart + program, 'm');
 const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+land(?![\w-])`);
 const serverDeployCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*\binfra/deploy\.sh\b[^;&|\n]*--up`);
-const appDeployCommand = commandMatching(String.raw`\S*workbench\s+deploy(?![\w-])([^;&|\n]*)`);
+const deployResultCommand = commandMatching(String.raw`\S*workbench\s+(?:deploy|job)(?![\w-])`);
+const deployTools = ['mcp__workbench__deploy', 'mcp__workbench__job'];
 const shippingCommand = commandMatching(
   String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+land\b))`,
 );
@@ -89,31 +90,41 @@ const isPiped = (commands, program) =>
   new RegExp(program.source + String.raw`[^\n;]*(?<!\|)\|(?!\|)`, program.flags).test(commands);
 
 /**
+ * The installs `output` of a deploy shows to have finished, whatever the call
+ * asked for: a job names its app and platform when queued or looked up, and
+ * only its own `succeeded` line proves it.
+ */
+function installsShownBy(output) {
+  const jobs = new Map([...output.matchAll(/^(\S+)\t(\S+)\t(ios|macos)\t\w+$/gm)]
+    .map(([, jobId, apps, platform]) => [jobId, { apps, onPhone: platform === 'ios' }]));
+  const succeededIds = output.matchAll(/^(\S+)\t(?:\S+\t(?:ios|macos)\t)?succeeded$/gm);
+  return [...new Set([...succeededIds].map(([, jobId]) => jobId))].flatMap((jobId) => jobs.get(jobId) ?? []);
+}
+
+/**
  * What a finished tool call proves, given whether the session's copy still holds
  * anything main does not. A command that failed proves only that.
  */
 function evidenceOf(tool, input, response, { hasFailed, hasUnlanded }) {
-  if (tool === 'mcp__workbench__deploy') {
-    const apps = [input.project ?? input.projects].flat().join(', ');
-    return !hasFailed && input.wait ? { install: { apps, onPhone: input.platform !== 'macos' } } : {};
-  }
-  if (tool !== 'Bash') return {};
-  const output = typeof response === 'string' ? response : `${response?.stdout ?? ''}\n${response?.stderr ?? ''}`;
+  const output = typeof response === 'string'
+    ? response
+    : response?.stdout !== undefined
+      ? `${response.stdout}\n${response.stderr ?? ''}`
+      : [response?.content ?? response ?? []].flat().map((block) => block.text ?? '').join('\n');
+  const commands = tool === 'Bash' ? commandsIn(input.command) : '';
+  // One job of several may fail the call, and the others still be installed.
+  const installs = deployTools.includes(tool) || deployResultCommand.test(commands) ? installsShownBy(output) : [];
+  const shown = installs.length > 0 ? { installs } : {};
+  if (tool !== 'Bash') return shown;
   const testRun = testRunOf(input.command, output);
-  if (hasFailed) return testRun ? { testRun: { ...testRun, passed: false } } : {};
-  const commands = commandsIn(input.command);
+  if (hasFailed) return testRun ? { ...shown, testRun: { ...testRun, passed: false } } : shown;
   const succeeded = (program) => program.test(commands) && !isPiped(commands, program);
-  const [, deployed] = succeeded(appDeployCommand) ? commands.match(appDeployCommand) : [];
-  const words = deployed?.split(/\s+/).filter((word) => word && !/^\d?>/.test(word)) ?? [];
   return {
+    ...shown,
     ...(testRun ? { testRun } : {}),
     // git says whether it landed, so a refused landing cannot read as one.
     ...(landingCommand.test(commands) && !hasUnlanded ? { hasLanded: true } : {}),
     ...(succeeded(serverDeployCommand) ? { hasDeployedServer: true } : {}),
-    // Without --wait it has only been queued.
-    ...(words.includes('--wait')
-      ? { install: { apps: words.filter((word) => !word.startsWith('-')).join(', '), onPhone: !words.includes('--macos') } }
-      : {}),
   };
 }
 
@@ -238,7 +249,7 @@ async function reportProgress() {
 /** After a tool call: what it changed and what it proved. */
 async function reportOutcome() {
   const { tool_name: tool, tool_input: input, tool_response: response } = event;
-  if (!['Edit', 'Write', 'NotebookEdit', 'Bash', 'mcp__workbench__deploy'].includes(tool)) return;
+  if (!['Edit', 'Write', 'NotebookEdit', 'Bash', ...deployTools].includes(tool)) return;
   const hasFailed = event.hook_event_name === 'PostToolUseFailure';
   const changes = await copyChanges();
   const evidence = evidenceOf(tool, input, hasFailed ? event.error : response,

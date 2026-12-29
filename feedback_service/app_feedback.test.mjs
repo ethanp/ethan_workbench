@@ -836,9 +836,27 @@ test('only what a command shows to have succeeded is proven', async () => {
   git(repo, 'merge', '-q', '--ff-only', git(copy, 'rev-parse', 'HEAD').toString().trim());
   progress = await after('bash x/feedback-copy.sh land abc');
   assert.ok(progress.landedAt);
-  progress = await after('workbench deploy app --macos --wait');
-  progress = await after('workbench deploy app --wait 2>&1');
+  // Both in one command, one of them failing it, and a job that did not install.
+  await progressHook(id, {
+    hook_event_name: 'PostToolUseFailure',
+    tool_name: 'Bash',
+    tool_input: { command: 'workbench deploy app --macos --wait; workbench deploy app other --wait' },
+    error: [
+      'm1\tapp\tmacos\twaiting', 'm1\trunning', 'm1\tsucceeded',
+      'p1\tapp\tios\tqueued', 'p2\tother\tios\twaiting', 'p1\tsucceeded', 'p2\tfailed',
+    ].join('\n'),
+  }, { FEEDBACK_CODE_ROOT: codeRoot });
+  progress = await after('cat deploy.log', 'x1\tapp\tios\tsucceeded');
   assert.deepEqual(progress.installs.map(({ apps, onPhone }) => [apps, onPhone]), [['app', false], ['app', true]]);
+
+  await progressHook(id, {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'mcp__workbench__job',
+    tool_input: {},
+    tool_response: [{ type: 'text', text: 'j1\tlater\tios\tsucceeded' }],
+  }, { FEEDBACK_CODE_ROOT: codeRoot });
+  progress = await after('workbench deploy app --wait', 'n1\tapp\tios\tqueued\nn1\tnotOnPhone');
+  assert.deepEqual(progress.installs.map(({ apps }) => apps), ['app', 'app', 'later']);
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {

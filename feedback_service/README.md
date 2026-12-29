@@ -244,7 +244,7 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 - **Plan**: the steps the session wrote itself with `report_plan`.
 - **Proven**: the files its copy changes (read from git, so an edit made by a
   shell script counts), a test run whose output shows the verdict, the landing,
-  and a server deploy or app install that succeeded.
+  and a server deploy that succeeded. An app install counts once a deploy's output shows its job succeeded.
 - **Diary**: what it said, each sentence with its time.
 - **Time**: how long went on reading, changing, running and shipping.
 

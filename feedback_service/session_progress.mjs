@@ -28,7 +28,7 @@ const appPath = /^Flutter\/[^/]+\/((lib|ios|assets)\/|pubspec\.yaml$)/;
  * tells the two apart.
  */
 export function progressAfter(progress, report, now) {
-  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, hasDeployedServer, install } = report;
+  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, hasDeployedServer, installs } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
 
   if (note && note !== next.note) {
@@ -57,7 +57,7 @@ export function progressAfter(progress, report, now) {
   }
   if (hasLanded) next.landedAt ??= now;
   if (hasDeployedServer) next.serverDeployedAt = now;
-  if (install) next.installs = [...next.installs ?? [], { at: now, ...install }];
+  if (installs) next.installs = [...next.installs ?? [], ...installs.map((install) => ({ at: now, ...install }))];
   return next;
 }
 

@@ -144,7 +144,8 @@ function progressReport(body) {
     testRun: (value) => typeof value?.passed === 'boolean' && typeof value.command === 'string',
     hasLanded: (value) => typeof value === 'boolean',
     hasDeployedServer: (value) => typeof value === 'boolean',
-    install: (value) => typeof value?.apps === 'string' && typeof value.onPhone === 'boolean',
+    installs: (value) => Array.isArray(value)
+      && value.every((install) => typeof install?.apps === 'string' && typeof install.onPhone === 'boolean'),
     hasStopped: (value) => typeof value === 'boolean',
   };
   const wrong = Object.entries(body).filter(([name, value]) => !kinds[name]?.(value)).map(([name]) => name);
