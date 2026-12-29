@@ -194,6 +194,32 @@ runStdioMcpServer({
       },
     },
     {
+      name: 'report_plan',
+      description:
+        'Show the user your own plan for this feedback: they watch it in Workbench while they wait. Call it once ' +
+        'you know what the job takes, then each time you finish a step or the plan changes, always with the whole list.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: idProperty,
+          steps: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 12,
+            items: { type: 'string', maxLength: 120 },
+            description: 'The steps of this job in order, each a few plain words, such as "Time it against a local server".',
+          },
+          done: { type: 'integer', minimum: 0, description: 'How many are finished, counted from the first. The next is what you are on.' },
+        },
+        required: ['id', 'steps', 'done'],
+        additionalProperties: false,
+      },
+      async run({ id, steps, done }) {
+        await request('POST', `/feedback/${encodeURIComponent(id)}/plan`, { steps, done });
+        return { content: [textBlock('The user sees this plan.')] };
+      },
+    },
+    {
       name: 'review_designs',
       description:
         `For DESIGN FIRST feedback: ask the user to pick one of ${designCount} designs, before any app code changes. ` +

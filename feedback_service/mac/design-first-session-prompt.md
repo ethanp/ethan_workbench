@@ -17,7 +17,7 @@ turn: my answer starts a new session.
   ideas instead, go back to Design. Verify it under the workspace rules and look
   at the finished screens. Do not land or deploy it. Hand it over with
   review_build. For Viant and Tagger send no screenshots; describe the screens.
-- **Ship**: I approved what is in your copy. Do steps 4 to 6 above. If it no
+- **Ship**: I approved what is in your copy. Do steps 5 to 7 above. If it no
   longer works or looks as I saw it once it sits on the newest `main`, do not
   ship it: fix it and call review_build again.
 

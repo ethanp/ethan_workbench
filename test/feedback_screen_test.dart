@@ -16,6 +16,7 @@ import 'package:workbench/feedback/question_picture.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/remembered_sync_apps.dart';
 import 'package:workbench/feedback/screenshot_thumbnail.dart';
+import 'package:workbench/feedback/session_progress.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -71,10 +72,54 @@ void main() {
     hasScreenshot: false,
     startedAt: ago(const Duration(minutes: 12)),
     progress: FeedbackProgress(
-      stage: FeedbackStage.checking,
       step: 'Running workbench tests',
       updatedAt: ago(const Duration(seconds: 20)),
-      note: 'The summary now lists the warmup weight. Checking the layout.',
+      plan: [
+        PlanStep(
+          title: 'Find where the summary is built',
+          doneAt: ago(const Duration(minutes: 9)),
+        ),
+        PlanStep(
+          title: 'List the warmup weight',
+          doneAt: ago(const Duration(minutes: 5)),
+        ),
+        const PlanStep(title: 'Check the layout on both screens'),
+        const PlanStep(title: 'Install it on your iPhone and Mac'),
+      ],
+      diary: [
+        SessionSentence(
+          at: ago(const Duration(minutes: 11)),
+          text: "I'm reading how the summary adds up each exercise.",
+        ),
+        SessionSentence(
+          at: ago(const Duration(minutes: 1)),
+          text: 'The summary now lists the warmup weight. Checking the layout.',
+        ),
+      ],
+      spans: [
+        for (final (activity, minutesAgo) in [
+          (SessionActivity.reading, 11),
+          (SessionActivity.running, 10),
+          (SessionActivity.reading, 9),
+          (SessionActivity.changing, 7),
+          (SessionActivity.reading, 5),
+          (SessionActivity.changing, 4),
+          (SessionActivity.running, 2),
+        ])
+          ActivitySpan(
+            activity: activity,
+            startedAt: ago(Duration(minutes: minutesAgo)),
+          ),
+      ],
+      changedFileCount: 4,
+      filesChangedAt: ago(const Duration(minutes: 4)),
+      testRun: ProvenTestRun(
+        passed: true,
+        count: 61,
+        at: ago(const Duration(minutes: 2)),
+        isSinceLastChange: true,
+      ),
+      needsPhoneInstall: true,
     ),
   );
   final resolvedThisWeek = ReceivedFeedback(
@@ -366,12 +411,16 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: shown),
     );
-    expect(find.text('Checking · Running workbench tests'), findsOneWidget);
+    expect(find.text('Check the layout on both screens'), findsOneWidget);
 
     await tester.tap(find.text(started.message));
     await tester.pumpAndSettle();
-    expect(find.text('Running workbench tests'), findsOneWidget);
-    expect(find.text('Shipping'), findsOneWidget);
+    expect(find.text("CLAUDE'S PLAN  ·  2 OF 4 DONE"), findsOneWidget);
+    expect(find.text('4 files changed'), findsOneWidget);
+    expect(find.text('61 tests passed'), findsOneWidget);
+    expect(find.text('Not yet: main, your iPhone'), findsOneWidget);
+    expect(find.text('Reading 4m'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await updateScreenshot(tester, 'progress-iphone');
 
     shown[0] = ReceivedFeedback(
@@ -384,7 +433,6 @@ void main() {
       hasScreenshot: false,
       startedAt: started.startedAt,
       progress: FeedbackProgress(
-        stage: FeedbackStage.shipping,
         step: 'Deploying workbench',
         updatedAt: DateTime.now(),
       ),
@@ -544,7 +592,6 @@ void main() {
             startedAt: designFirstRequest.startedAt,
             designFirstStep: DesignFirstStep.build,
             progress: FeedbackProgress(
-              stage: FeedbackStage.checking,
               step: 'Running workouts tests',
               updatedAt: now,
             ),
@@ -635,10 +682,29 @@ void main() {
         hasScreenshot: false,
         startedAt: ago(const Duration(minutes: 50)),
         progress: FeedbackProgress(
-          stage: FeedbackStage.fixing,
           step: 'Stopped without resolving it',
-          note: 'I could not make it happen. Which phone was it on?',
           updatedAt: ago(const Duration(minutes: 20)),
+          stoppedAt: ago(const Duration(minutes: 20)),
+          plan: const [
+            PlanStep(title: 'Make the timer run late'),
+            PlanStep(title: 'Schedule it with the system'),
+          ],
+          diary: [
+            SessionSentence(
+              at: ago(const Duration(minutes: 20)),
+              text: 'I could not make it happen. Which phone was it on?',
+            ),
+          ],
+          spans: [
+            ActivitySpan(
+              activity: SessionActivity.reading,
+              startedAt: ago(const Duration(minutes: 50)),
+            ),
+            ActivitySpan(
+              activity: SessionActivity.running,
+              startedAt: ago(const Duration(minutes: 35)),
+            ),
+          ],
         ),
       );
       await openFeedback(

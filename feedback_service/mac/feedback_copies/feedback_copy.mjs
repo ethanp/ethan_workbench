@@ -15,8 +15,9 @@
 //
 // Takes FEEDBACK_CODE_ROOT, the Active/ folder.
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { cp, lstat, mkdir, readdir, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readdir, readFile, realpath, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -45,7 +46,7 @@ const withoutCopy = 'agent-rules';
  * written for the checkouts under Active/ and may act on more than the repo.
  */
 const gitIn = (folder) => async (...args) =>
-  (await run('git', ['-C', folder, '-c', 'core.hooksPath=/dev/null', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout.trimEnd();
+  (await run('git', ['-C', folder, '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout.trimEnd();
 
 /** Ends the name of a copy whose removal has begun. */
 const halfRemoved = '.removing';
@@ -158,17 +159,41 @@ export class FeedbackCopies {
 
   /** What the copy holds that its repos' main branches do not. */
   async #unlanded(folder) {
-    const found = [];
-    for (const path of await this.repos()) {
+    // At once: a session's every edit and command asks.
+    const found = await Promise.all((await this.repos()).map(async (path) => {
       const copy = join(folder, path);
-      if (!existsSync(join(copy, '.git'))) continue;
+      if (!existsSync(join(copy, '.git'))) return undefined;
       const git = gitIn(copy);
       const changes = await git('status', '--porcelain');
       const main = await gitIn(join(this.codeRoot, path))('rev-parse', 'HEAD');
       const commits = Number(await git('rev-list', '--count', `${main}..HEAD`));
-      if (changes || commits) found.push({ path, copy, original: join(this.codeRoot, path), git, changes, commits, main });
+      return changes || commits ? { path, copy, original: join(this.codeRoot, path), git, changes, commits, main } : undefined;
+    }));
+    return found.filter(Boolean);
+  }
+
+  /**
+   * The files the copy holds that main does not, by their path under the code
+   * root, and a fingerprint of what is in them that a commit leaves unchanged.
+   */
+  async changes(id) {
+    const folder = this.folderOf(id);
+    const files = [];
+    const fingerprint = createHash('sha256');
+    for (const { path, copy, git, main } of await this.#unlanded(folder)) {
+      const named = async (...args) => (await git(...args)).split('\0').filter(Boolean);
+      const changed = new Set([
+        ...await named('diff', '--name-only', '-z', `${main}...HEAD`),
+        ...await named('diff', '--name-only', '-z', 'HEAD'),
+        ...await named('ls-files', '-z', '--others', '--exclude-standard'),
+      ]);
+      for (const file of [...changed].sort()) {
+        files.push(join(path, file));
+        // A deleted file reads as empty.
+        fingerprint.update(`${path}/${file}\0`).update(await readFile(join(copy, file)).catch(() => ''));
+      }
     }
-    return found;
+    return { files, fingerprint: fingerprint.digest('hex') };
   }
 
   async check(id) {

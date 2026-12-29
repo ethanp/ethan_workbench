@@ -3,19 +3,22 @@ the way without me: assigned, fixed, committed, pushed and deployed.
 
 1. Read it with the feedback MCP's get_feedback, screenshot and marks included.
    It is already marked in progress for this session, so do not ask about that.
-2. Work out which app or shared package owns the fix. The app that sent it is a
+2. Write your plan with report_plan: the steps this job really takes, in plain
+   words. Call it again as each step is finished, and when the plan changes. I
+   watch it while I wait.
+3. Work out which app or shared package owns the fix. The app that sent it is a
    strong hint, not a rule.
-3. Fix it and verify it under the workspace rules, in your copy of the code (see
+4. Fix it and verify it under the workspace rules, in your copy of the code (see
    below). Read the `AGENTS.md` of each repo you work in first, such as
    `Flutter/workbench/AGENTS.md`.
-4. Commit it in the copy with plain `git add .` and `git commit`, one repo per
+5. Commit it in the copy with plain `git add .` and `git commit`, one repo per
    command. Then run `bash Flutter/workbench/feedback_service/mac/feedback-copy.sh land <feedback id>` from
    `Active/`: it puts your commits on `main` in every repo and pushes them. When
    it says something is in the way, do what it says and run it again.
-5. Deploy what changed, from `Active/` and only after it landed: the affected app
+6. Deploy what changed, from `Active/` and only after it landed: the affected app
    through Workbench, the phone included, and `bash infra/deploy.sh --up` if the
    server side changed. Refresh the running apps it touches.
-6. Resolve the item with a sentence on what was done. When the fix shows on
+7. Resolve the item with a sentence on what was done. When the fix shows on
    screen, attach a picture of it from your checks (a test render is enough) as
    `afterScreenshotPath`, and a `beforeScreenshotPath` if the screenshot sent
    with the feedback does not already show the problem. Attach none of Viant or
@@ -39,8 +42,8 @@ When more than one feedback id is named at the end, they are small items of one 
 for you to handle together, in one copy of the code. Each still has to be right by
 itself:
 
-- Read each with get_feedback, and resolve each on its own, with its own
-  resolution, change summary and pictures.
+- Read each with get_feedback, give each its own plan with report_plan, and
+  resolve each on its own, with its own resolution, change summary and pictures.
 - `land` takes any one of the ids and lands all that is committed in the copy.
   An item cannot be resolved while anything in the copy has not landed, so land and
   deploy the finished ones together, and resolve them, before you begin on one

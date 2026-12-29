@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
+import 'session_progress.dart';
+import 'session_progress_sections.dart';
 
-/// What is being waited for on open feedback: how far its session has got, what
-/// it is doing now and when it last said so.
+/// What is being waited for on open feedback: what its session plans, what it
+/// has proven so far and what it has said.
 class const FeedbackProgressPanel({
   super.key,
   required final ReceivedFeedback feedback,
@@ -19,7 +21,6 @@ class const FeedbackProgressPanel({
   @override
   Widget build(BuildContext context) {
     final FeedbackProgress? progress = feedback.progress;
-    final bool isStopped = feedback.status == FeedbackStatus.stopped;
     return InboxPanel(
       padding: const EdgeInsets.all(ELayout.spaceMd),
       child: Column(
@@ -29,41 +30,69 @@ class const FeedbackProgressPanel({
             ? _blocked(feedback.block!)
             : progress == null
             ? [
-                if (feedback.designFirstStep != null) ...[
-                  _stages(),
+                if (feedback.designFirstStep case final step?) ...[
+                  _designFirstSteps(step),
                   ELayout.vSpace.md,
                 ],
                 Text(_whatItWaitsFor, style: InboxText.detail),
               ]
             : [
-                _stages(),
-                ELayout.vSpace.md,
-                Text(
-                  progress.step,
-                  style: isStopped
-                      ? InboxText.rowTitle.copyWith(
-                          color: feedback.status.tone.foreground,
-                        )
-                      : InboxText.rowTitle,
-                ),
-                Text(
-                  isStopped
-                      ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
-                            'Send a follow-up to have it go on.'
-                      : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
-                  style: InboxText.meta,
-                ),
-                if (progress.note != null) ...[
-                  ELayout.vSpace.sm,
-                  SelectableText(progress.note!, style: InboxText.detail),
+                if (feedback.designFirstStep case final step?) ...[
+                  _designFirstSteps(step),
+                  ELayout.vSpace.md,
                 ],
+                ..._sessionSoFar(progress),
               ],
       ),
     );
   }
 
+  List<Widget> _sessionSoFar(FeedbackProgress progress) {
+    final bool isStopped = feedback.status == FeedbackStatus.stopped;
+    const divider = Divider(height: ELayout.spaceXl, color: EColors.border);
+    return [
+      // A plan says what it is on; without one, the current action has to.
+      if (isStopped || progress.plan.isEmpty) ...[
+        Text(
+          progress.step,
+          style: isStopped
+              ? InboxText.rowTitle.copyWith(
+                  color: feedback.status.tone.foreground,
+                )
+              : InboxText.rowTitle,
+        ),
+        Text(
+          isStopped
+              ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
+                    'Send a follow-up to have it go on.'
+              : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
+          style: InboxText.meta,
+        ),
+        divider,
+      ],
+      if (progress.plan.isNotEmpty) ...[
+        SessionPlanSection(progress: progress, isStopped: isStopped),
+        divider,
+      ],
+      SessionProofSection(progress: progress),
+      if (progress.spans.isNotEmpty || progress.diary.isNotEmpty) ...[
+        divider,
+        SessionDiarySection(
+          key: ValueKey(('diary', feedback.id)),
+          progress: progress,
+          until: isStopped
+              ? progress.stoppedAt ?? progress.updatedAt
+              : DateTime.now(),
+        ),
+      ],
+    ];
+  }
+
   List<Widget> _blocked(FeedbackBlock block) => [
-    if (feedback.designFirstStep != null) ...[_stages(), ELayout.vSpace.md],
+    if (feedback.designFirstStep case final step?) ...[
+      _designFirstSteps(step),
+      ELayout.vSpace.md,
+    ],
     Text(
       block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
       style: InboxText.rowTitle.copyWith(color: EColors.warning),
@@ -115,31 +144,24 @@ class const FeedbackProgressPanel({
     };
   }
 
-  Widget _stages() {
-    final DesignFirstStep? step = feedback.designFirstStep;
-    return step == null
-        ? _stageBars(FeedbackStage.values, feedback.progress!.stage)
-        : _stageBars(DesignFirstStep.values, step);
-  }
-
-  Widget _stageBars(List<Enum> stages, Enum reached) => Row(
+  Widget _designFirstSteps(DesignFirstStep reached) => Row(
     spacing: ELayout.spaceXs,
     children: [
-      for (final stage in stages)
+      for (final step in DesignFirstStep.values)
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 height: 3,
-                color: stage.index <= reached.index
+                color: step.index <= reached.index
                     ? EColors.accentGlow
                     : EColors.border,
               ),
               ELayout.vSpace.xs,
               Text(
-                stage.nameAsCapitalizedWords,
-                style: stage == reached ? InboxText.rowTitle : InboxText.meta,
+                step.nameAsCapitalizedWords,
+                style: step == reached ? InboxText.rowTitle : InboxText.meta,
               ),
             ],
           ),

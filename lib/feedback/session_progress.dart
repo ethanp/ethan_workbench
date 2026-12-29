@@ -1,0 +1,134 @@
+/// What a session spends its time on, in the order the diary's legend lists it.
+enum SessionActivity() {
+  reading,
+  changing,
+  running,
+  shipping,
+}
+
+/// One step of the plan the session wrote for itself.
+class const PlanStep({
+  required final String title,
+
+  /// Null until the session says it has finished the step.
+  final DateTime? doneAt,
+});
+
+/// From [startedAt] until the next span, the session was at [activity].
+class const ActivitySpan({
+  required final SessionActivity activity,
+  required final DateTime startedAt,
+});
+
+/// Something the session said about the work.
+class const SessionSentence({
+  required final DateTime at,
+  required final String text,
+});
+
+/// The last test run whose output showed how it went.
+class const ProvenTestRun({
+  required final bool passed,
+  required final DateTime at,
+
+  /// How many passed, when the output said.
+  final int? count,
+
+  /// False once a file differs from what was tested.
+  required final bool isSinceLastChange,
+});
+
+/// What a session working on feedback has shown so far. Nothing here is a guess
+/// at how far along it is: the plan is the session's own, and the rest is what
+/// its changes and commands prove.
+class const FeedbackProgress({
+  /// Its current action, such as `Running workbench tests`.
+  required final String step,
+  required final DateTime updatedAt,
+
+  /// When it ended its turn without finishing.
+  final DateTime? stoppedAt,
+  final List<PlanStep> plan = const [],
+
+  /// Oldest first.
+  final List<SessionSentence> diary = const [],
+
+  /// Oldest first.
+  final List<ActivitySpan> spans = const [],
+  final int changedFileCount = 0,
+  final DateTime? filesChangedAt,
+  final ProvenTestRun? testRun,
+  final DateTime? landedAt,
+  final DateTime? serverDeployedAt,
+
+  /// When the app was last installed on the phone, and on the Mac.
+  final DateTime? phoneInstalledAt,
+  final DateTime? macInstalledAt,
+
+  /// Whether the changes reach the user only through a server deploy, or a
+  /// phone install.
+  final bool needsServerDeploy = false,
+  final bool needsPhoneInstall = false,
+}) {
+  /// The step it is on: the first of [plan] not done. Null without a plan, and
+  /// once every step is done.
+  PlanStep? get currentPlanStep =>
+      plan.where((planStep) => planStep.doneAt == null).firstOrNull;
+
+  factory fromJson(Map<String, dynamic> json) {
+    List<Map<String, dynamic>> listOf(String name) =>
+        (json[name] as List<dynamic>? ?? const []).cast();
+    DateTime? timeOf(String name) =>
+        DateTime.tryParse(json[name] as String? ?? '');
+    DateTime? lastInstall({required bool onPhone}) => DateTime.tryParse(
+      listOf('installs')
+                  .where((install) => install['onPhone'] == onPhone)
+                  .lastOrNull?['at']
+              as String? ??
+          '',
+    );
+    final tests = json['tests'] as Map<String, dynamic>?;
+    return FeedbackProgress(
+      step: json['step'] as String,
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+      stoppedAt: timeOf('stoppedAt'),
+      plan: [
+        for (final planStep in listOf('plan'))
+          PlanStep(
+            title: planStep['title'] as String,
+            doneAt: DateTime.tryParse(planStep['doneAt'] as String? ?? ''),
+          ),
+      ],
+      diary: [
+        for (final sentence in listOf('diary'))
+          SessionSentence(
+            at: DateTime.parse(sentence['at'] as String),
+            text: sentence['text'] as String,
+          ),
+      ],
+      spans: [
+        for (final span in listOf('spans'))
+          ActivitySpan(
+            activity: SessionActivity.values.byName(span['activity'] as String),
+            startedAt: DateTime.parse(span['at'] as String),
+          ),
+      ],
+      changedFileCount: (json['files'] as List<dynamic>? ?? const []).length,
+      filesChangedAt: timeOf('filesChangedAt'),
+      testRun: tests == null
+          ? null
+          : ProvenTestRun(
+              passed: tests['passed'] as bool,
+              at: DateTime.parse(tests['at'] as String),
+              count: tests['count'] as int?,
+              isSinceLastChange: tests['isSinceLastChange'] as bool,
+            ),
+      landedAt: timeOf('landedAt'),
+      serverDeployedAt: timeOf('serverDeployedAt'),
+      phoneInstalledAt: lastInstall(onPhone: true),
+      macInstalledAt: lastInstall(onPhone: false),
+      needsServerDeploy: json['needsServerDeploy'] as bool? ?? false,
+      needsPhoneInstall: json['needsPhoneInstall'] as bool? ?? false,
+    );
+  }
+}

@@ -1,4 +1,5 @@
 import 'feedback_message.dart';
+import 'session_progress.dart';
 
 /// Where a piece of feedback stands. The service decides it; nothing here or in
 /// an app works it out from the other fields.
@@ -22,14 +23,6 @@ enum FeedbackStatus({
   resolved(),
 }
 
-/// How far a session has got with a piece of feedback, in the order it works.
-enum FeedbackStage() {
-  reading,
-  fixing,
-  checking,
-  shipping,
-}
-
 /// The steps of feedback the user asked to see designed before it is built. The
 /// service decides which one it is at.
 enum DesignFirstStep({
@@ -46,25 +39,6 @@ enum DesignFirstStep({
   /// The user looks at what was built, and lets it ship or asks for changes.
   review(isUsers: true),
   ship(),
-}
-
-/// What the session working on feedback last said it was doing.
-class const FeedbackProgress({
-  required final FeedbackStage stage,
-
-  /// Its current action, such as `Running workbench tests`.
-  required final String step,
-  required final DateTime updatedAt,
-
-  /// The last thing it said about the work.
-  final String? note,
-}) {
-  factory fromJson(Map<String, dynamic> json) => FeedbackProgress(
-    stage: FeedbackStage.values.byName(json['stage'] as String),
-    step: json['step'] as String,
-    updatedAt: DateTime.parse(json['updatedAt'] as String),
-    note: json['note'] as String?,
-  );
 }
 
 /// Why no session has started on feedback that is ready for one: another item

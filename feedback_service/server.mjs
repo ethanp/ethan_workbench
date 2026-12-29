@@ -18,8 +18,11 @@
 //                                      took it: its id for Claude Code, and
 //                                      whether it has a copy of the code
 //   POST /feedback/<uuid>/never-began  that session ended before it did anything
-//   POST /feedback/<uuid>/progress     { stage?, step, note?, hasStopped? } what
-//                                      the session on it is doing
+//   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
+//                                      session on it is doing, and what that
+//                                      shows: see session_progress.mjs
+//   POST /feedback/<uuid>/plan         { steps: [title], done } the plan the
+//                                      session wrote, and how many are done
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      beforeScreenshotPngBase64?,
 //                                      afterScreenshotPngBase64? } what was done,
@@ -65,6 +68,7 @@ import { designCount, questionOfReview } from './design_first.mjs';
 import { currentRound, designFirstStep, openReview, queueOf, served, shipIt } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
+import { activities } from './session_progress.mjs';
 
 // Marked-up pictures arrive twice, clean and marked, and a follow-up can have several.
 const maxBodyBytes = 100 * 1024 * 1024;
@@ -73,10 +77,11 @@ const maxAppNameLength = 100;
 // What a phone's list shows whole, in two lines.
 const maxChangeSummaryLength = 90;
 const maxFollowUpPictures = 6;
-const progressStages = ['reading', 'fixing', 'checking', 'shipping'];
+const maxPlanSteps = 12;
+const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/plan|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -117,6 +122,28 @@ class Arrivals {
     }
     return this.#count;
   }
+}
+
+/** What a progress report may say; anything else in it is refused. */
+function progressReport(body) {
+  const kinds = {
+    step: (value) => typeof value === 'string',
+    note: (value) => typeof value === 'string',
+    saidAt: (value) => !Number.isNaN(Date.parse(value)),
+    activity: (value) => activities.includes(value),
+    files: (value) => Array.isArray(value) && value.every((path) => typeof path === 'string'),
+    fingerprint: (value) => typeof value === 'string',
+    testRun: (value) => typeof value?.passed === 'boolean' && typeof value.command === 'string',
+    hasLanded: (value) => typeof value === 'boolean',
+    hasDeployedServer: (value) => typeof value === 'boolean',
+    install: (value) => typeof value?.apps === 'string' && typeof value.onPhone === 'boolean',
+    hasStopped: (value) => typeof value === 'boolean',
+  };
+  const wrong = Object.entries(body).filter(([name, value]) => !kinds[name]?.(value)).map(([name]) => name);
+  if (typeof body.step !== 'string' || wrong.length > 0) {
+    throw new RequestError(400, `Progress needs a step, and known fields: ${wrong.join(', ')}`);
+  }
+  return body;
 }
 
 /** Null for anything but a PNG or JPEG. */
@@ -393,7 +420,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /plan', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -422,12 +449,17 @@ export function createFeedbackServer({ store, password, questions = new Question
     } else if (action === 'POST /never-began') {
       await store.neverBegan(id);
     } else if (action === 'POST /progress') {
-      const { stage, step, note, hasStopped } = await readJson(request);
-      if (typeof step !== 'string' || (stage !== undefined && !progressStages.includes(stage))) {
-        throw new RequestError(400, 'Progress needs a step, and a known stage if it names one');
+      await store.progress(id, progressReport(await readJson(request)));
+    } else if (action === 'POST /plan') {
+      const { steps, done } = await readJson(request);
+      const isStep = (title) => typeof title === 'string' && title.trim() && title.length <= maxPlanStepLength;
+      if (!Array.isArray(steps) || steps.length === 0 || steps.length > maxPlanSteps || !steps.every(isStep)) {
+        throw new RequestError(400, `steps must be 1 to ${maxPlanSteps} short titles`);
       }
-      if (note !== undefined && typeof note !== 'string') throw new RequestError(400, 'note must be text');
-      await store.progress(id, { stage, step, note, hasStopped: hasStopped === true });
+      if (!Number.isInteger(done) || done < 0 || done > steps.length) {
+        throw new RequestError(400, 'done must count the steps finished, from the first');
+      }
+      await store.plan(id, { steps, done });
     } else if (action === 'POST /read') {
       const { messageIds } = await readJson(request);
       if (!Array.isArray(messageIds)) throw new RequestError(400, 'messageIds must be a list');

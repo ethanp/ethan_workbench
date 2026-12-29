@@ -60,7 +60,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
 | Design a feature | In the Feedback tab, choose an app and say what for | Five designs to pick from, then a build to approve before it ships |
-| Follow feedback | Open an item | Stage and current step refresh every 5 seconds |
+| Follow feedback | Open an item | Plan, proofs and diary refresh every 5 seconds |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Mac power | None | Watts and cooling limits update live |
 

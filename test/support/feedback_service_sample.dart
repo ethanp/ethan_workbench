@@ -85,12 +85,53 @@ FeedbackService sampleFeedbackService({
                       'hasAfterScreenshot': feedback.hasAfterScreenshot,
                       if (feedback.progress case final progress?)
                         'progress': {
-                          'stage': progress.stage.name,
                           'step': progress.step,
-                          'updatedAt': progress.updatedAt
-                              .toUtc()
-                              .toIso8601String(),
-                          'note': ?progress.note,
+                          'updatedAt': _utc(progress.updatedAt),
+                          'stoppedAt': ?_utcOrNull(progress.stoppedAt),
+                          'plan': [
+                            for (final planStep in progress.plan)
+                              {
+                                'title': planStep.title,
+                                'doneAt': ?_utcOrNull(planStep.doneAt),
+                              },
+                          ],
+                          'diary': [
+                            for (final sentence in progress.diary)
+                              {'at': _utc(sentence.at), 'text': sentence.text},
+                          ],
+                          'spans': [
+                            for (final span in progress.spans)
+                              {
+                                'at': _utc(span.startedAt),
+                                'activity': span.activity.name,
+                              },
+                          ],
+                          'files': List.filled(
+                            progress.changedFileCount,
+                            'lib/a.dart',
+                          ),
+                          'filesChangedAt': ?_utcOrNull(
+                            progress.filesChangedAt,
+                          ),
+                          if (progress.testRun case final testRun?)
+                            'tests': {
+                              'passed': testRun.passed,
+                              'at': _utc(testRun.at),
+                              'count': testRun.count,
+                              'isSinceLastChange': testRun.isSinceLastChange,
+                            },
+                          'landedAt': ?_utcOrNull(progress.landedAt),
+                          'serverDeployedAt': ?_utcOrNull(
+                            progress.serverDeployedAt,
+                          ),
+                          'installs': [
+                            if (progress.macInstalledAt case final at?)
+                              {'at': _utc(at), 'onPhone': false},
+                            if (progress.phoneInstalledAt case final at?)
+                              {'at': _utc(at), 'onPhone': true},
+                          ],
+                          'needsServerDeploy': progress.needsServerDeploy,
+                          'needsPhoneInstall': progress.needsPhoneInstall,
                         },
                     },
                 ],
@@ -100,6 +141,10 @@ FeedbackService sampleFeedbackService({
           ),
   ),
 );
+
+String _utc(DateTime moment) => moment.toUtc().toIso8601String();
+
+String? _utcOrNull(DateTime? moment) => moment?.toUtc().toIso8601String();
 
 http.Response _takeFollowUp(
   http.Request request,

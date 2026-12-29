@@ -152,7 +152,7 @@ export function feedbackSessionSettings(hookPath, batch, ownerSettings = {}, lef
       deny: [...(ownerSettings.permissions?.deny ?? []), ...(isDesignFirst(batch) ? [] : reviewTools)],
     },
     disabledMcpjsonServers: [...(ownerSettings.disabledMcpjsonServers ?? []), ...leftOutMcpServers],
-    hooks: { PreToolUse: report(), UserPromptSubmit: report(), PostToolUse: report({ matcher: 'AskUserQuestion' }), Stop: [reply] },
+    hooks: { PreToolUse: report(), UserPromptSubmit: report(), PostToolUse: report(), PostToolUseFailure: report(), Stop: [reply] },
   });
 }
 

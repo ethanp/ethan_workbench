@@ -103,7 +103,7 @@ Then come the finished screens, beside the design you picked. Nothing ships unti
 
 <img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
 
-Questions come first. An item in progress shows its stage, current step and the last thing the session said.
+Questions come first. An item in progress shows Claude's own plan, what is proven so far (files changed, tests, main, server, installs) and a diary: how the time went and what Claude said, each with its time.
 
 ![A permission prompt on the Mac](../../screenshots/feedback-permission-mac.png)
 

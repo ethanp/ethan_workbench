@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
@@ -10,7 +10,9 @@ import { awaitArrival } from './await_arrival.mjs';
 import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
+import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
+import { serverFiles } from './session_progress.mjs';
 import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
 
 /**
@@ -128,18 +130,77 @@ test('started feedback stays open until resolved, and cannot be started after', 
   assert.equal((await call('POST', `/feedback/${randomUUID()}/start`)).status, 404);
 });
 
-test('progress keeps the stage and note it is not told again, and never undoes a resolve', async () => {
+test('progress keeps what it is not told again, refuses what it does not know, and never undoes a resolve', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
   const report = (body) => call('POST', `/feedback/${id}/progress`, { body });
-  await report({ stage: 'fixing', step: 'Editing a.dart', note: 'Found it' });
-  await report({ step: 'Reading b.dart' });
+  await report({ step: 'Editing a.dart', note: 'Found it', saidAt: '2026-12-24T18:00:00Z', activity: 'changing' });
+  await report({ step: 'Reading b.dart', note: 'Found it', activity: 'reading' });
+  await report({ step: 'Reading c.dart', activity: 'reading' });
   const { progress } = await (await call('GET', `/feedback/${id}`)).json();
-  assert.deepEqual([progress.stage, progress.step, progress.note], ['fixing', 'Reading b.dart', 'Found it']);
-  assert.equal((await report({ stage: 'napping', step: 's' })).status, 400);
+  assert.deepEqual([progress.step, progress.note], ['Reading c.dart', 'Found it']);
+  assert.deepEqual(progress.diary, [{ at: '2026-12-24T18:00:00Z', text: 'Found it' }]);
+  assert.deepEqual(progress.spans.map(({ activity }) => activity), ['changing', 'reading']);
+  for (const wrong of [{ step: 's', activity: 'napping' }, { step: 's', stage: 'fixing' }, { note: 'no step' }]) {
+    assert.equal((await report(wrong)).status, 400);
+  }
   await Promise.all([call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } }), report({ step: 'late' })]);
   assert.equal((await (await call('GET', `/feedback/${id}`)).json()).status, 'resolved');
+});
+
+test("a plan keeps when each step was done, and shows before anything else is reported", async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`);
+  const plan = async (steps, done) => {
+    const response = await call('POST', `/feedback/${id}/plan`, { body: { steps, done } });
+    return response.ok ? (await (await call('GET', `/feedback/${id}`)).json()).progress.plan : response.status;
+  };
+  const [first] = await plan(['Find it', 'Fix it'], 1);
+  assert.ok(first.doneAt);
+  const later = await plan(['Find it', 'Fix it', 'Ship it'], 2);
+  assert.equal(later[0].doneAt, first.doneAt);
+  assert.deepEqual(later.map(({ doneAt }) => Boolean(doneAt)), [true, true, false]);
+  assert.equal(await plan([], 0), 400);
+  assert.equal(await plan(['Find it'], 2), 400);
+});
+
+test('tests stop counting for the changes once a file differs, and a server file asks for a deploy', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`);
+  const report = async (body) => {
+    await call('POST', `/feedback/${id}/progress`, { body: { step: 's', ...body } });
+    return (await (await call('GET', `/feedback/${id}`)).json()).progress;
+  };
+  const app = ['Flutter/workbench/lib/a.dart'];
+  await report({ files: [], fingerprint: 'none', activity: 'running' });
+  // A shell script's edit is a change, though the command read as running.
+  let progress = await report({ files: app, fingerprint: 'one' });
+  assert.deepEqual(progress.spans.map(({ activity }) => activity), ['changing']);
+  assert.deepEqual([progress.needsPhoneInstall, progress.needsServerDeploy], [true, false]);
+  progress = await report({ testRun: { passed: true, command: 'flutter test', count: 3 } });
+  assert.equal(progress.tests.isSinceLastChange, true);
+  progress = await report({ files: [...app, 'Flutter/workbench/feedback_service/server.mjs'], fingerprint: 'two' });
+  assert.equal(progress.tests.isSinceLastChange, false);
+  assert.equal(progress.needsServerDeploy, true);
+  progress = await report({ files: ['Flutter/workbench/feedback_service/progress_hook.mjs'], fingerprint: 'three' });
+  assert.equal(progress.needsServerDeploy, false);
+  // Landing empties the copy, which is not the changes being taken back.
+  progress = await report({ files: [], fingerprint: 'none', hasLanded: true });
+  assert.equal(progress.files.length, 1);
+  assert.ok(progress.landedAt);
+});
+
+test("the server's container holds every file that a deploy is asked for", async () => {
+  const dockerfile = await readFile(new URL('Dockerfile', import.meta.url), 'utf8');
+  const copied = dockerfile.match(/^COPY (.+) \.\/$/m)[1].split(' ');
+  assert.deepEqual(copied.sort(), [...serverFiles].sort());
+  for (const file of serverFiles.filter((file) => file.endsWith('.mjs'))) {
+    const source = await readFile(new URL(file, import.meta.url), 'utf8');
+    for (const [, imported] of source.matchAll(/from '\.\/([^']+)'/g)) assert.ok(copied.includes(imported), `${file} imports ${imported}`);
+  }
 });
 
 test('a resolve says what was done, and keeps the pictures of the fix', async () => {
@@ -591,64 +652,72 @@ test("a dialog's pictures can be read while it waits", async () => {
   assert.equal((await call('GET', `/questions/${question.sessionId}/pictures/0`)).status, 404);
 });
 
-test('a tool call of a feedback session is reported with its stage, step and note', async () => {
+test('a tool call of a feedback session is reported with its step, note and what it is doing', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
   const transcript = join(root, 'transcript.jsonl');
-  await writeFile(transcript, `${JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Found the cause.' }] } })}\n`);
-  const reporter = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
-    env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password },
-  });
-  reporter.stdin.end(JSON.stringify({
-    hook_event_name: 'PreToolUse',
-    tool_name: 'Bash',
-    tool_input: { command: 'flutter test', description: 'Run the tests' },
-    transcript_path: transcript,
-  }));
-  await new Promise((resolve) => reporter.on('close', resolve));
-  const { progress } = await (await call('GET', `/feedback/${id}`)).json();
-  assert.deepEqual([progress.stage, progress.step, progress.note], ['checking', 'Run the tests', 'Found the cause.']);
-});
-
-test('a session stays at shipping while it verifies what it shipped, until it fixes more', async () => {
-  const id = randomUUID();
-  await send(id);
-  await call('POST', `/feedback/${id}/start`);
-  const stageAfter = async (tool_name, tool_input) => {
-    const reporter = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
-      env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password },
-    });
-    reporter.stdin.end(JSON.stringify({ hook_event_name: 'PreToolUse', tool_name, tool_input, transcript_path: join(root, 'none') }));
-    await new Promise((resolve) => reporter.on('close', resolve));
-    return (await (await call('GET', `/feedback/${id}`)).json()).progress.stage;
+  await writeFile(transcript, `${JSON.stringify({ type: 'assistant', timestamp: '2026-12-24T18:00:00Z', message: { content: [{ type: 'text', text: 'Found the cause.' }] } })}\n`);
+  const before = (tool_name, tool_input) =>
+    progressHook(id, { hook_event_name: 'PreToolUse', tool_name, tool_input, transcript_path: transcript });
+  const progress = async () => (await (await call('GET', `/feedback/${id}`)).json()).progress;
+  const run = async (command) => {
+    await before('Bash', { command });
+    return (await progress()).spans.at(-1).activity;
   };
-  const run = (command) => stageAfter('Bash', { command });
-  const edit = (file_path) => stageAfter('Edit', { file_path });
 
-  assert.equal(await edit('/work/app/lib/a.dart'), 'fixing');
+  await before('Bash', { command: 'flutter test', description: 'Run the tests' });
+  const { step, note, diary } = await progress();
+  assert.deepEqual([step, note, diary[0].at], ['Run the tests', 'Found the cause.', '2026-12-24T18:00:00Z']);
   // Naming a command is not running it.
-  assert.equal(await run('cat infra/deploy.sh; git log --grep commit; rg "git push" .'), 'fixing');
-  assert.equal(await run("python3 - <<'EOF'\nprint('x; git commit')\nflutter test\nEOF"), 'fixing');
-  assert.equal(await run('cd app && flutter test'), 'checking');
+  assert.equal(await run('cat infra/deploy.sh; git log --grep commit; rg "git push" .'), 'reading');
+  assert.equal(await run("python3 - <<'EOF'\nprint('x; git commit')\nEOF"), 'running');
   assert.equal(await run('git -C "$repo" add . && git -C "$repo" commit -qm "fix"'), 'shipping');
-  assert.equal(await run('flutter analyze'), 'shipping');
-  assert.equal(await edit(join(homedir(), '.claude/projects/memory/note.md')), 'shipping');
-  assert.equal(await edit('/work/app/lib/a.dart'), 'fixing');
-  assert.equal(await run('(cd app; flutter test)'), 'checking');
-  for (const command of ['PATH=/usr/bin:$PATH bash infra/deploy.sh --up', 'Flutter/workbench/scripts/workbench deploy books --wait']) {
-    await edit('/work/app/lib/a.dart');
-    assert.equal(await run(command), 'shipping', command);
-  }
+  await before('Edit', { file_path: '/work/app/lib/a.dart' });
+  assert.equal((await progress()).spans.at(-1).activity, 'changing');
 });
 
-test('a follow-up to work in progress starts the stages again', async () => {
+test('only what a command shows to have succeeded is proven', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
-  await call('POST', `/feedback/${id}/progress`, { body: { stage: 'shipping', step: 'Deploying' } });
-  assert.equal((await followUp(id, 'Also the title')).status, 200);
-  assert.equal((await (await call('GET', `/feedback/${id}`)).json()).progress.stage, 'reading');
+  const codeRoot = await mkdtemp(join(root, 'code-'));
+  const repo = join(codeRoot, 'Flutter/app');
+  await mkdir(join(repo, 'lib'), { recursive: true });
+  const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args]);
+  git(repo, 'init', '-q', '-b', 'main');
+  await writeFile(join(repo, 'lib/a.dart'), 'one\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-qm', 'first');
+  const copy = join(await new FeedbackCopies(codeRoot).make(id), 'Flutter/app');
+  const after = async (command, stdout = '') => {
+    await progressHook(id, { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout } }, { FEEDBACK_CODE_ROOT: codeRoot });
+    return (await (await call('GET', `/feedback/${id}`)).json()).progress;
+  };
+
+  await after('ls');
+  await writeFile(join(copy, 'lib/a.dart'), 'two\n');
+  let progress = await after('python3 edit.py');
+  assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
+  progress = await after('node --test | tail -3', 'ℹ pass 7\nℹ fail 0');
+  assert.deepEqual([progress.tests.passed, progress.tests.count, progress.tests.isSinceLastChange], [true, 7, true]);
+  progress = await after('flutter test | tail -1', '+3 -1: Some tests failed.');
+  assert.equal(progress.tests.passed, false);
+
+  progress = await after('bash x/feedback-copy.sh land abc | tail -3');
+  assert.equal(progress.landedAt, undefined);
+  progress = await after('workbench deploy app --wait 2>&1 | tail -3');
+  assert.deepEqual(progress.installs, []);
+  progress = await after('bash infra/deploy.sh --up | tail -3');
+  assert.equal(progress.serverDeployedAt, undefined);
+
+  git(copy, 'commit', '-qam', 'fix');
+  git(repo, 'merge', '-q', '--ff-only', git(copy, 'rev-parse', 'HEAD').toString().trim());
+  progress = await after('bash x/feedback-copy.sh land abc');
+  assert.ok(progress.landedAt);
+  progress = await after('workbench deploy app --macos --wait');
+  progress = await after('workbench deploy app --wait 2>&1');
+  assert.deepEqual(progress.installs.map(({ apps, onPhone }) => [apps, onPhone]), [['app', false], ['app', true]]);
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {
@@ -717,7 +786,7 @@ test('a session that was cut off reads as stopped, and as working again when it 
     request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
   });
   const status = async () => (await listed())[0].status;
-  const report = () => call('POST', `/feedback/${id}/progress`, { body: { stage: 'fixing', step: 'Reading main.dart' } });
+  const report = () => call('POST', `/feedback/${id}/progress`, { body: { step: 'Reading main.dart' } });
   assert.equal(await status(), 'waiting');
   await pass(0);
   await report();
@@ -725,7 +794,7 @@ test('a session that was cut off reads as stopped, and as working again when it 
   assert.equal(await status(), 'working');
   assert.equal(await pass(3, undefined), null);
   assert.equal(await status(), 'stopped');
-  assert.equal((await listed())[0].progress.stage, 'fixing');
+  assert.equal((await listed())[0].progress.step, 'Its session ended without finishing');
   assert.equal(await pass(30, undefined), null);
   await report();
   assert.equal(await status(), 'working');
@@ -768,9 +837,9 @@ const followUp = (id, text, { messageId = randomUUID(), sentAt = new Date().toIS
   call('PUT', `/feedback/${id}/follow-ups/${messageId}`, { body: { text, sentAt, pictures } });
 
 /** Runs progress_hook.mjs as Claude Code would in the session on `ids`, one or a list. */
-function progressHook(ids, event) {
+function progressHook(ids, event, env = {}) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), ...[ids].flat()], {
-    env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password },
+    env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password, ...env },
   });
   let stdout = '';
   let stderr = '';
@@ -1030,6 +1099,10 @@ test('a shared session reports on what it still works on, and hears of follow-up
   }
   await progressHook([first, second], tool);
   assert.deepEqual([(await itemOf(first)).progress.step, (await itemOf(second)).progress.step], ['Look', 'Look']);
+  await progressHook([first, second], {
+    session_id: session, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node --test' }, tool_response: { stdout: 'ℹ pass 3\nℹ fail 0\n' },
+  });
+  assert.deepEqual([(await itemOf(first)).progress.tests.count, (await itemOf(second)).progress.tests.count], [3, 3]);
 
   await followUp(second, 'Bigger');
   const { additionalContext } = JSON.parse((await progressHook([first, second], tool)).stdout).hookSpecificOutput;

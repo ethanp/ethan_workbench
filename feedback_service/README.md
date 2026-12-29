@@ -212,14 +212,21 @@ looks can hide a follow-up from the session at work.
 Each session starts with Remote Control on, so it is listed in the Claude app on
 your other devices.
 
-`progress_hook.mjs` reports what a feedback session is doing (the stage, its
-current step and the last thing it said) to `POST /feedback/<id>/progress`,
-which Workbench shows while you wait. It also reports what is said in the session
-and passes on follow-ups. The stage is read off the commands the session runs:
-once it has committed, pushed or deployed it stays at shipping while it verifies,
-until it edits a file again or a follow-up arrives. `start_sessions.mjs` registers it with
-`--settings` on the sessions it starts and no others; `FEEDBACK_PROGRESS_HOOK`
-names the command, which gets the session's feedback ids as its arguments.
+`progress_hook.mjs` reports what a feedback session is doing to
+`POST /feedback/<id>/progress`, which Workbench shows while you wait. It also
+reports what is said in the session and passes on follow-ups.
+`start_sessions.mjs` registers it with `--settings` on the sessions it starts
+and no others; `FEEDBACK_PROGRESS_HOOK` names the command, which gets the
+session's feedback ids as its arguments.
+
+Nothing guesses how far along a session is. `session_progress.mjs` keeps:
+
+- **Plan**: the steps the session wrote itself with `report_plan`.
+- **Proven**: the files its copy changes (read from git, so an edit made by a
+  shell script counts), a test run whose output shows the verdict, the landing,
+  and a server deploy or app install that succeeded.
+- **Diary**: what it said, each sentence with its time.
+- **Time**: how long went on reading, changing, running and shipping.
 
 `question_hook.mjs` is a Claude Code hook. While a session waits on an
 `AskUserQuestion` dialog, or ends a reply with a question, the question is also

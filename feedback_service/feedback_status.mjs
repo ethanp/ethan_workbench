@@ -19,6 +19,7 @@
 //   neverBegan   it ended, or was given up on, before it did anything
 //   replaced     another session took the feedback over
 import { unreadFollowUps } from './conversation.mjs';
+import { servedProgress } from './session_progress.mjs';
 
 export const shipIt = 'Ship it';
 
@@ -141,7 +142,7 @@ export function served(feedback, { now, blockedOn }) {
     startedAt: sessions.find(({ end }) => end !== 'neverBegan')?.startedAt,
     claudeSession: session?.claudeSession,
     sessionStartedAt: session?.startedAt,
-    progress: ['working', 'stopped'].includes(status) ? session?.progress : undefined,
+    progress: ['working', 'stopped'].includes(status) ? servedProgress(session?.progress, session?.stoppedAt) : undefined,
     resolvedAt: result?.at,
     resolution: result?.resolution,
     changeSummary: result?.changeSummary,

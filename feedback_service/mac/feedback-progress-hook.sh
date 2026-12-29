@@ -7,5 +7,6 @@ MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 ACTIVE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 # shellcheck source=feedback-env.sh
 source "$MAC_SCRIPTS/feedback-env.sh"
+export FEEDBACK_CODE_ROOT="$ACTIVE_ROOT"
 
 exec /opt/homebrew/bin/node "$MAC_SCRIPTS/../progress_hook.mjs" "$@"

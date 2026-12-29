@@ -5,18 +5,22 @@
 // follow-up. start_sessions.mjs registers it for that session only:
 //
 //   PreToolUse, Stop                progress, and a reply; a follow-up comes back
+//   PostToolUse, PostToolUseFailure what a command proved; for AskUserQuestion,
+//                                   what the user answered, wherever they did
 //   UserPromptSubmit                what the user typed into the session
-//   PostToolUse (AskUserQuestion)   what the user answered, wherever they did
 //
 //   progress_hook.mjs <feedback id>...
 //
-// Takes the settings listed in feedback_client.mjs.
+// Takes the settings listed in feedback_client.mjs, and FEEDBACK_CODE_ROOT, the
+// Active/ folder, under which the session's copy of the code is.
+import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
+import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 
 const maxStepLength = 120;
 const maxNoteLength = 600;
@@ -26,11 +30,16 @@ const tellOfFollowUp =
 
 // Where a program's name is the command being run, not an argument to another.
 const commandStart = String.raw`(?:^|[;&|({]|\b(?:then|do)\b)[ \t]*(?:(?:\w+=\S*|env|time|nohup|timeout \S+)\s+)*`;
-const shippingCommand = new RegExp(
-  commandStart + String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\bdeploy\.sh\b)`,
-  'm',
+const commandMatching = (program) => new RegExp(commandStart + program, 'm');
+const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+land(?![\w-])`);
+const serverDeployCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*\binfra/deploy\.sh\b[^;&|\n]*--up`);
+const appDeployCommand = commandMatching(String.raw`\S*workbench\s+deploy(?![\w-])([^;&|\n]*)`);
+const shippingCommand = commandMatching(
+  String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+land\b))`,
 );
-const checkingCommand = new RegExp(commandStart + String.raw`(?:\S*flutter\s+(?:test|analyze)|node\s+--test)(?![\w-])`, 'm');
+const testCommand = commandMatching(String.raw`(?:\S*flutter\s+test|node\s+--test)(?![\w-])`);
+/** Programs that only look, so a command of nothing but these is reading. */
+const readingProgram = /^(?:cd|ls|cat|head|tail|wc|rg|grep|find|sed -n|sort|uniq|echo|pwd|git(?: -C \S+)? (?:log|diff|status|show))(?![\w-])/;
 
 /** `script` without heredoc bodies, quoted text and comments, which only mention programs. */
 const commandsIn = (script) => script
@@ -41,19 +50,66 @@ const commandsIn = (script) => script
 const isSessionFile = (path) =>
   path.startsWith(`${homedir()}/.claude/`) || /^\/(private\/)?(tmp|var\/folders)\//.test(path);
 
-/**
- * The stage a tool call shows the session has reached, or undefined when it says
- * nothing about that (reading and searching happen in every stage).
- */
-function stageOf(tool, input) {
+/** What a tool call spends its time on, or undefined when that is nothing to tell. */
+function activityOf(tool, input) {
   if (['Edit', 'Write', 'NotebookEdit'].includes(tool)) {
-    return isSessionFile(input.file_path ?? input.notebook_path) ? undefined : 'fixing';
+    return isSessionFile(input.file_path ?? input.notebook_path) ? undefined : 'changing';
   }
   if (tool === 'mcp__workbench__deploy') return 'shipping';
+  if (['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'].includes(tool)) return 'reading';
   if (tool !== 'Bash') return undefined;
   const commands = commandsIn(input.command);
   if (shippingCommand.test(commands)) return 'shipping';
-  return checkingCommand.test(commands) ? 'checking' : undefined;
+  const programs = commands.split(/[;&|\n]+/).map((part) => part.trim()).filter(Boolean);
+  return programs.every((program) => readingProgram.test(program)) ? 'reading' : 'running';
+}
+
+/** The test run a command's output shows, or undefined when it shows none. */
+function testRunOf(command, output) {
+  if (!testCommand.test(commandsIn(command))) return undefined;
+  const hasFailed = /Some tests failed|^(?:#|ℹ) fail [1-9]/m.test(output);
+  const hasPassed = /All tests passed!|^(?:#|ℹ) fail 0$/m.test(output);
+  // A filter may have cut the verdict off; then nothing is proven either way.
+  if (!hasFailed && !hasPassed) return undefined;
+  const count = output.match(/^(?:#|ℹ) pass (\d+)/m)?.[1] ?? output.match(/\+(\d+)(?: ~\d+)?: All tests passed!/)?.[1];
+  return {
+    passed: !hasFailed,
+    command: command.match(/flutter\s+test|node\s+--test/)[0],
+    ...(hasPassed && !hasFailed && count ? { count: Number(count) } : {}),
+  };
+}
+
+/** Whether the command's output is piped on, which hides whether it succeeded. */
+const isPiped = (commands, program) =>
+  new RegExp(program.source + String.raw`[^\n;]*(?<!\|)\|(?!\|)`, program.flags).test(commands);
+
+/**
+ * What a finished tool call proves, given whether the session's copy still holds
+ * anything main does not. A command that failed proves only that.
+ */
+function evidenceOf(tool, input, response, { hasFailed, hasUnlanded }) {
+  if (tool === 'mcp__workbench__deploy') {
+    const apps = [input.project ?? input.projects].flat().join(', ');
+    return !hasFailed && input.wait ? { install: { apps, onPhone: input.platform !== 'macos' } } : {};
+  }
+  if (tool !== 'Bash') return {};
+  const output = typeof response === 'string' ? response : `${response?.stdout ?? ''}\n${response?.stderr ?? ''}`;
+  const testRun = testRunOf(input.command, output);
+  if (hasFailed) return testRun ? { testRun: { ...testRun, passed: false } } : {};
+  const commands = commandsIn(input.command);
+  const succeeded = (program) => program.test(commands) && !isPiped(commands, program);
+  const [, deployed] = succeeded(appDeployCommand) ? commands.match(appDeployCommand) : [];
+  const words = deployed?.split(/\s+/).filter((word) => word && !/^\d?>/.test(word)) ?? [];
+  return {
+    ...(testRun ? { testRun } : {}),
+    // git says whether it landed, so a refused landing cannot read as one.
+    ...(landingCommand.test(commands) && !hasUnlanded ? { hasLanded: true } : {}),
+    ...(succeeded(serverDeployCommand) ? { hasDeployedServer: true } : {}),
+    // Without --wait it has only been queued.
+    ...(words.includes('--wait')
+      ? { install: { apps: words.filter((word) => !word.startsWith('-')).join(', '), onPhone: !words.includes('--macos') } }
+      : {}),
+  };
 }
 
 function stepOf(tool, input) {
@@ -63,16 +119,25 @@ function stepOf(tool, input) {
   return `Using ${tool.split('__').at(-1).replaceAll('_', ' ')}`;
 }
 
-/** The last thing the session said, in its own words. */
-async function latestNote() {
+/** The last thing the session said, in its own words, and when. */
+async function latestSaid() {
   const transcript = await readFile(event.transcript_path, 'utf8').catch(() => '');
   for (const line of transcript.split('\n').reverse()) {
     if (!line.includes('"type":"text"')) continue;
-    const { type, message } = JSON.parse(line);
+    const { type, message, timestamp } = JSON.parse(line);
     const said = type === 'assistant' && message.content.findLast((part) => part.type === 'text')?.text.trim();
-    if (said) return said;
+    if (said) return { note: said.slice(-maxNoteLength), saidAt: timestamp };
   }
-  return undefined;
+  return {};
+}
+
+/** What the session's copy holds that main does not; nothing when it has no copy. */
+async function copyChanges() {
+  const codeRoot = process.env.FEEDBACK_CODE_ROOT;
+  if (!codeRoot) return {};
+  const copies = new FeedbackCopies(codeRoot);
+  if (!existsSync(join(copies.folderOf(process.argv[2]), '.complete'))) return {};
+  return copies.changes(process.argv[2]);
 }
 
 const event = JSON.parse(await text(process.stdin));
@@ -123,12 +188,13 @@ async function reportSaid() {
 async function reportProgress() {
   const isStop = event.hook_event_name === 'Stop';
   const reply = event.last_assistant_message?.trim();
-  const note = isStop ? reply : await latestNote();
+  const said = isStop ? (reply ? { note: reply.slice(-maxNoteLength) } : {}) : await latestSaid();
   const step = isStop ? 'Stopped without resolving it' : stepOf(event.tool_name, event.tool_input);
+  const activity = isStop ? undefined : activityOf(event.tool_name, event.tool_input);
   const reported = await Promise.all((await itsFeedback()).filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
-    stage: isStop ? undefined : stageOf(event.tool_name, event.tool_input),
     step: step.slice(0, maxStepLength),
-    note: note?.slice(-maxNoteLength),
+    ...said,
+    ...(activity ? { activity } : {}),
     hasStopped: isStop,
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });
@@ -145,6 +211,25 @@ async function reportProgress() {
   }
 }
 
+/** After a tool call: what it changed and what it proved. */
+async function reportOutcome() {
+  const { tool_name: tool, tool_input: input, tool_response: response } = event;
+  if (!['Edit', 'Write', 'NotebookEdit', 'Bash', 'mcp__workbench__deploy'].includes(tool)) return;
+  const hasFailed = event.hook_event_name === 'PostToolUseFailure';
+  const changes = await copyChanges();
+  const evidence = evidenceOf(tool, input, hasFailed ? event.error : response,
+    { hasFailed, hasUnlanded: changes.files?.length > 0 });
+  // Items that share a session share its copy, and so what is proven about it.
+  await Promise.all((await itsFeedback()).filter(isWorkingOn).map(({ id }) => report(id, 'progress', {
+    step: stepOf(tool, input).slice(0, maxStepLength),
+    ...changes,
+    ...evidence,
+  })));
+}
+
 // What is reported is only for show: an unreachable service must not disturb the
 // session. A follow-up it could not be told of holds up its resolve_feedback.
-await (['UserPromptSubmit', 'PostToolUse'].includes(event.hook_event_name) ? reportSaid() : reportProgress()).catch(() => {});
+const isAnswer = event.hook_event_name === 'UserPromptSubmit'
+  || (event.hook_event_name === 'PostToolUse' && event.tool_name === 'AskUserQuestion');
+const isOutcome = ['PostToolUse', 'PostToolUseFailure'].includes(event.hook_event_name);
+await (isAnswer ? reportSaid() : isOutcome ? reportOutcome() : reportProgress()).catch(() => {});

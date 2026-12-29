@@ -3,6 +3,7 @@ import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unreadFollowUps, withExchange, withMessage } from './conversation.mjs';
 import { currentRound, openReview, openSession } from './feedback_status.mjs';
+import { planAfter, progressAfter } from './session_progress.mjs';
 
 /** Work cannot be handed over before the session has read what the user added. */
 export class UnreadFollowUp extends Error {
@@ -173,12 +174,7 @@ export class FeedbackStore {
           rounds: [...feedback.rounds, { sessions: [], designReview }],
         };
       }
-      const session = openSession(feedback);
-      return {
-        conversation: withMessage(conversation, message),
-        // The session has more to do, so its stages begin again.
-        ...(session?.progress ? withSession(feedback, { progress: { ...session.progress, stage: 'reading' } }) : {}),
-      };
+      return { conversation: withMessage(conversation, message) };
     });
   }
 
@@ -199,22 +195,27 @@ export class FeedbackStore {
    * changes when no session has it: one that handed it over or closed it still
    * reports its own end.
    */
-  progress(id, { stage, step, note, hasStopped }) {
+  progress(id, { hasStopped, ...report }) {
     return this.#update(id, (feedback) => {
       const session = openSession(feedback);
       if (!session) return {};
-      const { progress } = session;
-      const updatedAt = new Date().toISOString();
-      // What shipped is verified too. Only more fixing takes it back.
-      const isVerifyingShipped = progress?.stage === 'shipping' && stage === 'checking';
+      const now = new Date().toISOString();
       return withSession(feedback, {
-        progress: {
-          stage: isVerifyingShipped ? 'shipping' : stage ?? progress?.stage ?? 'reading',
-          step,
-          note: note ?? progress?.note,
-          updatedAt,
-        },
-        stoppedAt: hasStopped ? updatedAt : undefined,
+        progress: progressAfter(session.progress, report, now),
+        stoppedAt: hasStopped ? now : undefined,
+      });
+    });
+  }
+
+  /** The steps the session on it means to take, and how many of them it has. */
+  plan(id, { steps, done }) {
+    return this.#update(id, (feedback) => {
+      const session = openSession(feedback);
+      if (!session) return {};
+      const now = new Date().toISOString();
+      const progress = session.progress ?? progressAfter(undefined, { step: 'Planning' }, now);
+      return withSession(feedback, {
+        progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps, done }, now) },
       });
     });
   }

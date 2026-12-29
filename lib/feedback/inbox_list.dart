@@ -85,8 +85,14 @@ class const InboxEntry({
               '${blocker?.messageOrScreenshotOnly ?? 'other feedback'}'
         : feedback.progress == null
         ? null
-        : '${(feedback.designFirstStep ?? feedback.progress!.stage).nameAsCapitalizedWords} · '
-              '${feedback.progress!.step}',
+        : [
+            ?feedback.designFirstStep?.nameAsCapitalizedWords,
+            // A stopped session's plan step is no longer what is happening.
+            feedback.status == FeedbackStatus.stopped
+                ? feedback.progress!.step
+                : feedback.progress!.currentPlanStep?.title ??
+                      feedback.progress!.step,
+          ].join(' · '),
     lastSaid: switch (feedback.conversation.lastOrNull) {
       null => null,
       final said =>
