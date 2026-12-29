@@ -60,6 +60,30 @@ test('a copy has every repo as committed, with its settings and without builds o
   assert.equal(await readFile(join(folder, 'infra/infra.txt'), 'utf8'), 'kept');
 });
 
+test('generated files are rebuilt where the checkout has Dart edits under way', async () => {
+  const flutter = join(root, 'fake_flutter.sh');
+  await writeFile(flutter, '#!/bin/sh\necho rebuilt > lib/model.g.dart\necho stray > stray.txt\n');
+  await chmod(flutter, 0o755);
+  for (const path of ['Flutter/edited', 'Flutter/settled']) {
+    await mkdir(join(root, path, 'lib'), { recursive: true });
+    await repo(path, {
+      'pubspec.yaml': 'dev_dependencies:\n  build_runner: any\n',
+      'lib/model.dart': 'one\n',
+      '.gitignore': '*.g.dart\n',
+    });
+    await write(`${path}/lib/model.g.dart`, 'from the checkout\n');
+  }
+  await write('Flutter/edited/lib/model.dart', 'half done\n');
+  await write('Flutter/edited/lib/unfinished.dart', 'new\n');
+  await write('Flutter/edited/lib/unfinished.g.dart', 'new\n');
+  const folder = await new FeedbackCopies(root, { flutter }).make(id);
+  assert.equal(await readFile(join(folder, 'Flutter/edited/lib/model.g.dart'), 'utf8'), 'rebuilt\n');
+  assert.equal(await readFile(join(folder, 'Flutter/settled/lib/model.g.dart'), 'utf8'), 'from the checkout\n');
+  assert.equal(existsSync(join(folder, 'Flutter/edited/lib/unfinished.g.dart')), false);
+  assert.equal(existsSync(join(folder, 'Flutter/edited/stray.txt')), false);
+  await copies.check(id);
+});
+
 test('work lands on main in every repo it touched, beside edits under way there', async () => {
   const copy = '.feedback_copies/0a1b2c3d';
   await copies.make(id);

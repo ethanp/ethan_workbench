@@ -36,6 +36,9 @@ const isNeededThoughIgnored = (path) =>
   /^(.*\.env|\.real_data|\.dart_tool|pubspec\.lock|.*\.(g|freezed)\.dart)$/.test(basename(path))
   || (path.split('/').includes('assets') && basename(path) !== '.DS_Store');
 
+/** What `build_runner` writes beside its source: `x.g.dart` beside `x.dart`. */
+const generatedSuffix = /\.(g|freezed)\.dart$/;
+
 /**
  * Its hooks point every agent's rules and skills at the checkout they run in, so
  * a copy of it would take over the live ones. It is edited in place.
@@ -60,8 +63,9 @@ const isCopyName = (name) => /^copy_[0-9a-f]{8}(_\d+)?$/.test(name);
 const earlierCopy = 'earlier_copy';
 
 export class FeedbackCopies {
-  constructor(codeRoot) {
+  constructor(codeRoot, { flutter = '/opt/homebrew/share/flutter/bin/flutter' } = {}) {
     this.codeRoot = codeRoot;
+    this.flutter = flutter;
     this.root = join(codeRoot, '.feedback_copies');
   }
 
@@ -136,13 +140,44 @@ export class FeedbackCopies {
       await git('worktree', 'add', '--detach', '--quiet', copy, 'HEAD');
       const ignored = (await git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory')).split('\0');
       for (const file of ignored.filter((file) => file && isNeededThoughIgnored(file))) {
+        // Its source may be new in the checkout and not committed.
+        if (generatedSuffix.test(file) && !existsSync(join(copy, file.replace(generatedSuffix, '.dart')))) continue;
         // A copy-on-write clone where the disk can, so it takes no space.
         await cp(join(original, file), join(copy, file), { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
         if (basename(file) === '.dart_tool') await rm(join(copy, file, 'flutter_build'), { recursive: true, force: true });
       }
+      await this.#regenerate(original, copy);
     }
     if (existsSync(join(this.codeRoot, '.mcp.json'))) await cp(join(this.codeRoot, '.mcp.json'), join(folder, '.mcp.json'));
     await writeFile(join(folder, '.complete'), '');
+  }
+
+  /**
+   * The generated files copied over were built from the checkout's source. Where
+   * that has edits under way, builds them again from the committed source. A
+   * build that fails leaves them for the session to sort out.
+   */
+  async #regenerate(original, copy) {
+    const pending = (await gitIn(original)('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'))
+      .split('\0').filter(Boolean).map((line) => line.slice(3))
+      .filter((file) => file.endsWith('.dart') && !generatedSuffix.test(file));
+    const packages = new Set();
+    for (const file of pending) {
+      let folder = dirname(file);
+      while (folder !== '.' && !existsSync(join(copy, folder, 'pubspec.yaml'))) folder = dirname(folder);
+      const pubspec = await readFile(join(copy, folder, 'pubspec.yaml'), 'utf8').catch(() => '');
+      if (/^\s+build_runner:/m.test(pubspec)) packages.add(join(copy, folder));
+    }
+    if (packages.size === 0) return;
+    for (const folder of packages) {
+      await run(this.flutter, ['pub', 'run', 'build_runner', 'build', '--delete-conflicting-outputs'],
+        { cwd: folder, maxBuffer: 256 * 1024 * 1024 })
+        .catch((error) => console.error(`Generated files in ${folder} were not rebuilt: ${error.message}`));
+    }
+    // A fresh copy holds no work, so whatever the build changed that git sees goes.
+    const git = gitIn(copy);
+    await git('checkout', '--quiet', '--', '.');
+    await git('clean', '-fdq');
   }
 
   /** What the copy holds that its repos' main branches do not. */
