@@ -873,7 +873,9 @@ void main() {
         progress: FeedbackProgress(
           step: 'Stopped without resolving it',
           updatedAt: ago(const Duration(minutes: 20)),
-          stoppedAt: ago(const Duration(minutes: 20)),
+          // The screen reads this as an age, so it counts from this test's
+          // start: an age from the suite's start grows while earlier tests run.
+          stoppedAt: DateTime.now().subtract(const Duration(minutes: 20)),
           plan: const [
             PlanStep(title: 'Make the timer run late'),
             PlanStep(title: 'Schedule it with the system'),
