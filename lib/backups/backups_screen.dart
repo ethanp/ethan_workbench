@@ -138,6 +138,7 @@ class _BackupsScreenState() extends State<BackupsScreen> {
     return EPullToRefresh(
       onRefresh: _loadReport,
       child: EPageScrollView(
+        selectable: false,
         physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

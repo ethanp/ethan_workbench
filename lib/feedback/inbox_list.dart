@@ -69,9 +69,7 @@ class const InboxEntry({
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
-    summary: feedback.resolution.trimmedOrEmpty.isNotEmpty
-        ? feedback.changeSummary ?? feedback.resolution!
-        : feedback.messageOrScreenshotOnly,
+    summary: feedback.headline,
     moment: feedback.resolvedAt ?? feedback.sentAt,
     appIcon: appIcon,
     stateLabel: feedback.status == FeedbackStatus.resolved
@@ -82,7 +80,7 @@ class const InboxEntry({
         : feedback.status.tone,
     currentStep: feedback.block != null
         ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
-              '${blocker?.messageOrScreenshotOnly ?? 'other feedback'}'
+              '${blocker?.headline ?? 'other feedback'}'
         : feedback.stoppedByUserAt != null
         ? 'You stopped it'
         : feedback.progress == null

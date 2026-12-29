@@ -93,6 +93,10 @@ class const ReceivedFeedback({
   /// Null unless a session is on it, or stopped, and has reported.
   final FeedbackProgress? progress,
 
+  /// What it is about in one sentence, as the last session on it put it. Null
+  /// until a session has said.
+  final String? summary,
+
   /// What was done about it.
   final String? resolution,
 
@@ -148,6 +152,7 @@ class const ReceivedFeedback({
     ],
     startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
     resolvedAt: DateTime.tryParse(json['resolvedAt'] as String? ?? ''),
+    summary: json['summary'] as String?,
     resolution: json['resolution'] as String?,
     changeSummary: json['changeSummary'] as String?,
     hasBeforeScreenshot: json['hasBeforeScreenshot'] as bool? ?? false,

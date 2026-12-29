@@ -67,6 +67,7 @@ void main() {
     id: 'started',
     app: 'workouts',
     message: 'Show the warmup weight in the summary',
+    summary: 'The workout summary should list the warmup weight too.',
     sentAt: ago(const Duration(hours: 7)),
     platform: 'macOS 1440x900',
     status: FeedbackStatus.working,
@@ -428,9 +429,18 @@ void main() {
     );
     expect(find.text('Check the layout on both screens'), findsOneWidget);
 
-    await tester.tap(find.text(started.message));
+    // The list names it by the session's summary, not by the message.
+    expect(find.text(started.message), findsNothing);
+    await tester.tap(find.text(started.summary!));
     await tester.pumpAndSettle();
     expect(find.text("CLAUDE'S PLAN  ·  2 OF 4 DONE"), findsOneWidget);
+    // What the panels say can be selected and copied.
+    expect(
+      SelectionContainer.maybeOf(
+        tester.element(find.text('4 files changed')),
+      ),
+      isNotNull,
+    );
     expect(find.text('4 files changed'), findsOneWidget);
     expect(find.text('61 tests passed'), findsOneWidget);
     expect(find.text('Not yet: main, your iPhone'), findsOneWidget);
@@ -1118,8 +1128,8 @@ void main() {
           feedback: opened.feedback,
           outbox: opened.outbox,
           pickPictures: () async => [
-            for (final picture in ['deploys-iphone14promax', 'deploys-mac'])
-              File('screenshots/$picture.png').readAsBytesSync(),
+            for (final picture in ['phone', 'mac'])
+              File('test/support/pictures/$picture.png').readAsBytesSync(),
           ],
         ),
       ).ignore();
@@ -1135,7 +1145,7 @@ void main() {
       await tester.runAsync(() => tester.tap(find.text('Add pictures')));
       await pumpUntil(
         tester,
-        () => find.byTooltip('Mark up picture 1').evaluate().isNotEmpty,
+        () => find.byTooltip('Mark up picture 2').evaluate().isNotEmpty,
       );
       await tester.tap(find.byTooltip('Mark up picture 1'));
       await tester.pump();
@@ -1349,7 +1359,7 @@ void main() {
     expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(openCounts, [3]);
     expect(
-      tester.getTopLeft(find.text(started.message)).dy,
+      tester.getTopLeft(find.text(started.summary!)).dy,
       lessThan(tester.getTopLeft(find.text(waitingLongest.message)).dy),
     );
     expect(
@@ -1405,7 +1415,8 @@ void main() {
         screen: EScreenFixture.macWindow(width: 1440, height: 900),
         service: sampleFeedbackService(received: received),
       );
-      expect(find.text(started.message), findsNWidgets(2));
+      expect(find.text(started.summary!), findsOneWidget);
+      expect(find.text(started.message), findsOneWidget);
 
       // A resolved row says what changed in short; the detail has it in full.
       await tester.tap(find.text(resolvedThisWeek.changeSummary!));

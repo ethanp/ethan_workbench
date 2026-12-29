@@ -40,7 +40,7 @@ class const FeedbackDetail({
         ),
         ELayout.vSpace.md,
         if (feedback.message.isNotEmpty) ...[
-          SelectableText(feedback.message, style: InboxText.detail),
+          Text(feedback.message, style: InboxText.detail),
           ELayout.vSpace.md,
         ],
         if (feedback.markNotes.isNotEmpty) ...[

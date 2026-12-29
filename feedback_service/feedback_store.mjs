@@ -240,19 +240,24 @@ export class FeedbackStore {
   }
 
   /**
+  /**
    * The steps the session on it means to take, and how many of them it has. One
-   * that plans it knows of it.
+   * that plans it knows of it. `summary` says what the feedback is about and
+   * outlasts the session; left out, the one before stays.
    */
-  plan(id, { steps, done }) {
+  plan(id, { steps, done, summary }) {
     return this.#update(id, (feedback) => {
       const session = openSession(feedback);
       if (!session) return {};
       const now = new Date().toISOString();
       const progress = session.progress ?? progressAfter(undefined, { step: 'Planning' }, now);
-      return withSession(feedback, {
-        isUnread: undefined,
-        progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps, done }, now) },
-      });
+      return {
+        ...withSession(feedback, {
+          isUnread: undefined,
+          progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps, done }, now) },
+        }),
+        ...(summary ? { summary } : {}),
+      };
     });
   }
 

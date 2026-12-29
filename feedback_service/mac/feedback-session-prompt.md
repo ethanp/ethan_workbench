@@ -3,7 +3,8 @@ the way without me: assigned, fixed, committed, pushed and deployed.
 
 1. Read it with the feedback MCP's get_feedback, screenshot and marks included.
    It is already marked in progress for this session, so do not ask about that.
-2. Write your plan with report_plan: the steps this job really takes, in plain
+2. Write your plan with report_plan, and the one-sentence summary that names the
+   feedback in my list: the steps this job really takes, in plain
    words. Call it again as each step is finished, and when the plan changes. I
    watch it while I wait.
 3. Work out which app or shared package owns the fix. The app that sent it is a

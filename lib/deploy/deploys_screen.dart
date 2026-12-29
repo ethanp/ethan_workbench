@@ -380,6 +380,7 @@ class DeploysScreenState() extends State<DeploysScreen> {
           _loadHistory(showSpinner: false),
         ]),
         child: EPageScrollView(
+          selectable: false,
           physics: const AlwaysScrollableScrollPhysics(),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

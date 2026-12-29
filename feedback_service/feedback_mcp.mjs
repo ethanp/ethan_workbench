@@ -211,11 +211,19 @@ runStdioMcpServer({
       name: 'report_plan',
       description:
         'Show the user your own plan for this feedback: they watch it in Workbench while they wait. Call it once ' +
-        'you know what the job takes, then each time you finish a step or the plan changes, always with the whole list.',
+        'you know what the job takes, then each time you finish a step or the plan changes, always with the whole list. ' +
+        'Its summary names the feedback in their list, so keep it accurate as you learn more.',
       inputSchema: {
         type: 'object',
         properties: {
           id: idProperty,
+          summary: {
+            type: 'string',
+            maxLength: 140,
+            description:
+              'One eloquent, succinct sentence on what the feedback is about, in your words, such as ' +
+              '"Waiting items should start within a minute or show an error." Not what you are doing now.',
+          },
           steps: {
             type: 'array',
             minItems: 1,
@@ -225,11 +233,11 @@ runStdioMcpServer({
           },
           done: { type: 'integer', minimum: 0, description: 'How many are finished, counted from the first. The next is what you are on.' },
         },
-        required: ['id', 'steps', 'done'],
+        required: ['id', 'summary', 'steps', 'done'],
         additionalProperties: false,
       },
-      async run({ id, steps, done }) {
-        await request('POST', `/feedback/${encodeURIComponent(id)}/plan`, { steps, done });
+      async run({ id, summary, steps, done }) {
+        await request('POST', `/feedback/${encodeURIComponent(id)}/plan`, { summary, steps, done });
         return { content: [textBlock('The user sees this plan.')] };
       },
     },

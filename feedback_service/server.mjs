@@ -24,8 +24,9 @@
 //   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress.mjs
-//   POST /feedback/<uuid>/plan         { steps: [title], done } the plan the
-//                                      session wrote, and how many are done
+//   POST /feedback/<uuid>/plan         { steps: [title], done, summary? } the
+//                                      plan the session wrote, how many are done,
+//                                      and what the feedback is about, for lists
 //   POST /feedback/<uuid>/stop         the user wants the session on it stopped
 //   POST /feedback/<uuid>/stopped      the Mac has stopped it
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
@@ -81,6 +82,7 @@ const maxMessageLength = 10_000;
 const maxAppNameLength = 100;
 // What a phone's list shows whole, in two lines.
 const maxChangeSummaryLength = 90;
+const maxSummaryLength = 140;
 const maxFollowUpPictures = 6;
 const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
@@ -460,7 +462,10 @@ export function createFeedbackServer({ store, password, questions = new Question
     } else if (action === 'POST /progress') {
       await store.progress(id, progressReport(await readJson(request)));
     } else if (action === 'POST /plan') {
-      const { steps, done } = await readJson(request);
+      const { steps, done, summary } = await readJson(request);
+      if (summary !== undefined && (typeof summary !== 'string' || !summary.trim() || summary.trim().length > maxSummaryLength)) {
+        throw new RequestError(400, `summary must be one sentence of at most ${maxSummaryLength} characters`);
+      }
       const isStep = (title) => typeof title === 'string' && title.trim() && title.length <= maxPlanStepLength;
       if (!Array.isArray(steps) || steps.length === 0 || steps.length > maxPlanSteps || !steps.every(isStep)) {
         throw new RequestError(400, `steps must be 1 to ${maxPlanSteps} short titles`);
@@ -468,7 +473,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (!Number.isInteger(done) || done < 0 || done > steps.length) {
         throw new RequestError(400, 'done must count the steps finished, from the first');
       }
-      await store.plan(id, { steps, done });
+      await store.plan(id, { steps, done, summary: summary?.trim() });
     } else if (action === 'POST /stop') {
       if (!(await servedWithId(id)).canStop) throw new RequestError(409, 'No session on it can be stopped');
       await store.requestStop(id);

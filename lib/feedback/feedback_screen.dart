@@ -462,6 +462,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     return EPullToRefresh(
       onRefresh: _loadQueue,
       child: EPageScrollView(
+        selectable: false,
         physics: const AlwaysScrollableScrollPhysics(),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

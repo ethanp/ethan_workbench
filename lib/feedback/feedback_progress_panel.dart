@@ -169,7 +169,7 @@ class const FeedbackProgressPanel({
         alignment: Alignment.centerLeft,
       ),
       child: Text(
-        blocker?.messageOrScreenshotOnly ?? 'Other feedback',
+        blocker?.headline ?? 'Other feedback',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: InboxText.detail.copyWith(

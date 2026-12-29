@@ -1096,6 +1096,20 @@ test('a follow-up answers an open design review, and the picks stay in the conve
   ]);
 });
 
+test('the summary a session gives names the feedback after the session too', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`);
+  const plan = (body) => call('POST', `/feedback/${id}/plan`, { body: { steps: ['Fix it'], done: 0, ...body } });
+  assert.equal((await plan({ summary: 'x'.repeat(141) })).status, 400);
+  await plan({ summary: ' The rest timer covers the set list. ' });
+  await plan({});
+  assert.equal((await listed())[0].summary, 'The rest timer covers the set list.');
+
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Moved the timer' } });
+  assert.equal((await listed('?status=resolved'))[0].summary, 'The rest timer covers the set list.');
+});
+
 const atWork = 'aaaa1111-0000-4000-8000-000000000000';
 const shortId = atWork.slice(0, 8);
 const itemOf = async (id) => (await call('GET', `/feedback/${id}`)).json();
@@ -1184,7 +1198,7 @@ test('a session that plans what it was given has taken it', async () => {
   await call('POST', `/feedback/${first}/progress`, { body: { step: 'Building' } });
   await send(second);
   await pass({ chosen: shortId });
-  await tool('report_plan', { id: second, steps: ['Fix it'], done: 0 });
+  await tool('report_plan', { id: second, summary: 'Dates overlap.', steps: ['Fix it'], done: 0 });
   assert.equal((await itemOf(second)).isNewToSession, undefined);
   assert.deepEqual((await pass({ minutes: 11 })).started, []);
 });

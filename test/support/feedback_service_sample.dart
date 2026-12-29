@@ -39,7 +39,7 @@ FeedbackService sampleFeedbackService({
         : request.url.path.endsWith('screenshot') ||
               request.url.path.contains('/pictures/')
         ? http.Response.bytes(
-            File('screenshots/deploys-iphone14promax.png').readAsBytesSync(),
+            File('test/support/pictures/phone.png').readAsBytesSync(),
             200,
           )
         : http.Response.bytes(
@@ -113,6 +113,7 @@ FeedbackService sampleFeedbackService({
                       'resolvedAt': ?feedback.resolvedAt
                           ?.toUtc()
                           .toIso8601String(),
+                      'summary': ?feedback.summary,
                       'resolution': ?feedback.resolution,
                       'changeSummary': ?feedback.changeSummary,
                       'conversation': [
@@ -218,7 +219,7 @@ http.Response _answerAboutQuestions(
   if (request.method == 'POST') onAnswerPosted?.call(request);
   if (request.url.path.contains('/pictures/')) {
     return http.Response.bytes(
-      File('screenshots/deploys-iphone14promax.png').readAsBytesSync(),
+      File('test/support/pictures/phone.png').readAsBytesSync(),
       200,
     );
   }
