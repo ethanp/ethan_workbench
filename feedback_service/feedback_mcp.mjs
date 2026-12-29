@@ -71,9 +71,9 @@ async function designFirstBlocks(feedback, imageBlock) {
     blocks.push(textBlock(
       picked
         ? `The user picked the design "${picked.label}": ${picked.description}`
-        : `The user picked none as it is, and wrote: ${answer}\nIf that settles the design, build it. If it asks for ` +
+        : `The user picked none as it is, and wrote: ${answer}\nThey see the designs numbered as below. If that settles the design, build it. If it asks for ` +
             `other ideas, call review_designs again. The designs were:\n` +
-            options.map(({ label, description }) => `${label}: ${description}`).join('\n'),
+            options.map(({ label, description }, index) => `${index + 1}. ${label}: ${description}`).join('\n'),
     ));
     for (const { option, file } of pictures.filter(({ option }) => !picked || option === picked.label)) {
       blocks.push(textBlock(`Design "${option}":`), await imageBlock(`pictures/${file}`));

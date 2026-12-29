@@ -18,6 +18,10 @@ FeedbackService sampleFeedbackService({
   List<Map<String, Object?>> questions = const [],
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
+  void Function(http.Request stop)? onStopPosted,
+
+  /// What a picture kept with a review or message is, by its file name.
+  List<int> Function(String file)? keptPicture,
 }) => FeedbackService(
   app: 'workbench',
   password: 'password',
@@ -28,6 +32,10 @@ FeedbackService sampleFeedbackService({
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
         : request.url.path.contains('/follow-ups/')
         ? _takeFollowUp(request, onFollowUpSent)
+        : request.url.path.endsWith('/stop')
+        ? _takeStop(request, onStopPosted)
+        : request.url.path.contains('/pictures/') && keptPicture != null
+        ? http.Response.bytes(keptPicture(request.url.pathSegments.last), 200)
         : request.url.path.endsWith('screenshot') ||
               request.url.path.contains('/pictures/')
         ? http.Response.bytes(
@@ -50,6 +58,41 @@ FeedbackService sampleFeedbackService({
                           : feedback.status.name,
                       'hasScreenshot': feedback.hasScreenshot,
                       'designFirstStep': ?feedback.designFirstStep?.name,
+                      'canStop': feedback.canStop,
+                      'stopRequestedAt': ?feedback.stopRequestedAt
+                          ?.toUtc()
+                          .toIso8601String(),
+                      'stoppedByUserAt': ?feedback.stoppedByUserAt
+                          ?.toUtc()
+                          .toIso8601String(),
+                      'reviews': [
+                        for (final review in feedback.reviews)
+                          {
+                            'id': review.id,
+                            'kind': review.kind.name,
+                            'askedAt': review.askedAt.toUtc().toIso8601String(),
+                            'context': review.prose,
+                            'options': [
+                              for (final design in review.designs)
+                                {
+                                  'label': design.name,
+                                  'description': design.idea,
+                                },
+                            ],
+                            'pictures': [
+                              for (final picture in review.pictures)
+                                {
+                                  'label': picture.label,
+                                  'file': picture.file,
+                                  'option': ?picture.design,
+                                },
+                            ],
+                            'answer': ?review.answer,
+                            'answeredAt': ?review.answeredAt
+                                ?.toUtc()
+                                .toIso8601String(),
+                          },
+                      ],
                       if (feedback.block case final block?)
                         'blockedOn': {
                           'id': block.blockerId,
@@ -150,6 +193,14 @@ FeedbackService sampleFeedbackService({
 String _utc(DateTime moment) => moment.toUtc().toIso8601String();
 
 String? _utcOrNull(DateTime? moment) => moment?.toUtc().toIso8601String();
+
+http.Response _takeStop(
+  http.Request request,
+  void Function(http.Request stop)? onStopPosted,
+) {
+  onStopPosted?.call(request);
+  return http.Response('{}', 200);
+}
 
 http.Response _takeFollowUp(
   http.Request request,

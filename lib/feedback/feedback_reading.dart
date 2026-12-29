@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
 
-import 'feedback_message.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
 
@@ -33,10 +32,14 @@ extension FeedbackReading on FeedbackService {
   Future<Uint8List> fetchAfterScreenshot(String feedbackId) =>
       _fetchPng('/feedback/$feedbackId/after-screenshot');
 
-  Future<Uint8List> fetchMessagePicture(
-    String feedbackId,
-    FeedbackMessagePicture picture,
-  ) => _fetchPng('/feedback/$feedbackId/pictures/${picture.file}');
+  /// A picture kept with a review or a message of it, by the name the service
+  /// gave the [file].
+  Future<Uint8List> fetchKeptPicture(String feedbackId, String file) =>
+      _fetchPng('/feedback/$feedbackId/pictures/$file');
+
+  /// Asks for the session on it to be stopped. Refused when none can be.
+  Future<void> stopSession(String feedbackId) =>
+      request('POST', '/feedback/$feedbackId/stop');
 
   Future<Uint8List> fetchQuestionPicture(
     OpenQuestion question,

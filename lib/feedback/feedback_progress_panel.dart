@@ -1,18 +1,24 @@
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'design_first_steps.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 import 'session_progress.dart';
 import 'session_progress_sections.dart';
+import 'stop_session_button.dart';
 
-/// What is being waited for on open feedback: what its session plans, what it
-/// has proven so far and what it has said.
+/// What is being waited for on feedback: what its session is doing now, with a
+/// way to stop it, then what it plans, what it has proven so far and what it has
+/// said. Design-first feedback keeps its steps, and what was seen at each, after
+/// it is resolved.
 class const FeedbackProgressPanel({
   super.key,
   required final ReceivedFeedback feedback,
+  required final FeedbackService service,
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
@@ -20,56 +26,40 @@ class const FeedbackProgressPanel({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final FeedbackProgress? progress = feedback.progress;
-    return InboxPanel(
-      padding: const EdgeInsets.all(ELayout.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        // A blocked item's last progress is from a session that has ended.
-        children: feedback.block != null
-            ? _blocked(feedback.block!)
-            : progress == null
-            ? [
-                if (feedback.designFirstStep case final step?) ...[
-                  _designFirstSteps(step),
-                  ELayout.vSpace.md,
-                ],
-                Text(_whatItWaitsFor, style: InboxText.detail),
-              ]
-            : [
-                if (feedback.designFirstStep case final step?) ...[
-                  _designFirstSteps(step),
-                  ELayout.vSpace.md,
-                ],
-                ..._sessionSoFar(progress),
-              ],
-      ),
-    );
+    // A blocked item's last progress is from a session that has ended.
+    final FeedbackProgress? progress = feedback.block == null
+        ? feedback.progress
+        : null;
+    // The steps and what they open take the whole width: five designs sit in
+    // one row beside the list.
+    if (feedback.designFirstStep != null) {
+      return DesignFirstSteps(
+        feedback: feedback,
+        service: service,
+        status: feedback.status == FeedbackStatus.resolved
+            ? null
+            : _statusBand(),
+        sessionSoFar: progress == null ? null : _panel(_sessionSoFar(progress)),
+      );
+    }
+    return _panel([
+      _statusBand(),
+      if (progress != null) ...[ELayout.vSpace.md, ..._sessionSoFar(progress)],
+    ]);
   }
+
+  Widget _panel(List<Widget> children) => InboxPanel(
+    padding: const EdgeInsets.all(ELayout.spaceMd),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 
   List<Widget> _sessionSoFar(FeedbackProgress progress) {
     final bool isStopped = feedback.status == FeedbackStatus.stopped;
     const divider = Divider(height: ELayout.spaceXl, color: EColors.border);
     return [
-      // A plan says what it is on; without one, the current action has to.
-      if (isStopped || progress.plan.isEmpty) ...[
-        Text(
-          progress.step,
-          style: isStopped
-              ? InboxText.rowTitle.copyWith(
-                  color: feedback.status.tone.foreground,
-                )
-              : InboxText.rowTitle,
-        ),
-        Text(
-          isStopped
-              ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
-                    'Send a follow-up to have it go on.'
-              : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
-          style: InboxText.meta,
-        ),
-        divider,
-      ],
       if (progress.plan.isNotEmpty) ...[
         SessionPlanSection(progress: progress, isStopped: isStopped),
         divider,
@@ -88,11 +78,71 @@ class const FeedbackProgressPanel({
     ];
   }
 
+  Widget _statusBand() => Container(
+    padding: const EdgeInsets.all(ELayout.spaceMd),
+    decoration: const BoxDecoration(
+      color: EColors.surfaceRaised,
+      borderRadius: BorderRadius.all(Radius.circular(8)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: feedback.block != null
+          ? _blocked(feedback.block!)
+          : [
+              Row(
+                children: [
+                  Expanded(child: _currentAction()),
+                  if (feedback.canStop || feedback.stopRequestedAt != null) ...[
+                    ELayout.hSpace.sm,
+                    StopSessionButton(feedback: feedback, service: service),
+                  ],
+                ],
+              ),
+            ],
+    ),
+  );
+
+  Widget _currentAction() {
+    final FeedbackProgress? progress = feedback.progress;
+    final bool isStopped = feedback.status == FeedbackStatus.stopped;
+    final DateTime? stoppedByUserAt = feedback.stoppedByUserAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          stoppedByUserAt != null
+              ? 'You stopped it'
+              : progress?.step ?? _whatItWaitsFor,
+          style: isStopped
+              ? InboxText.rowTitle.copyWith(
+                  color: feedback.status.tone.foreground,
+                )
+              : InboxText.rowTitle,
+        ),
+        if (stoppedByUserAt != null)
+          Text(
+            '${stoppedByUserAt.relativeTimeAgo().capitalize}. '
+            'Its work is kept. Send a follow-up to have it go on.',
+            style: InboxText.meta,
+          )
+        else if (progress != null)
+          Text(
+            isStopped
+                ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
+                      'Send a follow-up to have it go on.'
+                : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
+            style: InboxText.meta,
+          ),
+        if (feedback.stopRequestedAt != null)
+          Text(
+            'Your Mac stops it as soon as it is reached.',
+            style: InboxText.meta,
+          ),
+      ],
+    );
+  }
+
   List<Widget> _blocked(FeedbackBlock block) => [
-    if (feedback.designFirstStep case final step?) ...[
-      _designFirstSteps(step),
-      ELayout.vSpace.md,
-    ],
     Text(
       block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
       style: InboxText.rowTitle.copyWith(color: EColors.warning),
@@ -131,41 +181,14 @@ class const FeedbackProgressPanel({
     ),
   );
 
-  String get _whatItWaitsFor {
-    return switch (feedback.status) {
-      FeedbackStatus.review =>
-        feedback.designFirstStep == DesignFirstStep.pick
-            ? 'Pick a design under Needs you.'
-            : 'Review what was built under Needs you.',
-      FeedbackStatus.working =>
-        'A session has it, and has not reported a step.',
-      FeedbackStatus.stopped => 'No session could begin on it. Send a follow-up to have it tried again.',
-      _ => 'Waiting for your Mac to start a Claude session.',
-    };
-  }
-
-  Widget _designFirstSteps(DesignFirstStep reached) => Row(
-    spacing: ELayout.spaceXs,
-    children: [
-      for (final step in DesignFirstStep.values)
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 3,
-                color: step.index <= reached.index
-                    ? EColors.accentGlow
-                    : EColors.border,
-              ),
-              ELayout.vSpace.xs,
-              Text(
-                step.nameAsCapitalizedWords,
-                style: step == reached ? InboxText.rowTitle : InboxText.meta,
-              ),
-            ],
-          ),
-        ),
-    ],
-  );
+  String get _whatItWaitsFor => switch (feedback.status) {
+    FeedbackStatus.review =>
+      feedback.designFirstStep == DesignFirstStep.pick
+          ? 'Pick a design under Needs you.'
+          : 'Review what was built under Needs you.',
+    FeedbackStatus.working => 'A session has it, and has not reported a step.',
+    FeedbackStatus.stopped =>
+      'No session could begin on it. Send a follow-up to have it tried again.',
+    _ => 'Waiting for your Mac to start a Claude session.',
+  };
 }

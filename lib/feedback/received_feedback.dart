@@ -1,4 +1,5 @@
 import 'feedback_message.dart';
+import 'feedback_review.dart';
 import 'session_progress.dart';
 
 /// Where a piece of feedback stands. The service decides it; nothing here or in
@@ -107,6 +108,18 @@ class const ReceivedFeedback({
   /// Null for feedback that is fixed without asking the user first.
   final DesignFirstStep? designFirstStep,
 
+  /// Every design and build review it has had, oldest first.
+  final List<FeedbackReview> reviews = const [],
+
+  /// Whether a session is on it that the service can have stopped.
+  final bool canStop = false,
+
+  /// Set while the Mac has yet to stop its session, as the user asked.
+  final DateTime? stopRequestedAt,
+
+  /// Set while it stands stopped because the user stopped it.
+  final DateTime? stoppedByUserAt,
+
   /// Set exactly when [status] is blocked.
   final FeedbackBlock? block,
 
@@ -141,6 +154,17 @@ class const ReceivedFeedback({
     hasAfterScreenshot: json['hasAfterScreenshot'] as bool? ?? false,
     designFirstStep: DesignFirstStep.values
         .asNameMap()[json['designFirstStep']],
+    reviews: [
+      for (final review in json['reviews'] as List<dynamic>? ?? const [])
+        FeedbackReview.fromJson(review as Map<String, dynamic>),
+    ],
+    canStop: json['canStop'] as bool? ?? false,
+    stopRequestedAt: DateTime.tryParse(
+      json['stopRequestedAt'] as String? ?? '',
+    ),
+    stoppedByUserAt: DateTime.tryParse(
+      json['stoppedByUserAt'] as String? ?? '',
+    ),
     conversation: [
       for (final message in json['conversation'] as List<dynamic>? ?? const [])
         FeedbackMessage.fromJson(message as Map<String, dynamic>),

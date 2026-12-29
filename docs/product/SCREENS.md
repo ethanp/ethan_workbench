@@ -97,13 +97,17 @@ Feedback sent as **Design first** asks twice. First come five designs, each with
 
 Then come the finished screens, beside the design you picked. Nothing ships until you choose **Ship it**.
 
+![What was shown at Pick, during the build](../../screenshots/design-history-mac.png)
+
+The item keeps its steps. Here the build is running, **Stop the build** ends it, and **Pick** is open: the designs numbered, the chosen one marked, and the answer.
+
 <img src="../../screenshots/design-request-iphone.png" alt="Asking for a feature on iPhone" width="300"> <img src="../../screenshots/design-steps-iphone.png" alt="The steps of design-first work on iPhone" width="300">
 
 **Design a feature** asks for one in any synced app. The item then shows its own five steps.
 
 <img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
 
-Questions come first. An item in progress shows Claude's own plan, what is proven so far (files changed, tests, main, server, installs) and a diary: how the time went and what Claude said, each with its time.
+Questions come first. An item in progress shows its current step and **Stop**, then Claude's own plan, what is proven so far (files changed, tests, main, server, installs) and a diary: how the time went and what Claude said, each with its time.
 
 ![A permission prompt on the Mac](../../screenshots/feedback-permission-mac.png)
 

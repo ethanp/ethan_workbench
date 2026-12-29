@@ -29,6 +29,8 @@ These were also done by hand against three made-up repos and a copy of the servi
 
 The Commit, Commit all and first iPhone Line age images are captures of those runs. The other images in SCREENS.md already existed in screenshots and test/goldens and were not rerendered. Each was inspected against its caption. Those come from widget tests with made-up data. Some widths and the Server screen have no image.
 
+On December 28, 2026, stopping a session and looking back at design-first work were checked by `node --test` in feedback_service and by feedback_screen_test, which rerendered the design and progress images. `claude stop` was replaced by a stand-in there, so no real session has been stopped from Workbench. Reviews asked before this change that a later one had replaced were not kept and cannot be shown.
+
 deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaway Applications folder. It covers edits during a build, Install again, a failed copy and an interrupted swap. Separately, the source hash from `deploy.rb` matched Workbench's own for all 18 app and platform pairs in the workspace.
 
 ## Source map

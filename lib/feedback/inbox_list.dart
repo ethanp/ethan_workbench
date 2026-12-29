@@ -83,6 +83,8 @@ class const InboxEntry({
     currentStep: feedback.block != null
         ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
               '${blocker?.messageOrScreenshotOnly ?? 'other feedback'}'
+        : feedback.stoppedByUserAt != null
+        ? 'You stopped it'
         : feedback.progress == null
         ? null
         : [

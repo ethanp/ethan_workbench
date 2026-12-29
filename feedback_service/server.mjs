@@ -23,6 +23,8 @@
 //                                      shows: see session_progress.mjs
 //   POST /feedback/<uuid>/plan         { steps: [title], done } the plan the
 //                                      session wrote, and how many are done
+//   POST /feedback/<uuid>/stop         the user wants the session on it stopped
+//   POST /feedback/<uuid>/stopped      the Mac has stopped it
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      beforeScreenshotPngBase64?,
 //                                      afterScreenshotPngBase64? } what was done,
@@ -65,7 +67,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { spokenQuestion, unreadFollowUps } from './conversation.mjs';
 import { designCount, questionOfReview } from './design_first.mjs';
-import { currentRound, designFirstStep, openReview, queueOf, served, shipIt } from './feedback_status.mjs';
+import { currentRound, designFirstStep, designReviewOf, openReview, queueOf, served, shipIt } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { activities } from './session_progress.mjs';
@@ -81,7 +83,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/plan|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/plan|\/stop|\/stopped|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -420,7 +422,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /plan', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -460,6 +462,12 @@ export function createFeedbackServer({ store, password, questions = new Question
         throw new RequestError(400, 'done must count the steps finished, from the first');
       }
       await store.plan(id, { steps, done });
+    } else if (action === 'POST /stop') {
+      if (!(await servedWithId(id)).canStop) throw new RequestError(409, 'No session on it can be stopped');
+      await store.requestStop(id);
+      arrivals.note();
+    } else if (action === 'POST /stopped') {
+      await store.stopped(id);
     } else if (action === 'POST /read') {
       const { messageIds } = await readJson(request);
       if (!Array.isArray(messageIds)) throw new RequestError(400, 'messageIds must be a list');
@@ -477,7 +485,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       const { kind, ...review } = await reviewIn(request);
       if (isResolved) throw new RequestError(409, 'Already resolved');
       if (!feedback.designFirst) throw new RequestError(409, 'The user did not ask to see designs first');
-      if (kind === 'build' && !currentRound(feedback).designReview?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
+      if (kind === 'build' && !designReviewOf(feedback)?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
       await store.askReview(id, kind, review);
     } else if (action === 'POST /resolve') {
       const { resolution, changeSummary, isDropped, beforeScreenshotPngBase64, afterScreenshotPngBase64 } = await readJson(request);

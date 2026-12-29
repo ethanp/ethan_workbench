@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Starts a Claude Code session for the oldest feedback nobody has begun, along
 // with other small items of its app, or for design-first feedback whose review the
-// user has answered. One pass over all that can start now; see the README for when
+// user has answered, after stopping those the user asked to have stopped. One pass over all that can start now; see the README for when
 // to run it and for its settings.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -40,7 +40,7 @@ async function reportSilentSession(feedback, { request, claudeSessionWith, now }
   const quietSince = Date.parse(hasBegun ? progress.updatedAt : sessionStartedAt);
   if (now - quietSince < (hasBegun ? reportsEndWithinMs : beginsWithinMs)) return;
   const session = await claudeSessionWith(claudeSession);
-  const isOver = !session || ['done', 'failed', 'stopped'].includes(session.state);
+  const isOver = isOverIn(session);
   if (isOver && !hasBegun) {
     await request('POST', `/feedback/${id}/never-began`);
   } else if (isOver) {
@@ -53,6 +53,18 @@ async function reportSilentSession(feedback, { request, claudeSessionWith, now }
   }
 }
 
+const isOverIn = (session) => !session || ['done', 'failed', 'stopped'].includes(session.state);
+
+/**
+ * Stops the session the user asked to have stopped, and tells the service once
+ * it is over. One that would not stop is tried again on the next pass.
+ */
+async function stopAsAsked({ id, claudeSession }, { request, stopSession, claudeSessionWith }) {
+  // Refuses a session that is over already, which is as good.
+  await stopSession(claudeSession).catch((error) => console.error(`Could not stop ${claudeSession}: ${error.message}`));
+  if (isOverIn(await claudeSessionWith(claudeSession))) await request('POST', `/feedback/${id}/stopped`);
+}
+
 /**
  * Resolves to the ids it started a session for, or null when there was nothing to
  * start. `startSession(batch)` takes the feedback of one session, mostly a single
@@ -61,9 +73,12 @@ async function reportSilentSession(feedback, { request, claudeSessionWith, now }
  * began, and the items then wait for the next pass.
  * `claudeSessionWith(id)` resolves to that session's `{ id, state }`, or undefined.
  */
-export async function startNextSession({ request, startSession, claudeSessionWith, now = Date.now() }) {
+export async function startNextSession({ request, startSession, claudeSessionWith, stopSession, now = Date.now() }) {
   const openFeedback = async () => (await (await request('GET', '/feedback?status=open')).json()).feedback;
-  for (const feedback of await openFeedback()) await reportSilentSession(feedback, { request, claudeSessionWith, now });
+  for (const feedback of await openFeedback()) {
+    if (feedback.stopRequestedAt) await stopAsAsked(feedback, { request, stopSession, claudeSessionWith });
+    else await reportSilentSession(feedback, { request, claudeSessionWith, now });
+  }
   const { feedback: next } = await (await request('GET', '/next')).json();
   const batch = next && nextBatch(next, await openFeedback(), now);
   if (!batch) return null;
@@ -85,6 +100,9 @@ async function claudeSessionWith(claudeSession) {
   const { stdout } = await run(process.env.CLAUDE_BIN || 'claude', ['agents', '--json', '--all'], { timeout: 30_000 });
   return JSON.parse(stdout).find(({ id }) => id === claudeSession);
 }
+
+const stopSession = (claudeSession) =>
+  run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
 
 const readJsonFile = async (path) => JSON.parse(await readFile(path, 'utf8').catch(() => '{}'));
 
@@ -207,7 +225,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   });
   try {
     let ids;
-    while ((ids = await startNextSession({ request, startSession: startClaudeSession, claudeSessionWith }))) {
+    while ((ids = await startNextSession({ request, startSession: startClaudeSession, claudeSessionWith, stopSession }))) {
       console.log(`${new Date().toISOString()} started a session for ${ids.join(', ')}`);
     }
     if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);

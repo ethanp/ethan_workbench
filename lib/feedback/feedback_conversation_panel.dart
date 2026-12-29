@@ -33,8 +33,10 @@ class _FeedbackConversationPanelState()
         for (final picture in message.pictures)
           QuestionPictureShown(
             label: picture.label,
-            png: widget.service.fetchMessagePicture(widget.feedback.id, picture)
-              ..ignore(),
+            png: widget.service.fetchKeptPicture(
+              widget.feedback.id,
+              picture.file,
+            )..ignore(),
             markNotes: picture.markNotes,
           ),
       ];

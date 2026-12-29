@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unreadFollowUps, withExchange, withMessage } from './conversation.mjs';
-import { currentRound, openReview, openSession } from './feedback_status.mjs';
+import { allReviews, buildReviewOf, currentRound, designReviewOf, openReview, openSession } from './feedback_status.mjs';
 import { planAfter, progressAfter } from './session_progress.mjs';
 
 /** Work cannot be handed over before the session has read what the user added. */
@@ -54,7 +54,7 @@ export class FeedbackStore {
 
   async find(id) {
     const json = await readOrNull(join(this.root, id, 'feedback.json'));
-    return json && JSON.parse(json);
+    return json && withReviewsListed(JSON.parse(json));
   }
 
   screenshotOf(id) {
@@ -78,9 +78,34 @@ export class FeedbackStore {
     return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'neverBegan') }));
   }
 
+  /** The user wants the session on it stopped, which the Mac has yet to do. */
+  requestStop(id) {
+    const at = new Date().toISOString();
+    return this.#update(id, (feedback) => ({
+      ...withSession(feedback, { stopRequestedAt: at }),
+      conversation: withMessage(feedback.conversation, { from: 'user', text: 'Stop the session.', at }),
+    }));
+  }
+
+  /**
+   * The Mac has stopped the session on `id`, as the user asked. Other items it
+   * shared were not to be stopped, and go to another session.
+   */
+  async stopped(id) {
+    const found = await this.find(id);
+    const stoppedSession = found && openSession(found);
+    if (!stoppedSession?.stopRequestedAt) return;
+    const sharing = (await this.all()).filter((feedback) => openSession(feedback)?.claudeSession === stoppedSession.claudeSession);
+    for (const { id: sharingId } of sharing) {
+      await this.#updateRound(sharingId, (feedback) => ({
+        sessions: sessionsEnded(feedback, openSession(feedback)?.stopRequestedAt ? 'stoppedByUser' : 'replaced'),
+      }));
+    }
+  }
+
   /**
    * Hands design-first feedback to the user. `kind` is `design` or `build`;
-   * asking again replaces that review, and new designs drop any build review.
+   * asking again before an answer replaces that review.
    * `pictures` are `{ label, option?, bytes }`.
    */
   async askReview(id, kind, { question, context, options, pictures }) {
@@ -91,16 +116,15 @@ export class FeedbackStore {
       await writeFile(join(this.root, id, file), bytes);
       kept.push({ label, option, file });
     }
-    const review = { id: reviewId, askedAt: new Date().toISOString(), question, context, options, pictures: kept };
+    const review = { id: reviewId, kind, askedAt: new Date().toISOString(), question, context, options, pictures: kept };
     return this.#updateRound(id, (feedback) => {
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
-      const { designReview } = currentRound(feedback);
+      const designReview = designReviewOf(feedback);
       // Shown beside what was built, to compare them.
       const picked = designReview?.pictures.find(({ option }) => option && option === designReview.answer);
+      if (kind === 'build' && picked) review.pictures = [{ label: 'The design you picked', file: picked.file }, ...kept];
       return {
-        ...(kind === 'design'
-          ? { designReview: review, buildReview: undefined }
-          : { buildReview: { ...review, pictures: [...(picked ? [{ label: 'The design you picked', file: picked.file }] : []), ...kept] } }),
+        reviews: [...(currentRound(feedback).reviews ?? []).filter(({ answeredAt }) => answeredAt), review],
         sessions: sessionsEnded(feedback, 'handedOver'),
       };
     });
@@ -166,12 +190,11 @@ export class FeedbackStore {
         const asked = withMessage(conversation, { from: 'claude', text: question, at: askedAt, pictures: shown });
         return { ...reviewAnswered(feedback, message.text, at), conversation: withMessage(asked, message) };
       }
-      const { result, designReview } = currentRound(feedback);
+      const { result } = currentRound(feedback);
       if (result) {
         return {
           conversation: withMessage(withMessage(conversation, resultAsMessage(result)), message),
-          // A design that was picked still holds; it is changed, not drawn anew.
-          rounds: [...feedback.rounds, { sessions: [], designReview }],
+          rounds: [...feedback.rounds, { sessions: [] }],
         };
       }
       return { conversation: withMessage(conversation, message) };
@@ -304,9 +327,30 @@ const sessionsEnded = (feedback, end) => currentRound(feedback).sessions.map((se
   session.end ? session : { ...session, stoppedAt: undefined, endedAt: new Date().toISOString(), end }
 ));
 
-const reviewAnswered = (feedback, answer, answeredAt) => withRound(feedback, {
-  [currentRound(feedback).buildReview ? 'buildReview' : 'designReview']: { ...openReview(feedback), answer, answeredAt },
-});
+const reviewAnswered = (feedback, answer, answeredAt) => {
+  const { id } = openReview(feedback);
+  return {
+    rounds: feedback.rounds.map((round) => (round.reviews ? {
+      ...round,
+      reviews: round.reviews.map((review) => (review.id === id ? { ...review, answer, answeredAt } : review)),
+    } : round)),
+  };
+};
+
+/**
+ * Feedback saved before every review was kept has `designReview` and
+ * `buildReview` on its rounds, a design one repeated on each later round.
+ */
+function withReviewsListed(feedback) {
+  const listed = new Set(allReviews(feedback).map(({ id }) => id));
+  const rounds = feedback.rounds.map(({ designReview, buildReview, ...round }) => {
+    const earlier = [designReview && { kind: 'design', ...designReview }, buildReview && { kind: 'build', ...buildReview }]
+      .filter((review) => review && !listed.has(review.id));
+    for (const { id } of earlier) listed.add(id);
+    return earlier.length > 0 ? { ...round, reviews: [...earlier, ...(round.reviews ?? [])] } : round;
+  });
+  return { ...feedback, rounds };
+}
 
 function resultAsMessage({ at, resolution, before, after }) {
   const pictures = [
@@ -319,9 +363,8 @@ function resultAsMessage({ at, resolution, before, after }) {
 /** The open review as Claude asked it, with the pictures `answer` was about. */
 function exchangeOf(feedback, answer) {
   const { question, context, askedAt, pictures } = openReview(feedback);
-  const { designReview, buildReview } = currentRound(feedback);
   const picked = pictures.filter(({ option }) => option && option === answer);
-  const designs = new Set(buildReview ? designReview.pictures.map(({ file }) => file) : []);
+  const designs = new Set(buildReviewOf(feedback) ? designReviewOf(feedback).pictures.map(({ file }) => file) : []);
   return {
     question: [context, question].filter(Boolean).join('\n\n'),
     askedAt,

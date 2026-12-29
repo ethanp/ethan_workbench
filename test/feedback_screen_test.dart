@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/feedback/feedback_message.dart';
+import 'package:workbench/feedback/feedback_review.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/question_picture.dart';
@@ -510,7 +511,9 @@ void main() {
         await tester.pumpAndSettle();
       }
       await decodePictures(tester);
-      for (final idea in designs.values) {
+      for (final (index, MapEntry(key: design, value: idea))
+          in designs.entries.indexed) {
+        expect(find.text('${index + 1} · $design'), findsOneWidget);
         expect(find.text(idea), findsOneWidget);
       }
       expect(find.widgetWithText(TextButton, 'Choose'), findsNWidgets(5));
@@ -607,6 +610,168 @@ void main() {
     }
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'design-steps-iphone');
+  });
+
+  /// The plan-a-week request while its picked design is being built.
+  ReceivedFeedback buildingThePick({
+    DateTime? stopRequestedAt,
+    DateTime? stoppedByUserAt,
+  }) => ReceivedFeedback(
+    id: designFirstRequest.id,
+    app: designFirstRequest.app,
+    message: designFirstRequest.message,
+    sentAt: designFirstRequest.sentAt,
+    platform: designFirstRequest.platform,
+    status: stoppedByUserAt == null
+        ? FeedbackStatus.working
+        : FeedbackStatus.stopped,
+    hasScreenshot: false,
+    startedAt: designFirstRequest.startedAt,
+    designFirstStep: DesignFirstStep.build,
+    canStop: stopRequestedAt == null && stoppedByUserAt == null,
+    stopRequestedAt: stopRequestedAt,
+    stoppedByUserAt: stoppedByUserAt,
+    progress: FeedbackProgress(
+      step: 'Running workouts tests',
+      updatedAt: now,
+      plan: [
+        PlanStep(
+          title: 'Draw the week',
+          doneAt: ago(const Duration(minutes: 9)),
+        ),
+        const PlanStep(title: 'Run the tests'),
+        const PlanStep(title: 'Hand over the build'),
+      ],
+      diary: [
+        SessionSentence(
+          at: ago(const Duration(minutes: 9)),
+          text: 'The bars are in; the seven days sit under them.',
+        ),
+      ],
+      changedFileCount: 4,
+      filesChangedAt: ago(const Duration(minutes: 3)),
+    ),
+    reviews: [
+      FeedbackReview(
+        id: 'drawn',
+        kind: FeedbackReviewKind.design,
+        askedAt: ago(const Duration(hours: 1)),
+        prose: 'Training should feel decided for you.',
+        designs: [
+          for (final MapEntry(key: name, value: idea) in designs.entries)
+            ReviewedDesign(name: name, idea: idea),
+        ],
+        pictures: [
+          for (final name in designs.keys)
+            ReviewPicture(label: name, file: name, design: name),
+        ],
+        answer: 'Balance first',
+        answeredAt: ago(const Duration(minutes: 50)),
+      ),
+    ],
+  );
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgets('each step opens what was shown at it ($name)', (tester) async {
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(received: [buildingThePick()]),
+      );
+      if (name == 'iphone') {
+        await tester.tap(find.text(designFirstRequest.message));
+        await tester.pumpAndSettle();
+      }
+      await decodePictures(tester);
+      // The build has nothing to show yet, so the pick is what is open.
+      expect(find.text('WHAT YOU WERE SHOWN AT PICK'), findsOneWidget);
+      expect(find.text('✓ 2 · Balance first'), findsOneWidget);
+      expect(find.text('5 · Rolling next'), findsOneWidget);
+      expect(
+        find.textContaining('You  Balance first', findRichText: true),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'design-history-$name');
+
+      await tester.tap(find.text('Design'));
+      await tester.pump();
+      await decodePictures(tester);
+      expect(find.text('WHAT YOU WERE SHOWN AT DESIGN'), findsOneWidget);
+      expect(find.text('✓ 2 · Balance first'), findsNothing);
+      for (final idea in designs.values) {
+        expect(find.text(idea), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the build can be stopped from its steps', (tester) async {
+    final stopped = <String>[];
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(
+        received: [buildingThePick()],
+        onStopPosted: (stop) => stopped.add(stop.url.path),
+      ),
+    );
+    await tester.tap(find.text('Stop the build'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(stopped.single, '/feedback/${designFirstRequest.id}/stop');
+    expect(find.text('Stopping'), findsOneWidget);
+  });
+
+  testWidgets('a resolved item opens a step only when pressed', (tester) async {
+    final ReceivedFeedback built = buildingThePick();
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(
+        received: [
+          ReceivedFeedback(
+            id: built.id,
+            app: built.app,
+            message: built.message,
+            sentAt: built.sentAt,
+            platform: built.platform,
+            status: FeedbackStatus.resolved,
+            hasScreenshot: false,
+            resolvedAt: now,
+            resolution: 'Shipped the balance view.',
+            changeSummary: 'Shipped the balance view.',
+            designFirstStep: DesignFirstStep.ship,
+            reviews: built.reviews,
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Shipped the balance view.'));
+    await tester.pumpAndSettle();
+    expect(find.text('Shipped the balance view.'), findsOneWidget);
+    expect(find.text('5 · Rolling next'), findsNothing);
+
+    await tester.tap(find.text('Pick'));
+    await tester.pump();
+    await decodePictures(tester);
+    expect(find.text('✓ 2 · Balance first'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a session the user stopped says so', (tester) async {
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1440, height: 900),
+      service: sampleFeedbackService(
+        received: [buildingThePick(stoppedByUserAt: now)],
+      ),
+    );
+    expect(find.text('You stopped it'), findsNWidgets(2));
+    expect(find.text('Stop the build'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   for (final (name, screen) in [
@@ -1134,7 +1299,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a number key answers on the Mac', (tester) async {
+  testWidgets('a number typed outside the box picks nothing', (tester) async {
     final posted = <String>[];
     await openFeedback(
       tester,
@@ -1146,7 +1311,7 @@ void main() {
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
     await tester.pump(const Duration(milliseconds: 50));
-    expect(posted.single, contains('"Floating"'));
+    expect(posted, isEmpty);
   });
 
   testWidgets('a question shows even with no feedback yet', (tester) async {

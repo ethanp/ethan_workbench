@@ -82,7 +82,7 @@ what each item's `status` is, so nothing else has to work it out:
 | `blocked` | Ready for a session, but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
 | `working` | A session is on it |
 | `review` | Waits for you to pick a design or approve a build |
-| `stopped` | Its session ended without resolving it, or three in a row never began. A follow-up starts a new one |
+| `stopped` | The user stopped its session, or it ended without resolving it, or three in a row never began. A follow-up starts a new one |
 | `resolved` | Done |
 
 On disk an item is a list of `rounds`, a new one each time it is reopened, each
@@ -169,6 +169,14 @@ only lists the rules, which load by themselves; what else it says is in the prom
 `agent-rules` is not copied: its git hooks repoint the live rules at whatever
 checkout they run in.
 
+## Stop a session
+
+`POST /feedback/<id>/stop` asks for the session on an item to be stopped. The
+service cannot reach it, so `start_sessions.mjs` does, with `claude stop`, on its
+next pass, which the request wakes. Until it has, the item stays `working` with a
+`stopRequestedAt`. Other items that shared the session go to a new one. Only a
+session the starter began can be stopped.
+
 ## Pick a design before anything is built
 
 Feedback sent with `"designFirst": true` goes through two reviews. A session
@@ -179,7 +187,8 @@ other answer goes to a session as the changes to make.
 
 Both reviews are listed at `GET /questions` under the feedback's own id, and are
 answered like any other question. They are kept on disk with the feedback, so no
-session has to wait for the answer. While a build waits for its review,
+session has to wait for the answer. Every review and its answer is kept and served
+as `reviews`, oldest first. While a build waits for its review,
 `start_sessions.mjs` starts nothing else, unless each item has its own copy of the
 code.
 

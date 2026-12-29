@@ -2,14 +2,14 @@
 // reviews: the user picks one of several designs, then says whether what was
 // built may ship. No session has to stay alive while a review is open: the
 // answer is kept with the feedback, and a new session goes on from it.
-import { currentRound, openReview } from './feedback_status.mjs';
+import { buildReviewOf, openReview } from './feedback_status.mjs';
 
 export const designCount = 5;
 
 /** An open review in the shape `GET /questions` lists a session's question. */
 export function questionOfReview(feedback) {
   const review = openReview(feedback);
-  const isOfBuild = Boolean(currentRound(feedback).buildReview);
+  const isOfBuild = Boolean(buildReviewOf(feedback));
   return {
     // Filed under the feedback's own id, which no session shares.
     sessionId: feedback.id,

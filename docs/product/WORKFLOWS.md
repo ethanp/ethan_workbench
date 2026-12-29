@@ -120,7 +120,7 @@ A repo chooses what counts in its own `line_age.yaml` ([what counts](RULES.md#wh
 ## Answer Claude
 
 1. A session's question appears under **Needs you**, titled with the session's name, with any pictures it carries. [Which sessions are listed](RULES.md#what-needs-you-lists)
-2. Press an option, its number, or a picture's **Choose**. A single-choice question sends at once, with no undo.
+2. Press an option or a picture's **Choose**. A single-choice question sends at once, with no undo. The numbers beside options and designs are names to refer to them by when you type, as in `2, with 1's days`. Number keys choose nothing.
 3. For several questions together, or one that allows several choices, fill in all of them and press **Answer**. Anything you type replaces the chosen options.
 4. The next question opens.
 
@@ -137,13 +137,21 @@ Workbench shows the whole request, word for word. You can refuse it here, but on
 | Allow, on the Mac | **Open session to allow**, then allow it there | The request leaves the list |
 | Allow, otherwise | Go to the session on the Mac | The request leaves the list |
 
-The Mac offers **Open session to allow** only for sessions in the Claude desktop app. Typing "yes, go ahead" here still refuses the request. The number key 1 also refuses.
+The Mac offers **Open session to allow** only for sessions in the Claude desktop app. Typing "yes, go ahead" here still refuses the request.
 
 ## Follow a piece of feedback
 
 You send it from inside another app. It shows as **Waiting** until a session takes it. While your Mac is awake, a session starts on its own, and several work side by side. Small new items of the same app share a session, up to 4, so a new item first waits until that app has sent nothing for 3 minutes, at most 10. A design first item, a follow-up and a reopened item each get a session of their own at once. While it is in progress you see the plan Claude wrote, what its work has proven and what it said. Nothing guesses how far along it is. A resolved item says what was done and may show before and after pictures.
 
 If the session has a question about it, the item moves to **Needs you** so that it is never listed twice. A session with several items asks under the first of them. You cannot edit, reorder or withdraw feedback here.
+
+## Stop a session
+
+Press **Stop** on an item in progress, in its detail or beside its question. During design-first work the button says what it stops, such as **Stop the build**.
+
+It reads **Stopping** until your Mac has stopped the session, which takes a Mac that is awake and reaches the home server. The item then reads **Stopped**, under **Needs you**, and says **You stopped it**. The session's copy of the code is kept, and a follow-up starts a session that goes on from it. Items that shared the session are not stopped: they go to another one.
+
+Only sessions Workbench started on feedback have a Stop button.
 
 ## Say more about feedback
 
@@ -156,7 +164,7 @@ Press **Follow up** on an item at any time to add words, pictures or both. Selec
 | Waiting | Is read with the item when a session starts |
 | In progress | Reaches the session as it works. It cannot resolve the item before reading it |
 | Waiting for your pick or review | Counts as your answer |
-| Stopped | Starts a new session, which goes on from it |
+| Stopped, by you or by itself | Starts a new session, which goes on from it |
 | Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
 
 A message no session has seen says **Claude has not read this yet**. Without a connection, a follow-up is kept on the device and sent later.
@@ -169,11 +177,20 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.
 5. A session puts it on the newest code, pushes and deploys it, then resolves the item. If it no longer looks as you saw it, you get it to review again.
 
-The item shows these steps as Design, Pick, Build, Review and Ship.
+The item shows these steps as Design, Pick, Build, Review and Ship. Press a step to see what you saw at it, at any time, also after the item is resolved:
+
+| Step | Shows |
+| --- | --- |
+| Design | What the feature is for and the five designs, each at full size |
+| Pick | The same five side by side, your pick marked, and what you answered |
+| Build | What was built, with its screens at full size |
+| Review | The same side by side, and what you answered |
+
+Every set of designs and every build you were shown is listed, newest first. While work goes on, the latest step with something to show is already open.
 
 Items do not wait on each other, and neither does a build that waits for your review, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved. Only an item whose session has no copy holds others up. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it.
 
-An item reads **Stopped** when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
+An item reads **Stopped** when you [stop its session](#stop-a-session), when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 
 The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
 

@@ -146,12 +146,12 @@ class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
                   ),
                 ),
               ],
+              if (picture.description.isNotEmpty) ...[
+                ELayout.vSpace.sm,
+                Text(picture.description, style: InboxText.detail),
+              ],
               if (picture.option != null) ...[
                 ELayout.vSpace.sm,
-                if (picture.description.isNotEmpty) ...[
-                  Text(picture.description, style: InboxText.detail),
-                  ELayout.vSpace.sm,
-                ],
                 TextButton(
                   style: inboxButtonStyle(isPrimary: true),
                   onPressed: () => Navigator.of(context).pop(picture.option),

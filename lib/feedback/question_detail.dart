@@ -1,18 +1,20 @@
-import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'design_first_steps.dart';
 import 'feedback_conversation_panel.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
 import 'open_question.dart';
+import 'picture_columns.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
+import 'stop_session_button.dart';
 
 /// One session's question in full, with its pictures, answered in place. A
 /// single choice is sent by choosing it; anything more waits for Answer. A plan
@@ -77,20 +79,27 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     final Iterable<QuestionPicture> attached = widget.question.pictures.where(
       (picture) => picture.promptIndex == promptIndex,
     );
-    QuestionPictureShown shown(QuestionPicture picture) => QuestionPictureShown(
-      // An option's picture goes by the option's name, which its button,
-      // the same for every column, then need not repeat.
-      label: picture.option ?? picture.label,
-      option: picture.option,
-      description:
-          widget.question.prompts[promptIndex].options
-              .where((option) => option.label == picture.option)
-              .firstOrNull
-              ?.description ??
-          '',
-      png: widget.service.fetchQuestionPicture(widget.question, picture)
-        ..ignore(),
-    );
+    final QuestionPrompt prompt = widget.question.prompts[promptIndex];
+    QuestionPictureShown shown(QuestionPicture picture) {
+      final int optionIndex = prompt.options.indexWhere(
+        (option) => option.label == picture.option,
+      );
+      return QuestionPictureShown(
+        // An option's picture goes by the option's name, which its button,
+        // the same for every column, then need not repeat. Designs are
+        // numbered, to be referred to by number in the answer.
+        label: prompt.asksForDesign && optionIndex >= 0
+            ? '${optionIndex + 1} · ${picture.option}'
+            : picture.option ?? picture.label,
+        option: picture.option,
+        description: optionIndex >= 0
+            ? prompt.options[optionIndex].description
+            : '',
+        png: widget.service.fetchQuestionPicture(widget.question, picture)
+          ..ignore(),
+      );
+    }
+
     return [
       if (promptIndex == 0 && about != null && about.hasScreenshot)
         QuestionPictureShown.ofFeedback(about, widget.service),
@@ -150,22 +159,6 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     if (_isOneChoice) _send();
   }
 
-  /// Number keys choose, unless one is being typed into the answer.
-  KeyEventResult _chooseByNumber(FocusNode node, KeyEvent event) {
-    final bool isTyping =
-        FocusManager.instance.primaryFocus?.context?.widget is EditableText;
-    if (!_isOneChoice || isTyping || event is! KeyDownEvent) {
-      return KeyEventResult.ignored;
-    }
-    final int? number = int.tryParse(event.logicalKey.keyLabel);
-    final List<QuestionOption> options = widget.question.prompts.single.options;
-    if (number == null || number < 1 || number > options.length) {
-      return KeyEventResult.ignored;
-    }
-    _choose(0, options[number - 1].label);
-    return KeyEventResult.handled;
-  }
-
   Future<void> _showPictureViewer(int promptIndex, int pictureIndex) async {
     final String? option = await showDialog<String>(
       context: context,
@@ -178,52 +171,53 @@ class _QuestionDetailState() extends State<QuestionDetail> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
-    autofocus: true,
-    onKeyEvent: _chooseByNumber,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _heading(),
-        if (widget.about?.message.isNotEmpty ?? false) ...[
-          ELayout.vSpace.md,
-          _quoted(
-            'You asked',
-            SelectableText(widget.about!.message, style: InboxText.detail),
-          ),
-        ],
-        if (widget.question.context.isNotEmpty) ...[
-          ELayout.vSpace.md,
-          _quoted('Claude said', _replySoFar()),
-        ],
-        for (final (index, prompt) in widget.question.prompts.indexed) ...[
-          ELayout.vSpace.lg,
-          ..._prompt(index, prompt),
-        ],
-        if (_failure != null) ...[
-          ELayout.vSpace.sm,
-          SelectableText(_failure!, style: EText.error),
-        ],
-        if (!_isOneChoice) ...[
-          ELayout.vSpace.md,
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              style: inboxButtonStyle(isPrimary: true),
-              onPressed: _canSend ? _send : null,
-              child: Text(_isSending ? 'Sending' : 'Answer'),
-            ),
-          ),
-        ],
-        if (widget.about != null) ...[
-          ELayout.vSpace.lg,
-          FeedbackConversationPanel(
-            feedback: widget.about!,
-            service: widget.service,
-          ),
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _heading(),
+      if (widget.about?.message.isNotEmpty ?? false) ...[
+        ELayout.vSpace.md,
+        _quoted(
+          'You asked',
+          SelectableText(widget.about!.message, style: InboxText.detail),
+        ),
       ],
-    ),
+      if (widget.question.context.isNotEmpty) ...[
+        ELayout.vSpace.md,
+        _quoted('Claude said', _replySoFar()),
+      ],
+      for (final (index, prompt) in widget.question.prompts.indexed) ...[
+        ELayout.vSpace.lg,
+        ..._prompt(index, prompt),
+      ],
+      if (_failure != null) ...[
+        ELayout.vSpace.sm,
+        SelectableText(_failure!, style: EText.error),
+      ],
+      if (!_isOneChoice) ...[
+        ELayout.vSpace.md,
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
+            style: inboxButtonStyle(isPrimary: true),
+            onPressed: _canSend ? _send : null,
+            child: Text(_isSending ? 'Sending' : 'Answer'),
+          ),
+        ),
+      ],
+      if (widget.about?.reviews.any((review) => review.answeredAt != null) ??
+          false) ...[
+        ELayout.vSpace.lg,
+        DesignFirstSteps(feedback: widget.about!, service: widget.service),
+      ],
+      if (widget.about != null) ...[
+        ELayout.vSpace.lg,
+        FeedbackConversationPanel(
+          feedback: widget.about!,
+          service: widget.service,
+        ),
+      ],
+    ],
   );
 
   Widget _heading() {
@@ -233,6 +227,9 @@ class _QuestionDetailState() extends State<QuestionDetail> {
       appIcon: widget.appIcon,
       title: about?.app ?? widget.question.sessionTitle,
       subtitle: about == null ? asked : 'Feedback session · $asked',
+      trailing: (about?.canStop ?? false) || about?.stopRequestedAt != null
+          ? StopSessionButton(feedback: about!, service: widget.service)
+          : null,
     );
   }
 
@@ -338,30 +335,12 @@ class _QuestionDetailState() extends State<QuestionDetail> {
         : pictures.any((picture) => picture.option != null)
         ? _optionColumnWidths
         : _contextColumnWidths;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = ELayout.spaceSm;
-        final int fitting = max(
-          1,
-          ((constraints.maxWidth + gap) / (widths.least + gap)).floor(),
-        );
-        final int perRow = min(fitting, pictures.length);
-        final double width = min(
-          widths.most,
-          (constraints.maxWidth - gap * (perRow - 1)) / perRow,
-        );
-        return Wrap(
-          spacing: gap,
-          runSpacing: ELayout.spaceMd,
-          children: [
-            for (final (pictureIndex, picture) in pictures.indexed)
-              SizedBox(
-                width: width,
-                child: _pictureColumn(index, prompt, pictureIndex, picture),
-              ),
-          ],
-        );
-      },
+    return PictureColumns(
+      widths: widths,
+      children: [
+        for (final (pictureIndex, picture) in pictures.indexed)
+          _pictureColumn(index, prompt, pictureIndex, picture),
+      ],
     );
   }
 

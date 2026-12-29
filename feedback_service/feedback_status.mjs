@@ -4,20 +4,29 @@
 // Feedback is worked on in rounds. The first begins when it is sent, and each
 // follow-up on a resolved item begins another. A round is what happened in it:
 //
-//   { sessions, designReview?, buildReview?, result? }
+//   { sessions, reviews?, result? }
+//
+// `reviews` is every time design-first feedback was handed to the user in that
+// round, oldest first, each `{ kind: design | build, ... }` and, once answered,
+// with the answer. None is dropped when a later one is asked, so what was shown
+// and decided can be looked up again.
 //
 // and a session, which is one attempt by one Claude Code session:
 //
-//   { startedAt, claudeSession?, isIsolated?, progress?, stoppedAt?, endedAt?, end? }
+//   { startedAt, claudeSession?, isIsolated?, progress?, stoppedAt?,
+//     stopRequestedAt?, endedAt?, end? }
 //
 // `claudeSession` is its short id in `claude agents`; only sessions that the
 // starter began have one. `isIsolated` says it works in a copy of the code of
 // its own. `stoppedAt` is when its turn ended with the feedback still open; it
-// may go on from there. `end` is why it never will:
+// may go on from there. `stopRequestedAt` is when the user asked to have it
+// stopped, which the Mac then does. `end` is why it never will:
 //   resolved     it closed the feedback
 //   handedOver   it asked the user for a review
 //   neverBegan   it ended, or was given up on, before it did anything
-//   replaced     another session took the feedback over
+//   replaced     another session took the feedback over, or it was stopped for
+//                another item it shared
+//   stoppedByUser
 import { unreadFollowUps } from './conversation.mjs';
 import { servedProgress } from './session_progress.mjs';
 
@@ -40,32 +49,46 @@ export function openSession(feedback) {
   return session?.end ? undefined : session;
 }
 
+/** Every review of the feedback, oldest first. */
+export const allReviews = ({ rounds }) => rounds.flatMap(({ reviews = [] }) => reviews);
+
+/** The designs last handed over: a pick among them holds through later rounds. */
+export const designReviewOf = (feedback) => allReviews(feedback).findLast(({ kind }) => kind === 'design');
+
+/** What was last built and handed over in this round, unless designs were drawn since. */
+export function buildReviewOf(feedback) {
+  const review = currentRound(feedback).reviews?.at(-1);
+  return review?.kind === 'build' ? review : undefined;
+}
+
 /**
  * Where design-first feedback is, or null for any other. `design`, `build` and
  * `ship` are a session's to do; `pick` and `review` wait for the user.
  */
 export function designFirstStep(feedback) {
   if (!feedback.designFirst) return null;
-  const { designReview, buildReview } = currentRound(feedback);
+  const buildReview = buildReviewOf(feedback);
   if (buildReview) {
     if (!buildReview.answeredAt) return 'review';
     return buildReview.answer === shipIt ? 'ship' : 'build';
   }
+  const designReview = designReviewOf(feedback);
   if (!designReview) return 'design';
   return designReview.answeredAt ? 'build' : 'pick';
 }
 
 /** The review the user has yet to answer, or null. */
 export function openReview(feedback) {
-  const { designReview, buildReview, result } = currentRound(feedback);
-  const review = buildReview ?? designReview;
+  const { result } = currentRound(feedback);
+  const review = buildReviewOf(feedback) ?? designReviewOf(feedback);
   return result || !review || review.answeredAt ? null : review;
 }
 
 /**
  *   waiting    for a session to start on it
  *   working    a session is on it
- *   stopped    its session ended without finishing, and only the user can say how to go on
+ *   stopped    its session ended without finishing, or the user stopped it, and only
+ *              the user can say how to go on
  *   review     the user has a design to pick or a build to approve
  *   resolved
  */
@@ -76,6 +99,11 @@ export function statusOf(feedback, now) {
   const session = sessions.at(-1);
   if (!session) return 'waiting';
   const wroteSince = (time) => unreadFollowUps(feedback).some(({ at }) => at > time);
+  if (session.end === 'stoppedByUser') {
+    // By when it was written, not whether it was read: the dying session may have.
+    const followedUp = feedback.conversation?.some(({ kind, at }) => kind === 'followUp' && at > session.stopRequestedAt);
+    return followedUp ? 'waiting' : 'stopped';
+  }
   if (session.end) {
     const falseStarts = sessions.slice(-maxFalseStarts).filter(({ end }) => end === 'neverBegan').length;
     return falseStarts === maxFalseStarts && !wroteSince(session.startedAt) ? 'stopped' : 'waiting';
@@ -97,7 +125,9 @@ function holdsQueue(feedback, now) {
   const session = currentRound(feedback).sessions.at(-1);
   if (!session || session.isIsolated) return false;
   if (isAwaitingBuildReview(feedback)) return true;
-  if (!['working', 'stopped'].includes(statusOf(feedback, now)) || session.end) return false;
+  // One the user stopped left its work there too.
+  const hasLeftWork = !session.end || session.end === 'stoppedByUser';
+  if (!['working', 'stopped'].includes(statusOf(feedback, now)) || !hasLeftWork) return false;
   return now - Date.parse(session.progress?.updatedAt ?? session.startedAt) < holdsQueueMs;
 }
 
@@ -111,7 +141,7 @@ function holdsQueue(feedback, now) {
 export function queueOf(all, now) {
   const waiting = all.filter((feedback) => statusOf(feedback, now) === 'waiting');
   // Work the user has looked at goes on before anything new.
-  const isReviewed = (feedback) => Boolean(currentRound(feedback).buildReview);
+  const isReviewed = (feedback) => Boolean(buildReviewOf(feedback));
   const inOrder = [...waiting.filter(isReviewed), ...waiting.filter((feedback) => !isReviewed(feedback))];
   const holders = all.filter((feedback) => holdsQueue(feedback, now));
   const holder = holders.find(isAwaitingBuildReview) ?? holders[0];
@@ -129,20 +159,27 @@ export function queueOf(all, now) {
  */
 export function served(feedback, { now, blockedOn }) {
   const { rounds, ...sent } = feedback;
-  const { sessions, designReview, buildReview, result } = currentRound(feedback);
+  const { sessions, result } = currentRound(feedback);
   const status = statusOf(feedback, now);
   const session = openSession(feedback);
+  const stoppedByUser = status === 'stopped' && sessions.at(-1).end === 'stoppedByUser' ? sessions.at(-1) : undefined;
+  const reviews = allReviews(feedback);
   return {
     ...sent,
     status: blockedOn ? 'blocked' : status,
     blockedOn,
     designFirstStep: designFirstStep(feedback) ?? undefined,
-    designReview,
-    buildReview,
+    designReview: designReviewOf(feedback),
+    buildReview: buildReviewOf(feedback),
+    reviews: reviews.length > 0 ? reviews : undefined,
     startedAt: sessions.find(({ end }) => end !== 'neverBegan')?.startedAt,
     claudeSession: session?.claudeSession,
     sessionStartedAt: session?.startedAt,
-    progress: ['working', 'stopped'].includes(status) ? servedProgress(session?.progress, session?.stoppedAt) : undefined,
+    progress: ['working', 'stopped'].includes(status) ? servedProgress((session ?? stoppedByUser)?.progress, session?.stoppedAt ?? stoppedByUser?.endedAt) : undefined,
+    // Only a session the starter began has an id to stop it by.
+    canStop: status === 'working' && Boolean(session.claudeSession) && !session.stopRequestedAt ? true : undefined,
+    stopRequestedAt: session?.stopRequestedAt,
+    stoppedByUserAt: stoppedByUser?.endedAt,
     resolvedAt: result?.at,
     resolution: result?.resolution,
     changeSummary: result?.changeSummary,

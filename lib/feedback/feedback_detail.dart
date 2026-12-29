@@ -48,14 +48,16 @@ class const FeedbackDetail({
           MarkNotes(notes: feedback.markNotes),
           ELayout.vSpace.md,
         ],
-        _screenshotAndTimes(),
-        if (feedback.status != FeedbackStatus.resolved) ...[
+        // Where design-first work stands, and what was decided, comes first.
+        if (feedback.designFirstStep != null) ...[
+          _progress(),
           ELayout.vSpace.md,
-          FeedbackProgressPanel(
-            feedback: feedback,
-            blocker: blocker,
-            onBlockerSelected: onBlockerSelected,
-          ),
+        ],
+        _screenshotAndTimes(),
+        if (feedback.designFirstStep == null &&
+            feedback.status != FeedbackStatus.resolved) ...[
+          ELayout.vSpace.md,
+          _progress(),
         ],
         if (feedback.status == FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,
@@ -74,6 +76,14 @@ class const FeedbackDetail({
       ],
     );
   }
+
+  Widget _progress() => FeedbackProgressPanel(
+    key: ValueKey(('progress', feedback.id)),
+    feedback: feedback,
+    service: service,
+    blocker: blocker,
+    onBlockerSelected: onBlockerSelected,
+  );
 
   Widget _screenshotAndTimes() => InboxPanel(
     padding: const EdgeInsets.all(ELayout.spaceMd),

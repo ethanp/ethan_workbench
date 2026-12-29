@@ -62,7 +62,7 @@ The home server dumps every synced app's database nightly. That is one **round**
 
 ## Feedback and questions
 
-**Feedback** is a message, a screenshot or both, sent from inside a synced app. It is waiting, in progress, then resolved. It can also wait for your review, or have stopped. Claude moves it along. Its **conversation** is what you and Claude said about it afterwards. A **follow-up** is what you add from the Feedback tab, and it reopens a resolved item. **Design first** feedback also waits for you twice: to pick a design, and to approve the build before it ships. A **question** is what a Claude Code session on the Mac is waiting to be told, whether or not the session works on feedback. A **permission prompt** or **plan** is something a session may not go ahead with until you allow it.
+**Feedback** is a message, a screenshot or both, sent from inside a synced app. It is waiting, in progress, then resolved. It can also wait for your review, or have stopped, by itself or because you stopped its session. Claude moves it along. Its **conversation** is what you and Claude said about it afterwards. A **follow-up** is what you add from the Feedback tab, and it reopens a resolved item. **Design first** feedback also waits for you twice: to pick a design, and to approve the build before it ships. A **question** is what a Claude Code session on the Mac is waiting to be told, whether or not the session works on feedback. A **permission prompt** or **plan** is something a session may not go ahead with until you allow it.
 
 All of them are kept on the home server, so the tab works while the Mac sleeps.
 

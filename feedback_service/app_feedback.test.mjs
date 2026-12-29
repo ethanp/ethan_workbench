@@ -432,6 +432,103 @@ test('a written answer to the designs reaches the session with every design', as
   assert.deepEqual(await openQuestions(), []);
 });
 
+test('every review stays to be read, through redraws and reopening', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true });
+  const designs = await fiveDesigns();
+  const screenshots = [{ label: 'iPhone', imagePath: designs[0].imagePath }];
+  const answer = async (text) => answerQuestion((await openQuestions())[0], text);
+
+  await tool('review_designs', { id, need: 'First why', designs });
+  await answer('None of these');
+  await tool('review_designs', { id, need: 'Second why', designs });
+  await answer('Two');
+  await tool('review_build', { id, summary: 'Built it', screenshots });
+  await answer('Smaller title');
+  await tool('review_build', { id, summary: 'Smaller', screenshots });
+  await answer('Ship it');
+  await tool('resolve_feedback', { id, changeSummary: 'Done.', resolution: 'Shipped' });
+
+  const kept = async () => (await listed('?status=all'))[0].reviews.map(({ kind, context, answer: said }) => [kind, context, said]);
+  const all = [
+    ['design', 'First why', 'None of these'],
+    ['design', 'Second why', 'Two'],
+    ['build', 'Built it', 'Smaller title'],
+    ['build', 'Smaller', 'Ship it'],
+  ];
+  assert.deepEqual(await kept(), all);
+  const [first] = (await listed('?status=all'))[0].reviews;
+  assert.equal((await call('GET', `/feedback/${id}/pictures/${first.pictures[4].file}`)).status, 200);
+
+  // Reopened, the pick still holds and nothing is listed twice.
+  await call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, { body: { text: 'Bigger again', sentAt: new Date().toISOString() } });
+  assert.equal((await listed())[0].designFirstStep, 'build');
+  assert.deepEqual(await kept(), all);
+});
+
+test('reviews saved on rounds, before all were kept, still read and answer', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true });
+  const designReview = { id: randomUUID(), askedAt: '2026-12-24T18:00:00Z', question: 'Which?', context: 'Why', options: [{ label: 'One' }], pictures: [], answer: 'One', answeredAt: '2026-12-24T19:00:00Z' };
+  const buildReview = { ...designReview, id: randomUUID(), question: 'Ship it?', answer: undefined, answeredAt: undefined };
+  const path = join(root, id, 'feedback.json');
+  const saved = JSON.parse(await readFile(path, 'utf8'));
+  await writeFile(path, JSON.stringify({ ...saved, rounds: [{ sessions: [], designReview }, { sessions: [], designReview, buildReview }] }));
+
+  assert.equal((await listed())[0].designFirstStep, 'review');
+  assert.deepEqual((await listed())[0].reviews.map(({ kind }) => kind), ['design', 'build']);
+  assert.equal((await answerQuestion((await openQuestions())[0], 'Ship it')).status, 200);
+  assert.equal((await listed())[0].designFirstStep, 'ship');
+});
+
+test('a session the user stops is stopped by the Mac, and only a follow-up starts another', async () => {
+  const [id, sharing] = [randomUUID(), randomUUID()];
+  await send(id, { sentAt: '2026-12-24T18:00:00Z' });
+  await send(sharing, { sentAt: '2026-12-24T18:01:00Z' });
+  const item = async (held) => (await listed()).find((feedback) => feedback.id === held);
+  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 409);
+  for (const held of [id, sharing]) await call('POST', `/feedback/${held}/start`, { body: { claudeSession: 'abcd1234', isIsolated: true } });
+  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Running tests' } });
+  assert.equal((await item(id)).canStop, true);
+
+  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 200);
+  assert.equal((await item(id)).status, 'working');
+  assert.ok((await item(id)).stopRequestedAt);
+  assert.equal((await item(id)).canStop, undefined);
+  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 409);
+
+  const request = feedbackClient({ urls: baseUrl, password });
+  const stops = [];
+  const pass = (state) => startNextSession({
+    request,
+    startSession: async () => ({ isIsolated: true }),
+    stopSession: async (claudeSession) => stops.push(claudeSession),
+    claudeSessionWith: async (claudeSession) => ({ id: claudeSession, state }),
+  });
+  // Not stopped yet: asked again on the next pass.
+  await pass('working');
+  assert.ok((await item(id)).stopRequestedAt);
+  // The other item was not to be stopped, so a session takes it.
+  assert.equal(await pass('stopped'), sharing);
+  assert.deepEqual(stops, ['abcd1234', 'abcd1234']);
+  const stopped = await item(id);
+  assert.equal(stopped.status, 'stopped');
+  assert.ok(stopped.stoppedByUserAt);
+  assert.equal(stopped.progress.step, 'Running tests');
+  assert.equal(stopped.conversation.at(-1).text, 'Stop the session.');
+
+  await call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, { body: { text: 'Go on', sentAt: new Date().toISOString() } });
+  assert.equal((await item(id)).status, 'waiting');
+});
+
+test('a written answer about the designs lists them numbered, as the user sees them', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true });
+  await tool('review_designs', { id, need: 'Why', designs: await fiveDesigns() });
+  await answerQuestion((await openQuestions())[0], '2, with 1');
+  assert.match((await tool('get_feedback', { id })).text, /2\. Two: Idea Two/);
+});
+
 test('ordinary feedback asks for no review', async () => {
   const id = randomUUID();
   await send(id);
