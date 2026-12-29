@@ -1419,5 +1419,41 @@ void main() {
     await tester.pump();
     expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(find.text('Server not answering'), findsOneWidget);
+    expectNothingElseCutOff(tester);
+    await updateScreenshot(tester, 'feedback-server-not-answering-iphone');
   });
+
+  testWidgets(
+    'an open Workbench older than the server says to reopen it, and does not blame the server',
+    (tester) async {
+      var isNewerThanApp = false;
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1440, height: 900),
+        service: sampleFeedbackService(
+          received: received,
+          isNewerThanApp: () => isNewerThanApp,
+        ),
+      );
+      final State<StatefulWidget> list = tester.state(
+        find.byType(Scrollable).first,
+      );
+
+      isNewerThanApp = true;
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+      expect(find.text("Can't read the server's answer"), findsOneWidget);
+      expect(find.textContaining('Quit and reopen it.'), findsOneWidget);
+      expect(find.text('Server not answering'), findsNothing);
+      expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+      expect(tester.state(find.byType(Scrollable).first), same(list));
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-older-than-server-mac');
+
+      isNewerThanApp = false;
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pump();
+      expect(find.text("Can't read the server's answer"), findsNothing);
+    },
+  );
 }

@@ -11,6 +11,9 @@ FeedbackService sampleFeedbackService({
   List<ReceivedFeedback> received = const [],
   bool Function()? isReachable,
 
+  /// Whether it answers with something only a newer Workbench understands.
+  bool Function()? isNewerThanApp,
+
   /// What `GET /questions` lists, in the service's JSON.
   List<Map<String, Object?>> questions = const [],
   void Function(http.Request answer)? onAnswerPosted,
@@ -42,7 +45,9 @@ FeedbackService sampleFeedbackService({
                       'message': feedback.message,
                       'sentAt': feedback.sentAt.toUtc().toIso8601String(),
                       'platform': feedback.platform,
-                      'status': feedback.status.name,
+                      'status': isNewerThanApp?.call() ?? false
+                          ? 'addedLater'
+                          : feedback.status.name,
                       'hasScreenshot': feedback.hasScreenshot,
                       'designFirstStep': ?feedback.designFirstStep?.name,
                       if (feedback.block case final block?)

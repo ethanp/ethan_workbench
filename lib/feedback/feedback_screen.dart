@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_trigger.dart';
 import '../projects/workbench_project.dart';
-import '../ui/dated_fact_row.dart';
 import 'feedback_detail.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
@@ -19,6 +18,7 @@ import 'open_question.dart';
 import 'question_detail.dart';
 import 'received_feedback.dart';
 import 'remembered_sync_apps.dart';
+import 'stale_feedback_notice.dart';
 
 const _log = ELogger('FeedbackScreen');
 
@@ -299,6 +299,25 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onRetry: () => unawaited(_loadQueue()),
             );
     }
+    // The same tree with and without the notice, so that a missed poll does not
+    // reset the scroll position or what is being typed.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_loadError != null)
+          Padding(
+            padding: ELayout.pagePadding.copyWith(bottom: 0),
+            child: StaleFeedbackNotice(
+              loadError: _loadError!,
+              lastUpdatedAt: _lastAnsweredAt!,
+            ),
+          ),
+        Expanded(child: _loaded(queue)),
+      ],
+    );
+  }
+
+  Widget _loaded(FeedbackQueue queue) {
     if (queue.isEmpty && _questions.isEmpty) {
       return EEmptyState(
         icon: Icons.inbox_rounded,
@@ -443,14 +462,6 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_loadError != null) ...[
-              DatedFactRow(
-                name: 'Server not answering',
-                value: 'Last answer',
-                moment: _lastAnsweredAt,
-              ),
-              ELayout.vSpace.md,
-            ],
             if (_questions.isEmpty && openBesidesQuestions.isEmpty) ...[
               Text('Nothing needs you', style: EText.title),
               ELayout.vSpace.md,
