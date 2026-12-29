@@ -2,7 +2,8 @@
 # Makes, lands and removes the copies of the code that feedback sessions work in
 # (see feedback_copies/feedback_copy.mjs):
 #
-#   feedback-copy.sh make <feedback id>...
+#   feedback-copy.sh make <feedback id>
+#   feedback-copy.sh join <feedback id> <id of the feedback whose copy it shares>
 #   feedback-copy.sh check|land <feedback id>
 set -euo pipefail
 

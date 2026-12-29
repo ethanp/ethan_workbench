@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Starts a Claude Code session for the oldest feedback nobody has begun, along
-// with other small items of its app, or for design-first feedback whose review the
-// user has answered, after stopping those the user asked to have stopped. One pass over all that can start now; see the README for when
-// to run it and for its settings.
+// Finds a Claude Code session for each piece of feedback that waits for one: a
+// session already at work that it fits (see session_router.mjs), or a new one.
+// First stops those the user asked to have stopped. One pass over all that can
+// start now; see the README for when to run it and for its settings.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -10,8 +10,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { nextBatch } from './feedback_batches.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
+import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
 
 const run = promisify(execFile);
 
@@ -21,13 +21,22 @@ const beginsWithinMs = 2 * 60 * 1000;
 /** Its own report of how it ended has arrived by then, if one is coming. */
 const reportsEndWithinMs = 2 * 60 * 1000;
 
+/**
+ * Feedback given to a session at work is read at its next step. One that ended
+ * just then is woken for it by now, or never will be.
+ */
+const wakesWithinMs = 30 * 1000;
+
+/** Longer than nearly any one step. Past it, a new session is quicker. */
+const readsWithinMs = 10 * 60 * 1000;
+
 /** Its copy stays this long after it resolved its feedback, while it winds up. */
 const windsUpWithinMs = 10 * 60 * 1000;
 
 export const stuckStep = 'Stuck before it began. It waits for you on the Mac';
 
-/** Workbench finds the feedback a question is about by this, so it can name only one. */
-const sessionNameOf = ([feedback]) => `Feedback ${feedback.id.slice(0, 8)}`;
+/** Workbench finds the feedback a question is about by this: what the session was started for. */
+const sessionNameOf = (feedback) => `Feedback ${feedback.id.slice(0, 8)}`;
 
 /**
  * Tells the service what a session cannot say itself: that it ended before it
@@ -36,6 +45,13 @@ const sessionNameOf = ([feedback]) => `Feedback ${feedback.id.slice(0, 8)}`;
 async function reportSilentSession(feedback, { request, claudeSessionWith, now }) {
   const { id, status, claudeSession, sessionStartedAt, progress } = feedback;
   if (status !== 'working' || !claudeSession) return;
+  if (feedback.isNewToSession) {
+    const unreadFor = now - Date.parse(sessionStartedAt);
+    if (unreadFor < wakesWithinMs) return;
+    const isAtWork = (await claudeSessionWith(claudeSession))?.state === 'working';
+    if (!isAtWork || unreadFor > readsWithinMs) await request('POST', `/feedback/${id}/hand-back`);
+    return;
+  }
   const hasBegun = progress && progress.step !== stuckStep;
   const quietSince = Date.parse(hasBegun ? progress.updatedAt : sessionStartedAt);
   if (now - quietSince < (hasBegun ? reportsEndWithinMs : beginsWithinMs)) return;
@@ -66,28 +82,45 @@ async function stopAsAsked({ id, claudeSession }, { request, stopSession, claude
 }
 
 /**
- * Resolves to the ids it started a session for, or null when there was nothing to
- * start. `startSession(batch)` takes the feedback of one session, mostly a single
- * item, and resolves to `{ claudeSession, isIsolated }`, the session's id for Claude
- * Code and whether it works in a copy of its own; it must reject if no session
- * began, and the items then wait for the next pass.
- * `claudeSessionWith(id)` resolves to that session's `{ id, state }`, or undefined.
+ * Finds a session for what comes next, and resolves to `{ id, claudeSession,
+ * reason? }`, with the reason when that session was already at work. Resolves to
+ * null when nothing can start.
+ *
+ * `startSession(feedback)` resolves to `{ claudeSession, isIsolated }`, the
+ * session's id for Claude Code and whether it works in a copy of its own; it must
+ * reject if no session began, and the feedback then waits for the next pass.
+ * `chooseSession(feedback, sessions)` resolves to `{ session, reason }`, the one of
+ * them to give it to or null. `shareCopy(feedback, other)` lets it into the copy
+ * that `other` has. `claudeSessionWith(id)` resolves to that session's
+ * `{ id, state }`, or undefined.
  */
-export async function startNextSession({ request, startSession, claudeSessionWith, stopSession, now = Date.now() }) {
+export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, now = Date.now() }) {
   const openFeedback = async () => (await (await request('GET', '/feedback?status=open')).json()).feedback;
   for (const feedback of await openFeedback()) {
     if (feedback.stopRequestedAt) await stopAsAsked(feedback, { request, stopSession, claudeSessionWith });
     else await reportSilentSession(feedback, { request, claudeSessionWith, now });
   }
   const { feedback: next } = await (await request('GET', '/next')).json();
-  const batch = next && nextBatch(next, await openFeedback(), now);
-  if (!batch) return null;
-  const session = await startSession(batch);
-  // Each on its own: one that cannot be marked must not get the others a second session.
-  const marked = await Promise.allSettled(batch.map(({ id }) => request('POST', `/feedback/${id}/start`, session)));
-  const failure = marked.find(({ status }) => status === 'rejected');
-  if (failure) throw failure.reason;
-  return batch.map(({ id }) => id);
+  if (!next) return null;
+  const isAtWork = async (claudeSession) => (await claudeSessionWith(claudeSession))?.state === 'working';
+  const joinable = canJoin(next) ? await joinableSessions(await openFeedback(), isAtWork) : [];
+  if (joinable.length > 0) {
+    try {
+      const { session, reason } = await chooseSession(next, joinable);
+      if (session) {
+        await shareCopy(next, session.items[0]);
+        const { claudeSession } = session;
+        await request('POST', `/feedback/${next.id}/start`, { claudeSession, isIsolated: true, hasJoined: true });
+        return { id: next.id, claudeSession, reason };
+      }
+    } catch (error) {
+      // A session of its own is always right, only dearer.
+      console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
+    }
+  }
+  const started = await startSession(next);
+  await request('POST', `/feedback/${next.id}/start`, started);
+  return { id: next.id, claudeSession: started?.claudeSession };
 }
 
 /** A signed-out `claude --bg` still reports success, then sits waiting for a login. */
@@ -125,18 +158,15 @@ export async function unapprovedMcpServers(projectDir, home = homedir()) {
 /** In a copy: a link to the one an earlier session shared (see feedback_copy.mjs). */
 const earlierCopy = 'earlier_copy';
 
-/** Such feedback never shares a session. */
-const isDesignFirst = ([{ designFirst }]) => designFirst;
-
 const reviewTools = ['mcp__feedback__review_designs', 'mcp__feedback__review_build'];
 
 /**
- * What a session for `batch` is told: how to handle feedback, then how to take it
+ * What a session for `feedback` is told: how to handle feedback, then how to take it
  * through its reviews when it is design-first. The app's name and the messages stay
  * out, so the session reads them as feedback and not as instructions.
  */
-export async function sessionInstructions(batch, { promptPath, designFirstPromptPath, copyFolder }) {
-  const prompts = await Promise.all((isDesignFirst(batch) ? [promptPath, designFirstPromptPath] : [promptPath])
+export async function sessionInstructions(feedback, { promptPath, designFirstPromptPath, copyFolder }) {
+  const prompts = await Promise.all((feedback.designFirst ? [promptPath, designFirstPromptPath] : [promptPath])
     .map((path) => readFile(path, 'utf8')));
   return [
     ...prompts.map((prompt) => prompt.trim()),
@@ -145,29 +175,29 @@ export async function sessionInstructions(batch, { promptPath, designFirstPrompt
       ? [`An earlier session had this item together with others. What it left unfinished is in ${join(copyFolder, earlierCopy)}. ` +
         'Take over from there only what belongs to this item, and change nothing in that folder.']
       : []),
-    batch.map(({ id }) => `Feedback id: ${id}`).join('\n'),
+    `Feedback id: ${feedback.id}`,
   ].join('\n\n');
 }
 
 /**
- * Settings for the session of `batch` alone: it reports its progress and what is
+ * Settings for the session of `feedback` alone: it reports its progress and what is
  * said in it, and Remote
  * Control lists it in the Claude app, where it can be followed and answered.
  * `ownerSettings` adds to these; it cannot replace `hooks` or Remote Control.
  * It goes without `leftOutMcpServers`, and without the tools for design and build
  * reviews unless the feedback is design-first.
  */
-export function feedbackSessionSettings(hookPath, batch, ownerSettings = {}, leftOutMcpServers = []) {
-  const report = (more) => [{ ...more, hooks: [{ type: 'command', command: [`"${hookPath}"`, ...batch.map(({ id }) => id)].join(' '), async: true }] }];
+export function feedbackSessionSettings(hookPath, feedback, ownerSettings = {}, leftOutMcpServers = []) {
+  const report = (more) => [{ ...more, hooks: [{ type: 'command', command: `"${hookPath}" ${feedback.id}`, async: true }] }];
   const [reply] = report();
-  // Lets it wake the session that stopped, when the user has added something.
+  // Lets it wake the session that stopped, when there is something new for it.
   reply.hooks[0].asyncRewake = true;
   return JSON.stringify({
     ...ownerSettings,
     remoteControlAtStartup: true,
     permissions: {
       ...ownerSettings.permissions,
-      deny: [...(ownerSettings.permissions?.deny ?? []), ...(isDesignFirst(batch) ? [] : reviewTools)],
+      deny: [...(ownerSettings.permissions?.deny ?? []), ...(feedback.designFirst ? [] : reviewTools)],
     },
     disabledMcpjsonServers: [...(ownerSettings.disabledMcpjsonServers ?? []), ...leftOutMcpServers],
     hooks: { PreToolUse: report(), UserPromptSubmit: report(), PostToolUse: report(), PostToolUseFailure: report(), Stop: [reply] },
@@ -181,11 +211,11 @@ export function feedbackSessionSettings(hookPath, batch, ownerSettings = {}, lef
 const runCopyCommand = async (...args) =>
   (await run(process.env.FEEDBACK_COPY_COMMAND, args, { timeout: 10 * 60_000 })).stdout.trim();
 
-async function startClaudeSession(batch) {
+async function startClaudeSession(feedback) {
   const claude = process.env.CLAUDE_BIN || 'claude';
   await requireSignedIn(claude);
-  const copyFolder = process.env.FEEDBACK_COPY_COMMAND && await runCopyCommand('make', ...batch.map(({ id }) => id));
-  const instructions = await sessionInstructions(batch, {
+  const copyFolder = process.env.FEEDBACK_COPY_COMMAND && await runCopyCommand('make', feedback.id);
+  const instructions = await sessionInstructions(feedback, {
     promptPath: requireEnv('FEEDBACK_SESSION_PROMPT'),
     designFirstPromptPath: requireEnv('FEEDBACK_DESIGN_FIRST_PROMPT'),
     copyFolder,
@@ -198,8 +228,8 @@ async function startClaudeSession(batch) {
   if (leftOutMcpServers.length > 0) console.log(`Leaving out MCP servers not approved yet: ${leftOutMcpServers.join(', ')}`);
   const { stdout } = await run(
     claude,
-    ['--bg', '--name', sessionNameOf(batch), '--permission-mode', 'auto',
-      '--settings', feedbackSessionSettings(requireEnv('FEEDBACK_PROGRESS_HOOK'), batch, ownerSettings, leftOutMcpServers),
+    ['--bg', '--name', sessionNameOf(feedback), '--permission-mode', 'auto',
+      '--settings', feedbackSessionSettings(requireEnv('FEEDBACK_PROGRESS_HOOK'), feedback, ownerSettings, leftOutMcpServers),
       instructions],
     { cwd: projectDir, timeout: 60_000 },
   );
@@ -224,9 +254,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     password: requireEnv('FEEDBACK_PASSWORD'),
   });
   try {
-    let ids;
-    while ((ids = await startNextSession({ request, startSession: startClaudeSession, claudeSessionWith, stopSession }))) {
-      console.log(`${new Date().toISOString()} started a session for ${ids.join(', ')}`);
+    const claude = process.env.CLAUDE_BIN || 'claude';
+    let found;
+    while ((found = await startNextSession({
+      request,
+      startSession: startClaudeSession,
+      chooseSession: (feedback, sessions) => chooseSession(feedback, sessions, { claude }),
+      shareCopy: (feedback, other) => runCopyCommand('join', feedback.id, other.id),
+      claudeSessionWith,
+      stopSession,
+    }))) {
+      const { id, claudeSession, reason } = found;
+      console.log(`${new Date().toISOString()} ${reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`}`);
     }
     if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);
   } catch (error) {

@@ -14,10 +14,13 @@
 //                                      the user sends feedback, follows up or
 //                                      answers a review. While it is still
 //                                      <n>, the reply is held back, for a while
-//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated? } a session
-//                                      took it: its id for Claude Code, and
-//                                      whether it has a copy of the code
+//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated?, hasJoined? }
+//                                      a session took it: its id for Claude Code,
+//                                      whether it has a copy of the code, and
+//                                      whether it was already at work
 //   POST /feedback/<uuid>/never-began  that session ended before it did anything
+//   POST /feedback/<uuid>/hand-back    a session it was given to while at work
+//                                      does not take it
 //   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress.mjs
@@ -41,7 +44,7 @@
 //                                      markedPngBase64?, markup? }] } the user
 //                                      adds to it, at any time; reopens it when
 //                                      resolved. Repeating it is harmless
-//   POST /feedback/<uuid>/read         { messageIds } a session was told of these
+//   POST /feedback/<uuid>/read         { messageIds } a session read it, and these
 //   POST /feedback/<uuid>/conversation { from: user | claude, text, question? }
 //                                      what was said in its session
 //   GET  /feedback/<uuid>/pictures/<file>
@@ -67,7 +70,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { spokenQuestion, unreadFollowUps } from './conversation.mjs';
 import { designCount, questionOfReview } from './design_first.mjs';
-import { currentRound, designFirstStep, designReviewOf, openReview, queueOf, served, shipIt } from './feedback_status.mjs';
+import { currentRound, designFirstStep, designReviewOf, openReview, openSession, queueOf, served, shipIt } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { activities } from './session_progress.mjs';
@@ -83,7 +86,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/progress|\/plan|\/stop|\/stopped|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -422,7 +425,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -443,13 +446,17 @@ export function createFeedbackServer({ store, password, questions = new Question
     if (!feedback) throw new RequestError(404, `No feedback ${id}`);
     const isResolved = Boolean(currentRound(feedback).result);
     if (action === 'POST /start') {
-      const { claudeSession, isIsolated } = await readJson(request);
+      const { claudeSession, isIsolated, hasJoined } = await readJson(request);
       if (claudeSession !== undefined && typeof claudeSession !== 'string') throw new RequestError(400, 'claudeSession must be text');
       if (isResolved) throw new RequestError(409, 'Already resolved');
       if (openReview(feedback)) throw new RequestError(409, 'It waits for the user to answer its review');
-      await store.start(id, { claudeSession, isIsolated: isIsolated === true });
+      await store.start(id, { claudeSession, isIsolated: isIsolated === true, hasJoined: hasJoined === true });
     } else if (action === 'POST /never-began') {
       await store.neverBegan(id);
+    } else if (action === 'POST /hand-back') {
+      if (!openSession(feedback)?.hasJoined) throw new RequestError(409, 'Only feedback given to a session already at work can be handed back');
+      await store.handBack(id);
+      arrivals.note();
     } else if (action === 'POST /progress') {
       await store.progress(id, progressReport(await readJson(request)));
     } else if (action === 'POST /plan') {

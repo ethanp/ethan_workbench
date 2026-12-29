@@ -65,17 +65,25 @@ export class FeedbackStore {
     return readOrNull(this.#markedScreenshotPath(id));
   }
 
-  /** A session takes it, now, from any that had it. */
-  start(id, { claudeSession, isIsolated } = {}) {
+  /**
+   * A session takes it, now, from any that had it. `hasJoined` when that session
+   * is at work on something else and has yet to be told.
+   */
+  start(id, { claudeSession, isIsolated, hasJoined } = {}) {
     const startedAt = new Date().toISOString();
     return this.#updateRound(id, (feedback) => ({
-      sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated }],
+      sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated, ...(hasJoined ? { hasJoined, isUnread: true } : {}) }],
     }));
   }
 
   /** Its session is over, or cannot start, and had done nothing. */
   neverBegan(id) {
     return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'neverBegan') }));
+  }
+
+  /** The session it was given to while at work on something else does not take it. */
+  handBack(id) {
+    return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'handedBack') }));
   }
 
   /** The user wants the session on it stopped, which the Mac has yet to do. */
@@ -201,10 +209,11 @@ export class FeedbackStore {
     });
   }
 
-  /** A session was told of these follow-ups. */
+  /** A session has read it, with these follow-ups. */
   read(id, messageIds) {
-    return this.#update(id, ({ conversation = [] }) => ({
-      conversation: conversation.map((message) => (messageIds.includes(message.id) ? { ...message, isRead: true } : message)),
+    return this.#update(id, (feedback) => ({
+      conversation: (feedback.conversation ?? []).map((message) => (messageIds.includes(message.id) ? { ...message, isRead: true } : message)),
+      ...(openSession(feedback)?.isUnread ? withSession(feedback, { isUnread: undefined }) : {}),
     }));
   }
 
@@ -230,7 +239,10 @@ export class FeedbackStore {
     });
   }
 
-  /** The steps the session on it means to take, and how many of them it has. */
+  /**
+   * The steps the session on it means to take, and how many of them it has. One
+   * that plans it knows of it.
+   */
   plan(id, { steps, done }) {
     return this.#update(id, (feedback) => {
       const session = openSession(feedback);
@@ -238,6 +250,7 @@ export class FeedbackStore {
       const now = new Date().toISOString();
       const progress = session.progress ?? progressAfter(undefined, { step: 'Planning' }, now);
       return withSession(feedback, {
+        isUnread: undefined,
         progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps, done }, now) },
       });
     });

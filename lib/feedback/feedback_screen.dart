@@ -35,6 +35,9 @@ class const FeedbackScreen({
   /// What [trigger] last listed, for when the Mac does not answer.
   final RememberedSyncApps rememberedSyncApps = const RememberedSyncApps(),
 
+  /// Quits and opens Workbench again. Null where the app cannot do that itself.
+  final VoidCallback? onReopenSelected,
+
   /// Called when the number of things needing the user or Claude Code changes,
   /// for the count on the Feedback tab.
   final ValueChanged<int>? onOpenCountChanged,
@@ -310,6 +313,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
             child: StaleFeedbackNotice(
               loadError: _loadError!,
               lastUpdatedAt: _lastAnsweredAt!,
+              onReopenSelected: widget.onReopenSelected,
             ),
           ),
         Expanded(child: _loaded(queue)),

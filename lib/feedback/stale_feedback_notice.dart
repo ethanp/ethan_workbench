@@ -11,6 +11,9 @@ class const StaleFeedbackNotice({
   /// What the last load threw.
   required final Object loadError,
   required final DateTime lastUpdatedAt,
+
+  /// Quits and opens Workbench again. Null where the app cannot do that itself.
+  required final VoidCallback? onReopenSelected,
 }) extends StatelessWidget {
   String get _title => switch (loadError) {
     FeedbackServiceUnreachable() => 'Server not answering',
@@ -18,14 +21,19 @@ class const StaleFeedbackNotice({
     _ => "Can't read the server's answer",
   };
 
+  /// The server is updated on its own, so an app left open falls behind it.
+  bool get _isProbablyOutdated => switch (loadError) {
+    FeedbackServiceUnreachable() || FeedbackRefused() => false,
+    _ => true,
+  };
+
   String get _whatToDo => switch (loadError) {
     FeedbackServiceUnreachable() =>
       'The server answers on the home Wi-Fi or over Tailscale.',
     FeedbackRefused(:final message) => message,
-    // The server is updated on its own, so an app left open falls behind it.
     _ =>
       'This Workbench is probably older than the server. '
-          'Quit and reopen it.',
+          '${onReopenSelected == null ? 'Quit and reopen it.' : 'Reopen it to get the installed one.'}',
   };
 
   @override
@@ -37,6 +45,13 @@ class const StaleFeedbackNotice({
         '(${lastUpdatedAt.relativeTimeAgo()}). $_whatToDo',
         style: EText.body.medium,
       ),
+      actions: [
+        if (_isProbablyOutdated && onReopenSelected != null)
+          FilledButton(
+            onPressed: onReopenSelected,
+            child: const Text('Reopen Workbench'),
+          ),
+      ],
     );
   }
 }

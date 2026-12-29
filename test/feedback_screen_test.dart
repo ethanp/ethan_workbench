@@ -162,6 +162,7 @@ void main() {
     WidgetTester tester, {
     required EScreenFixture screen,
     required FeedbackService service,
+    VoidCallback? onReopenSelected,
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -176,6 +177,7 @@ void main() {
         home: FeedbackScreen(
           service: service,
           trigger: sampleDeployTrigger(checkouts.projects),
+          onReopenSelected: onReopenSelected,
           onOpenCountChanged: openCounts.add,
         ),
       ),
@@ -1596,13 +1598,15 @@ void main() {
     await tester.pump();
     expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
     expect(find.text('Server not answering'), findsOneWidget);
+    expect(find.text('Reopen Workbench'), findsNothing);
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'feedback-server-not-answering-iphone');
   });
 
   testWidgets(
-    'an open Workbench older than the server says to reopen it, and does not blame the server',
+    'an open Workbench older than the server offers to reopen, and does not blame the server',
     (tester) async {
+      var reopened = 0;
       var isNewerThanApp = false;
       await openFeedback(
         tester,
@@ -1611,6 +1615,7 @@ void main() {
           received: received,
           isNewerThanApp: () => isNewerThanApp,
         ),
+        onReopenSelected: () => reopened++,
       );
       final State<StatefulWidget> list = tester.state(
         find.byType(Scrollable).first,
@@ -1620,12 +1625,13 @@ void main() {
       await tester.pump(const Duration(minutes: 1));
       await tester.pump();
       expect(find.text("Can't read the server's answer"), findsOneWidget);
-      expect(find.textContaining('Quit and reopen it.'), findsOneWidget);
       expect(find.text('Server not answering'), findsNothing);
       expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
       expect(tester.state(find.byType(Scrollable).first), same(list));
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-older-than-server-mac');
+      await tester.tap(find.text('Reopen Workbench'));
+      expect(reopened, 1);
 
       isNewerThanApp = false;
       await tester.pump(const Duration(seconds: 6));

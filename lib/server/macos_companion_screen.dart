@@ -19,6 +19,7 @@ import '../sync/synced_deploy_ledger.dart';
 
 import 'package:ethan_ui/ethan_ui.dart';
 
+import '../tooling/installed_mac_app.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
 import '../ui/widgets/status_pill.dart';
@@ -245,6 +246,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           FeedbackScreen(
             service: widget.feedbackService,
             trigger: _deployTrigger,
+            onReopenSelected: InstalledMacApp.running?.reopen,
             onOpenCountChanged: (openCount) =>
                 setState(() => _openFeedback = openCount),
           ),

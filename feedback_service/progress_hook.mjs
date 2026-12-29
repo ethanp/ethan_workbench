@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// Claude Code hook for a session started for one or more pieces of feedback: tells the
+// Claude Code hook for a session that handles feedback: tells the
 // service what the session is doing and what the user and it say to each other,
 // so the app can show both, and tells the session when the user adds a
-// follow-up. start_sessions.mjs registers it for that session only:
+// follow-up or when it is given more feedback. start_sessions.mjs registers it for that session only:
 //
-//   PreToolUse, Stop                progress, and a reply; a follow-up comes back
+//   PreToolUse, Stop                progress, and a reply; what is new comes back
 //   PostToolUse, PostToolUseFailure what a command proved; for AskUserQuestion,
 //                                   what the user answered, wherever they did
 //   UserPromptSubmit                what the user typed into the session
 //
-//   progress_hook.mjs <feedback id>...
+//   progress_hook.mjs <id of the feedback it was started for>
 //
 // Takes the settings listed in feedback_client.mjs, and FEEDBACK_CODE_ROOT, the
 // Active/ folder, under which the session's copy of the code is.
@@ -27,6 +27,11 @@ const maxNoteLength = 600;
 const tellOfFollowUp =
   'The user added a follow-up to this feedback from Workbench. Read it now with the feedback MCP\'s get_feedback, ' +
   'and do what it asks before you hand over or resolve anything.';
+const tellOfNewFeedback =
+  'You were given another piece of feedback to handle in this session, in the same copy of the code. Bring what you are ' +
+  'in the middle of to a point where you can leave it, then read the new one with the feedback MCP\'s get_feedback and ' +
+  'go on as "Several items at once" in your instructions says. If it does not fit this session, call hand_back_feedback ' +
+  'before you change anything for it.';
 
 // Where a program's name is the command being run, not an argument to another.
 const commandStart = String.raw`(?:^|[;&|({]|\b(?:then|do)\b)[ \t]*(?:(?:\w+=\S*|env|time|nohup|timeout \S+)\s+)*`;
@@ -136,8 +141,9 @@ async function copyChanges() {
   const codeRoot = process.env.FEEDBACK_CODE_ROOT;
   if (!codeRoot) return {};
   const copies = new FeedbackCopies(codeRoot);
-  if (!existsSync(join(copies.folderOf(process.argv[2]), '.complete'))) return {};
-  return copies.changes(process.argv[2]);
+  // Any will do: they share the copy. An item resolved a while ago has left it.
+  const id = (await itsFeedback()).map((feedback) => feedback.id).find((each) => existsSync(join(copies.folderOf(each), '.complete')));
+  return id ? copies.changes(id) : {};
 }
 
 const event = JSON.parse(await text(process.stdin));
@@ -145,16 +151,29 @@ const request = feedbackClient({
   urls: requireEnv('FEEDBACK_URLS'),
   password: requireEnv('FEEDBACK_PASSWORD'),
 });
-const ids = process.argv.slice(2);
+const [startedFor] = process.argv.slice(2);
 const report = (id, part, body) => request('POST', `/feedback/${id}/${part}`, body);
 
-/** Its feedback as it stands now. A session outlives the items it resolves first. */
-const itsFeedback = () => Promise.all(ids.map(async (id) => (await request('GET', `/feedback/${id}`)).json()));
+const isIts = ({ claudeSession }) => Boolean(claudeSession && event.session_id?.startsWith(claudeSession));
 
-const isAnothers = ({ claudeSession }) => Boolean(claudeSession && event.session_id && !event.session_id.startsWith(claudeSession));
+/**
+ * What it was started for, which it may have closed, and what else it has open,
+ * as they stand now. The service knows what it was given since it started.
+ */
+async function itsFeedback() {
+  const [first, { feedback: open }] = await Promise.all(
+    [`/feedback/${startedFor}`, '/feedback?status=open'].map(async (path) => (await request('GET', path)).json()),
+  );
+  return [first, ...open.filter((feedback) => feedback.id !== startedFor && isIts(feedback))];
+}
 
-/** Not what it closed, even if the user reopened it since: that gets a new session. */
-const isWorkingOn = (feedback) => Boolean(feedback.sessionStartedAt) && !isAnothers(feedback);
+const isAnothers = (feedback) => Boolean(feedback.claudeSession && event.session_id) && !isIts(feedback);
+
+/**
+ * Not what it closed, even if the user reopened it since: that gets a new
+ * session. Nor what it was given and has not read yet.
+ */
+const isWorkingOn = (feedback) => Boolean(feedback.sessionStartedAt) && !isAnothers(feedback) && !feedback.isNewToSession;
 
 /** Keeps `message` with what the session works on, or once that is all closed, with what it closed. */
 async function reportMessage(message) {
@@ -168,8 +187,8 @@ async function reportMessage(message) {
 function typedByUser(prompt) {
   const typed = prompt.replace(/<!--[\s\S]*?-->/g, '').trim();
   const isFromMachine = /^(<[a-z]|Another Claude session sent|\/\w+$)/.test(typed)
-    || typed.includes(`Feedback id: ${ids[0]}`) || typed.includes('The user answered from Workbench.')
-    || typed.includes(tellOfFollowUp);
+    || typed.includes(`Feedback id: ${startedFor}`) || typed.includes('The user answered from Workbench.')
+    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback);
   return typed && !isFromMachine ? typed : null;
 }
 
@@ -191,7 +210,8 @@ async function reportProgress() {
   const said = isStop ? (reply ? { note: reply.slice(-maxNoteLength) } : {}) : await latestSaid();
   const step = isStop ? 'Stopped without resolving it' : stepOf(event.tool_name, event.tool_input);
   const activity = isStop ? undefined : activityOf(event.tool_name, event.tool_input);
-  const reported = await Promise.all((await itsFeedback()).filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
+  const all = await itsFeedback();
+  const reported = await Promise.all(all.filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
     step: step.slice(0, maxStepLength),
     ...said,
     ...(activity ? { activity } : {}),
@@ -199,13 +219,17 @@ async function reportProgress() {
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });
   const followedUp = reported.filter((feedback) => unreadFollowUps(feedback).length > 0).map(({ id }) => id);
-  if (followedUp.length === 0) return;
-  const notice = `${tellOfFollowUp} It is on: ${followedUp.join(', ')}`;
+  const given = all.filter((feedback) => isIts(feedback) && feedback.isNewToSession).map(({ id }) => id);
+  const notice = [
+    ...(followedUp.length > 0 ? [`${tellOfFollowUp} It is on: ${followedUp.join(', ')}`] : []),
+    ...(given.length > 0 ? [`${tellOfNewFeedback} Feedback id: ${given.join(', ')}`] : []),
+  ].join('\n\n');
+  if (!notice) return;
   if (!isStop) {
     console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: notice } }));
   } else if (!event.stop_hook_active) {
     // Exit code 2 wakes the idle session and shows it this. Once: a session that
-    // stops again without reading leaves the follow-up to a new one.
+    // stops again without reading leaves what is new to another one.
     process.stderr.write(notice);
     process.exitCode = 2;
   }

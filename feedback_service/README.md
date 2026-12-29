@@ -58,10 +58,10 @@ session by itself.
 
 ## Start a session for each new item
 
-`start_sessions.mjs` checks the queue once and, oldest first, starts a
-background Claude Code session for each item nobody has begun that can start now,
-and marks it started. [Small items of one app](#small-items-share-a-session) share
-one. Run it on the machine that holds your code.
+`start_sessions.mjs` checks the queue once and, oldest first, finds a Claude Code
+session for each item that waits for one: a session already at work that
+[it fits](#new-items-join-a-session-at-work), or a new background session. Run it on
+the machine that holds your code.
 
 To start on feedback as soon as it arrives, run `await_arrival.mjs` before each
 pass, in a loop. It holds a request open until the service has new feedback, a
@@ -88,22 +88,32 @@ what each item's `status` is, so nothing else has to work it out:
 On disk an item is a list of `rounds`, a new one each time it is reopened, each
 with the sessions that worked on it, its reviews and its result.
 
-### Small items share a session
+### New items join a session at work
 
-Starting a session costs far more than one more small fix, so one session takes up
-to 4 waiting items of the same app (`feedback_batches.mjs`). Only new items share:
-one that is design-first, has a follow-up, was reopened, or that a session has
-worked on before gets a session of its own, at once.
+Starting a session costs far more than one more small fix, and two sessions on one
+screen change the same lines. So a new item is not held until others arrive. It
+gets a session at once, and `session_router.mjs` decides which. It asks Claude (one
+`claude -p` call without tools, about 2 seconds), which sees the item's text and
+what each session has to do, has done and has changed, and names one of them or a
+new session.
 
-To have something to share, a new item waits until its app has sent nothing for 3
-minutes, or until 4 are waiting, and never more than 10 minutes after the oldest
-was sent. It reads as `waiting` meanwhile, and holds up no other item.
+- Only new items join: one that is design-first, has a follow-up, was reopened, or
+  that a session had before gets a session of its own.
+- A session can take an item while it is in the middle of a turn, has fewer than 4
+  open and none of them is design-first. With no such session, nothing is asked.
+- If the router fails, or takes longer than 45 seconds, the item gets a new session.
 
-The session is given every id and marked as the one on each. Each item has its own
-progress, follow-ups and result, and is resolved on its own. A session that ends
-early leaves the rest as any session does: given back if it never began, otherwise
-stopped until a follow-up. The session is named after the first item, so a question
-it asks is listed under that one.
+The item then works in that session's copy of the code. `progress_hook.mjs` tells
+the session at its next tool call, or wakes it as it stops, until it has read the
+item with `get_feedback`. It can return an item that does not fit with
+`hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if
+it is no longer at work, after 10 minutes in any case.
+
+Each item has its own plan, progress, follow-ups and result, and is resolved on its
+own. A session that ends early leaves the rest as any session does: given back if it
+never began, otherwise stopped until a follow-up. The session is named after the item
+it was started for, so a question it asks is listed under that one. Items share
+sessions only where each has [a copy of the code](#a-copy-of-the-code-for-each-item).
 
 ### A copy of the code for each item
 
@@ -113,10 +123,11 @@ with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
 copy, and items no longer wait on each other. Nothing limits how many sessions
 then work at once. It is called as
 
-- `make <id>...`: make the copy, or find the one already there, and print its
-  folder. The session is told that folder. Several ids are items that share a
-  session, and so a copy. An item that later gets a session of its own, while
-  others still use that copy, gets a new one with a link `earlier_copy` to it.
+- `make <id>`: make the copy, or find the one already there, and print its folder.
+  The session is told that folder. An item that later gets a session of its own,
+  while others still use the copy it had, gets a new one with a link `earlier_copy`
+  to it.
+- `join <id> <other id>`: have the item work in the copy that the other one has.
 - `check <id>`: exit with an error, saying why, while the copy has work that is
   not in the real checkout. `resolve_feedback` refuses until it passes, unless the
   item is dropped.
@@ -226,7 +237,7 @@ your other devices.
 reports what is said in the session and passes on follow-ups.
 `start_sessions.mjs` registers it with `--settings` on the sessions it starts
 and no others; `FEEDBACK_PROGRESS_HOOK` names the command, which gets the
-session's feedback ids as its arguments.
+id of the feedback the session was started for.
 
 Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 

@@ -38,9 +38,19 @@ already seen.
 
 ## Several items at once
 
-When more than one feedback id is named at the end, they are small items of one app
-for you to handle together, in one copy of the code. Each still has to be right by
-itself:
+You start with one item. While you work, new feedback that seems to fit may be
+given to you as well: a hook tells you ("You were given another piece of
+feedback"), and that notice is real. It is then yours, in the same copy of the
+code. Whoever hands it out has only seen its text, so judge it yourself:
+
+- Bring what you are in the middle of to a point where you can leave it. Then read
+  the new one, and decide the order: first whatever changes the same code as what
+  you are doing, otherwise finish what you began.
+- Call hand_back_feedback if it is a large job of its own, or is about code you are
+  not in and would hold up what is nearly done. Do that before changing anything
+  for it. Another session then takes it.
+
+Each item still has to be right by itself:
 
 - Read each with get_feedback, give each its own plan with report_plan, and
   resolve each on its own, with its own resolution, change summary and pictures.

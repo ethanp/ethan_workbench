@@ -13,12 +13,14 @@
 //
 // and a session, which is one attempt by one Claude Code session:
 //
-//   { startedAt, claudeSession?, isIsolated?, progress?, stoppedAt?,
-//     stopRequestedAt?, endedAt?, end? }
+//   { startedAt, claudeSession?, isIsolated?, hasJoined?, isUnread?, progress?,
+//     stoppedAt?, stopRequestedAt?, endedAt?, end? }
 //
 // `claudeSession` is its short id in `claude agents`; only sessions that the
 // starter began have one. `isIsolated` says it works in a copy of the code of
-// its own. `stoppedAt` is when its turn ended with the feedback still open; it
+// its own, or in one it shares with the session's other items. `hasJoined` says
+// the session was at work on something else when it was given this, and `isUnread`
+// that it has yet to read it. `stoppedAt` is when its turn ended with the feedback still open; it
 // may go on from there. `stopRequestedAt` is when the user asked to have it
 // stopped, which the Mac then does. `end` is why it never will:
 //   resolved     it closed the feedback
@@ -26,6 +28,7 @@
 //   neverBegan   it ended, or was given up on, before it did anything
 //   replaced     another session took the feedback over, or it was stopped for
 //                another item it shared
+//   handedBack   it was given this while at work on something else, and did not take it
 //   stoppedByUser
 import { unreadFollowUps } from './conversation.mjs';
 import { servedProgress } from './session_progress.mjs';
@@ -153,6 +156,9 @@ export function queueOf(all, now) {
   };
 }
 
+/** Shown until the session that was given it while at work begins on it. */
+const notReadYet = ({ startedAt }) => ({ step: 'Given to a session already at work, which reads it next', updatedAt: startedAt });
+
 /**
  * Feedback as it is served: what was sent and said, and where the current round
  * stands. `status` is that of statusOf, or `blocked` for what waits behind another item.
@@ -172,10 +178,12 @@ export function served(feedback, { now, blockedOn }) {
     designReview: designReviewOf(feedback),
     buildReview: buildReviewOf(feedback),
     reviews: reviews.length > 0 ? reviews : undefined,
-    startedAt: sessions.find(({ end }) => end !== 'neverBegan')?.startedAt,
+    startedAt: sessions.find(({ end }) => !['neverBegan', 'handedBack'].includes(end))?.startedAt,
+    hasHadSession: sessions.length > 0 ? true : undefined,
+    isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
     sessionStartedAt: session?.startedAt,
-    progress: ['working', 'stopped'].includes(status) ? servedProgress((session ?? stoppedByUser)?.progress, session?.stoppedAt ?? stoppedByUser?.endedAt) : undefined,
+    progress: session?.isUnread ? servedProgress(notReadYet(session)) : ['working', 'stopped'].includes(status) ? servedProgress((session ?? stoppedByUser)?.progress, session?.stoppedAt ?? stoppedByUser?.endedAt) : undefined,
     // Only a session the starter began has an id to stop it by.
     canStop: status === 'working' && Boolean(session.claudeSession) && !session.stopRequestedAt ? true : undefined,
     stopRequestedAt: session?.stopRequestedAt,

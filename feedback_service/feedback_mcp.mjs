@@ -144,7 +144,7 @@ runStdioMcpServer({
     {
       name: 'get_feedback',
       description:
-        'One piece of feedback with its screenshot and what was said about it since. Marks the follow-ups it shows as read.',
+        'One piece of feedback with its screenshot and what was said about it since. Marks it and the follow-ups it shows as read.',
       inputSchema: {
         type: 'object', properties: { id: idProperty }, required: ['id'], additionalProperties: false,
       },
@@ -176,8 +176,22 @@ runStdioMcpServer({
         if (feedback.designFirst && feedback.status !== 'resolved') content.push(...(await designFirstBlocks(feedback, imageBlock)));
         content.push(...(await conversationBlocks(feedback, imageBlock)));
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);
-        if (messageIds.length > 0) await request('POST', `${path}/read`, { messageIds });
+        if (messageIds.length > 0 || feedback.isNewToSession) await request('POST', `${path}/read`, { messageIds });
         return { content };
+      },
+    },
+    {
+      name: 'hand_back_feedback',
+      description:
+        'Give back feedback you were handed while at work on something else, because it does not fit this session: it is ' +
+        'a large job of its own, or has nothing to do with the code you are in. Another session then takes it. Call it ' +
+        'before changing anything for it.',
+      inputSchema: {
+        type: 'object', properties: { id: idProperty }, required: ['id'], additionalProperties: false,
+      },
+      async run({ id }) {
+        await request('POST', `/feedback/${encodeURIComponent(id)}/hand-back`);
+        return { content: [textBlock('Handed back. Another session takes it; do nothing more for it.')] };
       },
     },
     {

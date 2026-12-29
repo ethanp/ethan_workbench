@@ -141,7 +141,7 @@ The Mac offers **Open session to allow** only for sessions in the Claude desktop
 
 ## Follow a piece of feedback
 
-You send it from inside another app. It shows as **Waiting** until a session takes it. While your Mac is awake, a session starts on its own, and several work side by side. Small new items of the same app share a session, up to 4, so a new item first waits until that app has sent nothing for 3 minutes, at most 10. A design first item, a follow-up and a reopened item each get a session of their own at once. While it is in progress you see the plan Claude wrote, what its work has proven and what it said. Nothing guesses how far along it is. A resolved item says what was done and may show before and after pictures.
+You send it from inside another app. It shows as **Waiting** until a session takes it. While your Mac is awake, that takes seconds. A new item goes to a session already at work if it fits there, up to 4 items each, and otherwise a new session starts. Several work side by side. A session can hand an item back, and then a new one starts on it. A design first item, a follow-up on a finished session and a reopened item each get a session of their own. While it is in progress you see the plan Claude wrote, what its work has proven and what it said. Nothing guesses how far along it is. A resolved item says what was done and may show before and after pictures.
 
 If the session has a question about it, the item moves to **Needs you** so that it is never listed twice. A session with several items asks under the first of them. You cannot edit, reorder or withdraw feedback here.
 
