@@ -82,6 +82,9 @@ class const ReceivedFeedback({
   /// Whether a copy with the user's marks drawn on it was sent too.
   final bool hasMarkedScreenshot = false,
 
+  /// Pictures the user attached to the [message].
+  final List<FeedbackMessagePicture> pictures = const [],
+
   /// The note on each mark, in the marks' numbered order; empty for a mark
   /// without one.
   final List<String> markNotes = const [],
@@ -143,6 +146,10 @@ class const ReceivedFeedback({
     status: FeedbackStatus.values.byName(json['status'] as String),
     hasScreenshot: json['hasScreenshot'] as bool,
     hasMarkedScreenshot: json['hasMarkedScreenshot'] as bool? ?? false,
+    pictures: [
+      for (final picture in json['pictures'] as List<dynamic>? ?? const [])
+        FeedbackMessagePicture.fromJson(picture as Map<String, dynamic>),
+    ],
     markNotes: [
       for (final mark
           in (json['screenshotMarkup'] as Map<String, dynamic>?)?['marks']

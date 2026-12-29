@@ -101,8 +101,8 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     }
 
     return [
-      if (promptIndex == 0 && about != null && about.hasScreenshot)
-        QuestionPictureShown.ofFeedback(about, widget.service),
+      if (promptIndex == 0 && about != null)
+        ...QuestionPictureShown.sentWith(about, widget.service),
       ...attached.where((picture) => picture.option == null).map(shown),
       ...attached.where((picture) => picture.option != null).map(shown),
     ];

@@ -116,6 +116,10 @@ FeedbackService sampleFeedbackService({
                       'summary': ?feedback.summary,
                       'resolution': ?feedback.resolution,
                       'changeSummary': ?feedback.changeSummary,
+                      'pictures': [
+                        for (final picture in feedback.pictures)
+                          {'label': picture.label, 'file': picture.file},
+                      ],
                       'conversation': [
                         for (final message in feedback.conversation)
                           {

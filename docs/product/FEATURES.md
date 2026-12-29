@@ -59,7 +59,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
-| Design a feature | In the Feedback tab, choose an app and say what for | Five designs to pick from, then a build to approve before it ships |
+| Design a feature | In the Feedback tab, choose an app, say what for, and paste any pictures of it | Five designs to pick from, then a build to approve before it ships |
 | Follow feedback | Open an item | Plan, proofs and diary refresh every 5 seconds |
 | Stop a session | **Stop** on an item in progress | Its work is kept, and the item reads Stopped until a follow-up |
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |

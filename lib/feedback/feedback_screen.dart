@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_trigger.dart';
 import '../projects/workbench_project.dart';
+import 'device_picture_clipboard.dart';
 import 'feedback_detail.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
@@ -269,7 +270,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               case final requestDesigns?)
             TextButton(
               style: inboxButtonStyle(),
-              onPressed: () => requestDesigns(_requestableApps),
+              onPressed: () => requestDesigns(
+                _requestableApps,
+                clipboard: const DevicePictureClipboard(),
+              ),
               child: const Text('Design a feature'),
             ),
         ],

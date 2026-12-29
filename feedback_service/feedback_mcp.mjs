@@ -35,7 +35,8 @@ function describe(feedback) {
   return [
     `${feedback.id}`,
     `${feedback.app} on ${feedback.platform}, sent ${localTime(feedback.sentAt)}` +
-      (feedback.hasScreenshot ? ', with a screenshot' : ''),
+      (feedback.hasScreenshot ? ', with a screenshot' : '') +
+      (feedback.pictures ? `, with ${feedback.pictures.length} ${feedback.pictures.length === 1 ? 'picture' : 'pictures'}` : ''),
     feedback.message || '(no message)',
     ...(feedback.designFirstStep && feedback.status !== 'resolved' ? [`Design first, at the step: ${feedback.designFirstStep}`] : []),
     statusLine(feedback),
@@ -85,6 +86,17 @@ async function designFirstBlocks(feedback, imageBlock) {
   return blocks;
 }
 
+/** The pictures the user attached to what they sent or said. */
+async function attachedPictureBlocks(pictures, imageBlock) {
+  const blocks = [];
+  for (const { label, file, markedFile, markup } of pictures) {
+    blocks.push(textBlock(`${label} from the user${markup ? `, marked up in pixels of it: ${JSON.stringify(markup)}` : ''}`));
+    blocks.push(await imageBlock(`pictures/${file}`));
+    if (markedFile) blocks.push(textBlock('The same with the numbered marks drawn on it:'), await imageBlock(`pictures/${markedFile}`));
+  }
+  return blocks;
+}
+
 /** What was said since it was sent, with the pictures the user added. */
 async function conversationBlocks({ conversation = [], status }, imageBlock) {
   if (conversation.length === 0) return [];
@@ -95,12 +107,7 @@ async function conversationBlocks({ conversation = [], status }, imageBlock) {
   for (const { from, kind, at, text, pictures = [] } of conversation) {
     const speaker = from === 'user' ? 'The user' : kind === 'result' ? 'Claude, resolving it' : 'Claude';
     blocks.push(textBlock(`${speaker}, ${localTime(at)}: ${text}`));
-    if (kind !== 'followUp') continue;
-    for (const { label, file, markedFile, markup } of pictures) {
-      blocks.push(textBlock(`${label} from the user${markup ? `, marked up in pixels of it: ${JSON.stringify(markup)}` : ''}`));
-      blocks.push(await imageBlock(`pictures/${file}`));
-      if (markedFile) blocks.push(textBlock('The same with the numbered marks drawn on it:'), await imageBlock(`pictures/${markedFile}`));
-    }
+    if (kind === 'followUp') blocks.push(...(await attachedPictureBlocks(pictures, imageBlock)));
   }
   return blocks;
 }
@@ -173,6 +180,7 @@ runStdioMcpServer({
           content.push(textBlock('The same image with the numbered marks drawn on it:'));
           content.push(await imageBlock('marked-screenshot'));
         }
+        content.push(...(await attachedPictureBlocks(feedback.pictures ?? [], imageBlock)));
         if (feedback.designFirst && feedback.status !== 'resolved') content.push(...(await designFirstBlocks(feedback, imageBlock)));
         content.push(...(await conversationBlocks(feedback, imageBlock)));
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);

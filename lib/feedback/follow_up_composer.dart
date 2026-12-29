@@ -7,12 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 
-/// A picture the user is about to send, with what they marked on it.
-class const _AttachedPicture({
-  required final FeedbackScreenshot screenshot,
-  final FeedbackMarkup markup = const FeedbackMarkup(),
-});
-
 /// Dialog that adds words and marked-up pictures to feedback already sent.
 /// Closes itself once the service has them; says so when they have to wait on
 /// this device instead.
@@ -40,10 +34,8 @@ class const FollowUpComposer({
 class _FollowUpComposerState() extends State<FollowUpComposer> {
   static const _dialogWidth = 460.0;
 
-  static double get _tileHeight => ELayout.typeSize(96);
-
   final _text = TextEditingController();
-  final List<_AttachedPicture> _pictures = [];
+  final List<AttachedPicture> _pictures = [];
   bool _isSending = false;
   bool _isWaitingForServer = false;
   String? _failure;
@@ -74,12 +66,12 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     String? failure;
     try {
       final List<Uint8List> files = await widget.pickPictures();
-      final int room = FeedbackFollowUp.maxPictures - _pictures.length;
+      final int room = OutgoingFeedback.maxPictures - _pictures.length;
       if (files.length > room) {
-        failure = 'Only ${FeedbackFollowUp.maxPictures} pictures fit.';
+        failure = 'Only ${OutgoingFeedback.maxPictures} pictures fit.';
       }
       for (final file in files.take(room)) {
-        final picture = _AttachedPicture(
+        final picture = AttachedPicture(
           screenshot: await FeedbackScreenshot.fromPicture(file),
         );
         if (!mounted) return;
@@ -89,27 +81,6 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       failure = 'Could not open the picture: $error';
     }
     if (mounted && failure != null) setState(() => _failure = failure);
-  }
-
-  Future<void> _markUp(int index) async {
-    final _AttachedPicture picture = _pictures[index];
-    final FeedbackMarkup? markup = await showDialog<FeedbackMarkup>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => Dialog.fullscreen(
-        child: FeedbackMarkupEditor(
-          screenshot: picture.screenshot,
-          markup: picture.markup,
-        ),
-      ),
-    );
-    if (markup == null || !mounted) return;
-    setState(
-      () => _pictures[index] = _AttachedPicture(
-        screenshot: picture.screenshot,
-        markup: markup,
-      ),
-    );
   }
 
   Future<void> _send() async {
@@ -189,18 +160,14 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
             _textField(),
             if (_pictures.isNotEmpty) ...[
               ELayout.vSpace.md,
-              Wrap(
-                spacing: ELayout.spaceSm,
-                runSpacing: ELayout.spaceSm,
-                children: [
-                  for (var index = 0; index < _pictures.length; index++)
-                    _pictureTile(index),
-                ],
-              ),
-              ELayout.vSpace.xs,
-              Text(
-                'Select a picture to crop it or mark it up.',
-                style: InboxText.meta,
+              AttachedPictureTiles(
+                pictures: _pictures,
+                isEnabled: !_isSending,
+                onPictureMarkedUp: (index, markup) => setState(
+                  () => _pictures[index] = _pictures[index].markedUp(markup),
+                ),
+                onPictureRemoved: (index) =>
+                    setState(() => _pictures.removeAt(index)),
               ),
             ],
             if (_failure != null) ...[
@@ -238,80 +205,12 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     );
   }
 
-  Widget _pictureTile(int index) {
-    final _AttachedPicture picture = _pictures[index];
-    final Rect kept = picture.markup.keptRegion(picture.screenshot.pixelSize);
-    return SizedBox(
-      height: _tileHeight,
-      child: AspectRatio(
-        aspectRatio: kept.size.aspectRatio.clamp(0.45, 2.2),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Tooltip(
-              message: 'Mark up picture ${index + 1}',
-              child: GestureDetector(
-                onTap: _isSending ? null : () => _markUp(index),
-                child: DecoratedBox(
-                  position: DecorationPosition.foreground,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: EColors.borderStrong),
-                    borderRadius: ELayout.borderRadiusSm,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: ELayout.borderRadiusSm,
-                    child: ColoredBox(
-                      color: EColors.backgroundLift,
-                      child: Center(
-                        child: AspectRatio(
-                          aspectRatio: kept.size.aspectRatio,
-                          child: MarkedScreenshotView(
-                            screenshot: picture.screenshot,
-                            markup: picture.markup,
-                            shownRegion: kept,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(top: 2, right: 2, child: _removeButton(index)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _removeButton(int index) => Tooltip(
-    message: 'Remove picture ${index + 1}',
-    child: Material(
-      color: EColors.surfaceRaised,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: _isSending
-            ? null
-            : () => setState(() => _pictures.removeAt(index)),
-        child: Padding(
-          padding: const EdgeInsets.all(3),
-          child: Icon(
-            Icons.close,
-            size: ELayout.typeSize(12),
-            color: EColors.textPrimary,
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _actions() => Row(
     children: [
       TextButton(
         style: inboxButtonStyle(),
         onPressed:
-            _isSending || _pictures.length >= FeedbackFollowUp.maxPictures
+            _isSending || _pictures.length >= OutgoingFeedback.maxPictures
             ? null
             : _attachPictures,
         child: const Text('Add pictures'),

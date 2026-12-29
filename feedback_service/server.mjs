@@ -76,14 +76,15 @@ import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { activities } from './session_progress.mjs';
 
-// Marked-up pictures arrive twice, clean and marked, and a follow-up can have several.
+// Marked-up pictures arrive twice, clean and marked, and one request can have several.
 const maxBodyBytes = 100 * 1024 * 1024;
 const maxMessageLength = 10_000;
 const maxAppNameLength = 100;
 // What a phone's list shows whole, in two lines.
 const maxChangeSummaryLength = 90;
 const maxSummaryLength = 140;
-const maxFollowUpPictures = 6;
+// How many the user can attach to feedback, or to one follow-up.
+const maxAttachedPictures = 6;
 const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -178,6 +179,18 @@ function decodePng(base64, field) {
   return png;
 }
 
+/** The attached `pictures` of a request, as the store keeps them. */
+function decodePictures(pictures) {
+  if (!Array.isArray(pictures) || pictures.length > maxAttachedPictures) {
+    throw new RequestError(400, `pictures must be a list of at most ${maxAttachedPictures}`);
+  }
+  return pictures.map(({ pngBase64, markedPngBase64, markup }) => {
+    const bytes = decodePng(pngBase64, 'pngBase64');
+    if (!bytes) throw new RequestError(400, 'Each picture needs its pngBase64');
+    return { bytes, markedBytes: decodePng(markedPngBase64, 'markedPngBase64'), markup };
+  });
+}
+
 /** @param {{ store: FeedbackStore, password: string, questions?: QuestionBoard, now?: () => number, arrivalHoldMs?: number }} options */
 export function createFeedbackServer({ store, password, questions = new QuestionBoard(), now = Date.now, arrivalHoldMs = 25_000 }) {
   const expectedAuthorization = digestOf(`Bearer ${password}`);
@@ -189,8 +202,10 @@ export function createFeedbackServer({ store, password, questions = new Question
   }
 
   async function receive(request, id) {
-    const { app, message, sentAt, platform, screenshotPngBase64, markedScreenshotPngBase64, screenshotMarkup, designFirst } =
-      await readJson(request);
+    const {
+      app, message, sentAt, platform, screenshotPngBase64, markedScreenshotPngBase64, screenshotMarkup, designFirst,
+      pictures = [],
+    } = await readJson(request);
     if (typeof app !== 'string' || !app.trim() || app.length > maxAppNameLength) {
       throw new RequestError(400, `app must be a name of at most ${maxAppNameLength} characters`);
     }
@@ -209,8 +224,9 @@ export function createFeedbackServer({ store, password, questions = new Question
     if (!screenshot && (markedScreenshot || screenshotMarkup)) {
       throw new RequestError(400, 'Markup needs the screenshot it marks');
     }
-    if (!message.trim() && !screenshot) {
-      throw new RequestError(400, 'Send a message, a screenshot, or both');
+    const attached = decodePictures(pictures);
+    if (!message.trim() && !screenshot && attached.length === 0) {
+      throw new RequestError(400, 'Send a message, a picture, or both');
     }
     await store.save(
       {
@@ -226,6 +242,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       },
       screenshot,
       markedScreenshot,
+      attached,
     );
     arrivals.note();
     console.log(`[${app}] feedback ${id} from ${platform}`);
@@ -240,17 +257,10 @@ export function createFeedbackServer({ store, password, questions = new Question
     if (typeof sentAt !== 'string' || Number.isNaN(Date.parse(sentAt))) {
       throw new RequestError(400, 'sentAt must be an ISO 8601 time');
     }
-    if (!Array.isArray(pictures) || pictures.length > maxFollowUpPictures) {
-      throw new RequestError(400, `pictures must be a list of at most ${maxFollowUpPictures}`);
-    }
-    if (!text.trim() && pictures.length === 0) throw new RequestError(400, 'Send text, pictures, or both');
-    const decoded = pictures.map(({ pngBase64, markedPngBase64, markup }) => {
-      const bytes = decodePng(pngBase64, 'pngBase64');
-      if (!bytes) throw new RequestError(400, 'Each picture needs its pngBase64');
-      return { bytes, markedBytes: decodePng(markedPngBase64, 'markedPngBase64'), markup };
-    });
+    const attached = decodePictures(pictures);
+    if (!text.trim() && attached.length === 0) throw new RequestError(400, 'Send text, pictures, or both');
     if (!(await store.find(id))) throw new RequestError(404, `No feedback ${id}`);
-    await store.followUp(id, messageId, { at: new Date(sentAt).toISOString(), text: text.trim(), pictures: decoded });
+    await store.followUp(id, messageId, { at: new Date(sentAt).toISOString(), text: text.trim(), pictures: attached });
     arrivals.note();
     return { ok: true };
   }

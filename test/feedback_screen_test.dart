@@ -999,6 +999,9 @@ void main() {
     platform: 'iOS 430x932',
     status: FeedbackStatus.resolved,
     hasScreenshot: true,
+    pictures: const [
+      FeedbackMessagePicture(label: 'Picture', file: 'message_talked_0'),
+    ],
     startedAt: ago(const Duration(hours: 8)),
     resolvedAt: ago(const Duration(hours: 7)),
     resolution: 'Cut opens a sheet with minutes back or a time of day.',
@@ -1101,6 +1104,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
       }
       await decodePictures(tester);
+      // The screenshot and the pasted picture it was sent with, then the one
+      // said since.
+      expect(find.byTooltip('Enlarge the screenshot'), findsNWidgets(3));
       expect(find.text('Yes, but keep the sets'), findsOneWidget);
       await tester.ensureVisible(find.text('Show all'));
       await tester.pump();
@@ -1186,6 +1192,11 @@ void main() {
 
   testWidgets('every app can be asked for with the Mac asleep', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
+    // The dialog asks the Runner what is copied: nothing, here.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('workbench/picture_clipboard'),
+      (call) async => null,
+    );
     final SampleCheckouts checkouts = (await tester.runAsync(
       SampleCheckouts.create,
     ))!;

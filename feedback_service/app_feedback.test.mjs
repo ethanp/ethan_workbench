@@ -103,6 +103,27 @@ test('marked-up feedback keeps the clean picture, the marked one and the marks a
   assert.equal((await send(randomUUID(), { screenshotMarkup })).status, 400);
 });
 
+test('pictures attached to new feedback are kept and served, and can be all it says', async () => {
+  const id = randomUUID();
+  const second = Buffer.concat([png, Buffer.from('second')]);
+  const marked = Buffer.concat([png, Buffer.from('marks')]);
+  const pictures = [
+    { pngBase64: png.toString('base64'), markedPngBase64: null, markup: null },
+    { pngBase64: second.toString('base64'), markedPngBase64: marked.toString('base64'), markup: { marks: [] } },
+  ];
+  assert.equal((await send(id, { message: '', pictures })).status, 200);
+
+  const [feedback] = await listed();
+  assert.equal(feedback.hasScreenshot, false);
+  assert.deepEqual(feedback.pictures.map(({ label }) => label), ['Picture 1', 'Picture 2']);
+  const served = async (file) => Buffer.from(await (await call('GET', `/feedback/${id}/pictures/${file}`)).arrayBuffer());
+  assert.deepEqual(await served(feedback.pictures[0].file), png);
+  assert.deepEqual(await served(feedback.pictures[1].file), second);
+  assert.deepEqual(await served(feedback.pictures[1].markedFile), marked);
+  assert.equal((await send(randomUUID(), { pictures: Array(7).fill(pictures[0]) })).status, 400);
+  assert.equal((await send(randomUUID(), { pictures: [{ pngBase64: 'aGVsbG8=' }] })).status, 400);
+});
+
 test('sending the same feedback again changes nothing, even once resolved', async () => {
   const id = randomUUID();
   await send(id);

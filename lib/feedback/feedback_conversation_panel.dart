@@ -4,7 +4,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feedback_message.dart';
-import 'feedback_reading.dart';
 import 'follow_up_composer.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
@@ -31,13 +30,10 @@ class _FeedbackConversationPanelState()
   List<QuestionPictureShown> _picturesOf(FeedbackMessage message) =>
       _pictures[message.id] ??= [
         for (final picture in message.pictures)
-          QuestionPictureShown(
-            label: picture.label,
-            png: widget.service.fetchKeptPicture(
-              widget.feedback.id,
-              picture.file,
-            )..ignore(),
-            markNotes: picture.markNotes,
+          QuestionPictureShown.ofAttached(
+            widget.feedback.id,
+            picture,
+            widget.service,
           ),
       ];
 

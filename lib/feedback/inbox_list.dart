@@ -37,7 +37,9 @@ class const InboxEntry({
     required Uint8List? appIcon,
   }) {
     final int pictureCount =
-        question.pictures.length + ((about?.hasScreenshot ?? false) ? 1 : 0);
+        question.pictures.length +
+        ((about?.hasScreenshot ?? false) ? 1 : 0) +
+        (about?.pictures.length ?? 0);
     final QuestionPrompt? prompt = question.prompts.firstOrNull;
     final String? requestToAllow = prompt?.requestToAllow;
     // Only its start fits the row, and a request can be of any length.

@@ -4,6 +4,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'feedback_message.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
@@ -23,8 +24,13 @@ class const QuestionPictureShown({
   /// without a note.
   final List<String> markNotes = const [],
 }) {
-  /// What the user sent with [feedback], with their marks if they made any.
-  factory ofFeedback(ReceivedFeedback feedback, FeedbackService service) =>
+  /// The screenshot and the pictures the user sent with [feedback], with their
+  /// marks if they made any.
+  static List<QuestionPictureShown> sentWith(
+    ReceivedFeedback feedback,
+    FeedbackService service,
+  ) => [
+    if (feedback.hasScreenshot)
       QuestionPictureShown(
         label: feedback.hasMarkedScreenshot ? 'Your marks' : 'Your screenshot',
         png:
@@ -33,7 +39,20 @@ class const QuestionPictureShown({
                   : service.fetchScreenshot(feedback.id))
               ..ignore(),
         markNotes: feedback.markNotes,
-      );
+      ),
+    for (final picture in feedback.pictures)
+      QuestionPictureShown.ofAttached(feedback.id, picture, service),
+  ];
+
+  factory ofAttached(
+    String feedbackId,
+    FeedbackMessagePicture picture,
+    FeedbackService service,
+  ) => QuestionPictureShown(
+    label: picture.label,
+    png: service.fetchKeptPicture(feedbackId, picture.file)..ignore(),
+    markNotes: picture.markNotes,
+  );
 }
 
 /// The user's note on each numbered mark, as text that can be selected.

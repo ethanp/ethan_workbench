@@ -89,8 +89,8 @@ class const FeedbackDetail({
     padding: const EdgeInsets.all(ELayout.spaceMd),
     child: Row(
       children: [
-        if (feedback.hasScreenshot) ...[
-          _SentScreenshot(
+        if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
+          _SentPictures(
             key: ValueKey(feedback.id),
             feedback: feedback,
             service: service,
@@ -123,23 +123,29 @@ class const FeedbackDetail({
   );
 }
 
-/// Fetches the screenshot once, though the detail rebuilds on every poll.
-class const _SentScreenshot({
+/// Fetches what was sent once, though the detail rebuilds on every poll.
+class const _SentPictures({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
 }) extends StatefulWidget {
   @override
-  State<_SentScreenshot> createState() => _SentScreenshotState();
+  State<_SentPictures> createState() => _SentPicturesState();
 }
 
-class _SentScreenshotState() extends State<_SentScreenshot> {
-  late final _screenshot = QuestionPictureShown.ofFeedback(
+class _SentPicturesState() extends State<_SentPictures> {
+  late final _pictures = QuestionPictureShown.sentWith(
     widget.feedback,
     widget.service,
   );
 
   @override
-  Widget build(BuildContext context) =>
-      ScreenshotThumbnail(pictures: [_screenshot]);
+  Widget build(BuildContext context) => Wrap(
+    spacing: ELayout.spaceSm,
+    runSpacing: ELayout.spaceSm,
+    children: [
+      for (var index = 0; index < _pictures.length; index++)
+        ScreenshotThumbnail(pictures: _pictures, index: index),
+    ],
+  );
 }

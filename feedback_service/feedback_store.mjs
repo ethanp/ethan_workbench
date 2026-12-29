@@ -20,8 +20,8 @@ const picturesOnly = 'See the pictures.';
 /**
  * Feedback on disk, one folder each: `<id>/feedback.json`, plus
  * `<id>/screenshot.png` when one was sent and `<id>/marked_screenshot.png` when
- * the user marked it, `<id>/review_*` for the pictures of its reviews and
- * `<id>/message_*` for those of its conversation, and `<id>/result_<round>_*` for
+ * the user marked it, `<id>/review_*` for the pictures of its reviews,
+ * `<id>/message_*` for those the user sent with it or said since, and `<id>/result_<round>_*` for
  * those of each round's fix. What feedback.json holds is described in
  * feedback_status.mjs and conversation.mjs. A folder without feedback.json is a
  * save that never finished and does not count as feedback.
@@ -35,12 +35,14 @@ export class FeedbackStore {
   }
 
   /** Keeps the first save of an id, so a sender that missed the reply can send again. */
-  async save(feedback, screenshot, markedScreenshot) {
+  async save(feedback, screenshot, markedScreenshot, pictures = []) {
     if (await this.find(feedback.id)) return;
     await mkdir(join(this.root, feedback.id), { recursive: true });
     if (screenshot) await writeFile(this.#screenshotPath(feedback.id), screenshot);
     if (markedScreenshot) await writeFile(this.#markedScreenshotPath(feedback.id), markedScreenshot);
-    await this.#write({ ...feedback, rounds: [{ sessions: [] }] });
+    // Named as those of a message, the one that began the conversation.
+    const kept = await this.#keepPictures(feedback.id, feedback.id, pictures);
+    await this.#write({ ...feedback, ...(kept.length ? { pictures: kept } : {}), rounds: [{ sessions: [] }] });
   }
 
   /** Oldest first. */
@@ -169,13 +171,8 @@ export class FeedbackStore {
     });
   }
 
-  /**
-   * Adds what the user has to say since, with `pictures` of
-   * `{ bytes, markedBytes?, markup? }`. Repeating a `messageId` changes nothing.
-   * It answers an open review, and begins another round of resolved feedback,
-   * whose result then becomes part of the conversation.
-   */
-  async followUp(id, messageId, { at, text, pictures }) {
+  /** Writes what the user attached to `messageId`, and returns how it is listed. */
+  async #keepPictures(id, messageId, pictures) {
     const kept = [];
     for (const [index, { bytes, markedBytes, markup }] of pictures.entries()) {
       const file = `message_${messageId}_${index}`;
@@ -188,6 +185,17 @@ export class FeedbackStore {
         ...(markup ? { markup } : {}),
       });
     }
+    return kept;
+  }
+
+  /**
+   * Adds what the user has to say since, with `pictures` of
+   * `{ bytes, markedBytes?, markup? }`. Repeating a `messageId` changes nothing.
+   * It answers an open review, and begins another round of resolved feedback,
+   * whose result then becomes part of the conversation.
+   */
+  async followUp(id, messageId, { at, text, pictures }) {
+    const kept = await this.#keepPictures(id, messageId, pictures);
     const message = { id: messageId, at, from: 'user', kind: 'followUp', text: text || picturesOnly, ...(kept.length ? { pictures: kept } : {}) };
     return this.#update(id, (feedback) => {
       const { conversation = [] } = feedback;

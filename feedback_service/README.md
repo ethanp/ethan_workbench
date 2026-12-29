@@ -313,6 +313,10 @@ with the marks drawn on it, and each mark's place in pixels of the cropped image
 A mark is a `box` (`x`, `y`, `width`, `height`), a `point` (`x`, `y`) or an
 `arrow` (`fromX`, `fromY`, `toX`, `toY`), with an optional `note`.
 
+Pictures the user attached to what they wrote go in `pictures`, at most 6, each
+`{ "pngBase64": "...", "markedPngBase64": "...", "markup": {...} }` as for the
+screenshot, the last two optional.
+
 Add `"designFirst": true` to pick a design before anything is built.
 
 Make the UUID once per piece of feedback. Sending the same one again changes

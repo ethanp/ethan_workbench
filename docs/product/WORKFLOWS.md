@@ -171,7 +171,7 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 
 ## Pick a design before anything is built
 
-1. Tick **Design first** in the feedback form of any synced app, or press **Design a feature** in the Feedback tab and choose the app. Say what it should let you do and why.
+1. Tick **Design first** in the feedback form of any synced app, or press **Design a feature** in the Feedback tab and choose the app. Say what it should let you do and why. **Design a feature** also takes up to six pictures: paste with Cmd+V, or press and hold in the message and choose **Paste**. A picture already on the clipboard is offered with an **Add** button, and iOS may ask you to allow reading it. Select a picture to crop it or mark it up.
 2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
 3. A session builds your pick in its own copy of the code and checks it there. Nothing reaches your apps yet.
 4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.

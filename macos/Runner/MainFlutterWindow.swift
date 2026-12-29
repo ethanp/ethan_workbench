@@ -1,5 +1,6 @@
 import Cocoa
 import FlutterMacOS
+import UniformTypeIdentifiers
 
 class MainFlutterWindow: NSWindow {
   override func awakeFromNib() {
@@ -21,7 +22,54 @@ class MainFlutterWindow: NSWindow {
     self.contentMinSize = NSSize(width: 560, height: 400)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    PictureClipboard.register(with: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
+  }
+}
+
+/// Answers `DevicePictureClipboard`.
+private enum PictureClipboard {
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "workbench/picture_clipboard", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "pictureCopy":
+          result(holdsPicture ? NSPasteboard.general.changeCount : nil)
+        case "readPicture":
+          result(png.map(FlutterStandardTypedData.init(bytes:)))
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
+  }
+
+  private static var copiedFiles: [URL] {
+    NSPasteboard.general.readObjects(
+      forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+  }
+
+  private static var copiedImageFile: URL? {
+    copiedFiles.first { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
+  }
+
+  private static var holdsPicture: Bool {
+    let pasteboard = NSPasteboard.general
+    // A copied file also carries its icon, which is not what was copied.
+    if !copiedFiles.isEmpty { return copiedImageFile != nil }
+    if pasteboard.availableType(from: [.png, .tiff]) == nil { return false }
+    // Text that also draws itself, such as a spreadsheet's cells, pastes as
+    // text. A browser's copied picture carries only its address.
+    guard let text = pasteboard.string(forType: .string) else { return true }
+    return URL(string: text)?.scheme?.hasPrefix("http") == true
+  }
+
+  private static var png: Data? {
+    guard holdsPicture else { return nil }
+    let pasteboard = NSPasteboard.general
+    let file = copiedImageFile.flatMap { try? Data(contentsOf: $0) }
+    guard let picture = file ?? pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
+    else { return nil }
+    return NSBitmapImageRep(data: picture)?.representation(using: .png, properties: [:])
   }
 }
