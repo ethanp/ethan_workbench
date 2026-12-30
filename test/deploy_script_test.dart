@@ -94,6 +94,34 @@ MacosDeployer.new(force: false, from_install: $fromInstall).run
     expect((await deploy()).stdout, contains('No changes'));
   });
 
+  test('git never lists the fingerprints a deploy leaves', () async {
+    Future<String> git(List<String> args) async =>
+        (await Process.run('git', args, workingDirectory: app.path)).stdout
+            as String;
+    await git(['init', '--quiet']);
+    // A list whose last line has no newline must not swallow the new one.
+    File(path.join(app.path, '.git/info/exclude'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('*.orig');
+
+    await deploy();
+    editSource('two');
+    await deploy();
+
+    expect(
+      File(path.join(app.path, '.deploy_macos_hash')).existsSync(),
+      isTrue,
+    );
+    expect(
+      await git(['status', '--porcelain', '--untracked-files=all']),
+      isNot(contains('.deploy_')),
+    );
+    expect(
+      File(path.join(app.path, '.git/info/exclude')).readAsStringSync(),
+      '*.orig\n.deploy_*_hash\n',
+    );
+  });
+
   test('an edit made during the build still reads Changed', () async {
     await deploy(duringBuild: 'printf two > lib/main.dart');
     expect(installedSource(), 'one');

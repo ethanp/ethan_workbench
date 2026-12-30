@@ -195,6 +195,7 @@ class Deployer
   end
 
   def run
+    exclude_fingerprints_from_git
     if @from_install
       resume_from_install
       return
@@ -225,6 +226,23 @@ class Deployer
   end
 
   private
+
+  # The fingerprints a deploy leaves beside the app are this Mac's bookkeeping,
+  # not changes to commit. The repo's own exclude list hides them from every git
+  # command without the app having to list them in its .gitignore.
+  def exclude_fingerprints_from_git
+    exclude_path, _, found_repo = Open3.capture3("git", "rev-parse", "--git-path", "info/exclude")
+    return unless found_repo.success?
+
+    exclude_file = exclude_path.chomp
+    listed = File.exist?(exclude_file) ? File.read(exclude_file) : ""
+    pattern = ".deploy_*_hash"
+    return if listed.lines(chomp: true).include?(pattern)
+
+    FileUtils.mkdir_p File.dirname(exclude_file)
+    separator = listed.empty? || listed.end_with?("\n") ? "" : "\n"
+    File.write(exclude_file, "#{separator}#{pattern}\n", mode: "a")
+  end
 
   def phase(id)
     puts "DEPLOY_PHASE:#{id}"

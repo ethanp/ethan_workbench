@@ -168,6 +168,10 @@ ruby ../workbench/deploy.rb ios --force
 ruby ../workbench/deploy.rb macos
 ```
 
+A deploy keeps its `.deploy_*_hash` fingerprints beside the app and adds them to
+the repo's `.git/info/exclude`, so they never show as changes and an app needs no
+`.gitignore` line for them.
+
 ## Dependencies
 
 - [ethan_utils](https://github.com/ethanp/ethan_utils) (via path)
