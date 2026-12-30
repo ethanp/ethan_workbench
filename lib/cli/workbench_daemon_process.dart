@@ -47,7 +47,12 @@ class WorkbenchDaemonProcess() {
       syncedDeployLedger = await SyncedDeployLedger.attachTo(
         deployServer,
         openFactory: (databasePath) =>
-            InstalledAppSqliteCopyOpenFactory(path: databasePath),
+            InstalledAppSqliteCopyOpenFactory(
+              path: databasePath,
+              copiesRootPath:
+                  '${Platform.environment['HOME']}/Library/Application Support/'
+                  'com.ethan.workbench/daemon_sqlite',
+            ),
       );
       await deployServer.restoreDeploySession();
     } on SocketException catch (error) {

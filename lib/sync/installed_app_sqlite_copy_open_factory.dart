@@ -20,11 +20,12 @@ import 'package:powersync/sqlite_async.dart';
 /// and the process dies of a bus error.
 class InstalledAppSqliteCopyOpenFactory({
   required super.path,
+  required String copiesRootPath,
   String installedAppPath = '/Applications/workbench.app',
 }) extends PowerSyncOpenFactory {
-  /// Copies the libraries into `daemon_sqlite/<pid>` beside the database at
-  /// [path], unless this process already has, and deletes the copies other
-  /// processes left there. Only the ledger's owner may construct this.
+  /// Copies the libraries into `<copiesRootPath>/<pid>`, unless this process
+  /// already has, and deletes everything else under [copiesRootPath]. Only the
+  /// ledger's owner may construct this.
   ///
   /// Throws a [FileSystemException] when there is no app at [installedAppPath].
   this {
@@ -48,7 +49,7 @@ class InstalledAppSqliteCopyOpenFactory({
   static const _powersyncCoreLibrary = 'powersync-sqlite-core';
 
   final String _copiesDirectory =
-      '${File(path).parent.path}/daemon_sqlite/$pid';
+      '$copiesRootPath/$pid';
 
   @override
   String getLibraryForPlatform({String? path}) =>

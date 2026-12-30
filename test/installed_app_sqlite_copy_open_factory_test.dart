@@ -59,6 +59,7 @@ void main() {
 
       final factory = InstalledAppSqliteCopyOpenFactory(
         path: '${scratch.path}/ledger.db',
+        copiesRootPath: '${scratch.path}/daemon_sqlite',
         installedAppPath: app.path,
       );
       await _openInConnectionIsolate(factory);
