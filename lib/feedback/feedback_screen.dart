@@ -13,6 +13,8 @@ import '../deploy/job_screen.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 
 import '../projects/workbench_project.dart';
+import 'feedback_before_after.dart';
+import 'feedback_changes_dialog.dart';
 import 'feedback_deploy_evidence.dart';
 import 'feedback_detail.dart';
 import 'feedback_queue.dart';
@@ -70,6 +72,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// Every synced app the Mac listed, now or when it last could.
   Map<String, Uint8List?> _iconsByApp = const {};
+  late final FeedbackBeforeAfters _beforeAfters = FeedbackBeforeAfters(
+    widget.service,
+  );
   bool _hasMacListedApps = false;
   int _openCount = 0;
   Timer? _poll;
@@ -442,7 +447,34 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     onFeedbackSelected: _showItem,
     deployEvidence: _evidenceFor(feedback),
     onDeploySelected: (jobId) => unawaited(_showDeploy(jobId)),
+    beforeAfter: _beforeAfters.of(feedback),
   );
+
+  void _showChanges(String feedbackId) {
+    final ReceivedFeedback? feedback = _queue?.find(feedbackId);
+    if (feedback?.changeCounts case final changeCounts?) {
+      unawaited(
+        showFeedbackChangesDialog(
+          context,
+          feedbackId: feedbackId,
+          changeCounts: changeCounts,
+          service: widget.service,
+          sourceRepos: widget.trigger.sourceRepos,
+          listProjects: widget.trigger.listProjects,
+        ),
+      );
+    }
+  }
+
+  void _showBeforeAfter(String feedbackId) {
+    final ReceivedFeedback? feedback = _queue?.find(feedbackId);
+    if (feedback == null) return;
+    if (_beforeAfters.of(feedback) case final beforeAfter?) {
+      unawaited(
+        showFeedbackBeforeAfterDialog(context, beforeAfter: beforeAfter),
+      );
+    }
+  }
 
   Iterable<FeedbackDeployEvidence> _evidenceFor(ReceivedFeedback feedback) =>
       _deployEvidence.value.where((item) => item.feedbackId == feedback.id);
@@ -506,6 +538,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       blocker: queue.blockerOf(feedback),
       sessionmate: queue.sessionmateOf(feedback),
       deployEvidence: _evidenceFor(feedback),
+      beforeAfter: _beforeAfters.of(feedback),
     );
     final List<ReceivedFeedback> openBesidesQuestions = _openBesidesQuestions;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(
@@ -533,6 +566,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
             InboxList(
               selectedId: selectedId,
               onEntrySelected: onEntrySelected,
+              onChangesSelected: _showChanges,
+              onBeforeAfterSelected: _showBeforeAfter,
               sections: [
                 InboxSection(
                   title: 'Needs you · ${_questions.length + needsUser.length}',

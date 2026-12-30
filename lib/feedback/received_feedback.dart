@@ -134,7 +134,7 @@ class const ReceivedFeedback({
   final bool hasBeforeScreenshot = false,
   final bool hasAfterScreenshot = false,
 
-  /// How big the diff of the code it put on main is. Null when none was kept.
+  /// How big the diff of its code is. Null when none was kept.
   final FeedbackChangeCounts? changeCounts,
 
   /// Null for feedback that is fixed without asking the user first.

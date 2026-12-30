@@ -53,23 +53,61 @@ class const InboxDetailHeading({
   required final String title,
   required final String subtitle,
   final Widget? trailing,
+
+  /// Buttons beside the title, or on a line of their own where that is narrow.
+  final List<Widget> actions = const [],
 }) extends StatelessWidget {
+  static double get _actionsBesideTitleMinWidth => ELayout.typeSize(480);
+
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final bool actionsFitBeside =
+          constraints.maxWidth >= _actionsBesideTitleMinWidth;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ELayout.spaceSm,
+        children: [
+          Row(
+            children: [
+              ProjectAppIconTile(
+                iconPngBytes: appIcon,
+                size: ELayout.typeSize(30),
+              ),
+              ELayout.hSpace.md,
+              if (actions.isNotEmpty && actionsFitBeside) ...[
+                // Not flexible, so that the buttons get all the room it leaves.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.3,
+                  ),
+                  child: _titleAndSubtitle(),
+                ),
+                ELayout.hSpace.lg,
+                Expanded(child: _actionButtons()),
+              ] else
+                Expanded(child: _titleAndSubtitle()),
+              if (trailing != null) ...[ELayout.hSpace.sm, trailing!],
+            ],
+          ),
+          if (actions.isNotEmpty && !actionsFitBeside) _actionButtons(),
+        ],
+      );
+    },
+  );
+
+  Widget _titleAndSubtitle() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ProjectAppIconTile(iconPngBytes: appIcon, size: ELayout.typeSize(30)),
-      ELayout.hSpace.md,
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: EText.sectionTitle),
-            Text(subtitle, style: InboxText.meta),
-          ],
-        ),
-      ),
-      if (trailing != null) ...[ELayout.hSpace.sm, trailing!],
+      Text(title, style: EText.sectionTitle),
+      Text(subtitle, style: InboxText.meta),
     ],
+  );
+
+  Widget _actionButtons() => Wrap(
+    spacing: ELayout.spaceSm,
+    runSpacing: ELayout.spaceSm,
+    children: actions,
   );
 }
 

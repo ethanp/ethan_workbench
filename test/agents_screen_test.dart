@@ -525,6 +525,8 @@ void main() {
             platform: 'iOS 430x932',
             status: FeedbackStatus.resolved,
             hasScreenshot: false,
+            hasBeforeScreenshot: true,
+            hasAfterScreenshot: true,
             resolution: 'Finished books now show the date they were finished.',
             changeCounts: const FeedbackChangeCounts(
               commitCount: 1,
@@ -557,6 +559,7 @@ void main() {
       }
       expect(find.text('RESULT'), findsOneWidget);
       expect(find.text('Changes'), findsOneWidget);
+      expect(find.text('Before / after'), findsOneWidget);
       expect(find.text('CHANGES SO FAR'), findsNothing);
       expect(find.textContaining('Waiting for your Mac'), findsNothing);
       expect(tester.takeException(), isNull);

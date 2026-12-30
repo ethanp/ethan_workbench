@@ -110,11 +110,14 @@ Problems lead. Here `books` has two: its last dump failed, and its restore check
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 
-![A resolved item on the Mac](../../screenshots/feedback-resolved-mac.png)
+![A resolved item on the Mac](../../screenshots/feedback-diffs-detail-mac.png)
 
-A resolved item ends with **Result**: what was done and, when the fix shows on screen, tiles from before and after it. Select either to compare them full size.
+A resolved item ends with **Result**: what was done.
 
-**Changes**, with the lines added and removed, opens the code the item put on main. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+An item's row and its heading say how big its change is and, once fixed, show the fix:
+
+- **Lines added and removed**, while a session is at work too. Select them, or **Changes** in the heading, for the code. Until it is resolved that includes what the session has not put on main, uncommitted edits too. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+- **Before and after**, when the fix shows on screen: two miniatures on the row, the fixed one outlined green, and **Before / after** in the heading. Either fills the window with the two side by side, with a button to fade or drag a divider between them. Before is the picture the session took of the problem, or else your screenshot.
 
 The buttons under the heading say what landed where:
 

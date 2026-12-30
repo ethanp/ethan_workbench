@@ -32,9 +32,8 @@ void _install(Directory app) {
   for (final library in ['CSQLite', 'powersync-sqlite-core']) {
     final framework = 'Contents/Frameworks/$library.framework';
     Directory('${app.path}/$framework').createSync(recursive: true);
-    File(
-      '$_installedApp/$framework/$library',
-    ).copySync('${app.path}/$framework/$library');
+    File('$_installedApp/$framework/$library')
+        .copySync('${app.path}/$framework/$library');
   }
 }
 

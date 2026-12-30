@@ -146,19 +146,23 @@ MacosDeployer.new(
     expect(attempt, proof);
   });
 
-  test('a file written during the build is the only one left unproven', () async {
-    final result = await deploy(
-      // Changing only the mode is what stripping attributes does to a file.
-      duringBuild: 'printf two > lib/main.dart; chmod 600 pubspec.yaml',
-      jobId: '1234-abcdef',
-    );
-    expect(result.exitCode, 0, reason: '${result.stderr}');
-    final proof = jsonDecode(
-      File(path.join(app.path, '.deploy_macos_inputs.json')).readAsStringSync(),
-    ) as Map<String, dynamic>;
-    expect(proof['inputs'], contains('Flutter/sample/pubspec.yaml'));
-    expect(proof['inputs'], isNot(contains('Flutter/sample/lib/main.dart')));
-  });
+  test(
+    'a file written during the build is the only one left unproven',
+    () async {
+      final result = await deploy(
+        // Changing only the mode is what stripping attributes does to a file.
+        duringBuild: 'printf two > lib/main.dart; chmod 600 pubspec.yaml',
+        jobId: '1234-abcdef',
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      final proof = jsonDecode(
+        File(path.join(app.path, '.deploy_macos_inputs.json'))
+            .readAsStringSync(),
+      ) as Map<String, dynamic>;
+      expect(proof['inputs'], contains('Flutter/sample/pubspec.yaml'));
+      expect(proof['inputs'], isNot(contains('Flutter/sample/lib/main.dart')));
+    },
+  );
 
   test('a deploy with no edits meanwhile reads Current', () async {
     final result = await deploy();

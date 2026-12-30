@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { unreadFollowUps, withExchange, withMessage } from './conversation.mjs';
 import { allReviews, buildReviewOf, currentRound, designReviewOf, openReview, openSession } from './feedback_status.mjs';
@@ -375,6 +375,9 @@ export class FeedbackStore {
       await writeFile(join(this.root, id, kept[moment]), bytes);
     }
     if (changes) await writeFile(this.#changesPath(id), JSON.stringify(changes));
+    // Nothing landed, so what was shown of the unfinished work is not what it did.
+    const isNeverLanded = !changes && found.changes?.commitCount === 0;
+    if (isNeverLanded) await rm(this.#changesPath(id), { force: true });
     return this.#update(id, (feedback) => {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
@@ -393,8 +396,24 @@ export class FeedbackStore {
         },
       });
       // Ticked here too, so that a question reopening the session finds them ticked.
-      return { ...withFinishedPlansTicked({ ...feedback, ...resolved }), ...(changes ? { changes: countsOf(changes) } : {}) };
+      return {
+        ...withFinishedPlansTicked({ ...feedback, ...resolved }),
+        ...(changes ? { changes: countsOf(changes) } : {}),
+        ...(isNeverLanded ? { changes: undefined } : {}),
+      };
     });
+  }
+
+  /**
+   * Keeps the diff of unresolved feedback as it stands, or none for null. That
+   * of resolved feedback is what it put on main, and stays.
+   */
+  async keepChangesSoFar(id, changes) {
+    const found = await this.find(id);
+    if (!found || currentRound(found).result) return;
+    if (changes) await writeFile(this.#changesPath(id), JSON.stringify(changes));
+    else await rm(this.#changesPath(id), { force: true });
+    await this.#update(id, () => ({ changes: changes ? countsOf(changes) : undefined }));
   }
 
   changesOf(id) {

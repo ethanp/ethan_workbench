@@ -52,8 +52,11 @@ const withoutCopy = 'agent-rules';
  * Git run in one checkout; resolves to what it printed. Hooks stay off: they are
  * written for the checkouts under Active/ and may act on more than the repo.
  */
-export const gitIn = (folder) => async (...args) =>
-  (await run('git', ['-C', folder, '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout.trimEnd();
+export const gitIn = (folder, env) => async (...args) =>
+  (await run('git', ['-C', folder, '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', ...args], {
+    maxBuffer: 256 * 1024 * 1024,
+    env: { ...process.env, ...env },
+  })).stdout.trimEnd();
 
 /** In a copy: every run of commits it has put on a main, oldest first. */
 const landedCommitsFile = '.landed_commits.json';
@@ -411,24 +414,86 @@ export class FeedbackCopies {
    * The code a piece of feedback put on main: `earlier` runs of commits, kept
    * from when it was resolved before, and those its copy has landed `since`
    * work on it began. Null when there are none.
-   *
+   */
+  async landedChanges(id, { since, earlier = [] }) {
+    const commits = await this.#landedRuns(id, { since, earlier });
+    if (commits.length === 0) return null;
+    return { commits, commitCount: await this.#commitCountOf(commits), repos: await this.#combinedDiffs(commits) };
+  }
+
+  /**
+   * `landedChanges` with what its copy holds that has not landed, committed or
+   * not. `commits` and `commitCount` still cover only the landed runs. Null when
+   * there is neither.
+   */
+  async changesSoFar(id, { since, earlier = [] }) {
+    const commits = await this.#landedRuns(id, { since, earlier });
+    const unlanded = await this.#unlanded(this.folderOf(id));
+    if (commits.length === 0 && unlanded.length === 0) return null;
+    const pending = await Promise.all(unlanded.map(async ({ path, copy, git, main }) => ({
+      repo: path, base: await git('merge-base', main, 'HEAD'), head: await this.#snapshotOf(copy),
+    })));
+    return {
+      commits,
+      commitCount: await this.#commitCountOf(commits),
+      repos: await this.#combinedDiffs([...commits, ...pending]),
+    };
+  }
+
+  /** The fingerprint of the copy when its diff was last sent for `id`. */
+  async sentFingerprint(id) {
+    return readFile(this.#sentFingerprintFile(id), 'utf8').catch(() => undefined);
+  }
+
+  async keepSentFingerprint(id, fingerprint) {
+    await writeFile(this.#sentFingerprintFile(id), fingerprint);
+  }
+
+  #sentFingerprintFile(id) {
+    return join(this.folderOf(id), `.sent_changes_${id.slice(0, 8)}`);
+  }
+
+  /** A commit of the copy's files as they are, made without touching its index. */
+  async #snapshotOf(copy) {
+    const index = await gitIn(copy)('rev-parse', '--path-format=absolute', '--git-path', 'index');
+    const scratchIndex = `${index}.snapshot-${process.pid}`;
+    try {
+      // A copy of the index, so that unchanged files are not read again.
+      await cp(index, scratchIndex);
+      const git = gitIn(copy, { GIT_INDEX_FILE: scratchIndex });
+      await git('add', '--all');
+      return await git('commit-tree', await git('write-tree'), '-p', 'HEAD', '-m', 'Unlanded, for a feedback diff');
+    } finally {
+      await rm(scratchIndex, { force: true });
+    }
+  }
+
+  async #landedRuns(id, { since, earlier }) {
+    const landed = (await this.#landedCommits(this.folderOf(id)))
+      .filter(({ at }) => at >= since)
+      .map(({ repo, base, head }) => ({ repo, base, head }));
+    return [...new Map([...earlier, ...landed].map((run) => [`${run.repo} ${run.head}`, run])).values()];
+  }
+
+  async #commitCountOf(runs) {
+    let commitCount = 0;
+    for (const { repo, base, head } of runs) {
+      commitCount += Number(await gitIn(join(this.codeRoot, repo))('rev-list', '--count', `${base}..${head}`));
+    }
+    return commitCount;
+  }
+
+  /**
    * Each repo's runs are combined into one diff without what others committed
    * between them. A run that changes lines of such a commit cannot be, and is
    * diffed on its own after the others.
    */
-  async landedChanges(id, { since, earlier = [] }) {
-    const landed = (await this.#landedCommits(this.folderOf(id)))
-      .filter(({ at }) => at >= since)
-      .map(({ repo, base, head }) => ({ repo, base, head }));
-    const commits = [...new Map([...earlier, ...landed].map((run) => [`${run.repo} ${run.head}`, run])).values()];
-    if (commits.length === 0) return null;
-    let commitCount = 0;
+  async #combinedDiffs(runs) {
     const repos = [];
-    for (const repo of [...new Set(commits.map((run) => run.repo))].sort()) {
+    for (const repo of [...new Set(runs.map((run) => run.repo))].sort()) {
       const git = gitIn(join(this.codeRoot, repo));
       const combined = [];
-      for (const { base, head } of commits.filter((run) => run.repo === repo)) {
-        commitCount += Number(await git('rev-list', '--count', `${base}..${head}`));
+      for (const { base, head } of runs.filter((run) => run.repo === repo)) {
         const last = combined.at(-1);
         const tip = last && (last.tip === base ? head : await this.#applied(git, { onto: last.tip, base, head }));
         if (tip) last.tip = tip;
@@ -443,7 +508,7 @@ export class FeedbackCopies {
       }
       repos.push({ repo, diff: diffs.filter(Boolean).join('\n') });
     }
-    return { commits, commitCount, repos };
+    return repos;
   }
 
   /** A commit holding `onto` with the change from `base` to `head` made to it, or null when they conflict. */

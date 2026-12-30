@@ -69,6 +69,8 @@
 //
 // What is served says where it stands in `status`: see feedback_status.mjs.
 //
+//   POST /feedback/<uuid>/changes      { changesSoFar } the diff of unresolved
+//                                      feedback as it stands, or null for none
 //   GET  /feedback/<uuid>/before-screenshot
 //   GET  /feedback/<uuid>/after-screenshot
 //   PUT  /questions/<session uuid>     a hook posts or keeps up a question;
@@ -178,7 +180,7 @@ function progressReport(body) {
   return body;
 }
 
-/** The combined diff of what a resolved item put on main: see feedback_copy.mjs. */
+/** The combined diff of an item's code: see feedback_copy.mjs. */
 function isChanges(changes) {
   const isText = (value) => typeof value === 'string';
   return Array.isArray(changes?.commits) && changes.commits.every((run) => [run?.repo, run?.base, run?.head].every(isText))
@@ -486,7 +488,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation', 'POST /changes'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -550,6 +552,12 @@ export function createFeedbackServer({ store, password, questions = new Question
       arrivals.note();
     } else if (action === 'POST /progress') {
       await store.progress(id, progressReport(await readJson(request)));
+    } else if (action === 'POST /changes') {
+      const { changesSoFar } = await readJson(request);
+      if (changesSoFar !== null && !isChanges(changesSoFar)) {
+        throw new RequestError(400, 'changesSoFar must be null, or commits, a commitCount, and repos of repo and diff');
+      }
+      await store.keepChangesSoFar(id, changesSoFar);
     } else if (action === 'POST /plan') {
       const { steps, done, summary } = await readJson(request);
       if (summary !== undefined && (typeof summary !== 'string' || !summary.trim() || summary.trim().length > maxSummaryLength)) {

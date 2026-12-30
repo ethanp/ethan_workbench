@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback_before_after.dart';
 import '../feedback/feedback_conversation_panel.dart';
 import '../feedback/feedback_progress_panel.dart';
 import '../feedback/feedback_result_panel.dart';
@@ -74,6 +75,10 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
   /// Fetched once each, though the card rebuilds on every poll.
   final Map<String, List<QuestionPictureShown>> _picturesByFeedback = {};
 
+  late final FeedbackBeforeAfters _beforeAfters = FeedbackBeforeAfters(
+    widget.feedbackService,
+  );
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: widget.board,
@@ -135,6 +140,16 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
                   )
                 else if (session != null)
                   Text('Started on the Mac', style: InboxText.meta),
+                if (ask != null) ...[
+                  ELayout.vSpace.xs,
+                  FeedbackFixButtons(
+                    feedback: ask,
+                    service: widget.feedbackService,
+                    beforeAfter: _beforeAfters.of(ask),
+                    sourceRepos: widget.sourceRepos,
+                    listProjects: widget.listProjects,
+                  ),
+                ],
               ],
             ),
           ),
@@ -165,14 +180,7 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       final bool hasProgress =
           !isResolved || ask.progress != null || ask.designFirstStep != null;
       final List<Widget> work = [
-        if (isResolved)
-          FeedbackResultPanel(
-            sourceRepos: widget.sourceRepos,
-            listProjects: widget.listProjects,
-            key: ValueKey((ask.id, ask.resolvedAt)),
-            feedback: ask,
-            service: widget.feedbackService,
-          ),
+        if (isResolved) FeedbackResultPanel(feedback: ask),
         if (!isResolved || session.agent.repoDiffs.isNotEmpty) changes,
       ];
       final Widget progress = FeedbackProgressPanel(

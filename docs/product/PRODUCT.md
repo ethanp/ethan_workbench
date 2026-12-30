@@ -46,7 +46,7 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 
 An agent is halfway through something and you want to know whether it is building it the way you mean: which files, which folders, under which names.
 
-- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. Once its feedback is resolved, the session shows the **Result** and the **Changes** that were committed instead. A diff opened after its changes were committed says nothing is left uncommitted. [What Agents shows](SCREENS.md#agents)
+- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. Once its feedback is resolved, the session shows the **Result** and the **Changes** that were committed instead. Its heading opens them, and **Before / after**, as in **Feedback**. A diff opened after its changes were committed says nothing is left uncommitted. [What Agents shows](SCREENS.md#agents)
 - You steer from the same place, with a follow-up.
 - Missing: a file a command deleted in a session without a copy of its own.
 
@@ -92,7 +92,7 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 
 An item was resolved days ago. You want to read what the agent put on main, under which names, without hunting for its commits.
 
-- Its **Result** keeps **Changes**: the combined diff of its commits, as a tree of files by repo, on the Mac and the phone, with its commits to open on GitHub and how each repo stands. [What it shows](SCREENS.md#feedback)
+- Its heading keeps **Changes**: the combined diff of its commits, as a tree of files by repo, on the Mac and the phone, with its commits to open on GitHub and how each repo stands. While it is still being worked on, its row and heading already say how big the change is. [What it shows](SCREENS.md#feedback)
 - Missing: it does not say why each part changed, and work committed outside a feedback session is not kept.
 
 ### A plan is spread over several sessions

@@ -21,26 +21,25 @@ void main() {
     double? load,
   }) {
     final DateTime endedAt = startedAt.add(length);
-    File(
-      '${folder.path}/${endedAt.microsecondsSinceEpoch}-$project.json',
-    ).writeAsStringSync(
-      jsonEncode({
-        'project': project,
-        'startedAt': startedAt.millisecondsSinceEpoch,
-        'endedAt': endedAt.millisecondsSinceEpoch,
-        'isWholeSuite': isWholeSuite,
-        'load': ?load,
-        'files': [
-          for (final MapEntry(key: file, value: length) in files.entries)
-            {
-              'file': file,
-              'ms': length.inMilliseconds,
-              'slowestTest': 'draws every month',
-              'slowestTestMs': length.inMilliseconds ~/ 2,
-            },
-        ],
-      }),
-    );
+    File('${folder.path}/${endedAt.microsecondsSinceEpoch}-$project.json')
+        .writeAsStringSync(
+          jsonEncode({
+            'project': project,
+            'startedAt': startedAt.millisecondsSinceEpoch,
+            'endedAt': endedAt.millisecondsSinceEpoch,
+            'isWholeSuite': isWholeSuite,
+            'load': ?load,
+            'files': [
+              for (final MapEntry(key: file, value: length) in files.entries)
+                {
+                  'file': file,
+                  'ms': length.inMilliseconds,
+                  'slowestTest': 'draws every month',
+                  'slowestTestMs': length.inMilliseconds ~/ 2,
+                },
+            ],
+          }),
+        );
   }
 
   Future<SlowChecks> slowChecks() =>

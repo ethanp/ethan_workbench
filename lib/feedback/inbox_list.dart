@@ -6,6 +6,9 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
+import 'changed_lines_button.dart';
+import 'feedback_before_after.dart';
+import 'feedback_changes.dart';
 import 'feedback_status_appearance.dart';
 import 'feedback_deploy_evidence.dart';
 import 'inbox_style.dart';
@@ -29,6 +32,8 @@ class const InboxEntry({
 
   /// The last thing said about it since it was sent, and by whom.
   final String? lastSaid,
+  final FeedbackChangeCounts? changeCounts,
+  final FeedbackBeforeAfter? beforeAfter,
 }) {
   static const _summaryLength = 400;
 
@@ -75,6 +80,7 @@ class const InboxEntry({
     /// The other item of the session that has this one, when they share it.
     ReceivedFeedback? sessionmate,
     Iterable<FeedbackDeployEvidence> deployEvidence = const [],
+    FeedbackBeforeAfter? beforeAfter,
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
@@ -119,6 +125,8 @@ class const InboxEntry({
         '${said.isFromUser ? 'You' : 'Claude'}: '
             '${said.text.split('\n').first.replaceAll('**', '')}',
     },
+    changeCounts: feedback.changeCounts,
+    beforeAfter: beforeAfter,
   );
 }
 
@@ -133,6 +141,10 @@ class const InboxList({
   super.key,
   required final List<InboxSection> sections,
   required final ValueChanged<String> onEntrySelected,
+
+  /// Given the id of the entry whose diff or pictures were selected.
+  required final ValueChanged<String> onChangesSelected,
+  required final ValueChanged<String> onBeforeAfterSelected,
 
   /// The one shown beside the list, which is highlighted. Null where selecting
   /// opens a page.
@@ -198,17 +210,39 @@ class const InboxList({
 
   Widget _titleAndSummary(InboxEntry entry) {
     final EStatusTone? tone = entry.stateTone;
+    final String? currentStep = entry.currentStep;
+    final Widget? changes = switch (entry.changeCounts) {
+      null => null,
+      final changeCounts => ChangedLinesButton(
+        changeCounts: changeCounts,
+        onSelected: () => onChangesSelected(entry.id),
+      ),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
             Expanded(
-              child: Text(
-                entry.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: InboxText.rowTitle,
+              child: Row(
+                spacing: ELayout.spaceSm,
+                children: [
+                  Flexible(
+                    child: Text(
+                      entry.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: InboxText.rowTitle,
+                    ),
+                  ),
+                  if (entry.beforeAfter case final beforeAfter?)
+                    FeedbackBeforeAfterThumbnails(
+                      beforeAfter: beforeAfter,
+                      onSelected: () => onBeforeAfterSelected(entry.id),
+                    ),
+                  // With a step to tell of, it goes beside that instead.
+                  if (currentStep == null) ?changes,
+                ],
               ),
             ),
             if (tone != null) ...[
@@ -231,12 +265,20 @@ class const InboxList({
           overflow: TextOverflow.ellipsis,
           style: InboxText.detail,
         ),
-        if (entry.currentStep != null)
-          Text(
-            entry.currentStep!,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: InboxText.meta.copyWith(color: EColors.accentGlow),
+        if (currentStep != null)
+          Row(
+            spacing: ELayout.spaceSm,
+            children: [
+              Flexible(
+                child: Text(
+                  currentStep,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: InboxText.meta.copyWith(color: EColors.accentGlow),
+                ),
+              ),
+              ?changes,
+            ],
           ),
         if (entry.lastSaid != null)
           Text(

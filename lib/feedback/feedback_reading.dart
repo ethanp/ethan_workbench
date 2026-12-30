@@ -27,18 +27,15 @@ extension FeedbackReading on FeedbackService {
       PastSession.fromJson(session as Map<String, dynamic>),
   ];
 
-  /// The diff of the code it put on main.
+  /// The diff of its code: what it put on main, and until it is resolved what
+  /// its session has yet to land.
   Future<FeedbackChanges> fetchChanges(String feedbackId) async =>
       FeedbackChanges.fromJson(
         jsonDecode(
-              utf8.decode(
-                (await request(
-                  'GET',
-                  '/feedback/$feedbackId/changes',
-                )).bodyBytes,
-              ),
-            )
-            as Map<String, dynamic>,
+          utf8.decode(
+            (await request('GET', '/feedback/$feedbackId/changes')).bodyBytes,
+          ),
+        ) as Map<String, dynamic>,
       );
 
   /// The PNG sent with it.

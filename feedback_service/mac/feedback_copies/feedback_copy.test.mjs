@@ -164,6 +164,23 @@ test('what was landed reads as one diff, without what others committed in betwee
   assert.deepEqual(again, changes);
 });
 
+test('the diff so far holds edits not yet landed, and counts only landed commits', async () => {
+  const folder = await copies.make(id);
+  const since = new Date().toISOString();
+  assert.equal(await copies.changesSoFar(id, { since }), null);
+  await writeFile(join(folder, 'Flutter/app/app.txt'), 'two\n');
+  await writeFile(join(folder, 'Flutter/app/new.txt'), 'added\n');
+  await writeFile(join(folder, 'Flutter/app/.env'), 'PASSWORD=hunter2\n');
+
+  const uncommitted = await copies.changesSoFar(id, { since });
+  assert.equal(uncommitted.commitCount, 0);
+  assert.deepEqual(uncommitted.commits, []);
+  assert.deepEqual(changedLines(uncommitted.repos[0].diff), ['-one', '+two', '+added']);
+  assert.doesNotMatch(uncommitted.repos[0].diff, /hunter2/);
+  // The copy's own index is left alone, so what is new still reads as untracked.
+  assert.match(execFileSync('git', ['-C', join(folder, 'Flutter/app'), 'status', '--porcelain'], { encoding: 'utf8' }), /\?\? new\.txt/);
+});
+
 test('a run over lines that others changed since the last one is diffed on its own', async () => {
   const base = git('Flutter/app', 'rev-parse', 'HEAD');
   const commitText = async (text) => {

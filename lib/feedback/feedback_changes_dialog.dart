@@ -18,8 +18,8 @@ import 'landed_commits_panel.dart';
 import 'landed_header_button.dart';
 import 'landed_repo_panel.dart';
 
-/// The code a piece of feedback put on main: a tree of its files by repo beside
-/// their diffs, or on a narrow screen the diffs under a heading for each repo.
+/// The code of a piece of feedback: a tree of its files by repo beside their
+/// diffs, or on a narrow screen the diffs under a heading for each repo.
 /// The heading opens its commits and how each repo stands.
 Future<void> showFeedbackChangesDialog(
   BuildContext context, {
@@ -137,7 +137,10 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (isFetched) ...[
-                    _commitsButton(),
+                    if (widget.changeCounts.commitCount > 0)
+                      _commitsButton()
+                    else
+                      Text('Not on main yet', style: InboxText.meta),
                     for (final repoName in _reposByName.keys)
                       _repoButton(repoName),
                   ],

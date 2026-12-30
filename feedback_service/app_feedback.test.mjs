@@ -306,6 +306,24 @@ test('a resolve keeps the diff of what landed, which its counts are read from', 
   assert.deepEqual((await (await resolve({ resolution: 'Reworded' })).json()).changes, resolved.changes);
 });
 
+test('the diff of unresolved work is served until a resolve says what landed', async () => {
+  const id = randomUUID();
+  await send(id);
+  const keep = (changesSoFar) => call('POST', `/feedback/${id}/changes`, { body: { changesSoFar } });
+  const unlanded = { commits: [], commitCount: 0, repos: [{ repo: 'Flutter/app', diff: 'diff --git a/x b/x\n@@ -1 +1 @@\n-one\n+two' }] };
+  assert.equal((await keep({ repos: [] })).status, 400);
+  assert.deepEqual((await (await keep(unlanded)).json()).changes, { commitCount: 0, repoCount: 1, added: 1, removed: 1 });
+  assert.deepEqual(await (await call('GET', `/feedback/${id}/changes`)).json(), unlanded);
+  assert.equal((await (await keep(null)).json()).changes, undefined);
+  assert.equal((await call('GET', `/feedback/${id}/changes`)).status, 404);
+
+  await keep(unlanded);
+  const dropped = await (await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Dropped', isDropped: true } })).json();
+  assert.equal(dropped.changes, undefined);
+  assert.equal((await (await keep(unlanded)).json()).changes, undefined);
+  assert.equal((await call('GET', `/feedback/${id}/changes`)).status, 404);
+});
+
 test('a resolve says what was done, and keeps the pictures of the fix', async () => {
   const id = randomUUID();
   await send(id);

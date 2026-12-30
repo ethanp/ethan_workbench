@@ -9,7 +9,9 @@ import 'package:flutter/services.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/feedback/changed_lines_button.dart';
 import 'package:workbench/feedback/diary_lanes.dart';
+import 'package:workbench/feedback/feedback_before_after.dart';
 import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
@@ -1864,95 +1866,137 @@ void main() {
     },
   );
 
-  testWidgets('a resolved item says what was done and pictures the fix', (
-    tester,
-  ) async {
-    final pictured = ReceivedFeedback(
-      id: 'resolved-pictured',
+  ReceivedFeedback fixed(
+    String app,
+    String changeSummary, {
+    required Duration resolved,
+    required int added,
+    required int removed,
+    String? resolution,
+  }) => ReceivedFeedback(
+    id: 'fixed-$app',
+    app: app,
+    message: 'The rest timer covers the last set. Put it out of the way.',
+    sentAt: ago(const Duration(hours: 9)),
+    platform: 'iOS 430x932',
+    status: FeedbackStatus.resolved,
+    hasScreenshot: true,
+    startedAt: ago(const Duration(hours: 8)),
+    resolvedAt: ago(resolved),
+    changeSummary: changeSummary,
+    resolution: resolution ?? changeSummary,
+    hasAfterScreenshot: true,
+    changeCounts: FeedbackChangeCounts(
+      commitCount: 1,
+      repoCount: 1,
+      added: added,
+      removed: removed,
+    ),
+  );
+
+  /// One running item with a diff so far, and resolved ones with pictures too.
+  List<ReceivedFeedback> sized() => [
+    ReceivedFeedback(
+      id: 'running',
       app: 'workouts',
-      message: 'The rest timer covers the last set',
-      sentAt: ago(const Duration(hours: 2)),
+      message: 'Today should show the quick-dos the notifications will send',
+      sentAt: ago(const Duration(minutes: 40)),
       platform: 'iOS 430x932',
-      status: FeedbackStatus.resolved,
-      hasScreenshot: false,
-      startedAt: ago(const Duration(hours: 1)),
-      resolvedAt: ago(const Duration(minutes: 5)),
-      resolution: 'Moved the rest timer under the list.',
-      hasBeforeScreenshot: true,
-      hasAfterScreenshot: true,
-    );
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(received: [pictured]),
-    );
-    await tester.tap(find.text(pictured.resolution!));
-    await tester.pumpAndSettle();
-    await decodePictures(tester);
-    expect(find.text('BEFORE'), findsOneWidget);
-    expect(find.text('AFTER'), findsOneWidget);
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-resolved-iphone14promax');
-
-    expect(find.text('RESULT'), findsOneWidget);
-    await tester.tap(find.byType(ScreenshotThumbnail).last);
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'After'))
-          .selected,
-      isTrue,
-    );
-    expect(find.widgetWithText(ChoiceChip, 'Before'), findsOneWidget);
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-  });
-
-  testWidgets('a result on the Mac puts the pictures beside the words', (
-    tester,
-  ) async {
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1440, height: 900),
-      service: sampleFeedbackService(
-        received: [
-          ReceivedFeedback(
-            id: 'resolved-pictured',
-            app: 'workouts',
-            message: 'The rest timer covers the last set',
-            sentAt: ago(const Duration(hours: 2)),
-            platform: 'iOS 430x932',
-            status: FeedbackStatus.resolved,
-            hasScreenshot: true,
-            startedAt: ago(const Duration(hours: 1)),
-            resolvedAt: ago(const Duration(minutes: 5)),
-            resolution: 'Moved the rest timer under the list.',
-            hasBeforeScreenshot: true,
-            hasAfterScreenshot: true,
-            changeCounts: const FeedbackChangeCounts(
-              commitCount: 3,
-              repoCount: 2,
-              added: 64,
-              removed: 22,
-            ),
-          ),
-        ],
+      status: FeedbackStatus.working,
+      hasScreenshot: true,
+      startedAt: ago(const Duration(minutes: 30)),
+      progress: FeedbackProgress(
+        step: 'Running tests',
+        updatedAt: ago(const Duration(seconds: 20)),
+        plan: const [PlanStep(title: 'Store graded complaints')],
       ),
-    );
-    if (find.text('RESULT').evaluate().isEmpty) {
-      await tester.tap(find.text('Moved the rest timer under the list.'));
+      changeCounts: const FeedbackChangeCounts(
+        commitCount: 0,
+        repoCount: 1,
+        added: 388,
+        removed: 45,
+      ),
+    ),
+    fixed(
+      'books',
+      'The reading timer now sits under the cover, not over it.',
+      resolved: const Duration(minutes: 23),
+      added: 87,
+      removed: 52,
+      resolution:
+          'Moved the reading timer below the cover and gave it its own line, '
+          'so the title is never covered. Analyzer and tests pass.',
+    ),
+    fixed(
+      'finances',
+      'Category totals line up with their names again.',
+      resolved: const Duration(minutes: 34),
+      added: 31,
+      removed: 28,
+    ),
+  ];
+
+  for (final (name, screen) in [
+    ('iphone14promax', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1150, height: 1000)),
+    ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
+  ]) {
+    testWidgets('rows and heading size the diff and picture the fix, $name', (
+      tester,
+    ) async {
+      final List<ReceivedFeedback> shown = sized();
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: shown,
+          changes: {
+            'commits': <Object?>[],
+            'repos': [
+              {
+                'repo': 'Flutter/books',
+                'diff':
+                    'diff --git a/lib/timer.dart b/lib/timer.dart\n'
+                    '--- a/lib/timer.dart\n+++ b/lib/timer.dart\n'
+                    '@@ -1 +1 @@\n-over\n+under',
+              },
+            ],
+          },
+        ),
+      );
+      await decodePictures(tester);
+      expect(find.byType(ChangedLinesButton), findsNWidgets(3));
+      expect(find.byType(FeedbackBeforeAfterThumbnails), findsNWidgets(2));
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-diffs-list-$name');
+
+      // A running row's size opens its diff without selecting the row.
+      await tester.tap(find.byType(ChangedLinesButton).first);
       await tester.pumpAndSettle();
-    }
-    await decodePictures(tester);
-    expect(find.byType(ScreenshotThumbnail), findsNWidgets(3));
-    expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('RESULT')).dx,
-      greaterThan(tester.getTopRight(find.byType(ScreenshotThumbnail).last).dx),
-    );
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-resolved-mac');
-  });
+      expect(find.text('Changes for this feedback'), findsOneWidget);
+      expect(find.text('Not on main yet'), findsOneWidget);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(FeedbackBeforeAfterThumbnails).first);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await decodePictures(tester);
+      expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-diffs-compare-$name');
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(shown[1].changeSummary!));
+      await tester.pumpAndSettle();
+      await decodePictures(tester);
+      expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'Before / after'), findsOneWidget);
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-diffs-detail-$name');
+    });
+  }
 
   testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
     await openFeedback(

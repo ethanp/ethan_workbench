@@ -8,7 +8,8 @@ import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/feedback/feedback_changes.dart';
-import 'package:workbench/feedback/feedback_result_panel.dart';
+import 'package:workbench/feedback/feedback_detail.dart';
+import 'package:workbench/feedback/landed_header_button.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/line_age/line_age_analysis.dart';
 import 'package:workbench/line_age/line_age_report.dart';
@@ -17,7 +18,7 @@ import 'package:workbench/projects/workbench_project.dart';
 
 import 'support/feedback_service_sample.dart';
 
-/// The Changes button of a result and the diff it opens.
+/// The Changes button of an item's heading and the diff it opens.
 void main() {
   setUpAll(() async {
     await ETheme.loadAssetsForWidgetTests();
@@ -128,23 +129,27 @@ void main() {
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
         home: Scaffold(
-          body: FeedbackResultPanel(
-            feedback: resolved,
-            service: sampleFeedbackService(changes: served),
-            sourceRepos: _LandedSourceRepos(),
-            listProjects: () async => [
-              WorkbenchProject(
-                projectId: 'workouts',
-                name: 'workouts',
-                path: '/active/Flutter/workouts',
-                platforms: const {DeployPlatform.macos},
-                lastDeployedAt: {
-                  DeployPlatform.macos: DateTime.now().subtract(
-                    const Duration(hours: 2),
-                  ),
-                },
-              ),
-            ],
+          body: SingleChildScrollView(
+            child: FeedbackDetail(
+              feedback: resolved,
+              service: sampleFeedbackService(changes: served),
+              sourceRepos: _LandedSourceRepos(),
+              listProjects: () async => [
+                WorkbenchProject(
+                  projectId: 'workouts',
+                  name: 'workouts',
+                  path: '/active/Flutter/workouts',
+                  platforms: const {DeployPlatform.macos},
+                  lastDeployedAt: {
+                    DeployPlatform.macos: DateTime.now().subtract(
+                      const Duration(hours: 2),
+                    ),
+                  },
+                ),
+              ],
+              appIcon: null,
+              onFeedbackSelected: (_) {},
+            ),
           ),
         ),
       ),
@@ -214,7 +219,7 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('3 commits'), findsOneWidget);
-    expect(find.text('workouts'), findsOneWidget);
+    expect(find.widgetWithText(LandedHeaderButton, 'workouts'), findsOneWidget);
     expect(find.text('WORKOUTS'), findsOneWidget);
     expect(find.text('ETHAN_UI'), findsOneWidget);
     // A folder that only holds the next one shares its row.
@@ -231,7 +236,7 @@ void main() {
     await tester.tapAt(const Offset(1400, 860));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('workouts'));
+    await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
     await tester.pumpAndSettle();
     expect(find.text('18.4k'), findsOneWidget);
     expect(find.text('2h ago'), findsOneWidget);
@@ -283,7 +288,7 @@ void main() {
     expect(find.text('deployed'), findsNothing);
     await tester.tapAt(const Offset(5, 840));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('workouts'));
+    await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await updateScreenshot(tester, 'feedback-changes-iphone-repo');

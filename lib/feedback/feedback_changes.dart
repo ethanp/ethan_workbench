@@ -1,7 +1,8 @@
 import '../commit/file_diff.dart';
 import '../commit/landed_repo.dart';
 
-/// The size of a [FeedbackChanges], served with the feedback itself.
+/// The size of a [FeedbackChanges], served with the feedback itself. While a
+/// session is at work it covers what has not landed, uncommitted edits too.
 class const FeedbackChangeCounts({
   required final int commitCount,
   required final int repoCount,
@@ -14,16 +15,9 @@ class const FeedbackChangeCounts({
     added: json['added'] as int,
     removed: json['removed'] as int,
   );
-
-  String get commitsAndRepos {
-    final String commits = commitCount == 1
-        ? '1 commit'
-        : '$commitCount commits combined';
-    return '$commits, ${repoCount == 1 ? '1 repo' : '$repoCount repos'}';
-  }
 }
 
-/// The combined diff of the code a piece of feedback put on main.
+/// The combined diff of the code of a piece of feedback.
 class const FeedbackChanges(final List<RepoFeedbackChanges> repos) {
   factory fromJson(Map<String, dynamic> json) => FeedbackChanges([
     for (final repo in json['repos'] as List<dynamic>)

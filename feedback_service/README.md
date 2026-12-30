@@ -293,7 +293,7 @@ instructions nor the two review tools.
 
 ## Follow up
 
-### The diff of a resolved item
+### The diff of an item
 
 Shipping notes in the copy each run of commits it puts on a main. `resolve_feedback`
 combines those landed since work on the item began with the ones kept from
@@ -301,6 +301,10 @@ earlier rounds, and sends the diff with the resolution. It is kept as
 `<id>/changes.json` and served at `GET /feedback/<id>/changes`; the list carries
 only its counts. Should making it fail, the item resolves without it and the
 tool says so.
+
+While a session is at work, `progress_hook.mjs` keeps the same file current after
+each change to its copy, with what has not landed included, and sends it to
+`POST /feedback/<id>/changes`. The server ignores it once the item is resolved.
 
 The user can add text and marked-up pictures to an item at any time with
 `PUT /feedback/<id>/follow-ups/<uuid>`. `get_feedback` shows them and marks them

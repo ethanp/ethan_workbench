@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
+import 'feedback_before_after.dart';
 import 'feedback_conversation_panel.dart';
 import 'feedback_deploy_evidence.dart';
 import 'feedback_progress_panel.dart';
@@ -34,6 +35,7 @@ class const FeedbackDetail({
   required final ValueChanged<String> onFeedbackSelected,
   final Iterable<FeedbackDeployEvidence> deployEvidence = const [],
   final ValueChanged<String>? onDeploySelected,
+  final FeedbackBeforeAfter? beforeAfter,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -48,6 +50,15 @@ class const FeedbackDetail({
             label: feedback.status.label,
             tone: feedback.status.tone,
           ),
+          actions: [
+            FeedbackFixButtons(
+              feedback: feedback,
+              service: service,
+              beforeAfter: beforeAfter,
+              sourceRepos: sourceRepos,
+              listProjects: listProjects,
+            ),
+          ],
         ),
         ELayout.vSpace.md,
         if (deployEvidence.isNotEmpty) ...[
@@ -83,13 +94,7 @@ class const FeedbackDetail({
         ],
         if (feedback.status == FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,
-          FeedbackResultPanel(
-            key: ValueKey((feedback.id, feedback.resolvedAt)),
-            feedback: feedback,
-            service: service,
-            sourceRepos: sourceRepos,
-            listProjects: listProjects,
-          ),
+          FeedbackResultPanel(feedback: feedback),
         ],
         FeedbackSessionRecord(
           key: ValueKey(('record', feedback.id)),

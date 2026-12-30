@@ -220,6 +220,21 @@ async function reportProgress() {
   }
 }
 
+/**
+ * Sends the diff of the copy for each item that has not had it as it now is, so
+ * the app can say how big it is while the session is still at work.
+ */
+async function sendChangesSoFar(items, { fingerprint }) {
+  if (!fingerprint) return;
+  const copies = new FeedbackCopies(process.env.FEEDBACK_CODE_ROOT);
+  await Promise.all(items.map(async ({ id, startedAt, changes }) => {
+    if (!startedAt || await copies.sentFingerprint(id) === fingerprint) return;
+    const earlier = changes ? (await (await request('GET', `/feedback/${id}/changes`)).json()).commits : [];
+    await report(id, 'changes', { changesSoFar: await copies.changesSoFar(id, { since: startedAt, earlier }) });
+    await copies.keepSentFingerprint(id, fingerprint);
+  }));
+}
+
 /** After a tool call: what it changed and what it proved. */
 async function reportOutcome() {
   const { tool_name: tool, tool_input: input, tool_response: response } = event;
@@ -231,11 +246,13 @@ async function reportOutcome() {
   const evidence = evidenceOf(tool, input, hasFailed ? event.error : response,
     { hasFailed, hasUnlanded: changes.files?.length > 0 });
   // Items that share a session share its copy, and so what is proven about it.
-  await Promise.all((await itsFeedback()).filter(isWorkingOn).map(({ id }) => report(id, 'progress', {
+  const items = (await itsFeedback()).filter(isWorkingOn);
+  await Promise.all(items.map(({ id }) => report(id, 'progress', {
     step: stepOf(tool, input).slice(0, maxStepLength),
     ...changes,
     ...evidence,
   })));
+  await sendChangesSoFar(items, changes);
 }
 
 // What is reported is only for show: an unreachable service must not disturb the
