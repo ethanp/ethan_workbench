@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_checklist.dart';
@@ -80,6 +81,9 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
     }
   }
 
+  static const _listWidth = 340.0;
+  static const _twoPaneMinWidth = 720.0;
+
   @override
   Widget build(BuildContext context) {
     final plans = _plans;
@@ -96,32 +100,51 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
     final plan = plans.where((plan) => plan.id == _planId).firstOrNull;
     return Column(
       children: [
-        if (_offline)
-          ListTile(
-            title: const Text('Mac unavailable'),
-            subtitle: Text('Last updated ${_lastRead?.toLocal()}'),
-            trailing: TextButton(
-              onPressed: _refresh,
-              child: const Text('Retry'),
-            ),
-          ),
+        if (_offline) _unavailableNotice(),
         Expanded(child: plan == null ? _planList(plans) : _planPage(plan)),
       ],
     );
   }
 
+  Widget _unavailableNotice() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: ELayout.spaceLg),
+    child: Row(
+      children: [
+        Text('Mac unavailable', style: EText.label.medium),
+        ELayout.hSpace.sm,
+        Expanded(
+          child: Text(
+            'Last updated ${TimeOfDay.fromDateTime(_lastRead!).format(context)}',
+            style: EText.caption,
+          ),
+        ),
+        TextButton(onPressed: _refresh, child: const Text('Retry')),
+      ],
+    ),
+  );
+
   Widget _planList(List<ImplementationPlan> plans) {
     if (plans.isEmpty) return const Center(child: Text('No plans recorded'));
-    return ListView(
-      children: [
-        for (final plan in plans)
-          ListTile(
-            title: Text(plan.title),
-            subtitle: Text(plan.objective),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => setState(() => _planId = plan.id),
-          ),
-      ],
+    return EPageScrollView(
+      selectable: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final plan in plans)
+            ECard(
+              margin: const EdgeInsets.only(bottom: ELayout.spaceSm),
+              padding: const EdgeInsets.all(ELayout.spaceMd),
+              onActivated: () => setState(() => _planId = plan.id),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(plan.title, style: EText.cardTitle),
+                  Text(plan.objective, style: EText.caption),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -129,75 +152,24 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
     final assignment = plan.assignments
         .where((assignment) => assignment.id == _assignmentId)
         .firstOrNull;
-    final next = plan.assignments
-        .where(
-          (assignment) =>
-              assignment.state == AssignmentState.pending &&
-              plan.outstandingPrerequisites(assignment).isEmpty,
-        )
-        .firstOrNull;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final wide = constraints.maxWidth >= 720;
-        final assignments = ListView(
-          children: [
-            ListTile(
-              leading: const Icon(Icons.arrow_back),
-              title: const Text('All plans'),
-              onTap: () => setState(() {
-                _planId = null;
-                _assignmentId = null;
-              }),
-            ),
-            ListTile(title: Text(plan.title), subtitle: Text(plan.objective)),
-            ListTile(
-              title: const Text('Plan document'),
-              subtitle: SelectableText(plan.documentPath),
-            ),
-            if (next != null)
-              ListTile(
-                title: const Text('Next ready assignment'),
-                subtitle: Text(next.title),
-                onTap: () => _select(next),
-              ),
-            for (final track
-                in plan.assignments.map((item) => item.track).toSet()) ...[
-              ListTile(
-                title: Text(
-                  track,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              for (final item in plan.assignments.where(
-                (item) => item.track == track,
-              ))
-                ListTile(
-                  selected: item.id == _assignmentId,
-                  title: Text('${item.id}. ${item.title}'),
-                  subtitle: Text(
-                    [
-                      _status(plan, item),
-                      ?item.owner,
-                      if (item.needsOwner) 'Needs you',
-                    ].join(' · '),
-                  ),
-                  onTap: () => _select(item),
-                ),
-            ],
-          ],
-        );
-        if (!wide) {
+        if (constraints.maxWidth < _twoPaneMinWidth) {
           return assignment == null
-              ? assignments
+              ? _assignmentList(plan)
               : _detail(plan, assignment, showBack: true);
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(width: 330, child: assignments),
+            SizedBox(width: _listWidth, child: _assignmentList(plan)),
             const VerticalDivider(width: 1),
             Expanded(
               child: assignment == null
-                  ? const Center(child: Text('Select an assignment'))
+                  ? Padding(
+                      padding: ELayout.pagePadding,
+                      child: Text('Select an assignment', style: EText.caption),
+                    )
                   : _detail(plan, assignment, showBack: false),
             ),
           ],
@@ -205,6 +177,109 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       },
     );
   }
+
+  Widget _assignmentList(ImplementationPlan plan) {
+    final next = plan.assignments
+        .where(
+          (assignment) =>
+              assignment.state == AssignmentState.pending &&
+              plan.outstandingPrerequisites(assignment).isEmpty,
+        )
+        .firstOrNull;
+    return EPageScrollView(
+      selectable: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _back('All plans', () {
+            setState(() {
+              _planId = null;
+              _assignmentId = null;
+            });
+          }),
+          Text(plan.title, style: EText.sectionTitle),
+          Text(plan.objective, style: EText.caption),
+          SelectableText(plan.documentPath, style: EText.caption),
+          for (final track
+              in plan.assignments.map((item) => item.track).toSet()) ...[
+            ELayout.vSpace.md,
+            Text(track, style: EText.frameTitle),
+            for (final item in plan.assignments.where(
+              (item) => item.track == track,
+            ))
+              _assignmentRow(plan, item, isNext: item == next),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _back(String label, VoidCallback onActivated) => Align(
+    alignment: Alignment.centerLeft,
+    child: EIconLabelButton(
+      icon: Icons.arrow_back,
+      label: label,
+      onPressed: onActivated,
+    ),
+  );
+
+  Widget _assignmentRow(
+    ImplementationPlan plan,
+    ImplementationAssignment item, {
+    required bool isNext,
+  }) {
+    final caption = [
+      ?item.owner,
+      if (isNext) 'Next',
+      if (item.needsOwner) 'Needs you',
+    ].join(' · ');
+    return Material(
+      color: item.id == _assignmentId
+          ? EColors.accentSoft
+          : Colors.transparent,
+      borderRadius: ELayout.borderRadiusSm,
+      child: InkWell(
+        borderRadius: ELayout.borderRadiusSm,
+        onTap: () => _select(item),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ELayout.spaceSm,
+            vertical: ELayout.spaceXs,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${item.id}. ${item.title}', style: EText.body.medium),
+                    if (caption.isNotEmpty)
+                      Text(caption, style: EText.caption),
+                  ],
+                ),
+              ),
+              ELayout.hSpace.sm,
+              _statusChip(plan, item),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statusChip(
+    ImplementationPlan plan,
+    ImplementationAssignment assignment,
+  ) => EStatusChip(
+    label: _status(plan, assignment),
+    tone: switch (assignment.state) {
+      AssignmentState.pending => EStatusTone.muted,
+      AssignmentState.inProgress => EStatusTone.accent,
+      AssignmentState.blocked => EStatusTone.warning,
+      AssignmentState.handoffSubmitted => EStatusTone.pending,
+      AssignmentState.accepted => EStatusTone.success,
+    },
+  );
 
   void _select(ImplementationAssignment item) {
     setState(() => _assignmentId = item.id);
@@ -217,59 +292,87 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
     required bool showBack,
   }) {
     final session = assignment.sessionId;
-    return ListView(
-      children: [
-        if (showBack)
-          ListTile(
-            leading: const Icon(Icons.arrow_back),
-            title: const Text('Assignments'),
-            onTap: () => setState(() => _assignmentId = null),
+    return EPageScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showBack)
+            _back('Assignments', () => setState(() => _assignmentId = null)),
+          Text(
+            '${assignment.id}. ${assignment.title}',
+            style: EText.sectionTitle,
           ),
-        ListTile(
-          title: Text('${assignment.id}. ${assignment.title}'),
-          subtitle: Text(_status(plan, assignment)),
-        ),
-        if (assignment.owner case final owner?)
-          ListTile(
-            title: Text(owner),
-            subtitle: session == null ? null : SelectableText(session),
-            trailing: session != null && widget.hasSession(session)
-                ? TextButton(
-                    onPressed: () => widget.openSession(session),
-                    child: const Text('Session'),
-                  )
-                : null,
-          ),
-        if (assignment.prerequisites.isNotEmpty)
-          _evidence('Prerequisites', assignment.prerequisites.join(', ')),
-        if (assignment.revision case final revision?)
-          _evidence('Checkout revision', revision),
-        if (assignment.note case final note?)
-          _evidence(assignment.needsOwner ? 'Needs you' : 'Note', note),
-        if (assignment.reportedTests case final tests?)
-          _evidence('Reported tests', tests),
-        if (assignment.verifiedTests case final tests?)
-          _evidence('Verified tests', tests),
-        for (final jobId in assignment.deployJobIds) _release(jobId),
-      ],
+          ELayout.vSpace.xs,
+          _statusChip(plan, assignment),
+          if (assignment.owner case final owner?) _evidence('Owner', owner),
+          if (session != null) ...[
+            _evidence('Session', session),
+            if (widget.hasSession(session))
+              TextButton(
+                onPressed: () => widget.openSession(session),
+                child: const Text('Open session'),
+              ),
+          ],
+          if (assignment.prerequisites.isNotEmpty)
+            _evidence('Prerequisites', assignment.prerequisites.join(', ')),
+          if (assignment.revision case final revision?)
+            _evidence('Checkout revision', revision),
+          if (assignment.note case final note?)
+            _evidence(assignment.needsOwner ? 'Needs you' : 'Note', note),
+          if (assignment.reportedTests case final tests?)
+            _evidence('Reported tests', tests),
+          if (assignment.verifiedTests case final tests?)
+            _evidence('Verified tests', tests),
+          for (final jobId in assignment.deployJobIds) _release(jobId),
+        ],
+      ),
     );
   }
 
-  Widget _evidence(String title, String value) =>
-      ListTile(title: Text(title), subtitle: SelectableText(value));
+  Widget _evidence(String title, String value) => Padding(
+    padding: const EdgeInsets.only(top: ELayout.spaceMd),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: EText.caption),
+        Text(value, style: EText.body.medium),
+      ],
+    ),
+  );
 
   Widget _release(String jobId) {
     final job = _jobs[jobId];
     if (job == null) return _evidence('Deploy evidence unavailable', jobId);
-    return ListTile(
-      title: Text('${job.projectName} · ${job.platform.deployTargetLabel}'),
-      subtitle: Text(
-        _offline ? 'Last seen: ${_releaseStatus(job)}' : _releaseStatus(job),
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => JobScreen(trigger: widget.trigger, initialJob: job),
+    return Padding(
+      padding: const EdgeInsets.only(top: ELayout.spaceMd),
+      child: InkWell(
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) =>
+                JobScreen(trigger: widget.trigger, initialJob: job),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${job.projectName} · ${job.platform.deployTargetLabel}',
+                  style: EText.caption,
+                ),
+                Text(
+                  _offline
+                      ? 'Last seen: ${_releaseStatus(job)}'
+                      : _releaseStatus(job),
+                  style: EText.body.medium,
+                ),
+              ],
+            ),
+            ELayout.hSpace.sm,
+            const Icon(Icons.chevron_right, size: 18),
+          ],
         ),
       ),
     );

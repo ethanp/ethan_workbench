@@ -24,7 +24,7 @@ class DeployBatch._({
   static List<DeployBatch> newestFirst(List<DeployRunRecord> runs) {
     final batchedRuns = <List<DeployRunRecord>>[];
     final explicitBatches = <String, List<DeployRunRecord>>{};
-    List<DeployRunRecord>? legacyBatch;
+    List<DeployRunRecord>? batchByTime;
     for (final run in runs) {
       final batchId = run.batchId;
       if (batchId != null) {
@@ -34,27 +34,22 @@ class DeployBatch._({
           return created;
         });
         batch.add(run);
-        legacyBatch = null;
-        continue;
-      }
-      if (run.requestedAt != null) {
-        batchedRuns.add([run]);
-        legacyBatch = null;
+        batchByTime = null;
         continue;
       }
       if (run.outcome == DeployOutcome.ongoing && batchedRuns.isNotEmpty) {
         continue;
       }
-      final nextRun = legacyBatch?.lastOrNull;
+      final nextRun = batchByTime?.lastOrNull;
       final sameBatch =
           nextRun != null &&
           nextRun.startedAt.difference(run.finishedAt ?? run.startedAt) <
               newBatchAfter;
-      if (sameBatch && legacyBatch != null) {
-        legacyBatch.add(run);
+      if (sameBatch && batchByTime != null) {
+        batchByTime.add(run);
       } else {
-        legacyBatch = [run];
-        batchedRuns.add(legacyBatch);
+        batchByTime = [run];
+        batchedRuns.add(batchByTime);
       }
     }
     return batchedRuns.mapL((runs) => DeployBatch._(runs: runs));

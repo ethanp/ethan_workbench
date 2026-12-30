@@ -17,6 +17,8 @@ void main() {
     DeployPlatform platform = DeployPlatform.ios,
     DeployJobStatus status = DeployJobStatus.succeeded,
     Map<String, Duration> stageDurations = const {},
+    String? batchId,
+    DateTime? requestedAt,
   }) => DeployRunRecord(
     runId: '$projectName-${platform.name}-$startMinute',
     projectId: projectName,
@@ -29,6 +31,8 @@ void main() {
         ? null
         : eightPm.add(Duration(minutes: finishMinute)),
     stageDurations: stageDurations,
+    batchId: batchId,
+    requestedAt: requestedAt,
   );
 
   Map<String, Object?> ledgerRow({
@@ -86,6 +90,23 @@ void main() {
       ]);
       expect(batches.single.appNames, ['health']);
       expect(batches.single.outcome, DeployOutcome.succeeded);
+    });
+
+    test('deploys asked for one at a time still batch by when they ran', () {
+      final batches = DeployBatch.newestFirst([
+        run('health', startMinute: 3, finishMinute: 5, requestedAt: eightPm),
+        run('books', startMinute: 0, finishMinute: 2, requestedAt: eightPm),
+      ]);
+      expect(batches, hasLength(1));
+    });
+
+    test('a named batch holds its own runs whatever ran between them', () {
+      final batches = DeployBatch.newestFirst([
+        run('health', startMinute: 6, finishMinute: 8, batchId: 'fleet'),
+        run('finances', startMinute: 3, finishMinute: 5, requestedAt: eightPm),
+        run('books', startMinute: 0, finishMinute: 2, batchId: 'fleet'),
+      ]);
+      expect(batches.map((batch) => batch.runs.length), [2, 1]);
     });
 
     test('no runs, no batches', () {

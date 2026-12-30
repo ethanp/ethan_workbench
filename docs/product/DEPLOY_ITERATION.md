@@ -1,6 +1,6 @@
 # Faster deploy iteration
 
-**Status. Proposed.** Deploy iteration speed is a product outcome. The faster a change reaches a device, the sooner the owner can try it, give feedback and get value from the next change.
+**Status. Built; the two-build pilot has not run.** See [Local implementation and rollout](#local-implementation-and-rollout). Deploy iteration speed is a product outcome. The faster a change reaches a device, the sooner the owner can try it, give feedback and get value from the next change.
 
 ## What should happen
 
@@ -268,8 +268,7 @@ Publish queue and install metrics together. Review comparable workload results b
 The local checkout includes priority and lock-aware dispatch, timeline records,
 shared Feedback install evidence, per-job worker checkpoints, the shared layout
 in Workbench and Finances, and the Plans view. The staged runner and second
-worker are opt-in. The existing daemon continues with its installed code until
-rollout.
+worker are opt-in.
 
 ### Rollout order
 

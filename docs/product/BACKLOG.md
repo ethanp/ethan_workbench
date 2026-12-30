@@ -20,7 +20,10 @@ Nothing on this page describes finished behavior.
 
 ## Requested
 
-- [Faster deploy iteration](DEPLOY_ITERATION.md) addresses fleet deploys that can block an individual app for over 16 minutes and Feedback rows that stay **In progress** when one install carries several agents’ changes. Open the plan for the measured baseline, queue and Feedback changes, and the rollout for parallel builds and fewer rebuilds.
+- [Faster deploy iteration](DEPLOY_ITERATION.md): the queue order, the install status in Feedback and the Plans view are built. Still open:
+  - The staged install and two-build settings have only run against fake builds. Neither is on, and no timing target is verified.
+  - Feedback does not show **Queued** or **Building**.
+  - A build is not reused across jobs.
 
 ## Discrepancies and risks
 

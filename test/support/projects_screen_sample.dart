@@ -453,7 +453,19 @@ DeployTrigger sampleDeployTrigger(
             throw UnimplementedError(),
     fetchJob: (jobId) async {
       if (activeJob?.jobId == jobId) return activeJob!;
-      throw UnimplementedError();
+      final run = deployHistory.firstWhere((run) => run.runId == jobId);
+      return DeployJob(
+        jobId: run.runId,
+        projectId: run.projectId,
+        projectName: run.projectName,
+        platform: run.platform,
+        force: run.force,
+        status: run.status,
+        log: '',
+        createdAt: run.startedAt,
+        startedAt: run.startedAt,
+        finishedAt: run.finishedAt,
+      );
     },
     fetchActiveJob: () async => activeJob,
     listDeployHistory: ({startedBefore}) async {

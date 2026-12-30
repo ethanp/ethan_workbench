@@ -144,8 +144,9 @@ class DeployScriptRunner({final bool? stageBuilds}) {
 run_deploy() {
   if [ -n "$RETRY_ARTIFACT_DIR" ]; then
     printf 'DEPLOY_RETRY_ARTIFACT:%s\n' "$RETRY_ARTIFACT_ID"
-    "$DEPLOY_RUBY" "$1" "$2" --install-artifact "$RETRY_ARTIFACT_DIR"
-    return $?
+    "$DEPLOY_RUBY" "$1" "$2" --install-artifact "$RETRY_ARTIFACT_DIR" || return $?
+    rm -rf "$RETRY_ARTIFACT_DIR"
+    return 0
   fi
   if [ -z "$ARTIFACT_DIR" ]; then
     "$DEPLOY_RUBY" "$@"
@@ -155,7 +156,9 @@ run_deploy() {
   if [ ! -d "$ARTIFACT_DIR" ]; then
     return 0
   fi
-  "$DEPLOY_RUBY" "$1" "$2" --install-artifact "$ARTIFACT_DIR"
+  # Kept only when the install fails, for Install again.
+  "$DEPLOY_RUBY" "$1" "$2" --install-artifact "$ARTIFACT_DIR" || return $?
+  rm -rf "$ARTIFACT_DIR"
 }
 """;
     const finish = r'printf %s "$ec" > "$EXIT_FILE"; exit "$ec"';

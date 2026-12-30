@@ -29,6 +29,8 @@ In the second picture the Mac did not answer: the rows are the last ones known a
 
 **Slow checks**, at the top, swaps the list for what makes agents' checks slow. It leads with how long the costliest whole test suite takes and how loaded the Mac is, then one row each, costliest first, with **Fix this**. A row already sent says **Claude is on it** until that feedback is resolved. [What it lists](RULES.md#what-slow-checks-lists)
 
+**Plans**, at the top, swaps the list for recorded plans. A plan lists its assignments by track, each with its state, and marks the **Next** one ready. A wide window shows the chosen assignment beside the list. When the Mac cannot be reached, the last state stays with its time.
+
 What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac, under the app it is changing, on one time axis that ends now.
 
 An app's heading says whether what is in its source is installed. Apps with a session that needs you come first. Within an app:

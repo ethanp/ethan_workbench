@@ -88,6 +88,10 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
 - Missing: tests run without the timing script are not counted, nor are Node tests.
 
+### A plan is spread over several sessions
+
+**Agents**, then **Plans**, shows each assignment of a recorded plan: who has it, what it waits for, the tests reported and verified, and what each linked deploy installed. A coordinating session records this with `workbench plans`. Nothing is taken from a session's silence. [Following a plan](WORKFLOWS.md#follow-a-plan)
+
 ### What holds in all of them
 
 Every part of Workbench that shows agent work keeps to this:

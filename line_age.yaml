@@ -21,6 +21,8 @@ user_code:
     - lib/build
   Slow checks:
     - lib/checks
+  Implementation plans:
+    - lib/plans
   Unfinished sessions:
     - lib/agents
     - agent_work

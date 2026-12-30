@@ -65,6 +65,7 @@ void main() {
         '--install-artifact:$artifact',
         '--install-artifact:$artifact',
       ]);
+      expect(Directory(artifact).existsSync(), isFalse);
     },
   );
 }

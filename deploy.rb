@@ -256,7 +256,7 @@ class Deployer
     exclude_file = exclude_path.chomp
     listed = File.exist?(exclude_file) ? File.read(exclude_file) : ""
     patterns = [
-      ".deploy_*_hash", ".deploy_*_inputs.json", ".deploy_*_inputs.json.tmp",
+      ".deploy_*_hash", ".deploy_*_installed_build", ".deploy_*_inputs.json", ".deploy_*_inputs.json.tmp",
       ".deploy_*_attempt.json", ".deploy_*_attempt.json.tmp"
     ]
     missing = patterns - listed.lines(chomp: true)
@@ -288,7 +288,7 @@ class Deployer
     artifact = DeployArtifact.new(@install_artifact, project_path: Dir.pwd, platform: platform_name)
     artifact.validate!
     artifact.with_install_lock(install_destination) do
-      if File.file?(hash_file) && File.mtime(hash_file) >= File.mtime(artifact.source_hash_file)
+      if File.file?(installed_build_file) && File.mtime(installed_build_file) >= File.mtime(artifact.source_hash_file)
         raise "Staged artifact predates the installed build"
       end
       phase 'installing'
@@ -360,7 +360,10 @@ class Deployer
       puts "Not known which source this build was made from, so it is not recorded as deployed"
       return
     end
-    FileUtils.cp source_hash_file, hash_file, preserve: true
+    # The hash file's time is when the app was installed; this copy's time is
+    # when what is installed was built.
+    FileUtils.cp source_hash_file, installed_build_file, preserve: true
+    FileUtils.cp source_hash_file, hash_file
     record_input_proof(input_manifest_file, installed_manifest)
   end
 
@@ -408,6 +411,8 @@ class Deployer
   rescue SystemCallError
     nil
   end
+
+  def installed_build_file = ".deploy_#{platform_name}_installed_build"
 
   def built_input_manifest_file
     File.join("build", ".#{platform_name}_built_inputs.json")

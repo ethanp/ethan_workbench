@@ -7,8 +7,9 @@ Press a DEPLOY cell (on the phone, a cell under **Deploy**). There is no confirm
 | State of that app and platform | Result |
 | --- | --- |
 | Nothing deploying | Starts. The phone opens its log. The Mac stays on the list, where the cell shows progress |
-| Another app deploying | Joins the end of the queue |
+| Another app deploying | Joins the queue ahead of waiting fleet deploys ([order](RULES.md#which-deploy-goes-next)) |
 | Already deploying | Opens the ongoing deploy, on the Mac in the Deploys tab |
+| Already waiting in a fleet deploy | Moves ahead in the queue, as the same job |
 | Already waiting | Refused: a deploy is already queued |
 | Held for unfinished sessions | Starts without waiting for them |
 | Current | Runs the change check, then ends as **No change** without installing |
@@ -18,6 +19,15 @@ The steps are Ensure app has changed, Resolve dependencies, Build app, Install, 
 An iPhone install that fails is tried again after 3 seconds. If that also fails, the app is cleaned, rebuilt and installed again, with one more retry, before the deploy fails. The iPhone is looked for after the build, not before. With none on the home network or a cable, nothing is installed and the job ends as **Not on iPhone**, which is a success. Its screen offers **Install on iPhone**, which installs that build without rebuilding once the phone is home. The same applies when the phone leaves while an install is failing. The job notes that a retry was needed and keeps the first error.
 
 A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running. The open copy keeps its file choosers until you quit it: the bundle it runs from stays in Applications, hidden, and a later install removes it.
+
+## Follow a plan
+
+1. A coordinating session registers a plan: `workbench plans apply <event.json>`.
+2. It records each assignment as started, blocked, submitted, accepted or reopened, and links deploys to accepted work. The event fields are in [the iteration plan](DEPLOY_ITERATION.md#register-this-workflow).
+3. In **Agents**, press **Plans** and open one. An assignment reads **Ready** once everything before it is accepted, and **Waiting for** those until then.
+4. Press an assignment for its evidence, and a deploy in it for the job.
+
+A repeated event changes nothing. An event made against an old revision of the plan is refused.
 
 ## Deploy a changed fleet
 

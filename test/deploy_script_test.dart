@@ -178,7 +178,8 @@ MacosDeployer.new(
     );
     expect(
       File(path.join(app.path, '.git/info/exclude')).readAsStringSync(),
-      '*.orig\n.deploy_*_hash\n.deploy_*_inputs.json\n.deploy_*_inputs.json.tmp\n'
+      '*.orig\n.deploy_*_hash\n.deploy_*_installed_build\n'
+      '.deploy_*_inputs.json\n.deploy_*_inputs.json.tmp\n'
       '.deploy_*_attempt.json\n.deploy_*_attempt.json.tmp\n',
     );
   });

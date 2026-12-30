@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../agents/agent_work.dart';
+import '../deploy/deploy.dart';
+import '../deploy/deploy_job.dart';
+import '../deploy/deploy_platform.dart';
 import '../deploy/deployed_changes.dart';
 import 'workbench_daemon_client.dart';
 
@@ -76,8 +79,10 @@ class DeployCommands({
   Future<void> deploy(List<String> arguments) async {
     final request = DeployRequest.parse(arguments);
     final jobIds = <String>[];
+    // Several asked for at once are one batch, which a single request may pass.
+    final batchId = request.projectIds.length > 1 ? DeployJob.newId() : null;
     for (final projectId in request.projectIds) {
-      final job = await _enqueue(projectId, request);
+      final job = await _enqueue(projectId, request, batchId: batchId);
       _printJob(job);
       jobIds.add(job['jobId'] as String);
     }
@@ -94,8 +99,9 @@ class DeployCommands({
   /// A 409 means the project is already queued; its existing job is returned.
   Future<Map<String, dynamic>> _enqueue(
     String projectId,
-    DeployRequest request,
-  ) async {
+    DeployRequest request, {
+    required String? batchId,
+  }) async {
     final response = await daemonClient.post(
       '/deploy',
       body: {
@@ -104,6 +110,12 @@ class DeployCommands({
         'force': request.force,
         'anyway': request.anyway,
         'currentInputs': true,
+        if (batchId != null)
+          'deploy': Deploy.full(
+            platform: DeployPlatform.fromName(request.platform),
+            force: request.force,
+            batchId: batchId,
+          ).toJson(),
       },
       conflictOk: true,
     );

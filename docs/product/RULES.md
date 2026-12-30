@@ -195,6 +195,19 @@ When a deploy begins, Workbench takes the app's source files that changed since 
 - **Install again** holds what the build it installs held.
 - An app's first known deploy says only who asked for it.
 
+## Which deploy goes next
+
+Targets asked for together (**Deploy N changed**, or several ids on the command line) are one batch.
+
+- A single request goes ahead of waiting batch targets, behind earlier single requests. A batch target that has waited 3 minutes is no longer passed.
+- A deploy you moved in the queue keeps its place.
+- A deploy whose app is being built by something else is passed over until the build is free, and keeps its place.
+- One deploy runs at a time. Two experimental settings of the daemon, off by default, change that: `WORKBENCH_STAGED_DEPLOYS=1` lets an install overlap the next build, and `WORKBENCH_DEPLOY_WORKERS=2` builds two apps at once.
+
+## What Feedback says about an install
+
+Once a feedback session's work has landed, an open item says **Installing**, **Installed** or how the install failed, per device. It is credited only when the build's files match, byte for byte, the files that landed. Anything else says nothing: an older item, a file changed again since, or a build whose files changed while it ran. Queued and building are not shown.
+
 ## When a deploy is held
 
 A deploy a Claude session asks for is held while another session is **unfinished in what it builds**: the app's folder and the shared packages it uses.
