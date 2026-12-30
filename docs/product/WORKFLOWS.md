@@ -178,6 +178,8 @@ A message no session has seen says **Claude has not read this yet**. Without a c
 4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.
 5. A session puts it on the newest code, pushes and deploys it, then resolves the item. If it no longer looks as you saw it, you get it to review again.
 
+To skip the pick and the review, say so in a follow-up, such as **just ship it, don't ask me**. The session builds, checks the screens itself and ships, and the item resolves without waiting for you. It keeps the words that allowed it.
+
 The item shows these steps as Design, Pick, Build, Review and Ship. Press a step to see what you saw at it, at any time, also after the item is resolved:
 
 | Step | Shows |

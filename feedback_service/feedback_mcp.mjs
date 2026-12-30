@@ -360,6 +360,12 @@ runStdioMcpServer({
               'sent with the feedback already shows it. Never capture an app the user forbids capturing.',
           },
           isDropped: { type: 'boolean', description: 'True only when the user said to drop it instead of having it done.' },
+          preApprovalQuote: {
+            type: 'string',
+            description:
+              'For DESIGN FIRST feedback the user told you, in a follow-up, to ship without reviewing: their words ' +
+              'saying so, copied exactly. It then resolves without review_designs or review_build.',
+          },
           afterScreenshotPath: {
             type: 'string',
             description: 'PNG file of the same view once fixed, such as one taken while checking it. Shown beside the before.',
@@ -368,13 +374,14 @@ runStdioMcpServer({
         required: ['id', 'resolution', 'changeSummary'],
         additionalProperties: false,
       },
-      async run({ id, resolution, changeSummary, isDropped, beforeScreenshotPath, afterScreenshotPath }) {
+      async run({ id, resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPath, afterScreenshotPath }) {
         if (!isDropped) await requireLanded(id);
         const path = `/feedback/${encodeURIComponent(id)}/resolve`;
         const body = {
           resolution,
           changeSummary,
           isDropped,
+          preApprovalQuote,
           beforeScreenshotPngBase64: await base64Of(beforeScreenshotPath),
           afterScreenshotPngBase64: await base64Of(afterScreenshotPath),
         };

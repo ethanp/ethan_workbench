@@ -39,6 +39,18 @@ export function withExchange(conversation = [], { question, askedAt, pictures, a
 export const unreadFollowUps = ({ conversation = [] }) =>
   conversation.filter(({ kind, isRead }) => kind === 'followUp' && !isRead);
 
+/**
+ * Whether the user wrote `quote` in a follow-up of the current round: since the
+ * last result, when it has been reopened. Only the user can send a follow-up, so
+ * this is what a session cannot make up to approve its own work.
+ */
+export function isInFollowUpOfThisRound({ conversation = [] }, quote) {
+  if (typeof quote !== 'string' || !quote.trim()) return false;
+  return conversation
+    .slice(conversation.findLastIndex(({ kind }) => kind === 'result') + 1)
+    .some(({ kind, text }) => kind === 'followUp' && text.includes(quote.trim()));
+}
+
 /** A question as listed under /questions, as Claude would say it. */
 export function spokenQuestion({ header, question }) {
   const requestStart = question.indexOf('\n\n');

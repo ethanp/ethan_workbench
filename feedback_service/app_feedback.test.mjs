@@ -1365,3 +1365,27 @@ test('a turn that ends with background work pending does not read as stopped', a
   await progressHook(id, { ...stop, background_tasks: [], session_crons: [] });
   assert.equal(await status(), 'stopped');
 });
+
+test('design-first feedback resolves without reviews only on words the user sent in a follow-up of this round', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
+  await call('POST', `/feedback/${id}/start`);
+  const resolveOn = (preApprovalQuote) =>
+    call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Shipped', preApprovalQuote } });
+  const followUp = async (text) => {
+    await call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, { body: { text, sentAt: new Date().toISOString(), pictures: [] } });
+    const { conversation } = (await listed('?status=all')).find((item) => item.id === id);
+    await call('POST', `/feedback/${id}/read`, { body: { messageIds: conversation.map((message) => message.id) } });
+  };
+
+  await call('POST', `/feedback/${id}/conversation`, { body: { from: 'user', text: 'ship it, no review' } });
+  assert.equal((await resolveOn('ship it, no review')).status, 409);
+  await followUp('just ship, do not ask me');
+  assert.equal((await resolveOn('approved')).status, 409);
+  assert.equal((await resolveOn(' ')).status, 409);
+  assert.equal((await resolveOn('just ship')).status, 200);
+
+  await followUp('the colors are wrong');
+  await call('POST', `/feedback/${id}/start`);
+  assert.equal((await resolveOn('just ship')).status, 409);
+});

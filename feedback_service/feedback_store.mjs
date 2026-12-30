@@ -274,7 +274,7 @@ export class FeedbackStore {
    * PNGs of the fix. Resolving again rewrites the note, its summary and any picture
    * given, and keeps when it was first resolved.
    */
-  async resolve(id, resolution, { changeSummary, before, after } = {}) {
+  async resolve(id, resolution, { changeSummary, preApprovalQuote, before, after } = {}) {
     const found = await this.find(id);
     if (!found) return null;
     if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
@@ -291,7 +291,14 @@ export class FeedbackStore {
       return {
         sessions: sessionsEnded(feedback, 'resolved'),
         // Left out, an earlier summary goes: it may no longer say what was done.
-        result: { ...result, at: result?.at ?? new Date().toISOString(), resolution, changeSummary, ...kept },
+        result: {
+          ...result,
+          at: result?.at ?? new Date().toISOString(),
+          resolution,
+          changeSummary,
+          ...(preApprovalQuote ? { preApprovalQuote } : {}),
+          ...kept,
+        },
       };
     });
   }

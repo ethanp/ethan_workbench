@@ -24,4 +24,8 @@ turn: my answer starts a new session.
 It stays open until the picked design is built and approved, whatever else you
 ship along the way.
 
+The one exception: a follow-up of mine that says to ship without my review. Then
+do not stop for a pick or an approval: build it, check the screens yourself, do
+steps 5 to 7 above, and resolve it with those words as `preApprovalQuote`.
+
 Drawn designs may show Viant or Tagger, since they hold only made-up data.

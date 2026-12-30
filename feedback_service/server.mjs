@@ -30,6 +30,9 @@
 //   POST /feedback/<uuid>/stop         the user wants the session on it stopped
 //   POST /feedback/<uuid>/stopped      the Mac has stopped it
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
+//                                      preApprovalQuote?: the user's own words
+//                                      from a follow-up, which stand in for the
+//                                      reviews of design-first feedback,
 //                                      beforeScreenshotPngBase64?,
 //                                      afterScreenshotPngBase64? } what was done,
 //                                      in full and in one short sentence for
@@ -69,7 +72,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { spokenQuestion, unreadFollowUps } from './conversation.mjs';
+import { isInFollowUpOfThisRound, spokenQuestion, unreadFollowUps } from './conversation.mjs';
 import { designCount, questionOfReview } from './design_first.mjs';
 import { currentRound, designFirstStep, designReviewOf, openReview, openSession, queueOf, served, shipIt } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
@@ -511,18 +514,23 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (kind === 'build' && !designReviewOf(feedback)?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
       await store.askReview(id, kind, review);
     } else if (action === 'POST /resolve') {
-      const { resolution, changeSummary, isDropped, beforeScreenshotPngBase64, afterScreenshotPngBase64 } = await readJson(request);
+      const { resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPngBase64, afterScreenshotPngBase64 } =
+        await readJson(request);
       if (typeof resolution !== 'string' || !resolution.trim()) {
         throw new RequestError(400, 'resolution must say what was done');
       }
       if (changeSummary !== undefined && (typeof changeSummary !== 'string' || !changeSummary.trim() || changeSummary.trim().length > maxChangeSummaryLength)) {
         throw new RequestError(400, `changeSummary must be one sentence of at most ${maxChangeSummaryLength} characters`);
       }
-      if (!isResolved && !isDropped && ![null, 'ship'].includes(designFirstStep(feedback))) {
+      if (preApprovalQuote !== undefined && !isInFollowUpOfThisRound(feedback, preApprovalQuote)) {
+        throw new RequestError(409, 'preApprovalQuote must be words from a follow-up the user sent since it was last resolved');
+      }
+      if (!isResolved && !isDropped && preApprovalQuote === undefined && ![null, 'ship'].includes(designFirstStep(feedback))) {
         throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
       }
       await store.resolve(id, resolution.trim(), {
         changeSummary: changeSummary?.trim(),
+        preApprovalQuote: preApprovalQuote?.trim(),
         before: decodePng(beforeScreenshotPngBase64, 'beforeScreenshotPngBase64'),
         after: decodePng(afterScreenshotPngBase64, 'afterScreenshotPngBase64'),
       });

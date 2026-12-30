@@ -20,7 +20,7 @@
 - **The project list is always alphabetical.** An app keeps its place whatever its state.
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
 - **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.
-- **Design first is a choice for each piece of feedback.** Other feedback still ships without asking.
+- **Design first is a choice for each piece of feedback.** Other feedback still ships without asking. Your own follow-up can waive both reviews; a session cannot, since it has to quote words only you can send.
 - **New feedback joins a session at work when it fits.** Claude reads the item and what each session is doing, and picks one or starts a new one. Nothing waits for more items to arrive. Starting a session costs far more than one more small fix, and two sessions on one screen would change the same lines. The price is that a session that fails leaves all its unfinished items open.
 - **A follow-up reopens a resolved item.** It stays with its history instead of becoming a new item.
 - **Nothing waiting for you holds up other feedback.** An unapproved build used to, because it sat in the working copy. Each feedback session now has its own copy of the code. This is the one exception to working straight on `main`.
