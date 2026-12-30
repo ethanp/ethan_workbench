@@ -237,6 +237,10 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 - The total is the sum of the sessions, not the time between **Sent** and **Resolved**.
 - A step that was not reported done stays unticked, even on a resolved item.
 - A session handed several items reports to the item it was started for, so the others may have less on record.
+- Tokens are those the session's transcripts record, its subagents' included: input read for the first time (written to the cache or not), context reread from the cache, and what Claude wrote. They are not turned into money, and the three do not cost the same.
+- They are counted up to the session's last report, so what it says after resolving is left out.
+- A session on several items counts its tokens on each: all of them on the one it was started for, and on one given to it later, those used from then on. Adding items together counts some twice.
+- A session with no count says **Tokens not counted**, as all from before they were counted do. The heading then says how many sessions its total is from.
 
 ## How code is colored
 

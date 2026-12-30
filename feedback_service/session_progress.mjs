@@ -1,5 +1,5 @@
 // What a session working on feedback has shown so far: its own plan, what it
-// said and did and when, and what is proven about its changes. Built up one
+// said and did and when, the tokens it used, and what is proven about its changes. Built up one
 // report at a time; nothing here guesses how far along the session is.
 
 export const activities = ['reading', 'changing', 'running', 'shipping'];
@@ -28,9 +28,11 @@ const appPath = /^Flutter\/[^/]+\/((lib|ios|assets)\/|pubspec\.yaml$)/;
  * tells the two apart.
  */
 export function progressAfter(progress, report, now) {
-  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, hasDeployedServer, installs } = report;
+  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, hasDeployedServer, installs, tokens } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
 
+  // Each report counts from the start, so the latest replaces the one before.
+  if (tokens) next.tokens = tokens;
   if (note && note !== next.note) {
     next.note = note;
     next.diary = [...next.diary, { at: saidAt, text: note }].slice(-maxDiaryEntries);

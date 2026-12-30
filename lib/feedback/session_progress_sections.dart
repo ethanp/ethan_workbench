@@ -7,7 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'inbox_style.dart';
 import 'session_progress.dart';
 
-/// A session's plan, what it proved and its diary, one above the other.
+/// A session's plan, what it proved, and its diary with what it used, one above
+/// the other.
 class const SessionSections({
   super.key,
   required final FeedbackProgress progress,
@@ -34,10 +35,13 @@ class const SessionSections({
           divider,
         ],
         SessionProofSection(progress: progress, isOver: isOver),
-        if (progress.spans.isNotEmpty || progress.diary.isNotEmpty) ...[
+        if (progress.spans.isNotEmpty ||
+            progress.diary.isNotEmpty ||
+            progress.tokens != null) ...[
           divider,
           SessionDiarySection(
             progress: progress,
+            isOver: isOver,
             until: isOver
                 ? progress.updatedAt
                 : isStopped
@@ -172,13 +176,17 @@ class const SessionProofSection({
   }
 }
 
-/// How the session's time went, and what it said, newest first.
+/// How the session's time went, the tokens it used, and what it said, newest
+/// first.
 class const SessionDiarySection({
   super.key,
   required final FeedbackProgress progress,
 
   /// Where the time ribbon ends: now, or when the session stopped.
   required final DateTime until,
+
+  /// A past session says when its tokens were not counted: they never will be.
+  required final bool isOver,
 }) extends StatefulWidget {
   @override
   State<SessionDiarySection> createState() => _SessionDiarySectionState();
@@ -199,6 +207,13 @@ class _SessionDiarySectionState() extends State<SessionDiarySection> {
       children: [
         Text('DIARY', style: InboxText.sectionLabel),
         if (widget.progress.spans.isNotEmpty) ..._timeRibbon(),
+        if (widget.progress.tokens != null || widget.isOver) ...[
+          ELayout.vSpace.xs,
+          Text(
+            widget.progress.tokens?.caption ?? 'Tokens not counted',
+            style: InboxText.meta,
+          ),
+        ],
         for (final (index, sentence)
             in newestFirst.take(_showsEarlier ? newestFirst.length : 3).indexed)
           _sentenceRow(sentence, isLatest: index == 0),

@@ -65,8 +65,9 @@ You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** wo
 
 A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
 
-- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the diary with time spent reading, changing, running and shipping. [What it holds](RULES.md#the-work-record)
-- Missing: tokens are not counted, so cost can only be judged from time and from what the diary says.
+- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the diary with time spent reading, changing, running and shipping.
+- Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
+- Missing: no price in money, and nothing says which plan step used the tokens.
 
 ### What holds in all of them
 

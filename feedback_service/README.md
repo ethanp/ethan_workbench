@@ -260,6 +260,8 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
   shell script counts), a test run whose output shows the verdict, the landing,
   and a server deploy that succeeded. An app install counts once a deploy's output shows its job succeeded.
 - **Diary**: what it said, each sentence with its time.
+- **Tokens**: counted by `token_usage.mjs` from the session's transcripts and its
+  subagents'. Each report carries the total so far.
 - **Time**: how long went on reading, changing, running and shipping.
 
 All of it stays on the session's record after the session ends.

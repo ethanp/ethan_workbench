@@ -790,7 +790,12 @@ void main() {
   ]) {
     testWidgets('a resolved item keeps its work record above the '
         'conversation ($name)', (tester) async {
-      PastSession past(Duration began, List<String> steps, String said) {
+      PastSession past(
+        Duration began,
+        List<String> steps,
+        String said, {
+        required TokenCounts? tokens,
+      }) {
         final DateTime startedAt = ago(began);
         DateTime after(int minutes) =>
             startedAt.add(Duration(minutes: minutes));
@@ -824,6 +829,7 @@ void main() {
               ),
             ],
             changedFileCount: 3,
+            tokens: tokens,
             landedAt: after(11),
           ),
         );
@@ -836,16 +842,26 @@ void main() {
           received: [resolvedThisWeek],
           workRecords: {
             resolvedThisWeek.id: [
-              past(const Duration(hours: 8), [
-                'Find where time is cut',
-                'Draw the sheet',
-                'Ask which design',
-              ], 'Three ways to cut are ready for you.'),
-              past(const Duration(hours: 7, minutes: 30), [
-                'Build the sheet',
-                'Test it',
-                'Ship it',
-              ], 'The sheet is built and tested.'),
+              past(
+                const Duration(hours: 8),
+                [
+                  'Find where time is cut',
+                  'Draw the sheet',
+                  'Ask which design',
+                ],
+                'Three ways to cut are ready for you.',
+                tokens: null,
+              ),
+              past(
+                const Duration(hours: 7, minutes: 30),
+                ['Build the sheet', 'Test it', 'Ship it'],
+                'The sheet is built and tested.',
+                tokens: const TokenCounts(
+                  newInput: 90400,
+                  reread: 1108000,
+                  written: 12300,
+                ),
+              ),
             ],
           },
         ),
@@ -860,9 +876,17 @@ void main() {
       await tester.pumpAndSettle();
       await decodePictures(tester);
 
-      expect(find.text('2 sessions · 24 min'), findsOneWidget);
+      expect(
+        find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
+        findsOneWidget,
+      );
       expect(find.text("CLAUDE'S PLAN  ·  2 OF 3 DONE"), findsNWidgets(2));
       expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
+      expect(find.text('Tokens not counted'), findsOneWidget);
+      expect(
+        find.text('1.21M tokens: 1.11M reread, 90.4K new, 12.3K written'),
+        findsOneWidget,
+      );
       // Nothing in a past session still reads as going on.
       expect(find.text('now'), findsNothing);
       expect(find.text('PROVEN SO FAR'), findsNothing);
@@ -880,7 +904,10 @@ void main() {
       await tester.tap(find.text('WORK RECORD'));
       await tester.pumpAndSettle();
       expect(find.text('Three ways to cut are ready for you.'), findsNothing);
-      expect(find.text('2 sessions · 24 min'), findsOneWidget);
+      expect(
+        find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
+        findsOneWidget,
+      );
     });
   }
 

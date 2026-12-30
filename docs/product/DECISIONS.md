@@ -9,6 +9,7 @@
 - **A deploy names the sessions behind what is new in it, not only those with uncommitted work.** Shipping commits first, so uncommitted files alone would leave out the very change that shipped.
 - **How far a session is comes from its own plan and what its commands proved.** No percentage and no estimate, for the reason feedback sessions have none.
 - **Feedback keeps its work record after it is resolved.** The owner asked for this, because feedback sessions are too slow and token-heavy, and improving them starts from seeing what they did.
+- **A session's cost is shown as tokens by kind, not as money.** Prices change and differ by model, so a figure in money would be a guess that goes stale.
 - **A wait is shown only while its session keeps asking.** If its command stops, the wait leaves the list within 45 seconds, so the list never promises a deploy nobody will make.
 - **Waiting for others fails when changes are not recorded.** `workbench agents --wait` stops with an error, because "nobody is working" would be a guess.
 

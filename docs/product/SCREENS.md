@@ -104,7 +104,7 @@ The screenshot is a small tile with a magnifier. Select it to fill the window wi
 
 A resolved item ends with **Result**: what was done and, when the fix shows on screen, tiles from before and after it. Select either to compare them full size.
 
-Between **Result** and the conversation is **Work record**, open when you get there. Its heading says how many sessions it holds and their time, and closes it. Each session shows Claude's plan, what was proven and the diary. An item that is waiting on you or was reopened shows it too.
+Between **Result** and the conversation is **Work record**, open when you get there. Its heading says how many sessions it holds, their time and their tokens, and closes it. Each session shows Claude's plan, what was proven and the diary, with its tokens under the time. An item that is waiting on you or was reopened shows it too.
 
 <img src="../../screenshots/feedback-work-record-iphone.png" alt="The work record of a resolved item on iPhone" width="300">
 

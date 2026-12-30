@@ -1,3 +1,5 @@
+import 'package:intl/intl.dart';
+
 /// What a session spends its time on, in the order the diary's legend lists it.
 enum SessionActivity() {
   reading,
@@ -48,6 +50,37 @@ class const ProvenTestRun({
   }
 }
 
+/// The tokens a session has used, its subagents' included, by what they cost:
+/// context reread from the cache is by far the cheapest, what Claude writes the
+/// dearest.
+class const TokenCounts({
+  /// Input read for the first time, what was put in the cache included.
+  required final int newInput,
+
+  /// Context read again from the cache.
+  required final int reread,
+  required final int written,
+}) {
+  int get total => newInput + reread + written;
+
+  TokenCounts operator +(TokenCounts other) => TokenCounts(
+    newInput: newInput + other.newInput,
+    reread: reread + other.reread,
+    written: written + other.written,
+  );
+
+  /// Such as `1.21M tokens`.
+  String get totalCaption => '${_shortened(total)} tokens';
+
+  /// Such as `1.21M tokens: 1.11M reread, 90.4K new, 12.3K written`.
+  String get caption =>
+      '$totalCaption: ${_shortened(reread)} reread, '
+      '${_shortened(newInput)} new, ${_shortened(written)} written';
+
+  String _shortened(int tokens) =>
+      NumberFormat.compact(locale: 'en_US').format(tokens);
+}
+
 /// A session on feedback that is no longer on screen as at work, with what it
 /// had shown by its last report.
 class const PastSession({
@@ -85,6 +118,9 @@ class const FeedbackProgress({
   final int changedFileCount = 0,
   final DateTime? filesChangedAt,
   final ProvenTestRun? testRun,
+
+  /// Null when nothing has counted them.
+  final TokenCounts? tokens,
   final DateTime? landedAt,
   final DateTime? serverDeployedAt,
 
@@ -118,6 +154,7 @@ class const FeedbackProgress({
           '',
     );
     final tests = json['tests'] as Map<String, dynamic>?;
+    final tokens = json['tokens'] as Map<String, dynamic>?;
     return FeedbackProgress(
       step: json['step'] as String,
       updatedAt: DateTime.parse(json['updatedAt'] as String),
@@ -152,6 +189,13 @@ class const FeedbackProgress({
               at: DateTime.parse(tests['at'] as String),
               count: tests['count'] as int?,
               isSinceLastChange: tests['isSinceLastChange'] as bool,
+            ),
+      tokens: tokens == null
+          ? null
+          : TokenCounts(
+              newInput: tokens['newInput'] as int,
+              reread: tokens['reread'] as int,
+              written: tokens['written'] as int,
             ),
       landedAt: timeOf('landedAt'),
       serverDeployedAt: timeOf('serverDeployedAt'),

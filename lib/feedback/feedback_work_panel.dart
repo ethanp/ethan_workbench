@@ -10,7 +10,7 @@ import 'session_progress.dart';
 import 'session_progress_sections.dart';
 
 /// The work record: what each earlier session on feedback planned, proved and
-/// said, and where its time went. It stays after the feedback is resolved, so
+/// said, where its time went and the tokens it used. It stays after the feedback is resolved, so
 /// that slow or wasteful sessions can be found and the next ones improved.
 class const FeedbackWorkPanel({
   super.key,
@@ -58,10 +58,12 @@ class _FeedbackWorkPanelState() extends State<FeedbackWorkPanel> {
     final int count = widget.feedback.pastSessionCount;
     final String size = [
       count == 1 ? '1 session' : '$count sessions',
-      if (sessions != null)
+      if (sessions != null) ...[
         _spelled(
           sessions.fold(Duration.zero, (sum, session) => sum + session.length),
         ),
+        ?_tokensAcross(sessions),
+      ],
     ].join(' · ');
     return Semantics(
       expanded: _isOpen,
@@ -84,6 +86,20 @@ class _FeedbackWorkPanelState() extends State<FeedbackWorkPanel> {
         ),
       ),
     );
+  }
+
+  /// The tokens of the sessions that counted theirs, saying how many did when
+  /// not all. Null when none did.
+  String? _tokensAcross(List<PastSession> sessions) {
+    final List<TokenCounts> counted = [
+      for (final session in sessions) ?session.progress.tokens,
+    ];
+    if (counted.isEmpty) return null;
+    final String total = counted
+        .reduce((sum, tokens) => sum + tokens)
+        .totalCaption;
+    if (counted.length == sessions.length) return total;
+    return '$total in ${counted.length} of them';
   }
 
   Widget _record(AsyncSnapshot<List<PastSession>> fetch) {

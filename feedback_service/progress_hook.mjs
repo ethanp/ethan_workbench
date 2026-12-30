@@ -22,6 +22,7 @@ import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, out
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
+import { modelCallsOf, tokensOf } from './token_usage.mjs';
 
 const maxStepLength = 120;
 const maxNoteLength = 600;
@@ -182,10 +183,12 @@ async function reportProgress() {
     ? (hasStopped ? 'Stopped without resolving it' : 'Waiting on its background work')
     : stepOf(event.tool_name, event.tool_input);
   const activity = isStop ? undefined : activityOf(event.tool_name, event.tool_input);
-  const all = await itsFeedback();
-  const reported = await Promise.all(all.filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
+  const [all, modelCalls] = await Promise.all([itsFeedback(), modelCallsOf(event.transcript_path)]);
+  const reported = await Promise.all(all.filter(isWorkingOn).map(async ({ id, sessionStartedAt }) => (await report(id, 'progress', {
     step: step.slice(0, maxStepLength),
     ...said,
+    // What it was given while at work counts from then on, as its time does.
+    tokens: tokensOf(modelCalls, id === startedFor ? undefined : Date.parse(sessionStartedAt)),
     ...(activity ? { activity } : {}),
     hasStopped,
   })).json()));

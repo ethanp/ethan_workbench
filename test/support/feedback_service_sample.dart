@@ -252,6 +252,12 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
       'count': testRun.count,
       'isSinceLastChange': testRun.isSinceLastChange,
     },
+  if (progress.tokens case final tokens?)
+    'tokens': {
+      'newInput': tokens.newInput,
+      'reread': tokens.reread,
+      'written': tokens.written,
+    },
   'landedAt': ?_utcOrNull(progress.landedAt),
   'serverDeployedAt': ?_utcOrNull(progress.serverDeployedAt),
   'installs': [

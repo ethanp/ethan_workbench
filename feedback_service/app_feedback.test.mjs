@@ -896,6 +896,35 @@ test('a tool call of a feedback session is reported with its step, note and what
   assert.equal((await progress()).spans.at(-1).activity, 'changing');
 });
 
+test('the tokens of a session count each model call once, its subagents included, and given feedback from then on', async () => {
+  const [startedFor, given] = [randomUUID(), randomUUID()];
+  const session_id = randomUUID();
+  await send(startedFor);
+  await send(given);
+  await call('POST', `/feedback/${startedFor}/start`, { body: { claudeSession: session_id.slice(0, 8) } });
+  const transcript = join(root, `${session_id}.jsonl`);
+  const modelCall = (id, at, written) => `${JSON.stringify({ type: 'assistant', timestamp: at, message: {
+    id,
+    usage: { input_tokens: 2, cache_creation_input_tokens: 100, cache_read_input_tokens: 1000, output_tokens: written },
+    content: [{ type: 'text', text: 'Looking.' }],
+  } })}\n`;
+  // A reply is one entry per part, and the count of what was written grows.
+  await writeFile(transcript, modelCall('one', '2020-01-01T00:00:00Z', 1) + modelCall('one', '2020-01-01T00:00:01Z', 40));
+  await mkdir(join(root, session_id, 'subagents'), { recursive: true });
+  await writeFile(join(root, session_id, 'subagents', 'agent-a.jsonl'), modelCall('two', '2020-01-01T00:00:02Z', 5));
+  await call('POST', `/feedback/${given}/start`, { body: { claudeSession: session_id.slice(0, 8), hasJoined: true } });
+  await call('POST', `/feedback/${given}/plan`, { body: { steps: ['Read it'], done: 0 } });
+  await appendFile(transcript, `${modelCall('three', new Date(Date.now() + 1000).toISOString(), 7)}{"type":"assistant","message":{"usage"`);
+
+  await progressHook(startedFor, { session_id, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {}, transcript_path: transcript });
+  const tokensOn = async (id) => (await (await call('GET', `/feedback/${id}`)).json()).progress.tokens;
+  assert.deepEqual(await tokensOn(startedFor), { newInput: 306, reread: 3000, written: 52 });
+  assert.deepEqual(await tokensOn(given), { newInput: 102, reread: 1000, written: 7 });
+  // A report without a count, as when the transcript cannot be read, keeps the last one.
+  await progressHook(startedFor, { session_id, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: {} });
+  assert.equal((await tokensOn(startedFor)).written, 52);
+});
+
 test('only what a command shows to have succeeded is proven', async () => {
   const id = randomUUID();
   await send(id);
