@@ -6,11 +6,12 @@ import 'line_age_report.dart';
 import 'line_age_legend.dart';
 import 'line_age_month_detail_panel.dart';
 
-/// App-bar trailing slot: empty hint or selected-month summary + file-list popover.
+/// App-bar trailing slot while a month is selected: its summary, which opens the
+/// file-list popover.
 class const LineAgeMonthDetailHeaderAction({
   required final LineAgeReport report,
   required final LineAgeLegend legend,
-  required final LineAgeMonth? month,
+  required final LineAgeMonth month,
   required final String? focusedFile,
   required final String? emphasizedGroup,
   required final ValueChanged<String?> onFocusFile,
@@ -40,42 +41,31 @@ class _LineAgeMonthDetailHeaderActionState()
 
   void _showFileBreakdownWhenMonthSelected() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (widget.month == null) {
-        _fileBreakdownPopover.hide();
-        return;
-      }
-      _fileBreakdownPopover.show();
+      if (mounted) _fileBreakdownPopover.show();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final popover = EPopover(
-      controller: _fileBreakdownPopover,
-      triggerPaintsActive: true,
-      width: LineAgeMonthFileList.width,
-      onDismissed: widget.onDismissed,
-      trigger: (open, toggle) => widget.month == null
-          ? _titleCaption(
-              title: 'File breakdown',
-              caption: 'Pick a bar to show',
-            )
-          : _titleCaption(
-              title: widget.month!.month,
-              caption: _selectedMonthCaption(widget.month!),
-            ),
-      panel: _fileBreakdownPanel(),
-    );
-    if (widget.month == null) return popover;
     return Expanded(
-      child: Align(alignment: Alignment.centerRight, child: popover),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: EPopover(
+          controller: _fileBreakdownPopover,
+          triggerPaintsActive: true,
+          width: LineAgeMonthFileList.width,
+          onDismissed: widget.onDismissed,
+          trigger: (open, toggle) => _titleCaption(
+            title: widget.month.month,
+            caption: _selectedMonthCaption(widget.month),
+          ),
+          panel: _fileBreakdownPanel(),
+        ),
+      ),
     );
   }
 
   Widget _fileBreakdownPanel() {
-    final LineAgeMonth? month = widget.month;
-    if (month == null) return const SizedBox.shrink();
     return Material(
       elevation: 8,
       color: Colors.transparent,
@@ -84,7 +74,7 @@ class _LineAgeMonthDetailHeaderActionState()
       child: LineAgeMonthFileList(
         report: widget.report,
         legend: widget.legend,
-        month: month,
+        month: widget.month,
         focusedFile: widget.focusedFile,
         emphasizedGroup: widget.emphasizedGroup,
         onFocusFile: widget.onFocusFile,

@@ -142,30 +142,13 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
     return _selectedGroup;
   }
 
-  String? get _headerSubtitle {
-    final report = _report;
-    if (report != null) {
-      final extra = widget.analysis.extraCaption(report);
-      final extraPart = extra == null ? '' : '$extra · ';
-      final projectSizeToday = report.projectSizeByMonth.at(
-        clock.now().yearMonthKey,
-      );
-      final projectSizeCaption = projectSizeToday == null
-          ? ''
-          : ' · ${projectSizeToday.asCompactCount} project size';
-      final String? languageShares = report.languageSharesCaption;
-      final languagesPart = languageShares == null ? '' : ' · $languageShares';
-      return '${report.totalLines.asCompactCount} last-touched · '
-          '$extraPart${report.fileCount} files$projectSizeCaption'
-          '$languagesPart';
-    }
-    if (_running) {
-      final progress = _progress;
-      if (progress == null) return 'Measuring last-touched months…';
-      return 'Last-touched ${progress.completedFiles}/'
-          '${progress.totalFiles} files';
-    }
-    return null;
+  /// What the header says until there is a report to summarize.
+  String? get _measuringCaption {
+    if (_report != null || !_running) return null;
+    final progress = _progress;
+    if (progress == null) return 'Measuring last-touched months…';
+    return 'Last-touched ${progress.completedFiles}/'
+        '${progress.totalFiles} files';
   }
 
   @override
@@ -177,14 +160,17 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       appBar: EAppHeader(
         eyebrow: 'LINE AGE',
         title: widget.analysis.title,
-        subtitle: _headerSubtitle,
+        subtitle: _measuringCaption,
         accent: WorkbenchActionAccents.lineAge,
+        // Room for the selected month's two-line caption, held while no month
+        // is selected too, so the charts stay put.
+        extraActionLines: 1,
         actions: [
-          if (report != null && legend != null)
+          if (report != null && legend != null && _selectedMonth != null)
             LineAgeMonthDetailHeaderAction(
               report: report,
               legend: legend,
-              month: _selectedMonth,
+              month: _selectedMonth!,
               focusedFile: _focusedFile,
               emphasizedGroup: _emphasizedGroup(legend),
               onFocusFile: (file) => setState(() {
@@ -242,6 +228,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_running) LineAgeRefreshBar(progress: _progress),
+        _projectSummary(report),
         Expanded(
           child: widget.analysis.comparesRepos
               ? _fleetChartsInScrubbedMonths(report, legend)
@@ -251,6 +238,37 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
                 ),
         ),
       ],
+    );
+  }
+
+  /// A line of its own under the header, as wide as the screen, so every fact
+  /// shows. It wraps between facts, never inside one.
+  Widget _projectSummary(LineAgeReport report) {
+    final String? extra = widget.analysis.extraCaption(report);
+    final projectSizeToday = report.projectSizeByMonth.at(
+      clock.now().yearMonthKey,
+    );
+    final facts = [
+      '${report.totalLines.asCompactCount} last-touched',
+      ?extra,
+      '${report.fileCount} files',
+      if (projectSizeToday != null)
+        '${projectSizeToday.asCompactCount} project size',
+      ...?report.languageSharesCaption?.split(' · '),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        12 + LineAgeHistogramGeometry.leftGutter,
+        ELayout.spaceSm,
+        12,
+        0,
+      ),
+      child: SelectionArea(
+        child: Text(
+          facts.map((fact) => fact.replaceAll(' ', '\u00A0')).join('\u00A0· '),
+          style: EText.label.small.copyWith(color: EColors.textMuted),
+        ),
+      ),
     );
   }
 
