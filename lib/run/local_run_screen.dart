@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,6 +83,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        actions: const [FeedbackButton()],
       ),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),

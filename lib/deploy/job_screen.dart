@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -302,6 +303,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             onPressed: () => unawaited(_refreshJob()),
             icon: const Icon(Icons.refresh_rounded),
           ),
+          const FeedbackButton(),
         ],
       ),
       body: Padding(

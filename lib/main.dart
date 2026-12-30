@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_identity.dart';
+import 'feedback/device_picture_clipboard.dart';
 import 'phone/deploy_http_client.dart';
 import 'phone/mac_unreachable_strip.dart';
 import 'phone/phone_home.dart';
@@ -53,4 +54,5 @@ Widget _workbenchApp(FeedbackService feedbackService, {required Widget home}) =>
       displayName: AppIdentity.displayName,
       feedbackService: feedbackService,
       home: home,
+      clipboard: const DevicePictureClipboard(),
     );

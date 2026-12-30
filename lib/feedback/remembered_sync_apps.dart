@@ -9,7 +9,7 @@ import 'package:path_provider/path_provider.dart';
 const _log = ELogger('RememberedSyncApps');
 
 /// The synced apps and their icons as the Mac last listed them, kept on this
-/// device so that the phone can show them all while the Mac is asleep.
+/// device so that the phone can show those icons while the Mac is asleep.
 class const RememberedSyncApps({
   final Future<Directory> Function() _directory =
       getApplicationSupportDirectory,

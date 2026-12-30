@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +18,7 @@ import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/remembered_sync_apps.dart';
 import 'package:workbench/feedback/screenshot_thumbnail.dart';
 import 'package:workbench/feedback/session_progress.dart';
+import 'package:workbench/projects/project_app_icon_tile.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -1085,83 +1085,6 @@ void main() {
     });
   }
 
-  for (final (name, screen) in [
-    ('iphone', EScreenFixture.ethansIphone),
-    ('mac', EScreenFixture.macWindow(width: 1100, height: 760)),
-  ]) {
-    testWidgets('a feature can be asked for from the tab ($name)', (
-      tester,
-    ) async {
-      await tester.runAsync(ETheme.loadAssetsForWidgetTests);
-      screen.apply(tester);
-      final SampleCheckouts checkouts = (await tester.runAsync(
-        SampleCheckouts.create,
-      ))!;
-      addTearDown(checkouts.delete);
-      final navigatorKey = GlobalKey<NavigatorState>();
-      final FeedbackService service = sampleFeedbackService(received: received);
-      await tester.pumpWidget(
-        EApp(
-          displayName: 'Workbench',
-          theme: ETheme.material3Dark,
-          navigatorKey: navigatorKey,
-          aroundRoutes: (routes) => SendFeedbackAnywhere(
-            appName: 'Workbench',
-            outbox: FeedbackOutbox(
-              service: service,
-              directory: () async => checkouts.flutterRoot,
-            ),
-            navigatorKey: navigatorKey,
-            routes: routes,
-          ),
-          home: FeedbackScreen(
-            service: service,
-            trigger: sampleDeployTrigger(checkouts.projects),
-          ),
-        ),
-      );
-      // The icons are read from disk, off the fake clock.
-      for (var frame = 0; frame < 5; frame++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 40)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      addTearDown(() => tester.pumpWidget(const SizedBox()));
-      expectNothingElseCutOff(tester);
-      await tester.tap(find.text('Design a feature'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await decodePictures(tester);
-      final Finder app = find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('workouts'),
-      );
-      await tester.tap(app, kind: PointerDeviceKind.mouse);
-      await tester.pump();
-      expect(
-        tester
-            .widget<EditableText>(
-              find.descendant(
-                of: find.byType(Dialog),
-                matching: find.byType(EditableText),
-              ),
-            )
-            .focusNode
-            .hasFocus,
-        isTrue,
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(tester.takeException(), isNull);
-      if (autoUpdateGoldenFiles) {
-        await expectLater(
-          find.byType(EApp),
-          matchesGoldenFile('../screenshots/design-request-$name.png'),
-        );
-      }
-    });
-  }
-
   final talkedAbout = ReceivedFeedback(
     id: 'talked-about',
     app: 'workouts',
@@ -1361,42 +1284,35 @@ void main() {
     });
   }
 
-  testWidgets('every app can be asked for with the Mac asleep', (tester) async {
+  testWidgets('app icons stay on the list with the Mac asleep', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
-    // The dialog asks the Runner what is copied: nothing, here.
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('workbench/picture_clipboard'),
-      (call) async => null,
-    );
     final SampleCheckouts checkouts = (await tester.runAsync(
       SampleCheckouts.create,
     ))!;
     addTearDown(checkouts.delete);
     addTearDown(() => tester.pumpWidget(const SizedBox()));
 
-    /// Opens the app afresh, then the form, and reads which apps it offers.
-    Future<List<RequestableApp>> offeredApps({
-      required bool isMacAsleep,
-    }) async {
-      final navigatorKey = GlobalKey<NavigatorState>();
-      final FeedbackService service = sampleFeedbackService(received: const []);
+    /// Opens the app afresh and reads the icons its list shows.
+    Future<List<int>> listedIconSizes({required bool isMacAsleep}) async {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(
         EApp(
           displayName: 'Workbench',
-          navigatorKey: navigatorKey,
-          aroundRoutes: (routes) => SendFeedbackAnywhere(
-            appName: 'Workbench',
-            outbox: FeedbackOutbox(
-              service: service,
-              directory: () async =>
-                  Directory('${checkouts.flutterRoot.path}/feedback_outbox'),
-            ),
-            navigatorKey: navigatorKey,
-            routes: routes,
-          ),
           home: FeedbackScreen(
-            service: service,
+            service: sampleFeedbackService(
+              received: [
+                for (final app in ['books', 'finances', 'health', 'workouts'])
+                  ReceivedFeedback(
+                    id: app,
+                    app: app,
+                    message: 'About $app',
+                    sentAt: ago(const Duration(hours: 1)),
+                    platform: 'iOS 430x932',
+                    status: FeedbackStatus.waiting,
+                    hasScreenshot: false,
+                  ),
+              ],
+            ),
             trigger: sampleDeployTrigger(
               checkouts.projects,
               isMacAsleep: isMacAsleep,
@@ -1413,27 +1329,18 @@ void main() {
         );
         await tester.pump(const Duration(milliseconds: 20));
       }
-      await tester.tap(find.text('Design a feature'));
-      await tester.pump();
-      return tester
-          .widget<FeedbackComposer>(find.byType(FeedbackComposer))
-          .requestableApps!;
+      return [
+        for (final tile in tester.widgetList<ProjectAppIconTile>(
+          find.byType(ProjectAppIconTile),
+        ))
+          ?tile.iconPngBytes?.length,
+      ];
     }
 
-    final List<RequestableApp> beforeAnyAnswer = await offeredApps(
-      isMacAsleep: true,
-    );
-    expect(beforeAnyAnswer.map((app) => app.name), ['workbench']);
-    final List<RequestableApp> listed = await offeredApps(isMacAsleep: false);
-    expect(listed.length, greaterThan(3));
-    final List<RequestableApp> remembered = await offeredApps(
-      isMacAsleep: true,
-    );
-    expect(
-      [for (final app in remembered) (app.name, app.iconPng?.length)],
-      [for (final app in listed) (app.name, app.iconPng?.length)],
-    );
-    expect(remembered.any((app) => app.iconPng != null), isTrue);
+    expect(await listedIconSizes(isMacAsleep: true), isEmpty);
+    final List<int> listed = await listedIconSizes(isMacAsleep: false);
+    expect(listed, isNotEmpty);
+    expect(await listedIconSizes(isMacAsleep: true), listed);
   });
 
   testWidgets('the question holding up the most work comes first', (

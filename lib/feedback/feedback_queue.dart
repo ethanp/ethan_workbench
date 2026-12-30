@@ -26,7 +26,6 @@ class FeedbackQueue({
   )..sort((a, b) => b.resolvedAt!.compareTo(a.resolvedAt!));
 
   /// Every app that sent some.
-  Set<String> get apps => {for (final feedback in _received) feedback.app};
 
   bool get isEmpty => _received.isEmpty;
 

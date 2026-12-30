@@ -136,9 +136,9 @@ Then come the finished screens, beside the design you picked. Nothing ships unti
 
 The item keeps its steps. Here the build is running, **Stop the build** ends it, and **Pick** is open: the designs numbered, the chosen one marked, and the answer.
 
-<img src="../../screenshots/design-request-iphone.png" alt="Asking for a feature on iPhone" width="300"> <img src="../../screenshots/design-steps-iphone.png" alt="The steps of design-first work on iPhone" width="300">
+<img src="../../screenshots/design-steps-iphone.png" alt="The steps of design-first work on iPhone" width="300">
 
-**Design a feature** asks for one in any synced app. The item then shows its own five steps.
+**Design first**, in the feedback form, asks for designs before anything is built. The item then shows its own five steps.
 
 <img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
 

@@ -9,7 +9,6 @@ import 'package:material_ui/material_ui.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_trigger.dart';
 import '../projects/workbench_project.dart';
-import 'device_picture_clipboard.dart';
 import 'feedback_detail.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
@@ -209,18 +208,6 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     ];
   }
 
-  List<RequestableApp> get _requestableApps {
-    final List<String> names = <String>{
-      AppIdentity.displayName.toLowerCase(),
-      ..._iconsByApp.keys,
-      ...?_queue?.apps,
-    }.toList()..sort();
-    return [
-      for (final name in names)
-        RequestableApp(name: name, iconPng: _iconsByApp[name]),
-    ];
-  }
-
   Future<void> _showEntryScreen(Widget detail) =>
       Navigator.of(context)
           .push(MaterialPageRoute<void>(builder: (_) => _entryScreen(detail)));
@@ -262,21 +249,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       contentMaxWidth: ESplitPanes.showsBothPanes(context)
           ? double.infinity
           : ELayout.feedContentMaxWidth,
-      appBar: EAppHeader(
+      appBar: const EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: 'Feedback',
-        actions: [
-          if (SendFeedbackAnywhere.designRequesterOf(context)
-              case final requestDesigns?)
-            TextButton(
-              style: inboxButtonStyle(),
-              onPressed: () => requestDesigns(
-                _requestableApps,
-                clipboard: const DevicePictureClipboard(),
-              ),
-              child: const Text('Design a feature'),
-            ),
-        ],
       ),
       body: _body(),
     );
