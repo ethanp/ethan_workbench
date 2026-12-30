@@ -57,7 +57,7 @@ export class FeedbackStore {
 
   async find(id) {
     const json = await readOrNull(join(this.root, id, 'feedback.json'));
-    return json && withResolvedPlansTicked(withReviewsListed(JSON.parse(json)));
+    return json && withFinishedPlansTicked(withReviewsListed(JSON.parse(json)));
   }
 
   screenshotOf(id) {
@@ -393,7 +393,7 @@ export class FeedbackStore {
         },
       });
       // Ticked here too, so that a question reopening the session finds them ticked.
-      return { ...withResolvedPlansTicked({ ...feedback, ...resolved }), ...(changes ? { changes: countsOf(changes) } : {}) };
+      return { ...withFinishedPlansTicked({ ...feedback, ...resolved }), ...(changes ? { changes: countsOf(changes) } : {}) };
     });
   }
 
@@ -473,14 +473,14 @@ const reviewAnswered = (feedback, answer, answeredAt) => {
 };
 
 /**
- * A session that resolved feedback has nothing left to do, whatever it last
- * reported of its plan. So the steps left are done when it ended, and no session
- * has to spend a report saying so.
+ * A session that resolved feedback, or handed it to the user for a review, has
+ * finished its part, whatever it last reported of its plan. So the steps left
+ * are done when it ended, and no session has to spend a report saying so.
  */
-function withResolvedPlansTicked(feedback) {
+function withFinishedPlansTicked(feedback) {
   const ticked = (session) => {
     const { end, endedAt, isDropped, progress } = session;
-    if (end !== 'resolved' || isDropped || !progress?.plan?.some(({ doneAt }) => !doneAt)) return session;
+    if ((end !== 'resolved' && end !== 'handedOver') || isDropped || !progress?.plan?.some(({ doneAt }) => !doneAt)) return session;
     const plan = progress.plan.map((step) => ({ ...step, doneAt: step.doneAt ?? endedAt }));
     return { ...session, progress: { ...progress, plan } };
   };
