@@ -289,14 +289,25 @@ export class ReleaseTrain {
    */
   async #failureOf(train) {
     const riders = train.stacked.map(({ rider }) => rider);
-    let { checks } = await affectedBy(train.folder, changedFiles(train.stacked));
-    for (let check; (check = await firstFailing(checks, (next) => this.#passes(next, train.folder)));) {
+    const { checks } = await affectedBy(train.folder, changedFiles(train.stacked));
+    const passed = new Set();
+    const passesOnStack = async (check) => {
+      const isPassing = await this.#passes(check, train.folder);
+      if (isPassing) passed.add(check);
+      return isPassing;
+    };
+    let mains = await this.#mains();
+    for (let check; (check = await firstFailing(checks.filter((check) => !passed.has(check)), passesOnStack));) {
       const { rider, isPassing } = await this.#addOneByOne(check, riders);
       if (rider) return { check, rider };
       if (!isPassing) return { check, isOnMain: true };
       // It passed this time with every rider on. Picked anew, under new commit ids.
       train.stacked = (await this.#stack(riders)).stacked;
-      checks = checks.filter((other) => other !== check);
+      // What passed holds for the same commits on the same main, and only for those.
+      const stackedOn = await this.#mains();
+      if (stackedOn !== mains || train.stacked.length !== riders.length) passed.clear();
+      mains = stackedOn;
+      passed.add(check);
     }
     return null;
   }

@@ -167,6 +167,21 @@ test('a check that passes when tried again records the commits that landed', asy
   assert.equal(commits.at(-1).head, git('Flutter/app', 'rev-parse', 'HEAD'));
 });
 
+test('what already passed is not checked again after a check fails only once', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  let hasFailed = false;
+  const flaky = train();
+  const runCheck = flaky.runCheck;
+  flaky.runCheck = async (check, folder) => {
+    const passes = await runCheck(check, folder);
+    if (check.kind !== 'test' || hasFailed) return passes;
+    hasFailed = true;
+    return false;
+  };
+  assert.equal((await flaky.ship(first)).isShipped, true);
+  assert.equal(checked.filter((kind) => kind === 'analyze').length, 1);
+});
+
 test('what a check writes does not ship, or hold the train', async () => {
   await commitInCopy(first, 'a.txt', 'first\n');
   const staging = '.feedback_copies/copy_00000000/Flutter/app';

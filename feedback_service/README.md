@@ -228,7 +228,9 @@ Whichever waiting session holds the train's lock ships everything queued
    platform. Nothing lands while a check
    fails. The first item that breaks one goes back and the rest are checked
    again. When main fails it without them, the first item's session is told to
-   fix main and the others wait in the queue, for up to an hour.
+   fix main and the others wait in the queue, for up to an hour. A check that
+   fails only once does not make the others run again: what passed stays passed
+   while the same commits are stacked on the same main.
 3. It lands and is pushed. If main moved meanwhile, it is stacked and checked
    again.
    Documents and screenshots the app does not bundle, and folders of node
