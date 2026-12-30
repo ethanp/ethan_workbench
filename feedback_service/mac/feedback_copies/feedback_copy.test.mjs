@@ -107,6 +107,16 @@ test('work lands on main in every repo it touched, beside edits under way there'
   assert.deepEqual(await copies.land(id), []);
 });
 
+test('landing deletes the build output of every package in the copy', async () => {
+  await mkdir(join(root, 'Flutter/nested/apps/one'), { recursive: true });
+  await repo('Flutter/nested', { 'pubspec.yaml': 'name: nested\n', 'apps/one/pubspec.yaml': 'name: one\n', '.gitignore': 'build/\n' });
+  const folder = await copies.make(id);
+  const builds = ['Flutter/nested/build', 'Flutter/nested/apps/one/build'].map((path) => join(folder, path));
+  for (const build of builds) await mkdir(build);
+  await copies.land(id);
+  assert.deepEqual(builds.map((build) => existsSync(build)), [false, false]);
+});
+
 test('landing records exact bytes and a later deletion clears stale evidence', async () => {
   const copy = '.feedback_copies/0a1b2c3d/Flutter/app';
   await copies.make(id);

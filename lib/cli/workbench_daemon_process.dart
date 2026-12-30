@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_cache_persistence.dart';
+import '../run/simulator_runtime_cleanup.dart';
 import '../server/deploy_server.dart';
 import '../server/listening_tcp_port.dart';
 import '../server/server_endpoint.dart';
@@ -68,6 +69,7 @@ class WorkbenchDaemonProcess() {
       rethrow;
     }
 
+    const SimulatorRuntimeCleanup().runDaily();
     _log.log('Listening on $loopbackServerBaseUrl');
     stdout.writeln('Workbench daemon listening on $loopbackServerBaseUrl');
 

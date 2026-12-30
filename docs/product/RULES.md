@@ -280,3 +280,13 @@ Diffs use the colors of the owner's IntelliJ scheme, on its near-black backgroun
 A file's name picks its language. A file in none stays one color.
 
 Code is read line by line, not compiled, so a name declared outside the lines shown is guessed from the words around it. Interfaces and abstract classes are looked up across the repo's Dart files; ones from another repo or a package read as classes. Finer distinctions are Dart's only.
+
+## Unused simulator runtimes
+
+Xcode keeps old simulator runtimes after an update, at several GB each. The daemon deletes every runtime except:
+
+- the one **meSim** is on,
+- any with a booted device,
+- the newest watchOS.
+
+While there is no meSim, every iOS runtime is kept. A runtime you download for anything else is gone within a day; Xcode can download it again. Each deletion is written to the daemon's log.

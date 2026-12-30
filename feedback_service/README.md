@@ -193,7 +193,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
-| `feedback-copy.sh` | Makes, lands, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way |
+| `feedback-copy.sh` | Makes, lands, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Landing deletes the copy's build output |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
 | `feedback-session-settings.json` | The sessions' own permissions, and what they go without to use fewer tokens |
 

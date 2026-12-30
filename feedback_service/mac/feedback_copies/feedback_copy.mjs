@@ -11,7 +11,8 @@
 //   feedback_copy.mjs make <id>            prints the folder of its copy; keeps one there is
 //   feedback_copy.mjs join <id> <other id> has it work in the copy that the other has
 //   feedback_copy.mjs check <id>           fails when the copy holds work that has not landed
-//   feedback_copy.mjs land <id>            brings its commits to each repo's main, and pushes them
+//   feedback_copy.mjs land <id>            brings its commits to each repo's main, pushes them, and
+//                                           deletes the copy's build output
 //   feedback_copy.mjs prune <id to keep>...   removes every other copy
 //   feedback_copy.mjs changes <id> <since> [<earlier commits, as JSON>]
 //                                           prints the combined diff of what was landed
@@ -344,7 +345,21 @@ export class FeedbackCopies {
     if (allInputsKnown && Object.keys(landedInputs).length > 0) {
       await writeFile(landedInputsPath, JSON.stringify(landedInputs));
     }
+    await this.#deleteBuildOutput(this.folderOf(id));
     return unlanded.map(({ path }) => path);
+  }
+
+  /**
+   * Each package's `build/`: hundreds of MB a copy that the next build makes
+   * again. The rest of a copy is mostly clones of the checkout, which take no space.
+   */
+  async #deleteBuildOutput(folder) {
+    for (const path of await this.repos()) {
+      const copy = join(folder, path);
+      if (!existsSync(join(copy, '.git'))) continue;
+      const pubspecs = (await gitIn(copy)('ls-files', '-z', '--', ':(glob)**/pubspec.yaml')).split('\0').filter(Boolean);
+      for (const pubspec of pubspecs) await rm(join(copy, dirname(pubspec), 'build'), { recursive: true, force: true });
+    }
   }
 
   async #landedCommits(folder) {

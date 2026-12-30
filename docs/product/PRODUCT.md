@@ -122,6 +122,10 @@ You changed a shared package and several apps now differ from what is installed.
 5. One reads **Install failed**, with the install's own error. Press **Install again**, which skips the build ([recover a failed deploy](WORKFLOWS.md#recover-a-failed-deploy)). An iPhone that is away from home is not a failure: it reads **Away**.
 6. The retry counts in the same batch if it starts within 10 minutes of the last deploy finishing. The verdict then drops to one failure.
 
+## Housekeeping on the Mac
+
+Once a day, and when it starts, the daemon deletes the Xcode simulator runtimes nothing runs on. [Which ones it keeps](RULES.md#unused-simulator-runtimes)
+
 ## Find a decision
 
 - What can it do, and where? [Features](FEATURES.md)
