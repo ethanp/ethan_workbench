@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import 'git_commit_notice.dart';
 import 'git_user_facing_output.dart';
 import 'repo_working_tree.dart';
+import '../code/dart_contract_types.dart';
 import 'uncommitted_change_counts.dart';
 import 'uncommitted_file_diff.dart';
 
@@ -97,6 +98,22 @@ class GitWorkingTree.at(final String gitRoot) {
     files.sort((left, right) => left.path.compareTo(right.path));
     return files;
   }
+
+  /// Read from the working tree, untracked files included.
+  Future<DartContractTypes> get dartContractTypes async =>
+      DartContractTypes.fromDeclarations(
+        const LineSplitter().convert(
+          await _stdoutAllowFail([
+            'grep',
+            '--untracked',
+            '-h',
+            '-E',
+            DartContractTypes.declarationPattern,
+            '--',
+            '*.dart',
+          ]),
+        ),
+      );
 
   /// Newest first; empty before the repo's first commit.
   Future<List<String>> recentCommitSubjects() async => const LineSplitter()

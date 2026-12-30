@@ -88,6 +88,7 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
       diff: widget.folderDiff,
       files: changes.files,
       expansion: _diffFileExpansion,
+      contractTypes: changes.contractTypes,
     );
   }
 }

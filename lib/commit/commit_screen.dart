@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
+import '../code/dart_contract_types.dart';
 import 'commit_composer.dart';
 import 'commit_diff_pane.dart';
 import 'diff_file_expansion.dart';
@@ -187,6 +188,8 @@ class _CommitScreenState() extends State<CommitScreen> {
                 diff: widget.workingTree,
                 files: _files,
                 expansion: _diffFileExpansion,
+                contractTypes:
+                    _changes?.contractTypes ?? const DartContractTypes(),
               ),
             ),
             ConstrainedBox(

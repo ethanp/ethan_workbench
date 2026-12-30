@@ -90,6 +90,7 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
         file: file,
         fileCount: changes.files.length,
         expansion: draft.fileExpansion,
+        contractTypes: changes.contractTypes,
       ),
     ],
   ];

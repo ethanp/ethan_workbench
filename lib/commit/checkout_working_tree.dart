@@ -23,6 +23,7 @@ class CheckoutFolderDiff({
     counts: await _gitWorkingTree.changeCounts(withinFolder: _withinFolder),
     hasPushRemote: await _gitWorkingTree.hasPushRemote,
     fingerprint: null,
+    contractTypes: await _gitWorkingTree.dartContractTypes,
   );
 
   @override
@@ -52,6 +53,7 @@ class CheckoutWorkingTree({
       counts: await _gitWorkingTree.changeCounts(),
       hasPushRemote: await _gitWorkingTree.hasPushRemote,
       fingerprint: fingerprint,
+      contractTypes: await _gitWorkingTree.dartContractTypes,
     );
   }
 

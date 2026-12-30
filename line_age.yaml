@@ -28,6 +28,7 @@ user_code:
     - lib/line_age
   Commits:
     - lib/commit
+    - lib/code
   Backups:
     - lib/backups
   Feedback:

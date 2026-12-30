@@ -227,3 +227,11 @@ Nothing here is a guess. What a session has not shown is left out.
 - Output that was cut short proves nothing, so a run can be missing here.
 - A subagent's tests and commits count as its session's. Its plan does not.
 - Kept on the Mac for 14 days after the session's last note: the plan and these facts, never a command, its output or a file's contents.
+
+## How code is colored
+
+Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.
+
+A file's name picks its language. A file in none stays one color.
+
+Code is read line by line, not compiled, so a name declared outside the lines shown is guessed from the words around it. Interfaces and abstract classes are looked up across the repo's Dart files; ones from another repo or a package read as classes. Finer distinctions are Dart's only.

@@ -5,7 +5,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'dart_syntax.dart';
+import '../code/code_token.dart';
+import '../code/dart_contract_types.dart';
 import 'diff_file_expansion.dart';
 import 'repo_working_tree.dart';
 import 'uncommitted_file_diff.dart';
@@ -17,6 +18,7 @@ class const FileDiffCard({
   required final UncommittedFileDiff file,
   required final int fileCount,
   required final DiffFileExpansion expansion,
+  required final DartContractTypes contractTypes,
 }) extends StatelessWidget {
   bool get _expanded => expansion.isExpanded(file, fileCount: fileCount);
 
@@ -30,7 +32,12 @@ class const FileDiffCard({
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _fileHeader(compact: EWidthClass.of(context).isCompact),
-            if (_expanded) _FileDiffContents(file: file, diff: diff),
+            if (_expanded)
+              _FileDiffContents(
+                file: file,
+                diff: diff,
+                contractTypes: contractTypes,
+              ),
           ],
         ),
       ),
@@ -106,6 +113,7 @@ class const FileDiffCard({
 class const _FileDiffContents({
   required final UncommittedFileDiff file,
   required final UncommittedDiff diff,
+  required final DartContractTypes contractTypes,
 }) extends StatefulWidget {
   @override
   State<_FileDiffContents> createState() => _FileDiffContentsState();
@@ -184,10 +192,19 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ESelectableLines(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: _diffLines(file),
+          ClipRRect(
+            borderRadius: ELayout.borderRadiusSm,
+            child: ColoredBox(
+              color: CodeTokenKind.surface,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: ELayout.spaceXs),
+                child: ESelectableLines(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _diffLines(file),
+                  ),
+                ),
+              ),
             ),
           ),
           if (file.omittedLineCount > 0) _omittedLines(file),
@@ -307,35 +324,37 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
   }
 
   List<Widget> _diffLines(UncommittedFileDiff file) {
-    final List<List<DartToken>?> tokensByLine = file.dartTokensByLine;
+    final List<List<CodeToken>?> tokensByLine = file.tokensByLine(
+      widget.contractTypes,
+    );
     return [
       for (final (index, line) in file.lines.indexed)
         _diffLine(line, tokensByLine[index]),
     ];
   }
 
-  /// The mark git puts before the line stays in the line's color; [dartTokens]
+  /// The mark git puts before the line stays in the line's color; [tokens]
   /// color the code after it.
-  Widget _diffLine(UncommittedDiffLine line, List<DartToken>? dartTokens) {
+  Widget _diffLine(UncommittedDiffLine line, List<CodeToken>? tokens) {
     return ColoredBox(
       color: line.kind.background,
-      child: Text.rich(
-        TextSpan(
-          children: dartTokens == null
-              ? [TextSpan(text: line.patchLine)]
-              : [
-                  TextSpan(text: line.kind.patchPrefix),
-                  for (final token in dartTokens)
-                    TextSpan(
-                      text: token.text,
-                      style: TextStyle(color: token.kind.color),
-                    ),
-                ],
-        ),
-        style: EText.mono.copyWith(
-          color: line.kind.foreground,
-          fontSize: ELayout.typeSize(12),
-          height: 1.4,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: ELayout.spaceSm),
+        child: Text.rich(
+          TextSpan(
+            children: tokens == null
+                ? [TextSpan(text: line.patchLine)]
+                : [
+                    TextSpan(text: line.kind.patchPrefix),
+                    for (final token in tokens)
+                      TextSpan(text: token.text, style: token.kind.style),
+                  ],
+          ),
+          style: EText.mono.copyWith(
+            color: line.kind.foreground,
+            fontSize: ELayout.typeSize(12),
+            height: 1.4,
+          ),
         ),
       ),
     );

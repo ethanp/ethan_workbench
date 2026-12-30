@@ -1,3 +1,4 @@
+import 'package:workbench/code/dart_contract_types.dart';
 import 'package:workbench/commit/commit_message_writer.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +22,7 @@ class const SampleDiff({
     files: files,
     counts: UncommittedChangeCounts.clean,
     hasPushRemote: false,
+    contractTypes: const DartContractTypes(),
     fingerprint: null,
   );
 

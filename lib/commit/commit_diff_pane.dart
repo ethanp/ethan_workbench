@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../code/dart_contract_types.dart';
 import 'diff_file_expansion.dart';
 import 'file_diff_card.dart';
 import 'repo_working_tree.dart';
@@ -11,6 +12,7 @@ class const CommitDiffPane({
   required final UncommittedDiff diff,
   required final List<UncommittedFileDiff> files,
   required final DiffFileExpansion expansion,
+  required final DartContractTypes contractTypes,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -35,6 +37,7 @@ class const CommitDiffPane({
         file: files[index],
         fileCount: files.length,
         expansion: expansion,
+        contractTypes: contractTypes,
       ),
     );
   }

@@ -1,11 +1,12 @@
-import 'dart:typed_data';
-
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:workbench/code/dart_contract_types.dart';
 import 'package:workbench/commit/commit_diff_pane.dart';
 import 'package:workbench/commit/diff_file_expansion.dart';
 import 'package:workbench/commit/uncommitted_file_diff.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_test/flutter_test.dart';
+
+import 'dart:typed_data';
 
 import 'support/working_tree_samples.dart';
 
@@ -19,6 +20,7 @@ void main() {
           body: CommitDiffPane(
             diff: const SampleDiff(),
             expansion: DiffFileExpansion(),
+            contractTypes: const DartContractTypes(),
             files: [
               UncommittedFileDiff(
                 path: 'test/goldens/day_pace.png',
@@ -72,6 +74,7 @@ void main() {
             diff: const SampleDiff(),
             files: files,
             expansion: expansion,
+            contractTypes: const DartContractTypes(),
           ),
         ),
       ),
