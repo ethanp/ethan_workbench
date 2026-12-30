@@ -7,12 +7,13 @@ import 'design_first_steps.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
+import 'resume_session_button.dart';
 import 'session_progress.dart';
 import 'session_progress_sections.dart';
 import 'stop_session_button.dart';
 
 /// What is being waited for on feedback: what its session is doing now, with a
-/// way to stop it, then what it plans, what it has proven so far and what it has
+/// way to stop it or to resume it, then what it plans, what it has proven so far and what it has
 /// said. Design-first feedback keeps its steps, and what was seen at each, after
 /// it is resolved.
 class const FeedbackProgressPanel({
@@ -29,6 +30,7 @@ class const FeedbackProgressPanel({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final FeedbackOutbox? outbox = SendFeedbackAnywhere.outboxOf(context);
     // A blocked item's last progress is from a session that has ended.
     final FeedbackProgress? progress = feedback.block == null
         ? feedback.progress
@@ -41,14 +43,14 @@ class const FeedbackProgressPanel({
         service: service,
         status: feedback.status == FeedbackStatus.resolved
             ? null
-            : _statusBand(),
+            : _statusBand(outbox),
         sessionSoFar: progress == null
             ? null
             : _panel([_sessionSoFar(progress)]),
       );
     }
     return _panel([
-      _statusBand(),
+      _statusBand(outbox),
       if (progress != null) ...[ELayout.vSpace.md, _sessionSoFar(progress)],
     ]);
   }
@@ -67,7 +69,7 @@ class const FeedbackProgressPanel({
     isStopped: feedback.status == FeedbackStatus.stopped,
   );
 
-  Widget _statusBand() => Container(
+  Widget _statusBand(FeedbackOutbox? outbox) => Container(
     padding: const EdgeInsets.all(ELayout.spaceMd),
     decoration: const BoxDecoration(
       color: EColors.surfaceRaised,
@@ -85,6 +87,15 @@ class const FeedbackProgressPanel({
                         ? _givenToSessionAtWork()
                         : _currentAction(),
                   ),
+                  if (feedback.status == FeedbackStatus.stopped &&
+                      outbox != null) ...[
+                    ELayout.hSpace.sm,
+                    ResumeSessionButton(
+                      key: ValueKey(('resume', feedback.id)),
+                      feedback: feedback,
+                      outbox: outbox,
+                    ),
+                  ],
                   if (feedback.canStop || feedback.stopRequestedAt != null) ...[
                     ELayout.hSpace.sm,
                     StopSessionButton(feedback: feedback, service: service),
@@ -115,14 +126,13 @@ class const FeedbackProgressPanel({
         if (stoppedByUserAt != null)
           Text(
             '${stoppedByUserAt.relativeTimeAgo().capitalize}. '
-            'Its work is kept. Send a follow-up to have it go on.',
+            'Its work is kept.',
             style: InboxText.meta,
           )
         else if (progress != null)
           Text(
             isStopped
-                ? '${progress.updatedAt.relativeTimeAgo().capitalize}. '
-                      'Send a follow-up to have it go on.'
+                ? '${progress.updatedAt.relativeTimeAgo().capitalize}.'
                 : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
             style: InboxText.meta,
           ),
@@ -207,8 +217,7 @@ class const FeedbackProgressPanel({
           ? 'Pick a design under Needs you.'
           : 'Review what was built under Needs you.',
     FeedbackStatus.working => 'A session has it, and has not reported a step.',
-    FeedbackStatus.stopped =>
-      'No session could begin on it. Send a follow-up to have it tried again.',
+    FeedbackStatus.stopped => 'No session could begin on it.',
     _ => 'Waiting for your Mac to start a Claude session.',
   };
 }

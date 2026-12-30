@@ -64,7 +64,7 @@ Another session may be building the same app. The waiting build's log names the 
 
 ### An agent is going the wrong way
 
-You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** works for sessions that Workbench started on feedback.
+You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** works for sessions that Workbench started on feedback, and **Resume** on stopped feedback has it go on.
 
 - A follow-up says what the session is doing before it gets to read it. **Stop and send**, or **Interrupt now** once sent, cuts that off so it reads at once. [How](WORKFLOWS.md#interrupt-for-a-follow-up)
 

@@ -44,8 +44,7 @@ void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
   // Nothing is copied: the Runner that reads the clipboard is not in a test.
   setUp(
-    () => TestWidgetsFlutterBinding.ensureInitialized()
-        .defaultBinaryMessenger
+    () => TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('workbench/picture_clipboard'),
           (call) async => null,
@@ -178,6 +177,9 @@ void main() {
     required EScreenFixture screen,
     required FeedbackService service,
     VoidCallback? onReopenSelected,
+
+    /// Sends follow-ups, as the app around the screen does.
+    bool canFollowUp = false,
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -185,10 +187,20 @@ void main() {
     ))!;
     addTearDown(checkouts.delete);
     final openCounts = <int>[];
+    final navigatorKey = GlobalKey<NavigatorState>();
     await tester.pumpWidget(
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
+        navigatorKey: navigatorKey,
+        builder: canFollowUp
+            ? (context, routes) => SendFeedbackAnywhere(
+                appName: 'Workbench',
+                outbox: _InstantOutbox(service),
+                navigatorKey: navigatorKey,
+                routes: routes!,
+              )
+            : null,
         home: FeedbackScreen(
           service: service,
           trigger: sampleDeployTrigger(checkouts.projects),
@@ -1122,6 +1134,38 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ]) {
+    testWidgets('stopped feedback resumes with one button ($name)', (
+      tester,
+    ) async {
+      final followUps = <Map<String, dynamic>>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        canFollowUp: true,
+        service: sampleFeedbackService(
+          received: [buildingThePick(stoppedByUserAt: now)],
+          onFollowUpSent: (request) {
+            followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
+          },
+        ),
+      );
+      if (name == 'iphone') {
+        await tester.tap(find.text(designFirstRequest.message));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Resume'));
+      await pumpUntil(tester, () => followUps.isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(followUps.single['text'], 'Resume.');
+      expect(find.text('Resuming'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
     testWidgets('blocked feedback links to what blocks it '
         '($name)', (tester) async {
       final blocker = ReceivedFeedback(
@@ -1369,16 +1413,15 @@ void main() {
       await openFeedback(
         tester,
         screen: screen,
+        canFollowUp: true,
         service: sampleFeedbackService(received: [started, stopped]),
       );
       expect(find.text('NEEDS YOU · 1'), findsOneWidget);
       expect(find.text('CLAUDE IS ON IT · 1'), findsOneWidget);
       await tester.tap(find.text(stopped.message).first);
       await tester.pumpAndSettle();
-      expect(
-        find.text('20m ago. Send a follow-up to have it go on.'),
-        findsOneWidget,
-      );
+      expect(find.text('20m ago.'), findsOneWidget);
+      expect(find.text('Resume'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-stopped-$name');
     });
