@@ -215,12 +215,25 @@ async function claudeSessions() {
 
 const claudeSessionWith = async (claudeSession) => (await claudeSessions()).find(({ id }) => id === claudeSession);
 
+/** How long a session that has only just started can read as blocked. */
+const startsWithinMs = 5 * 60_000;
+
+/**
+ * Whether a session counts against the limit on those working at once. One just
+ * started need not read as working yet; one blocked for longer waits for the
+ * user and costs the Mac nothing.
+ */
+export function takesASlot(session, now) {
+  if (!session.name?.startsWith('Feedback ') || isOverIn(session)) return false;
+  return session.state !== 'blocked' || now - session.startedAt < startsWithinMs;
+}
+
 /** Why a session of its own cannot start now, or null. */
 async function reasonNotToStartSession() {
   // One waiting for the release train costs the Mac nothing, so it does not count.
   const queued = process.env.FEEDBACK_COPY_COMMAND ? await queuedSessionIds(requireEnv('FEEDBACK_SESSION_DIR')) : [];
   const working = (await claudeSessions())
-    .filter(({ name, state, sessionId }) => name?.startsWith('Feedback ') && state === 'working' && !queued.includes(sessionId));
+    .filter((session) => takesASlot(session, Date.now()) && !queued.includes(session.sessionId));
   if (working.length >= limits.workingFeedbackSessions) return `${working.length} feedback sessions are already working.`;
   return reasonToHold();
 }

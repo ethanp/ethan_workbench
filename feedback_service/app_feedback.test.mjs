@@ -14,7 +14,7 @@ import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
 import { serverFiles } from './session_progress.mjs';
 import { canJoin, maxOpenItems, routeFrom, routingQuestion } from './session_router.mjs';
-import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
+import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, takesASlot, unapprovedMcpServers } from './start_sessions.mjs';
 
 /**
  * Resolves to the feedback's id. Its sessions are at work, and take nothing more,
@@ -1791,4 +1791,13 @@ test('a session with other feedback still open asks under that, and reopens noth
   await call('PUT', `/questions/${session}`, { body: { id: 'question', questions: [{ question: 'Which color?' }] } });
   const statuses = Object.fromEntries((await listed('?status=all')).map(({ id, status }) => [id, status]));
   assert.deepEqual(statuses, { [closed]: 'resolved', [open]: 'working' });
+});
+
+test('a session just started counts against the limit before it reads as working', () => {
+  const now = Date.now();
+  const session = (state, startedAgoMs = 0) => ({ name: 'Feedback 1234abcd', state, startedAt: now - startedAgoMs });
+  for (const state of ['working', 'blocked', undefined]) assert.equal(takesASlot(session(state), now), true, `${state}`);
+  assert.equal(takesASlot(session('blocked', 10 * 60_000), now), false);
+  for (const state of ['done', 'failed', 'stopped']) assert.equal(takesASlot(session(state), now), false, state);
+  assert.equal(takesASlot({ name: 'Another session', state: 'working' }, now), false);
 });
