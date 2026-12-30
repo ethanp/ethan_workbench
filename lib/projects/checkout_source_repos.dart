@@ -142,6 +142,10 @@ class CheckoutSourceRepos({
   );
 
   @override
+  UncommittedDiff sessionDiffOf(AgentWork agent, SessionRepoDiff repoDiff) =>
+      CheckoutSessionDiff(repoDiff: repoDiff);
+
+  @override
   LineAgeAnalysis lineAgeOf(String gitRoot) =>
       RepoLineAge(repoPath: gitRoot, repoName: path.basename(gitRoot));
 

@@ -29,18 +29,24 @@ In the second picture the Mac did not answer: the rows are the last ones known a
 
 **Slow checks**, at the top, swaps the list for what makes agents' checks slow. It leads with how long the costliest whole test suite takes and how loaded the Mac is, then one row each, costliest first, with **Fix this**. A row already sent says **Claude is on it** until that feedback is resolved. [What it lists](RULES.md#what-slow-checks-lists)
 
-What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac:
+What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac, under the app it is changing, on one time axis that ends now.
 
-| Section | Who is in it | Its time |
-| --- | --- | --- |
-| Needs you | Asked a question, or waits for a permission or plan. **Answer** opens Feedback | When it asked |
-| Working | In the middle of a turn | When that began |
-| Waiting to ship | Has finished work that goes out once another session is done. It says which app and which session | When its turn began or ended |
-| Finished | Its turn is over and it asked nothing | When that ended |
+An app's heading says whether what is in its source is installed. Apps with a session that needs you come first. Within an app:
 
-Under a session's name is how far it is: how many steps of its plan are done and which it is on, or without a plan, the last thing it did. Then come its last tests, commit and installs. Failed tests are red. [What each is based on](RULES.md#how-far-a-session-is)
+| Standing | Who it is |
+| --- | --- |
+| needs you | Asked a question, or waits for a permission or plan. **Answer** opens Feedback |
+| waiting to ship | Has finished work that goes out once another session is done. It says which app and which session |
+| working | In the middle of a turn. With a plan, which step it is on |
+| finished | Its turn is over and it asked nothing |
 
-Each session names the apps and repos it has changed, with a count of files. Press it to see them and the whole plan. Committed work is no longer counted.
+A session started on feedback is named by what you asked for, with its feedback's id under it. Any other keeps its title. Under the name are its changes (lines added and removed, and how many files), its last tests, commit and installs. Failed tests are red. [What each is based on](RULES.md#how-far-a-session-is)
+
+Its bar shows where its time went: each finished step of its plan, the step it is on, how long it has waited on you, and what it installed. The axis goes back at most three hours. A narrow window puts the bar under the name.
+
+Press a session to open it over the board, or on the phone as its own screen. It shows what you asked with your screenshot and marks, the conversation, what the session is doing and its plan, and **Changes so far**: every changed file by repo and folder, new ones marked. Press a file, or **Browse diff**, to read the diff. Every diff is set in SeriousShanns Nerd Font Mono.
+
+A feedback session works in its own copy of the code, so its changes are what differs there from main, committed or not, until they land. Any other session's are its uncommitted changes on the Mac.
 
 **No uncommitted changes** means it changed nothing, or all of it is committed. **No changes recorded** means Workbench never heard from that session. It may have changed files before recording began.
 

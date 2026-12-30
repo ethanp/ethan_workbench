@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/commit/checkout_working_tree.dart';
+import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agent_progress.dart';
 import 'package:workbench/agents/agent_work.dart';
@@ -556,5 +558,72 @@ void main() {
     git(['add', '.']);
     git(['commit', '-qm', 'Done']);
     expect(await testsAreCurrent(), isFalse);
+  });
+
+  test('a feedback session changed what differs in its own copy', () async {
+    File(path.join(claudeFolder, 'sessions', '1.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'pid': 1,
+          'sessionId': 'a',
+          'name': 'Feedback 0000abcd',
+          'status': 'busy',
+        }),
+      );
+    final String copy = path.join(
+      workspace.path,
+      '.feedback_copies',
+      '0000abcd',
+      'books',
+    );
+    git(['worktree', 'add', '-q', '--detach', copy]);
+    void inCopy(String relativePath, String content) =>
+        File(path.join(copy, relativePath))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(content);
+    inCopy('lib/committed_in_copy.dart', 'one\ntwo\n');
+    for (final arguments in [
+      ['add', '.'],
+      ['commit', '-qm', 'In the copy'],
+    ]) {
+      final ProcessResult result = Process.runSync('git', [
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        ...arguments,
+      ], workingDirectory: copy);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+    }
+    inCopy('lib/committed.dart', 'rewritten\n');
+    inCopy('lib/untracked.dart', 'new\n');
+    // What main gains meanwhile is not the session's.
+    writeFile('lib/landed_by_others.dart', ago: const Duration(minutes: 1));
+    git(['add', '.']);
+    git(['commit', '-qm', 'Others']);
+
+    final AgentWork agent = (await agentsAtWork.read([
+      repo,
+    ], withDiffs: true)).agents.single;
+    final SessionRepoDiff repoDiff = agent.repoDiffs.single;
+    expect(repoDiff.isInCopy, isTrue);
+    expect(
+      {for (final file in repoDiff.files) file.path: (file.added, file.isNew)},
+      {
+        'lib/committed.dart': (1, false),
+        'lib/committed_in_copy.dart': (2, true),
+        'lib/untracked.dart': (1, true),
+      },
+    );
+    // Deploys build the checkouts, so work in a copy holds none back.
+    expect(agent.changedFiles, isEmpty);
+    final UncommittedChanges changes = await CheckoutSessionDiff(
+      repoDiff: repoDiff,
+    ).readChanges();
+    expect(
+      [for (final file in changes.files) file.path],
+      [for (final file in repoDiff.files) file.path],
+    );
   });
 }

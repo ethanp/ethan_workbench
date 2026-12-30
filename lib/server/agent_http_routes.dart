@@ -26,7 +26,10 @@ class AgentHttpRoutes({
 
   Future<OpenAgents> readOpenAgents() async {
     await knownRepos.refresh();
-    final OpenAgents openAgents = await agentsAtWork.read(knownRepos.gitRoots);
+    final OpenAgents openAgents = await agentsAtWork.read(
+      knownRepos.gitRoots,
+      withDiffs: true,
+    );
     return OpenAgents(
       agents: _deployWaits.addTo(
         openAgents.agents,

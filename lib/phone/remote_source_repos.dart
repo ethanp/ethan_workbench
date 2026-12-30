@@ -123,6 +123,14 @@ class RemoteSourceRepos({required final DeployServerClient server})
   );
 
   @override
+  UncommittedDiff sessionDiffOf(AgentWork agent, SessionRepoDiff repoDiff) =>
+      RemoteDiff(
+        server: server,
+        query: {'sessionId': agent.sessionId, 'gitRoot': repoDiff.gitRoot},
+        name: repoDiff.repoName,
+      );
+
+  @override
   LineAgeAnalysis lineAgeOf(String gitRoot) => RemoteLineAge(
     server: server,
     query: {'repoId': _reposByGitRoot[gitRoot]!.repoId},

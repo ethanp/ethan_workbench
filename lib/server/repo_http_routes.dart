@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
+import '../agents/agent_work.dart';
 import '../commit/git_commit_notice.dart';
 import '../commit/git_working_tree.dart';
 import '../commit/repo_commit_submissions.dart';
@@ -24,6 +25,7 @@ const _log = ELogger('RepoHttpRoutes');
 class RepoHttpRoutes({
   required final KnownRepos knownRepos,
   required final RepoCommitSubmissions submissions,
+  required final Future<OpenAgents> Function() readOpenAgents,
 }) {
   /// The longest diff sent for one file, when the phone asks for all of it.
   static const _maxWholeFileLines = 5000;
@@ -219,6 +221,9 @@ class RepoHttpRoutes({
   }
 
   Future<UncommittedDiff> _diffNamedIn(Map<String, String> query) async {
+    if (query['sessionId'] case final sessionId?) {
+      return _sessionDiff(sessionId, gitRoot: _required(query, 'gitRoot'));
+    }
     final String? projectId = query['projectId'];
     if (projectId == null) {
       return knownRepos.sourceRepos.workingTreeOf(await _repoNamedIn(query));
@@ -228,6 +233,22 @@ class RepoHttpRoutes({
       throw const _Refused('No such project in a repo', status: 404);
     }
     return knownRepos.sourceRepos.folderDiffOf(project);
+  }
+
+  /// Looked up among the open sessions, so a request names no folder of its own.
+  Future<UncommittedDiff> _sessionDiff(
+    String sessionId, {
+    required String gitRoot,
+  }) async {
+    for (final agent in (await readOpenAgents()).agents) {
+      if (agent.sessionId != sessionId) continue;
+      for (final repoDiff in agent.repoDiffs) {
+        if (repoDiff.gitRoot == gitRoot) {
+          return knownRepos.sourceRepos.sessionDiffOf(agent, repoDiff);
+        }
+      }
+    }
+    throw const _Refused('That session has no changes there now', status: 404);
   }
 
   Future<String> _repoNamedIn(Map<String, dynamic> fields) async {

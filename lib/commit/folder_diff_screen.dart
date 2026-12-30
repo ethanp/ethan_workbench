@@ -9,22 +9,32 @@ import 'diff_file_expansion.dart';
 import 'repo_working_tree.dart';
 import 'uncommitted_changes.dart';
 
-/// Uncommitted diff of one app's folder inside a shared repo. Read only:
-/// the repo group's Commit commits the whole repo.
-class const FolderDiffScreen({required final UncommittedDiff folderDiff})
-    extends StatefulWidget {
+/// Uncommitted diff of one app's folder inside a shared repo, or of one
+/// session's changes. Read only: the repo group's Commit commits the whole repo.
+class const FolderDiffScreen({
+  required final UncommittedDiff folderDiff,
+
+  /// The one file to open with; null opens as many as the diff's size suggests.
+  final String? openedFilePath,
+}) extends StatefulWidget {
   @override
   State<FolderDiffScreen> createState() => _FolderDiffScreenState();
 }
 
 class _FolderDiffScreenState() extends State<FolderDiffScreen> {
-  final _diffFileExpansion = DiffFileExpansion();
+  late final DiffFileExpansion _diffFileExpansion;
   UncommittedChanges? _changes;
   String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
+    if (widget.openedFilePath case final openedFilePath?) {
+      _diffFileExpansion = DiffFileExpansion.startingCollapsed()
+        ..expand(openedFilePath);
+    } else {
+      _diffFileExpansion = DiffFileExpansion();
+    }
     unawaited(_loadFolderDiff());
   }
 
@@ -56,6 +66,11 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
         subtitle: _changes?.counts.caption ?? 'Loading diffs…',
         accent: WorkbenchActionAccents.commit,
         actions: [
+          IconButton(
+            tooltip: 'Read the changes again',
+            onPressed: () => unawaited(_loadFolderDiff()),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           if (_changes case final changes? when changes.files.isNotEmpty)
             ExpandAllDiffsAction(
               files: changes.files,

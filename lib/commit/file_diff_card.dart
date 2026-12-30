@@ -351,9 +351,14 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
                   ],
           ),
           style: EText.mono.copyWith(
+            fontFamily: 'SeriousShanns Nerd Font Mono',
             color: line.kind.foreground,
             fontSize: ELayout.typeSize(12),
-            height: 1.4,
+            // Android Studio's line height 1.2: it multiplies the font's own
+            // line (ascent 791 + descent 322 of 1000 units), Flutter the font
+            // size. Studio also splits the extra evenly above and below.
+            height: 1.2 * 1.113,
+            leadingDistribution: TextLeadingDistribution.even,
           ),
         ),
       ),

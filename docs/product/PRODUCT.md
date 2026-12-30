@@ -42,6 +42,14 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 - Each session shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)
 - Missing: a session that writes no plan where Workbench can see it shows only the last thing it did. What a session said along the way is shown for feedback only.
 
+### See where an agent is taking the code
+
+An agent is halfway through something and you want to know whether it is building it the way you mean: which files, which folders, under which names.
+
+- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. [What Agents shows](SCREENS.md#agents)
+- You steer from the same place, with a follow-up.
+- Missing: a file a command deleted in a session without a copy of its own.
+
 ### Something on your device broke, and an agent may have caused it
 
 An app stops opening on your phone or watch while three sessions are at work. You want to know which one installed it, and what changed.

@@ -25,6 +25,12 @@ class DiffFileExpansion({
     notifyListeners();
   }
 
+  /// Opens the card of the file at [filePath].
+  void expand(String filePath) {
+    _expandedByPath[filePath] = true;
+    notifyListeners();
+  }
+
   void setAllExpanded(bool expanded) {
     _expandedByPath.clear();
     _allExpandedByHeader = expanded;

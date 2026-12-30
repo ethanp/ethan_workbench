@@ -45,8 +45,13 @@ class const AgentWork({
   required final String name,
   required final AgentState state,
 
-  /// Absolute paths on the Mac, sorted.
+  /// Absolute paths on the Mac, sorted: what it changed in the checkouts under
+  /// Active/, which is what deploys and commits build. Work in its own copy of
+  /// the code is only in [repoDiffs].
   required final List<String> changedFiles,
+
+  /// What it changed in each repo, in the checkout it works in.
+  final List<SessionRepoDiff> repoDiffs = const [],
 
   /// Those of [changedFiles] it has asked to deploy and not touched since. It
   /// is done with them, whatever its [state].
@@ -69,6 +74,10 @@ class const AgentWork({
     name: json['name'] as String,
     state: AgentState.values.byName(json['state'] as String),
     changedFiles: (json['changedFiles'] as List<dynamic>).cast<String>(),
+    repoDiffs: [
+      for (final repoDiff in json['repoDiffs'] as List<dynamic>? ?? const [])
+        SessionRepoDiff.fromJson(repoDiff as Map<String, dynamic>),
+    ],
     readyFiles: (json['readyFiles'] as List<dynamic>? ?? const [])
         .cast<String>(),
     stateSince: DateTime.tryParse(json['stateSince'] as String? ?? ''),
@@ -87,6 +96,7 @@ class const AgentWork({
     'name': name,
     'state': state.name,
     'changedFiles': changedFiles,
+    'repoDiffs': [for (final repoDiff in repoDiffs) repoDiff.toJson()],
     'readyFiles': readyFiles,
     'stateSince': stateSince?.toUtc().toIso8601String(),
     'isRecorded': isRecorded,
@@ -104,6 +114,22 @@ class const AgentWork({
       ? 'no uncommitted changes'
       : 'no changes recorded';
 
+  String? get feedbackIdStart => feedbackIdStartIn(name);
+
+  /// The first 8 characters of the feedback a session was started on, from the
+  /// title the feedback service gave it; null for any other title.
+  static String? feedbackIdStartIn(String sessionName) =>
+      RegExp(r'^Feedback ([0-9a-f]{8})$').firstMatch(sessionName)?.group(1);
+
+  int get addedLineCount =>
+      repoDiffs.fold(0, (sum, repoDiff) => sum + repoDiff.addedLineCount);
+
+  int get removedLineCount =>
+      repoDiffs.fold(0, (sum, repoDiff) => sum + repoDiff.removedLineCount);
+
+  int get diffFileCount =>
+      repoDiffs.fold(0, (sum, repoDiff) => sum + repoDiff.files.length);
+
   /// Whether [sessionId] has to wait for this session before it deploys what
   /// both changed.
   bool blocks(String sessionId) =>
@@ -118,6 +144,7 @@ class const AgentWork({
     name: name,
     state: state,
     changedFiles: changedFiles,
+    repoDiffs: repoDiffs,
     readyFiles: readyFiles,
     stateSince: stateSince,
     isRecorded: isRecorded,
@@ -137,6 +164,7 @@ class const AgentWork({
       name: name,
       state: state,
       changedFiles: filesInside,
+      repoDiffs: [for (final repoDiff in repoDiffs) ?repoDiff.within(folders)],
       readyFiles: [
         for (final file in filesInside)
           if (readyFiles.contains(file)) file,
@@ -147,6 +175,86 @@ class const AgentWork({
       progress: progress,
     );
   }
+}
+
+/// What one session changed in one repo: in the checkout under Active/, or in
+/// the copy of it that the session works in.
+class const SessionRepoDiff({
+  /// The repo's folder under Active/ on the Mac.
+  required final String gitRoot,
+
+  /// Where the changed files are: [gitRoot], or the session's copy of it.
+  required final String checkout,
+
+  /// The commit the changes are read against.
+  required final String base,
+  required final List<SessionFileChange> files,
+}) {
+  factory fromJson(Map<String, dynamic> json) => SessionRepoDiff(
+    gitRoot: json['gitRoot'] as String,
+    checkout: json['checkout'] as String,
+    base: json['base'] as String,
+    files: [
+      for (final file in json['files'] as List<dynamic>)
+        SessionFileChange.fromJson(file as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, Object?> toJson() => {
+    'gitRoot': gitRoot,
+    'checkout': checkout,
+    'base': base,
+    'files': [for (final file in files) file.toJson()],
+  };
+
+  String get repoName => path.basename(gitRoot);
+
+  /// Only its files inside [folders], which are under Active/; null when none
+  /// is.
+  SessionRepoDiff? within(Iterable<String> folders) {
+    final List<SessionFileChange> filesInside = [
+      for (final file in files)
+        if (folders.any(
+          (folder) => path.isWithin(folder, path.join(gitRoot, file.path)),
+        ))
+          file,
+    ];
+    if (filesInside.isEmpty) return null;
+    return SessionRepoDiff(
+      gitRoot: gitRoot,
+      checkout: checkout,
+      base: base,
+      files: filesInside,
+    );
+  }
+
+  bool get isInCopy => checkout != gitRoot;
+
+  int get addedLineCount => files.fold(0, (sum, file) => sum + file.added);
+
+  int get removedLineCount => files.fold(0, (sum, file) => sum + file.removed);
+}
+
+class const SessionFileChange({
+  /// Relative to the repo.
+  required final String path,
+  required final int added,
+  required final int removed,
+  final bool isNew = false,
+}) {
+  factory fromJson(Map<String, dynamic> json) => SessionFileChange(
+    path: json['path'] as String,
+    added: json['added'] as int,
+    removed: json['removed'] as int,
+    isNew: json['isNew'] as bool,
+  );
+
+  Map<String, Object?> toJson() => {
+    'path': path,
+    'added': added,
+    'removed': removed,
+    'isNew': isNew,
+  };
 }
 
 /// Finished work that goes out once others are done with the same source.
@@ -173,6 +281,18 @@ class const AgentWait({
 
   AgentWait of(String projectName) =>
       AgentWait(projectName: projectName, blockers: blockers);
+
+  /// With each blocker whose title is a key of [nameByTitle] called that.
+  AgentWait naming(Map<String, String> nameByTitle) => AgentWait(
+    projectName: projectName,
+    blockers: [
+      for (final blocker in blockers)
+        WaitBlocker(
+          name: nameByTitle[blocker.name] ?? blocker.name,
+          state: blocker.state,
+        ),
+    ],
+  );
 
   /// `workouts waits for “Fix sleep chart”, which needs your answer`.
   String get caption {

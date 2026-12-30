@@ -5,6 +5,7 @@ import 'commit_message_writer.dart';
 import 'git_commit_notice.dart';
 import 'git_working_tree.dart';
 import 'repo_working_tree.dart';
+import 'uncommitted_change_counts.dart';
 import 'uncommitted_changes.dart';
 import 'uncommitted_file_diff.dart';
 
@@ -30,6 +31,48 @@ class CheckoutFolderDiff({
   Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
       (await _gitWorkingTree.fileDiffs(withinFolder: _withinFolder))
           .changedFileAt(filePath);
+}
+
+/// One session's changes in one repo, on this Mac.
+class CheckoutSessionDiff({required final SessionRepoDiff repoDiff})
+    implements UncommittedDiff {
+  late final GitWorkingTree _gitWorkingTree = GitWorkingTree.at(
+    repoDiff.checkout,
+  );
+
+  @override
+  String get name => repoDiff.repoName;
+
+  @override
+  Future<UncommittedChanges> readChanges() async {
+    final List<UncommittedFileDiff> files = await _sessionFiles();
+    return UncommittedChanges(
+      files: files,
+      counts: UncommittedChangeCounts(
+        added: files.fold(0, (sum, file) => sum + file.added),
+        removed: files.fold(0, (sum, file) => sum + file.removed),
+        isClean: files.isEmpty,
+      ),
+      hasPushRemote: false,
+      fingerprint: null,
+      contractTypes: await _gitWorkingTree.dartContractTypes,
+    );
+  }
+
+  @override
+  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+      (await _sessionFiles()).changedFileAt(filePath);
+
+  /// Only the files listed as the session's: a checkout under Active/ holds
+  /// other sessions' changes too.
+  Future<List<UncommittedFileDiff>> _sessionFiles() async {
+    final Set<String> listed = {for (final file in repoDiff.files) file.path};
+    return [
+      for (final file in await _gitWorkingTree.fileDiffs(base: repoDiff.base))
+        // A copy is the session's alone, so what it changed since is too.
+        if (repoDiff.isInCopy || listed.contains(file.path)) file,
+    ];
+  }
 }
 
 /// A checkout on this Mac.

@@ -407,8 +407,10 @@ class SampleAgentsAtWork(final List<AgentWork> agents) extends AgentsAtWork {
       );
 
   @override
-  Future<OpenAgents> read(Iterable<String> gitRoots) async =>
-      OpenAgents(agents: agents);
+  Future<OpenAgents> read(
+    Iterable<String> gitRoots, {
+    bool withDiffs = false,
+  }) async => OpenAgents(agents: agents);
 }
 
 DeployTrigger sampleDeployTrigger(

@@ -79,6 +79,7 @@ class DeployServer({
       repoRoutes: RepoHttpRoutes(
         submissions: _commitSubmissions,
         knownRepos: knownRepos,
+        readOpenAgents: _agentRoutes.readOpenAgents,
       ),
       agentRoutes: _agentRoutes,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),

@@ -75,6 +75,16 @@ flutter:
   uses-material-design: true
   assets:
     - .env
+  fonts:
+    # Diffs are set in the owner's editor font. Bundled for the phone, which
+    # does not have it.
+    - family: SeriousShanns Nerd Font Mono
+      fonts:
+        - asset: fonts/SeriousShannsNerdFontMono-Regular.otf
+        - asset: fonts/SeriousShannsNerdFontMono-Italic.otf
+          style: italic
+        - asset: fonts/SeriousShannsNerdFontMono-Bold.otf
+          weight: 700
 
 flutter_launcher_icons:
   android: false

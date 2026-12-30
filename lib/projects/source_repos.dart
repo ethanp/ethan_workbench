@@ -51,6 +51,9 @@ abstract interface class SourceRepos() implements Listenable {
 
   UncommittedDiff folderDiffOf(WorkbenchProject project);
 
+  /// What [agent] changed in the repo of [repoDiff].
+  UncommittedDiff sessionDiffOf(AgentWork agent, SessionRepoDiff repoDiff);
+
   LineAgeAnalysis lineAgeOf(String gitRoot);
 
   LineAgeAnalysis fleetLineAge();

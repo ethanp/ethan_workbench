@@ -2,18 +2,25 @@ import 'dart:async';
 
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
 import '../checks/slow_checks_view.dart';
 import '../deploy/deploy_trigger.dart';
+import '../feedback/received_feedback.dart';
+import '../feedback/feedback_reading.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/workbench_project.dart';
 import '../ui/failure_card.dart';
 import '../ui/verdict_header.dart';
+import 'agent_board.dart';
+import 'agent_board_list.dart';
+import 'agent_session_card.dart';
 import 'agent_work.dart';
-import 'agent_work_list.dart';
+
+const _log = ELogger('AgentsScreen');
 
 /// What are my agents doing? Every Claude Code session open on the Mac, those
 /// that need the owner first.
@@ -21,7 +28,8 @@ class const AgentsScreen({
   super.key,
   required final DeployTrigger trigger,
 
-  /// Where Fix this on a slow check sends its request.
+  /// Says what each feedback session was asked, and is where Fix this on a
+  /// slow check sends its request.
   required final FeedbackService feedbackService,
 
   /// Called when the count on the Agents tab changes.
@@ -40,9 +48,17 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   OpenAgents? _openAgents;
   Object? _loadError;
   List<WorkbenchProject> _projects = const [];
+  DateTime? _projectsLoadedAt;
+  List<ReceivedFeedback> _feedback = const [];
+
+  /// Whether the last load of feedback failed, leaving sessions under their
+  /// titles or with what was last heard.
+  bool _isFeedbackOutOfDate = false;
+
+  /// Also what a session's open card follows.
+  final ValueNotifier<AgentBoard> _board = ValueNotifier(const AgentBoard([]));
   Timer? _poll;
   ETabBadge? _badge;
-  final Set<String> _expandedSessionIds = {};
   bool _showsSlowChecks = false;
 
   @override
@@ -55,18 +71,25 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _board.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
     try {
       final OpenAgents openAgents = await widget.trigger.fetchOpenAgents();
-      if (_projects.isEmpty) await _loadProjects();
+      await Future.wait([_loadProjects(), _loadFeedback(openAgents)]);
       if (!mounted) return;
       setState(() {
         _openAgents = openAgents;
         _loadError = null;
       });
+      _board.value = AgentBoard.of(
+        agents: openAgents.agents,
+        projects: _projects,
+        gitRootOf: widget.trigger.sourceRepos.gitRootOf,
+        feedback: _feedback,
+      );
       _reportBadge(openAgents);
     } catch (error) {
       if (!mounted) return;
@@ -80,15 +103,35 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   }
 
   /// Sessions are worth showing without app names and icons, so a failure here
-  /// is left for the next poll.
+  /// is left for the next poll. Read again each minute, for what each app has
+  /// installed.
   Future<void> _loadProjects() async {
-    final List<WorkbenchProject> projects;
-    try {
-      projects = await widget.trigger.listProjects();
-    } catch (_) {
+    if (_projectsLoadedAt case final loadedAt?
+        when DateTime.now().difference(loadedAt) < const Duration(minutes: 1)) {
       return;
     }
-    if (mounted) setState(() => _projects = projects);
+    try {
+      _projects = await widget.trigger.listProjects();
+      _projectsLoadedAt = DateTime.now();
+    } catch (error) {
+      _log.log('Could not list projects: $error');
+    }
+  }
+
+  /// Asked only while a session is on feedback: the home server is elsewhere,
+  /// and the Mac's sessions show without it.
+  Future<void> _loadFeedback(OpenAgents openAgents) async {
+    if (openAgents.agents.every((agent) => agent.feedbackIdStart == null)) {
+      _isFeedbackOutOfDate = false;
+      return;
+    }
+    try {
+      _feedback = await widget.feedbackService.fetchReceived();
+      _isFeedbackOutOfDate = false;
+    } catch (error, stackTrace) {
+      _log.warn('Could not load feedback', error, stackTrace);
+      _isFeedbackOutOfDate = true;
+    }
   }
 
   /// Counts unfinished sessions, or marks in red that the list cannot be
@@ -110,9 +153,7 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   @override
   Widget build(BuildContext context) {
     return EScaffoldShell(
-      contentMaxWidth: _showsSlowChecks
-          ? ELayout.sheetMaxWidth
-          : ELayout.feedContentMaxWidth,
+      contentMaxWidth: ELayout.sheetMaxWidth,
       appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: _showsSlowChecks ? 'Slow checks' : 'Agents',
@@ -156,7 +197,10 @@ class _AgentsScreenState() extends State<AgentsScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _verdict(openAgents.agents),
+            // Counts what is listed below.
+            _verdict([
+              for (final session in _board.value.sessions) session.agent,
+            ]),
             if (_loadError != null) ...[
               ELayout.vSpace.sm,
               _problemCard(
@@ -171,19 +215,24 @@ class _AgentsScreenState() extends State<AgentsScreen> {
                 why: problem,
               ),
             ],
+            if (_isFeedbackOutOfDate) ...[
+              ELayout.vSpace.sm,
+              _problemCard(
+                whatFailed: 'Feedback not loaded',
+                why:
+                    'The home server did not answer, so what sessions were '
+                    'asked may be missing.',
+              ),
+            ],
             if (openAgents.agents.isNotEmpty) ...[
               ELayout.vSpace.md,
-              AgentWorkList(
-                agents: openAgents.agents,
-                projects: _projects,
-                gitRootOf: widget.trigger.sourceRepos.gitRootOf,
-                expandedSessionIds: _expandedSessionIds,
-                onSessionSelected: (sessionId) => setState(() {
-                  if (!_expandedSessionIds.remove(sessionId)) {
-                    _expandedSessionIds.add(sessionId);
-                  }
-                }),
-                onAnswerSelected: widget.onAnswerSelected,
+              ValueListenableBuilder(
+                valueListenable: _board,
+                builder: (context, board, _) => AgentBoardList(
+                  board: board,
+                  onSessionSelected: _showSession,
+                  onAnswerSelected: widget.onAnswerSelected,
+                ),
               ),
             ],
           ],
@@ -191,6 +240,15 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       ),
     );
   }
+
+  void _showSession(String sessionId) => unawaited(
+    AgentSessionCard(
+      board: _board,
+      sessionId: sessionId,
+      feedbackService: widget.feedbackService,
+      sourceRepos: widget.trigger.sourceRepos,
+    ).show(context),
+  );
 
   Widget _verdict(List<AgentWork> agents) {
     int countIn(AgentState state) =>

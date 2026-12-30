@@ -14,7 +14,9 @@ class const OpenAgentSession({
   required final String name,
   required final AgentState state,
   required final DateTime? stateSince,
-});
+}) {
+  String? get feedbackIdStart => AgentWork.feedbackIdStartIn(name);
+}
 
 /// The Claude Code sessions open on this Mac, as Claude Code itself lists them
 /// in `sessions/<pid>.json`. A session that waits on an answer has a file in

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 
+import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
 import 'git_user_facing_output.dart';
 import 'repo_working_tree.dart';
@@ -40,6 +41,54 @@ class GitWorkingTree.at(final String gitRoot) {
       removed: removed,
       isClean: false,
     );
+  }
+
+  /// The commit HEAD is at, or with [other], the latest both have. Throws
+  /// before the repo's first commit.
+  Future<String> headCommit({String? sharedWith}) async => (await _stdout(
+    sharedWith == null
+        ? ['rev-parse', 'HEAD']
+        : ['merge-base', 'HEAD', sharedWith],
+  )).trim();
+
+  /// How many lines of each file differ from [base], committed or not,
+  /// untracked files included.
+  Future<List<SessionFileChange>> fileChangesSince(String base) async {
+    final List<String> numstat = (await _stdout([
+      'diff',
+      base,
+      '--numstat',
+      '--no-renames',
+      '-z',
+    ])).split('\x00');
+    // Asked only when something differs: most repos of a copy have nothing.
+    final Set<String> added = numstat.every((row) => row.isEmpty)
+        ? const {}
+        : (await _stdout([
+            'diff',
+            base,
+            '--name-only',
+            '--diff-filter=A',
+            '--no-renames',
+            '-z',
+          ])).split('\x00').toSet();
+    return [
+      for (final row in numstat)
+        if (row.split('\t') case [_, _, final relativePath])
+          SessionFileChange(
+            path: relativePath,
+            added: _numstatCount(row, 0),
+            removed: _numstatCount(row, 1),
+            isNew: added.contains(relativePath),
+          ),
+      for (final relativePath in await _untrackedPaths(const []))
+        SessionFileChange(
+          path: relativePath,
+          added: _textLineCount(relativePath),
+          removed: 0,
+          isNew: true,
+        ),
+    ]..sort((left, right) => left.path.compareTo(right.path));
   }
 
   /// Every changed, deleted or untracked file, relative to [gitRoot].
@@ -82,18 +131,22 @@ class GitWorkingTree.at(final String gitRoot) {
 
   /// Whole working tree, or only files under [withinFolder] (relative to
   /// [gitRoot]) when given. Paths stay relative to [gitRoot].
-  Future<List<UncommittedFileDiff>> fileDiffs({String? withinFolder}) async {
+  /// With [base], everything since that commit instead of since HEAD.
+  Future<List<UncommittedFileDiff>> fileDiffs({
+    String? withinFolder,
+    String base = 'HEAD',
+  }) async {
     final List<String> pathspec = _pathspec(withinFolder);
     final parsed = [
       ...UncommittedPatch.fromGitDiff(
-        await _stdoutAllowFail(['diff', 'HEAD', '--no-color', ...pathspec]),
+        await _stdoutAllowFail(['diff', base, '--no-color', ...pathspec]),
       ),
       for (final relativePath in await _untrackedPaths(pathspec))
         _untrackedDiff(relativePath),
     ];
     final files = <UncommittedFileDiff>[];
     for (final file in parsed) {
-      files.add(await _withImagePreview(file));
+      files.add(await _withImagePreview(file, base));
     }
     files.sort((left, right) => left.path.compareTo(right.path));
     return files;
@@ -265,11 +318,12 @@ class GitWorkingTree.at(final String gitRoot) {
 
   Future<UncommittedFileDiff> _withImagePreview(
     UncommittedFileDiff file,
+    String base,
   ) async {
     if (!file.isRasterImage) return file;
     final before = file.isUntracked
         ? null
-        : await _bytesAtHead(file.pathAtHead ?? file.path);
+        : await _bytesAt(base, file.pathAtHead ?? file.path);
     final after = _bytesOnDisk(file.path);
     if (before == null && after == null) return file;
     return file.showingImage(
@@ -277,10 +331,10 @@ class GitWorkingTree.at(final String gitRoot) {
     );
   }
 
-  Future<Uint8List?> _bytesAtHead(String relativePath) async {
+  Future<Uint8List?> _bytesAt(String commit, String relativePath) async {
     final process = await Process.run(
       'git',
-      ['show', 'HEAD:$relativePath'],
+      ['show', '$commit:$relativePath'],
       workingDirectory: gitRoot,
       stdoutEncoding: null,
       stderrEncoding: utf8,

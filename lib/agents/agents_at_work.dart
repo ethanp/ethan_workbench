@@ -39,9 +39,14 @@ class AgentsAtWork({
   static const _logsKeptFor = Duration(days: 14);
 
   /// Every open session, with its uncommitted changes in [gitRoots]. A repo git
-  /// cannot read is left out.
-  Future<OpenAgents> read(Iterable<String> gitRoots) async => OpenAgents(
-    agents: await _agentsChanging(gitRoots),
+  /// cannot read is left out. [withDiffs] also reads each one's
+  /// [AgentWork.repoDiffs], copies of the code included, which takes seconds
+  /// with several copies; only what shows them asks.
+  Future<OpenAgents> read(
+    Iterable<String> gitRoots, {
+    bool withDiffs = false,
+  }) async => OpenAgents(
+    agents: await _agentsChanging(gitRoots, withDiffs: withDiffs),
     recordingProblem: await changeHookCheck.reasonChangesAreNotRecorded(),
   );
 
@@ -80,7 +85,10 @@ class AgentsAtWork({
     return filesBySession;
   }
 
-  Future<List<AgentWork>> _agentsChanging(Iterable<String> gitRoots) async {
+  Future<List<AgentWork>> _agentsChanging(
+    Iterable<String> gitRoots, {
+    required bool withDiffs,
+  }) async {
     await changeLog.deleteUntouchedSince(DateTime.now().subtract(_logsKeptFor));
     final List<OpenAgentSession> sessions = await openSessions.read();
     final notesBySession = <OpenAgentSession, AgentNotes>{
@@ -103,10 +111,14 @@ class AgentsAtWork({
         }
       }),
     );
+    final Map<OpenAgentSession, List<SessionRepoDiff>> repoDiffs = withDiffs
+        ? await _repoDiffs(gitRoots.toSet(), changedFiles)
+        : const {};
     return [
       for (final MapEntry(key: session, value: changeBeganAt)
           in changedFiles.entries)
         AgentWork(
+          repoDiffs: repoDiffs[session] ?? const [],
           sessionId: session.sessionId,
           name: session.name,
           state: session.state,
@@ -132,6 +144,115 @@ class AgentsAtWork({
       final int byState = left.state.index.compareTo(right.state.index);
       return byState != 0 ? byState : left.name.compareTo(right.name);
     });
+  }
+
+  /// Each session's changes: in its own copy of the code when it has one, and
+  /// in the checkouts under Active/. A repo git cannot read is left out.
+  Future<Map<OpenAgentSession, List<SessionRepoDiff>>> _repoDiffs(
+    Set<String> gitRoots,
+    Map<OpenAgentSession, Map<String, DateTime>> changedFiles,
+  ) async {
+    final checkoutChanges = <String, Future<List<SessionFileChange>>>{};
+    // Rounds of the same feedback share a copy, read once.
+    final copyDiffs = <String, Future<SessionRepoDiff?>>{};
+    final diffsBySession = <OpenAgentSession, List<SessionRepoDiff>>{};
+    for (final MapEntry(key: session, value: changeBeganAt)
+        in changedFiles.entries) {
+      final List<Future<SessionRepoDiff?>> reads = [
+        for (final gitRoot in gitRoots) ...[
+          if (_copyOf(gitRoot, session) case final copy?)
+            copyDiffs.putIfAbsent(copy, () => _copyDiff(gitRoot, copy)),
+          if (changeBeganAt.keys.any(
+            (file) => _isInRepo(file, gitRoot, gitRoots),
+          ))
+            _checkoutDiff(
+              gitRoot,
+              changeBeganAt.keys.toSet(),
+              checkoutChanges.putIfAbsent(
+                gitRoot,
+                () => GitWorkingTree.at(gitRoot).fileChangesSince('HEAD'),
+              ),
+            ),
+        ],
+      ];
+      diffsBySession[session] = (await Future.wait(reads)).nonNulls.toList()
+        ..sort((left, right) => left.gitRoot.compareTo(right.gitRoot));
+    }
+    return diffsBySession;
+  }
+
+  /// Whether [gitRoot] is the innermost repo holding [file].
+  static bool _isInRepo(String file, String gitRoot, Set<String> gitRoots) =>
+      path.isWithin(gitRoot, file) &&
+      !gitRoots.any(
+        (inner) => path.isWithin(gitRoot, inner) && path.isWithin(inner, file),
+      );
+
+  /// The copy of [gitRoot] that a session started on feedback works in (see
+  /// feedback_service/mac/feedback_copies). `.feedback_copies/` sits in
+  /// Active/, one or two folders above a repo.
+  static String? _copyOf(String gitRoot, OpenAgentSession session) {
+    final String? feedbackIdStart = session.feedbackIdStart;
+    if (feedbackIdStart == null) return null;
+    for (final codeRoot in [
+      path.dirname(gitRoot),
+      path.dirname(path.dirname(gitRoot)),
+    ]) {
+      final String copy = path.join(
+        codeRoot,
+        '.feedback_copies',
+        feedbackIdStart,
+        path.relative(gitRoot, from: codeRoot),
+      );
+      if (Directory(copy).existsSync()) return copy;
+    }
+    return null;
+  }
+
+  Future<SessionRepoDiff?> _copyDiff(String gitRoot, String copy) async {
+    try {
+      final workingTree = GitWorkingTree.at(copy);
+      // What main has gained since is not the session's.
+      final String base = await workingTree.headCommit(
+        sharedWith: await GitWorkingTree.at(gitRoot).headCommit(),
+      );
+      final List<SessionFileChange> files = await workingTree.fileChangesSince(
+        base,
+      );
+      if (files.isEmpty) return null;
+      return SessionRepoDiff(
+        gitRoot: gitRoot,
+        checkout: copy,
+        base: base,
+        files: files,
+      );
+    } catch (error, stackTrace) {
+      _log.warn('Could not read changes in $copy', error, stackTrace);
+      return null;
+    }
+  }
+
+  Future<SessionRepoDiff?> _checkoutDiff(
+    String gitRoot,
+    Set<String> sessionFiles,
+    Future<List<SessionFileChange>> allChanges,
+  ) async {
+    try {
+      final List<SessionFileChange> files = [
+        for (final change in await allChanges)
+          if (sessionFiles.contains(path.join(gitRoot, change.path))) change,
+      ];
+      if (files.isEmpty) return null;
+      return SessionRepoDiff(
+        gitRoot: gitRoot,
+        checkout: gitRoot,
+        base: 'HEAD',
+        files: files,
+      );
+    } catch (error, stackTrace) {
+      _log.warn('Could not read changes in $gitRoot', error, stackTrace);
+      return null;
+    }
   }
 
   static DateTime? _latest(List<DateTime> moments) =>
