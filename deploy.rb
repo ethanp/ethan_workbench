@@ -535,10 +535,18 @@ class Deployer
     end
     FileUtils.mkdir_p File.dirname(built_source_hash_file)
     File.write(built_source_hash_file, hash_before_build)
-    if inputs_before_build && inputs_before_build == build_input_manifest
-      File.write(built_input_manifest_file, JSON.generate(inputs_before_build.transform_values(&:first)))
-      puts "DEPLOY_BUILD_SOURCE_HASH:#{hash_before_build}"
-    end
+    record_unchanged_inputs(inputs_before_build)
+    puts "DEPLOY_BUILD_SOURCE_HASH:#{hash_before_build}" if source_hash == hash_before_build
+  end
+
+  # A file written while the build ran may or may not be in it, so it is left
+  # out, and only it: an iOS build rewrites its own Xcode files every time.
+  def record_unchanged_inputs(inputs_before_build)
+    inputs_after_build = build_input_manifest
+    return unless inputs_before_build && inputs_after_build
+
+    unchanged = inputs_before_build.select { |path, stamp| inputs_after_build[path] == stamp }
+    File.write(built_input_manifest_file, JSON.generate(unchanged.transform_values(&:first)))
   end
 
   def flutter_build(cmd)
