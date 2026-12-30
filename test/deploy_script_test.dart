@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +19,8 @@ void main() {
   setUp(() {
     scratch = Directory.systemTemp.createTempSync('deploy_script_');
     addTearDown(() => scratch.deleteSync(recursive: true));
-    app = Directory(path.join(scratch.path, 'sample'))..createSync();
+    app = Directory(path.join(scratch.path, 'Flutter', 'sample'))
+      ..createSync(recursive: true);
     applications = Directory(path.join(scratch.path, 'Applications'))
       ..createSync();
     File(path.join(app.path, 'pubspec.yaml'))
@@ -43,6 +45,9 @@ void main() {
     bool buildFails = false,
     bool breakingCopy = false,
     bool fromInstall = false,
+    String? stageBuild,
+    String? installArtifact,
+    String? jobId,
   }) async {
     final fakeFlutter = File(path.join(scratch.path, 'bin/flutter'))
       ..createSync(recursive: true)
@@ -64,6 +69,7 @@ $duringBuild
 load ARGV[0]
 class MacosDeployer
   def copy_to_applications = MacosInstall.new("sample", applications_directory: ARGV[1]).run
+  def install_artifact_bundle(bundle) = MacosInstall.new("sample", applications_directory: ARGV[1]).run(bundle: bundle)
 end
 ${breakingCopy ? '''
 def FileUtils.cp_r(source, destination, **)
@@ -71,13 +77,23 @@ def FileUtils.cp_r(source, destination, **)
   raise "No space left on device"
 end
 ''' : ''}
-MacosDeployer.new(force: false, from_install: $fromInstall).run
+MacosDeployer.new(
+  force: false,
+  from_install: $fromInstall,
+  stage_build: ARGV[2].empty? ? nil : ARGV[2],
+  install_artifact: ARGV[3].empty? ? nil : ARGV[3]
+).run
 ''',
         File('deploy.rb').absolute.path,
         applications.path,
+        stageBuild ?? '',
+        installArtifact ?? '',
       ],
       workingDirectory: app.path,
-      environment: {'PATH': '${path.join(scratch.path, 'bin')}:/usr/bin:/bin'},
+      environment: {
+        'PATH': '${path.join(scratch.path, 'bin')}:/usr/bin:/bin',
+        'WORKBENCH_DEPLOY_JOB_ID': ?jobId,
+      },
     );
   }
 
@@ -85,6 +101,50 @@ MacosDeployer.new(force: false, from_install: $fromInstall).run
     projectPath: app.path,
     platform: DeployPlatform.macos,
   );
+
+  test(
+    'staged installs use their own bundle and cannot replace a newer one',
+    () async {
+      final artifact = path.join(scratch.path, 'original');
+      final stage = await deploy(stageBuild: artifact);
+      expect(stage.exitCode, 0, reason: '${stage.stderr}');
+      expect(stage.stdout, contains('DEPLOY_ARTIFACT_READY'));
+      expect(installedSource(), isNull);
+
+      editSource('two');
+      final newer = path.join(scratch.path, 'newer');
+      expect((await deploy(stageBuild: newer)).exitCode, 0);
+      final install = await deploy(installArtifact: artifact, buildFails: true);
+      expect(install.exitCode, 0, reason: '${install.stderr}');
+      expect(installedSource(), 'one');
+
+      final latest = await deploy(installArtifact: newer);
+      expect(latest.exitCode, 0, reason: '${latest.stderr}');
+      expect(installedSource(), 'two');
+      expect((await deploy(installArtifact: artifact)).exitCode, 1);
+      expect(installedSource(), 'two');
+    },
+  );
+
+  test('install attempts and successes carry exact job-bound inputs', () async {
+    final artifact = path.join(scratch.path, 'staged-provenance');
+    expect((await deploy(stageBuild: artifact)).exitCode, 0);
+    final result = await deploy(
+      installArtifact: artifact,
+      jobId: '1234-abcdef',
+    );
+    expect(result.exitCode, 0, reason: '${result.stderr}');
+    final proof = jsonDecode(
+      File(path.join(app.path, '.deploy_macos_inputs.json')).readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(proof['jobId'], '1234-abcdef');
+    expect(proof['inputs'], contains('Flutter/sample/lib/main.dart'));
+    final attempt = jsonDecode(
+      File(path.join(app.path, '.deploy_macos_attempt.json'))
+          .readAsStringSync(),
+    );
+    expect(attempt, proof);
+  });
 
   test('a deploy with no edits meanwhile reads Current', () async {
     final result = await deploy();
@@ -118,7 +178,8 @@ MacosDeployer.new(force: false, from_install: $fromInstall).run
     );
     expect(
       File(path.join(app.path, '.git/info/exclude')).readAsStringSync(),
-      '*.orig\n.deploy_*_hash\n',
+      '*.orig\n.deploy_*_hash\n.deploy_*_inputs.json\n.deploy_*_inputs.json.tmp\n'
+      '.deploy_*_attempt.json\n.deploy_*_attempt.json.tmp\n',
     );
   });
 

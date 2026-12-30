@@ -39,13 +39,18 @@ class const DeploySessionRecord({
 
 const _log = ELogger('DeploySessionPersistence');
 
-class DeploySessionPersistence() {
+class DeploySessionPersistence({final int worker = 0}) {
+  DeploySessionPersistence forWorker(int worker) =>
+      worker == 0 ? this : DeploySessionPersistence(worker: worker);
   Future<Directory> _supportDirectory() =>
       WorkbenchCursorDirs.supportOrWorkbench();
 
   Future<File> _sessionFile() async {
     final supportDirectory = await _supportDirectory();
-    return File(path.join(supportDirectory.path, 'active_deploy_session.json'));
+    final name = worker == 0
+        ? 'active_deploy_session.json'
+        : 'active_deploy_session_$worker.json';
+    return File(path.join(supportDirectory.path, name));
   }
 
   Future<String> exitCodePathFor(String jobId) async {
@@ -92,14 +97,27 @@ class DeploySessionPersistence() {
 
   Future<void> writeWaitQueue(List<DeployJob> waiting) async {
     final file = await _waitQueueFile();
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(waiting.mapL((job) => job.toJson())));
+    await _writeAtomically(
+      file,
+      jsonEncode(waiting.mapL((job) => job.toJson())),
+    );
   }
 
   Future<void> write(DeploySessionRecord record) async {
     final file = await _sessionFile();
+    await _writeAtomically(file, jsonEncode(record.toJson()));
+  }
+
+  Future<void> _writeAtomically(File file, String contents) async {
     await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode(record.toJson()));
+    final temporary = await file.parent.createTemp('.deploy-checkpoint-');
+    try {
+      final pending = File(path.join(temporary.path, 'checkpoint.json'));
+      await pending.writeAsString(contents, flush: true);
+      await pending.rename(file.path);
+    } finally {
+      await temporary.delete(recursive: true);
+    }
   }
 
   Future<void> clear({String? exitCodePath, String? logPath}) async {

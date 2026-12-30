@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
@@ -34,6 +35,7 @@ Usage: workbench <command>
   runs
   builds
   agents [projectId] [--wait]
+  plans [apply <event.json>]
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
@@ -115,6 +117,8 @@ Usage: workbench <command>
         await buildLockCommands.listBuildLocks();
       case 'agents':
         await agentCommands.run(rest);
+      case 'plans':
+        await _plans(rest);
       case 'run':
         await localRunCommands.run(rest);
       case 'daemon':
@@ -125,6 +129,32 @@ Usage: workbench <command>
         throw CommandFailure(usage);
       case final unknown:
         throw CommandFailure('Unknown command: $unknown\n$usage');
+    }
+  }
+
+  Future<void> _plans(List<String> arguments) async {
+    switch (arguments) {
+      case []:
+        stdout.writeln((await daemonClient.get('/plans')).body);
+      case ['apply', final filePath]:
+        final Object? event;
+        try {
+          event = jsonDecode(await File(filePath).readAsString());
+        } on FileSystemException catch (error) {
+          throw CommandFailure('Could not read plan event: ${error.message}');
+        } on FormatException catch (error) {
+          throw CommandFailure('Invalid plan event JSON: ${error.message}');
+        }
+        if (event is! Map<String, dynamic>) {
+          throw const CommandFailure('Expected a JSON plan event object.');
+        }
+        stdout.writeln(
+          (await daemonClient.post('/plans/events', body: event)).body,
+        );
+      default:
+        throw const CommandFailure(
+          'Usage: workbench plans [apply <event.json>]',
+        );
     }
   }
 

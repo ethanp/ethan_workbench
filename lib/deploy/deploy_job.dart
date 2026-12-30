@@ -69,6 +69,10 @@ class const DeployJob({
 
   /// When the job began running; null while it waits in the queue.
   final DateTime? startedAt,
+  final DateTime? dispatchedAt,
+
+  /// The build holder that currently prevents this queued target from running.
+  final String? waitingForBuild,
   final DateTime? finishedAt,
   final int? exitCode,
   final List<DeployChecklistItem> checklist = const [],
@@ -86,6 +90,9 @@ class const DeployJob({
 
   /// A person let it begin whatever other sessions have not finished.
   final bool startsAnyway = false,
+
+  /// This job was explicitly moved or promoted in the waiting queue.
+  final bool queuePositionExplicit = false,
 
   /// What is new in it. Null until it begins running, and when not known.
   final DeployedChanges? changes,
@@ -119,6 +126,8 @@ class const DeployJob({
       startedAt: json['startedAt'] == null
           ? null
           : DateTime.parse(json['startedAt'] as String),
+      dispatchedAt: DateTime.tryParse(json['dispatchedAt'] as String? ?? ''),
+      waitingForBuild: json['waitingForBuild'] as String?,
       finishedAt: json['finishedAt'] == null
           ? null
           : DateTime.parse(json['finishedAt'] as String),
@@ -135,10 +144,25 @@ class const DeployJob({
           ? null
           : AgentWait.fromJson(json['hold'] as Map<String, dynamic>),
       startsAnyway: json['startsAnyway'] as bool? ?? false,
+      queuePositionExplicit: json['queuePositionExplicit'] as bool? ?? false,
       changes: json['changes'] == null
           ? null
           : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
     );
+  }
+
+  String? get capturedSourceHash => RegExp(
+    r'^DEPLOY_BUILD_SOURCE_HASH:([a-f0-9]{32})$',
+    multiLine: true,
+  ).allMatches(log).lastOrNull?.group(1);
+
+  String? get stagedInstallJobId {
+    final retry = RegExp(
+      r'^DEPLOY_RETRY_ARTIFACT:(\d+-[a-f0-9]+)$',
+      multiLine: true,
+    ).firstMatch(log)?.group(1);
+    if (retry != null) return retry;
+    return log.split('\n').contains('DEPLOY_ARTIFACT_READY') ? jobId : null;
   }
 
   bool get isHeld => hold != null;
@@ -165,6 +189,8 @@ class const DeployJob({
     'log': log,
     'createdAt': createdAt.toIso8601String(),
     'startedAt': startedAt?.toIso8601String(),
+    'dispatchedAt': ?dispatchedAt?.toIso8601String(),
+    'waitingForBuild': ?waitingForBuild,
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'checklist': checklist.map((item) => item.toJson()).toList(),
@@ -172,19 +198,24 @@ class const DeployJob({
     'requestingSessionId': ?requestingSessionId,
     'hold': ?hold?.toJson(),
     'startsAnyway': startsAnyway,
+    if (queuePositionExplicit) 'queuePositionExplicit': true,
     'changes': ?changes?.toJson(),
   };
 
   DeployJob copyWith({
+    Deploy? deploy,
     DeployJobStatus? status,
     String? log,
     DateTime? startedAt,
+    DateTime? dispatchedAt,
+    String? Function()? waitingForBuild,
     DateTime? finishedAt,
     int? exitCode,
     List<DeployChecklistItem>? checklist,
     DeployedChanges? changes,
     AgentWait? Function()? hold,
     bool? startsAnyway,
+    bool? queuePositionExplicit,
   }) {
     return DeployJob(
       jobId: jobId,
@@ -192,11 +223,15 @@ class const DeployJob({
       projectName: projectName,
       platform: platform,
       force: force,
-      deploy: deploy,
+      deploy: deploy ?? this.deploy,
       status: status ?? this.status,
       log: log ?? this.log,
       createdAt: createdAt,
       startedAt: startedAt ?? this.startedAt,
+      dispatchedAt: dispatchedAt ?? this.dispatchedAt,
+      waitingForBuild: waitingForBuild == null
+          ? this.waitingForBuild
+          : waitingForBuild(),
       finishedAt: finishedAt ?? this.finishedAt,
       exitCode: exitCode ?? this.exitCode,
       checklist: checklist ?? this.checklist,
@@ -204,6 +239,8 @@ class const DeployJob({
       requestingSessionId: requestingSessionId,
       hold: hold == null ? this.hold : hold(),
       startsAnyway: startsAnyway ?? this.startsAnyway,
+      queuePositionExplicit:
+          queuePositionExplicit ?? this.queuePositionExplicit,
       changes: changes ?? this.changes,
     );
   }
@@ -215,7 +252,11 @@ class const DeployJob({
 
   /// Queue / row chrome: job id, status, checklist. Ignores log text.
   bool sameQueueChromeAs(DeployJob other) {
-    if (jobId != other.jobId || status != other.status) return false;
+    if (jobId != other.jobId ||
+        status != other.status ||
+        waitingForBuild != other.waitingForBuild) {
+      return false;
+    }
     if (checklist.length != other.checklist.length) return false;
     for (var index = 0; index < checklist.length; index++) {
       final item = checklist[index];

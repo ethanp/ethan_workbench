@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feedback_conversation_panel.dart';
+import 'feedback_deploy_evidence.dart';
 import 'feedback_progress_panel.dart';
 import 'feedback_result_panel.dart';
 import 'feedback_session_record.dart';
@@ -27,6 +28,8 @@ class const FeedbackDetail({
   /// The other item of the session that has this one, when they share it.
   final ReceivedFeedback? sessionmate,
   required final ValueChanged<String> onFeedbackSelected,
+  final Iterable<FeedbackDeployEvidence> deployEvidence = const [],
+  final ValueChanged<String>? onDeploySelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -43,6 +46,17 @@ class const FeedbackDetail({
           ),
         ),
         ELayout.vSpace.md,
+        if (deployEvidence.isNotEmpty) ...[
+          for (final item in deployEvidence)
+            if (item.jobId != null && onDeploySelected != null)
+              TextButton(
+                onPressed: () => onDeploySelected!(item.jobId!),
+                child: Text(_deployCaption(item)),
+              )
+            else
+              Text(_deployCaption(item), style: InboxText.detail),
+          ELayout.vSpace.md,
+        ],
         if (feedback.message.isNotEmpty) ...[
           Text(feedback.message, style: InboxText.detail),
           ELayout.vSpace.md,
@@ -85,6 +99,9 @@ class const FeedbackDetail({
       ],
     );
   }
+
+  String _deployCaption(FeedbackDeployEvidence item) =>
+      '${item.projectName} · ${item.stage.label} on ${item.platform.deployTargetLabel}';
 
   Widget _progress() => FeedbackProgressPanel(
     key: ValueKey(('progress', feedback.id)),

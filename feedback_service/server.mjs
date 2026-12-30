@@ -162,6 +162,8 @@ function progressReport(body) {
     fingerprint: (value) => typeof value === 'string',
     testRun: (value) => typeof value?.passed === 'boolean' && typeof value.command === 'string',
     hasLanded: (value) => typeof value === 'boolean',
+    landedInputs: (value) => value != null && typeof value === 'object' && !Array.isArray(value)
+      && Object.entries(value).every(([path, digest]) => path.length > 0 && typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest)),
     hasDeployedServer: (value) => typeof value === 'boolean',
     installs: (value) => Array.isArray(value)
       && value.every((install) => typeof install?.apps === 'string' && typeof install.onPhone === 'boolean'),

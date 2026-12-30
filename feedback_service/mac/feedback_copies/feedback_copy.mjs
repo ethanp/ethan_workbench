@@ -219,6 +219,11 @@ export class FeedbackCopies {
     return { files, fingerprint: fingerprint.digest('hex') };
   }
 
+  async landedInputs(id) {
+    const saved = await readFile(join(this.folderOf(id), '.landed_inputs.json'), 'utf8').catch(() => null);
+    return saved === null ? undefined : JSON.parse(saved);
+  }
+
   async check(id) {
     const unlanded = await this.#unlanded(this.folderOf(id));
     if (unlanded.length === 0) return;
@@ -269,8 +274,34 @@ export class FeedbackCopies {
           `Commit the pending work of ${path} there, after checking it for secrets, and land again.`);
       }
     }
-    for (const { original, git } of unlanded) {
-      await gitIn(original)('merge', '--ff-only', '--quiet', await git('rev-parse', 'HEAD'));
+    const landedInputs = {};
+    const revisions = new Map();
+    let allInputsKnown = true;
+    for (const { path, copy, git, main } of unlanded) {
+      const revision = await git('rev-parse', 'HEAD');
+      revisions.set(path, revision);
+      const files = (await git('diff', '--name-only', '-z', main, revision)).split('\0').filter(Boolean);
+      for (const file of files) {
+        const entry = await git('ls-tree', revision, '--', `:(literal)${file}`);
+        if (!/^100(?:644|755) blob /.test(entry)) {
+          allInputsKnown = false;
+          continue;
+        }
+        const result = await run(
+          'git', ['-C', copy, 'cat-file', 'blob', `${revision}:${file}`],
+          { encoding: 'buffer', maxBuffer: 256 * 1024 * 1024 },
+        ).catch(() => null);
+        if (!result) {
+          allInputsKnown = false;
+          continue;
+        }
+        landedInputs[join(path, file)] = createHash('sha256').update(result.stdout).digest('hex');
+      }
+    }
+    const landedInputsPath = join(this.folderOf(id), '.landed_inputs.json');
+    if (unlanded.length > 0) await rm(landedInputsPath, { force: true });
+    for (const { path, original } of unlanded) {
+      await gitIn(original)('merge', '--ff-only', '--quiet', revisions.get(path));
     }
     for (const { path, original } of unlanded) {
       const inOriginal = gitIn(original);
@@ -278,6 +309,9 @@ export class FeedbackCopies {
       await inOriginal('push', '--quiet').catch((error) => {
         throw new CannotLand(`${path} is on main here but was not pushed. Push it from ${original}. Git said: ${error.stderr?.trim()}`);
       });
+    }
+    if (allInputsKnown && Object.keys(landedInputs).length > 0) {
+      await writeFile(landedInputsPath, JSON.stringify(landedInputs));
     }
     return unlanded.map(({ path }) => path);
   }

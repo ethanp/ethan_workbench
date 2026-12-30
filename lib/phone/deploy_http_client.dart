@@ -9,6 +9,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import '../agents/agent_work.dart';
+import '../feedback/feedback_deploy_evidence.dart';
+import '../plans/implementation_plan.dart';
 import '../checks/slow_checks.dart';
 import '../backups/backup_report.dart';
 import '../build/build_requester.dart';
@@ -332,6 +334,25 @@ class DeployServerClient({
         .toList();
   }
 
+  Future<List<FeedbackDeployEvidence>> fetchFeedbackDeployEvidence(
+    List<FeedbackDeployRequest> requests,
+  ) async {
+    final response = await _httpClient
+        .post(
+          Uri.parse('$_baseUrl/deploy/feedback-evidence'),
+          headers: _headers,
+          body: jsonEncode(
+            requests.map((request) => request.toJson()).toList(),
+          ),
+        )
+        .timeout(_statusPollTimeout);
+    _throwIfFailed(response, 'Failed to load feedback deploy evidence');
+    return (jsonDecode(response.body)['evidence'] as List<dynamic>)
+        .cast<Map<String, dynamic>>()
+        .map(FeedbackDeployEvidence.fromJson)
+        .toList();
+  }
+
   Future<DeployJob> startDeploy({
     required String projectId,
     required Deploy deploy,
@@ -405,6 +426,7 @@ class DeployServerClient({
     );
     return DeployQueue(
       waiting: queue.waiting,
+      active: queue.active,
       restartAfterQueue:
           queue.restartAfterQueue || await _restartAfterQueueScheduled(),
     );
@@ -426,6 +448,14 @@ class DeployServerClient({
       headers: _headers,
     );
     _throwIfFailed(response, 'Failed to cancel queued deploy');
+  }
+
+  Future<void> cancelDeployJob(String jobId) async {
+    final response = await _httpClient.delete(
+      Uri.parse('$_baseUrl/jobs/${Uri.encodeComponent(jobId)}/cancel'),
+      headers: _headers,
+    );
+    _throwIfFailed(response, 'Failed to cancel deploy');
   }
 
   Future<void> cancelOngoingDeploy() async {
@@ -485,6 +515,14 @@ class DeployServerClient({
     return BackupReport.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
+  }
+
+  Future<List<ImplementationPlan>> fetchPlans() async {
+    final json = await getJson('/plans');
+    return [
+      for (final plan in json['plans'] as List<dynamic>)
+        ImplementationPlan.fromJson(plan as Map<String, dynamic>),
+    ];
   }
 
   Future<OpenAgents> fetchOpenAgents() async =>

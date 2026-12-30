@@ -9,12 +9,22 @@ class const Deploy({
   required final DeployPlatform platform,
   required final bool force,
   required final InstallStep installStep,
+  final String? batchId,
+  final String? stagedFromJobId,
+  final String? desiredSourceHash,
 }) {
-  factory full({required DeployPlatform platform, bool force = false}) {
+  factory full({
+    required DeployPlatform platform,
+    bool force = false,
+    String? batchId,
+    String? desiredSourceHash,
+  }) {
     return Deploy(
       platform: platform,
       force: force,
       installStep: InstallStep.pending(platform),
+      batchId: batchId,
+      desiredSourceHash: desiredSourceHash,
     );
   }
 
@@ -22,11 +32,15 @@ class const Deploy({
   factory retryingInstall({
     required DeployPlatform platform,
     bool force = false,
+    String? batchId,
+    String? stagedFromJobId,
   }) {
     return Deploy(
       platform: platform,
       force: force,
       installStep: InstallStep.retrying(platform),
+      batchId: batchId,
+      stagedFromJobId: stagedFromJobId,
     );
   }
 
@@ -38,6 +52,9 @@ class const Deploy({
     return Deploy(
       platform: platform,
       force: force,
+      batchId: json['batchId'] as String?,
+      stagedFromJobId: json['stagedFromJobId'] as String?,
+      desiredSourceHash: json['desiredSourceHash'] as String?,
       installStep: existingBuild
           ? InstallStep.retrying(platform)
           : InstallStep.pending(platform),
@@ -63,6 +80,9 @@ class const Deploy({
   Map<String, dynamic> toJson() => {
     'platform': platform.name,
     'force': force,
+    'batchId': ?batchId,
+    'stagedFromJobId': ?stagedFromJobId,
+    'desiredSourceHash': ?desiredSourceHash,
     'installStep': installStep.toJson(),
   };
 }

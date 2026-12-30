@@ -8,7 +8,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
 import '../deploy/deploy_trigger.dart';
+import '../deploy/job_screen.dart';
+
+import 'package:flutter/foundation.dart' show mapEquals;
+
 import '../projects/workbench_project.dart';
+import 'feedback_deploy_evidence.dart';
 import 'feedback_detail.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
@@ -55,6 +60,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   static const _pollInterval = Duration(seconds: 5);
 
   FeedbackQueue? _queue;
+  final ValueNotifier<List<FeedbackDeployEvidence>> _deployEvidence =
+      ValueNotifier(const []);
 
   /// Tells a feedback screen opened from the list that there is a newer queue.
   final ValueNotifier<FeedbackQueue?> _latestQueue = ValueNotifier(null);
@@ -98,6 +105,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   void dispose() {
     _poll?.cancel();
     _latestQueue.dispose();
+    _deployEvidence.dispose();
     unawaited(_deliveries?.cancel());
     super.dispose();
   }
@@ -112,11 +120,21 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       _shownLoad = load;
       _latestQueue.value = queue;
       setState(() {
+        final previous = _queue;
+        _deployEvidence.value = [
+          for (final evidence in _deployEvidence.value)
+            if (mapEquals(
+              previous?.find(evidence.feedbackId)?.progress?.landedInputs,
+              queue.find(evidence.feedbackId)?.progress?.landedInputs,
+            ))
+              evidence,
+        ];
         _queue = queue;
         _lastAnsweredAt = DateTime.now();
         _loadError = null;
       });
       _reportOpenCount();
+      unawaited(_loadDeployEvidence(queue, load));
     } catch (error, stackTrace) {
       _log.warn('Could not load feedback', error, stackTrace);
       if (!mounted || load < _shownLoad) return;
@@ -129,6 +147,32 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// A failure keeps what was last seen; the queue's load is what reports an
   /// unreachable server.
+  Future<void> _loadDeployEvidence(FeedbackQueue queue, int load) async {
+    final fetch = widget.trigger.fetchFeedbackDeployEvidence;
+    if (fetch == null) return;
+    final requests = [
+      for (final item in [
+        ...queue.open,
+        ...queue.resolved.take(_resolvedShown),
+      ])
+        if (item.progress case final progress?
+            when progress.landedAt != null && progress.landedInputs.isNotEmpty)
+          FeedbackDeployRequest(
+            id: item.id,
+            app: item.app,
+            inputs: progress.landedInputs,
+          ),
+    ];
+    var evidence = const <FeedbackDeployEvidence>[];
+    try {
+      if (requests.isNotEmpty) evidence = await fetch(requests);
+    } catch (error) {
+      _log.log('Could not load feedback deploy evidence: $error');
+    }
+    if (!mounted || load != _shownLoad) return;
+    setState(() => _deployEvidence.value = evidence);
+  }
+
   Future<void> _loadQuestions() async {
     final List<OpenQuestion> questions;
     try {
@@ -394,7 +438,24 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     blocker: _queue?.blockerOf(feedback),
     sessionmate: _queue?.sessionmateOf(feedback),
     onFeedbackSelected: _showItem,
+    deployEvidence: _evidenceFor(feedback),
+    onDeploySelected: (jobId) => unawaited(_showDeploy(jobId)),
   );
+
+  Iterable<FeedbackDeployEvidence> _evidenceFor(ReceivedFeedback feedback) =>
+      _deployEvidence.value.where((item) => item.feedbackId == feedback.id);
+
+  Future<void> _showDeploy(String jobId) async {
+    try {
+      final job = await widget.trigger.fetchJob(jobId);
+      if (!mounted) return;
+      await _showEntryScreen(
+        JobScreen(trigger: widget.trigger, initialJob: job),
+      );
+    } catch (error) {
+      _log.log('Could not open feedback deploy: $error');
+    }
+  }
 
   /// Opens a piece of feedback, or what it asks when it is asking: that is
   /// where it can be answered. Beside the list on a wide window, else a screen.
@@ -426,7 +487,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   /// Follows the polls, as the pane beside a wide list does.
   Widget _liveFeedbackDetail(ReceivedFeedback opened) => ValueListenableBuilder(
     valueListenable: _latestQueue,
-    builder: (_, queue, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
+    builder: (_, queue, _) => ValueListenableBuilder(
+      valueListenable: _deployEvidence,
+      builder: (_, _, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
+    ),
   );
 
   Widget _inbox(
@@ -439,6 +503,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       appIcon: _iconsByApp[feedback.app],
       blocker: queue.blockerOf(feedback),
       sessionmate: queue.sessionmateOf(feedback),
+      deployEvidence: _evidenceFor(feedback),
     );
     final List<ReceivedFeedback> openBesidesQuestions = _openBesidesQuestions;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(

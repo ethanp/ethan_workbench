@@ -1,10 +1,12 @@
 import '../checks/test_run_log.dart';
+
 import 'dart:async';
 
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 
 import 'agent_http_routes.dart';
+import 'feedback_deploy_lookup.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
 import '../agents/changes_since_install.dart';
@@ -131,10 +133,19 @@ class DeployServer({
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
     fetchOpenAgents: _agentRoutes.readOpenAgents,
+    fetchPlans: _agentRoutes.readPlans,
     fetchSlowChecks: TestRunLog.onThisMac().readSlowChecks,
+    fetchFeedbackDeployEvidence: FeedbackDeployLookup(
+      listProjects: listProjects,
+      activeJobs: () => _deployPipeline.activeJobs,
+      fetchJob: _deployPipeline.fetchJob,
+    ).lookup,
     fetchDeployQueue: fetchDeployQueue,
     cancelQueuedDeploy: cancelQueuedDeploy,
     cancelOngoingDeploy: cancelOngoingDeploy,
+    cancelDeployJob: (jobId) async {
+      await _deployPipeline.cancelOngoing(expectedJobId: jobId);
+    },
     reorderQueuedDeploy: reorderQueuedDeploy,
     startHeldDeploy: startHeldDeploy,
     jobUpdates: jobUpdates,
@@ -168,6 +179,7 @@ class DeployServer({
 
   Future<DeployQueue> fetchDeployQueue() async => DeployQueue(
     waiting: waitingQueue,
+    active: _deployPipeline.activeJobs,
     restartAfterQueue: restartAfterQueueScheduled,
   );
 

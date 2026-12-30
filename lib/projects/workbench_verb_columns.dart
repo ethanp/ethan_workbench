@@ -113,20 +113,26 @@ class const WorkbenchVerbColumns._({
         rowWidth -
         WorkbenchRepoGroup.appIndent(iconEdge) -
         iconEdge -
-        WorkbenchRowIdentity.iconGap -
-        _columnGap * (natural.length - 1);
-    final double wanted = natural.reduce((sum, width) => sum + width);
-    final double shrink = math.min(1, math.max(0, room) / wanted);
+        WorkbenchRowIdentity.iconGap;
+    final EAlignedColumns<int> columns = EAlignedColumns(
+      widths: {for (final (index, width) in natural.indexed) index: width},
+      gap: _columnGap,
+    ).fittedTo(room);
     return WorkbenchVerbColumns._(
       verb: verb,
       labels: labels,
-      columnWidths: [for (final width in natural) width * shrink],
+      columnWidths: columns.widths.values.toList(),
       iconEdge: iconEdge,
       rowWidth: rowWidth,
     );
   }
 
   static double get _columnGap => ELayout.typeSize(5);
+
+  EAlignedColumns<int> get _alignedColumns => EAlignedColumns(
+    widths: {for (final (index, width) in columnWidths.indexed) index: width},
+    gap: _columnGap,
+  );
 
   double get groupIndent => WorkbenchRepoGroup.appIndent(iconEdge);
 
@@ -139,9 +145,10 @@ class const WorkbenchVerbColumns._({
   }) {
     final int first = cells.indexWhere((cell) => cell != null);
     if (first < 0) return true;
-    final double taken = columnWidths
-        .skip(first)
-        .fold(0, (sum, width) => sum + _columnGap + width);
+    final List<int> used = [
+      for (var index = first; index < columnWidths.length; index++) index,
+    ];
+    final double taken = _columnGap + _alignedColumns.lineWidth(used);
     return indent + identityWidth + taken <= rowWidth;
   }
 
@@ -182,17 +189,16 @@ class const WorkbenchVerbColumns._({
         ),
       ],
     );
-    final List<Widget> slots = [
+    final List<int> visibleColumns = [
       if (first >= 0)
         for (var index = besideName ? first : 0; index < cells.length; index++)
-          Padding(
-            padding: EdgeInsets.only(left: _columnGap),
-            child: SizedBox(
-              width: columnWidths[index],
-              height: iconEdge,
-              child: cells[index],
-            ),
-          ),
+          index,
+    ];
+    final List<Widget> slots = [
+      if (visibleColumns.isNotEmpty) SizedBox(width: _columnGap),
+      ..._alignedColumns.line(visibleColumns, {
+        for (final index in visibleColumns) index: cells[index],
+      }, height: iconEdge),
     ];
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -228,19 +234,23 @@ class const WorkbenchVerbColumns._({
     child: Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        for (final (index, label) in labels.indexed)
-          Container(
-            width: columnWidths[index],
-            margin: EdgeInsets.only(left: _columnGap),
-            padding: EdgeInsets.only(left: WorkbenchRowCell.contentInset),
-            child: Text(
-              label,
-              style: WorkbenchColumnHeaders.labelStyle,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.clip,
-            ),
-          ),
+        if (labels.isNotEmpty) SizedBox(width: _columnGap),
+        ..._alignedColumns.line(
+          [for (final (index, _) in labels.indexed) index],
+          {
+            for (final (index, label) in labels.indexed)
+              index: Padding(
+                padding: EdgeInsets.only(left: WorkbenchRowCell.contentInset),
+                child: Text(
+                  label,
+                  style: WorkbenchColumnHeaders.labelStyle,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.clip,
+                ),
+              ),
+          },
+        ),
       ],
     ),
   );

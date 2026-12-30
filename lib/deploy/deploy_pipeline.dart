@@ -6,8 +6,10 @@ import 'package:ethan_utils/ethan_utils.dart';
 import '../agents/agent_work.dart';
 import '../agents/changes_since_install.dart';
 import '../agents/deploy_holds.dart';
+import '../build/build_lock_key.dart';
 import '../build/build_locks.dart';
 import '../build/build_requester.dart';
+import '../projects/deploy_source_hasher.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../sync/deploy_ledger.dart';
@@ -16,6 +18,7 @@ import 'deploy.dart';
 import 'deploy_console.dart';
 import 'deploy_errors.dart';
 import 'deploy_job.dart';
+import 'deploy_platform.dart';
 import 'deploy_run_record.dart';
 import 'deploy_session_persistence.dart';
 import 'deploy_wait_queue.dart';
@@ -39,6 +42,7 @@ class DeployPipeline {
     Future<bool> Function(int pid)? isPidAlive,
     DeployLedger? ledger,
     BuildLocks? buildLocks,
+    int? workers,
     Future<WorkbenchProject?> Function(String projectId)? resolveProject,
     this._deployScriptExists,
     ChangesSinceInstall? changesSinceInstall,
@@ -50,20 +54,43 @@ class DeployPipeline {
          resolveProject: resolveProject,
        ),
        _jobUpdatedController = StreamController<DeployJob>.broadcast() {
-    _console = DeployConsole(onJobUpdated: _emitJob);
+    _workerLimit =
+        (workers ??
+                int.tryParse(
+                  Platform.environment['WORKBENCH_DEPLOY_WORKERS'] ?? '',
+                ) ??
+                1)
+            .clamp(1, 2);
     _waitQueue = DeployWaitQueue(onQueueChanged: _saveWaitQueue);
-    _slot = ActiveDeploySlot(
-      deployRbPath: deployRbPath,
-      scriptRunner: scriptRunner ?? DeployScriptRunner(),
-      console: _console,
-      onJobUpdated: _emitJob,
-      onPromoteNext: _beginNextAfterActiveEnded,
-      buildLocks: buildLocks ?? BuildLocks(),
-      persistence: persistence,
-      isPidAlive: isPidAlive,
-      changesSinceInstall: changesSinceInstall,
-      deploysBefore: (job) async => await _ledger?.deploysBefore(job),
-    );
+    _buildLocks = buildLocks ?? BuildLocks();
+    _lockChanges = _buildLocks.changes.listen((_) {
+      if (!_disposed && !_restoring && _waitQueue.isNotEmpty) {
+        unawaited(_advance());
+      }
+    });
+    final runner = scriptRunner ?? DeployScriptRunner();
+    _stagedInstalls = persistence != null && runner.stagesBuilds;
+    for (var worker = 0; worker < 2; worker++) {
+      final console = DeployConsole(
+        onJobUpdated: _emitJob,
+        mirrorToCursor: worker == 0,
+      );
+      late final ActiveDeploySlot slot;
+      slot = ActiveDeploySlot(
+        deployRbPath: deployRbPath,
+        scriptRunner: runner,
+        console: console,
+        onJobUpdated: _emitJob,
+        onPromoteNext: () => _beginNextAfterActiveEnded(slot),
+        buildLocks: _buildLocks,
+        persistence: persistence?.forWorker(worker),
+        lockWholeProject: _workerLimit > 1 || _stagedInstalls || worker > 0,
+        isPidAlive: isPidAlive,
+        changesSinceInstall: changesSinceInstall,
+        deploysBefore: (job) async => await _ledger?.deploysBefore(job),
+      );
+      _workers.add((slot: slot, console: console));
+    }
     _persistence = persistence;
     if (ledger != null) attachLedger(ledger);
   }
@@ -84,21 +111,37 @@ class DeployPipeline {
   var _queueRestored = false;
   var _disposed = false;
   final WorkbenchProjectDirectory _projectDirectory;
-  late final DeployConsole _console;
   late final DeployWaitQueue _waitQueue;
-  late final ActiveDeploySlot _slot;
+  late final int _workerLimit;
+  late final bool _stagedInstalls;
+  final _workers = <({ActiveDeploySlot slot, DeployConsole console})>[];
+  var _restoring = false;
+  final Set<ActiveDeploySlot> _inUse = {};
+  late final BuildLocks _buildLocks;
+  late final StreamSubscription<void> _lockChanges;
   DeploySessionPersistence? _persistence;
   DeployLedger? _ledger;
   final StreamController<DeployJob> _jobUpdatedController;
 
-  DeployJob? get activeJob => _console.job;
+  List<DeployJob> get activeJobs => [
+    for (final worker in _workers)
+      if (worker.slot.job case final job? when job.status.isActiveRunner) job,
+  ];
+
+  DeployJob? get activeJob => activeJobs.firstOrNull ?? _workers.first.slot.job;
+
+  ActiveDeploySlot? _slotFor(String jobId) => _workers
+      .map((worker) => worker.slot)
+      .where((slot) => slot.job?.jobId == jobId)
+      .firstOrNull;
+
   List<DeployJob> get waitingQueue => _waitQueue.jobs;
 
   /// Nothing is deploying or about to. Held deploys may wait for hours and
   /// survive a restart, so they do not count.
   bool get isIdle {
     if (_waitQueue.hasOneThatMayBegin) return false;
-    return !(activeJob?.status.isActiveRunner ?? false);
+    return _inUse.isEmpty;
   }
 
   String? get activeRunnerJobId {
@@ -112,7 +155,9 @@ class DeployPipeline {
 
   void attachLedger(DeployLedger? ledger) {
     _ledger = ledger;
-    _console.attachLedger(ledger);
+    for (final worker in _workers) {
+      worker.console.attachLedger(ledger);
+    }
     _projectDirectory.attachLedger(ledger);
   }
 
@@ -124,12 +169,22 @@ class DeployPipeline {
     final List<DeployJob> keptWaiting = await persistence.readWaitQueue();
     _queueRestored = true;
     _waitQueue.restore(keptWaiting);
-    await _reclaimActive(persistence);
+    _restoring = true;
+    try {
+      for (final (index, worker) in _workers.indexed) {
+        await _reclaimActive(persistence.forWorker(index), worker.slot);
+      }
+    } finally {
+      _restoring = false;
+    }
     await _advance();
   }
 
-  Future<void> _reclaimActive(DeploySessionPersistence persistence) async {
-    if (_slot.hasActiveRunner) return;
+  Future<void> _reclaimActive(
+    DeploySessionPersistence persistence,
+    ActiveDeploySlot slot,
+  ) async {
+    if (slot.hasActiveRunner) return;
 
     final record = await persistence.read();
     if (record == null) return;
@@ -143,9 +198,10 @@ class DeployPipeline {
       return;
     }
 
+    _inUse.add(slot);
     final pid = record.pid;
     if (pid == null) {
-      await _slot.failInterrupted(
+      await slot.failInterrupted(
         job: persistedJob,
         projectPath: record.projectPath,
         message:
@@ -155,10 +211,10 @@ class DeployPipeline {
       return;
     }
 
-    final alive = await _slot.pidIsAlive(pid);
+    final alive = await slot.pidIsAlive(pid);
     if (!alive) {
-      final exitCode = await _slot.readExitCode(record.exitCodePath) ?? -1;
-      await _slot.finishAfterRestartExit(
+      final exitCode = await slot.readExitCode(record.exitCodePath) ?? -1;
+      await slot.finishAfterRestartExit(
         job: persistedJob,
         projectPath: record.projectPath,
         exitCode: exitCode,
@@ -167,7 +223,7 @@ class DeployPipeline {
       return;
     }
 
-    await _slot.adoptReclaimed(
+    await slot.adoptReclaimed(
       job: persistedJob,
       projectPath: record.projectPath,
       exitCodePath: record.exitCodePath,
@@ -199,6 +255,7 @@ class DeployPipeline {
   Future<DeployJob> startDeploy({
     required String projectId,
     required Deploy deploy,
+    bool currentInputs = false,
     String requestedBy = BuildRequester.workbenchApp,
     String? requestingSessionId,
     bool startsAnyway = false,
@@ -226,11 +283,35 @@ class DeployPipeline {
       await _deployHolds?.noteRequest(requestingSessionId, project);
     }
 
-    final running = activeJob;
+    if (currentInputs &&
+        deploy.desiredSourceHash == null &&
+        !deploy.installStep.existingBuild &&
+        activeJobs.any(
+          (job) => job.projectId == projectId && job.platform == platform,
+        )) {
+      deploy = Deploy.full(
+        platform: platform,
+        force: deploy.force,
+        batchId: deploy.batchId,
+        desiredSourceHash: await DeploySourceHasher.sourceHash(
+          projectPath: project.path,
+          platform: platform,
+        ),
+      );
+    }
+
+    final running = activeJobs
+        .where((job) => job.projectId == projectId && job.platform == platform)
+        .firstOrNull;
     if (running != null &&
         running.status.isActiveRunner &&
         running.projectId == projectId &&
-        running.platform == platform) {
+        running.platform == platform &&
+        running.force == deploy.force &&
+        running.asDeploy.installStep.existingBuild ==
+            deploy.installStep.existingBuild &&
+        (deploy.desiredSourceHash == null ||
+            deploy.desiredSourceHash == running.capturedSourceHash)) {
       return running;
     }
     final alreadyQueued = _waitQueue.findSameTarget(
@@ -241,6 +322,36 @@ class DeployPipeline {
       if (alreadyQueued.isHeld &&
           (requestingSessionId == null || startsAnyway)) {
         return startHeldAnyway(alreadyQueued.jobId);
+      }
+      final queuedDeploy = alreadyQueued.asDeploy;
+      final desired = deploy.desiredSourceHash;
+      if (desired != null &&
+          !deploy.installStep.existingBuild &&
+          !queuedDeploy.installStep.existingBuild &&
+          deploy.force == queuedDeploy.force) {
+        final updated = alreadyQueued.copyWith(
+          deploy: Deploy.full(
+            platform: platform,
+            force: deploy.force,
+            batchId: queuedDeploy.batchId,
+            desiredSourceHash: desired,
+          ),
+        );
+        _waitQueue.update(updated);
+        if (deploy.batchId == null) {
+          _waitQueue.promoteBulkJob(updated, DateTime.now());
+        }
+        await _advance();
+        return fetchJob(updated.jobId);
+      }
+      if (deploy.batchId == null &&
+          queuedDeploy.batchId != null &&
+          deploy.force == queuedDeploy.force &&
+          deploy.installStep.existingBuild ==
+              queuedDeploy.installStep.existingBuild) {
+        _waitQueue.promoteBulkJob(alreadyQueued, DateTime.now());
+        await _advance();
+        return fetchJob(alreadyQueued.jobId);
       }
       // This session has now said it is done, which may end some holds.
       await _advance();
@@ -281,8 +392,11 @@ class DeployPipeline {
   bool cancelWaiting(String jobId) => _waitQueue.cancel(jobId);
 
   /// Stops the active deploy, optionally requiring it to match [expectedJobId].
-  Future<bool> cancelOngoing({String? expectedJobId}) =>
-      _slot.cancelOngoing(expectedJobId: expectedJobId);
+  Future<bool> cancelOngoing({String? expectedJobId}) async {
+    final jobId = expectedJobId ?? activeRunnerJobId;
+    if (jobId == null) return false;
+    return await _slotFor(jobId)?.cancelOngoing(expectedJobId: jobId) ?? false;
+  }
 
   /// Moves a waiting job in the FIFO. Returns false if [jobId] is not queued
   /// or [toIndex] is out of range.
@@ -291,8 +405,8 @@ class DeployPipeline {
   }
 
   Future<DeployJob> fetchJob(String jobId) async {
-    final active = activeJob;
-    if (active != null && active.jobId == jobId) return active;
+    final active = _slotFor(jobId)?.job;
+    if (active != null) return active;
     final waiting = _waitQueue.jobById(jobId);
     if (waiting != null) return waiting;
     final fromLedger = await _ledger?.fetchJob(jobId);
@@ -300,24 +414,34 @@ class DeployPipeline {
     throw DeployJobNotFound(jobId);
   }
 
-  Stream<String> watchLog(String jobId) => _console.watch(jobId);
+  Stream<String> watchLog(String jobId) =>
+      _workers
+          .where((worker) => worker.slot.job?.jobId == jobId)
+          .firstOrNull
+          ?.console
+          .watch(jobId) ??
+      const Stream.empty();
 
   Future<void> dispose() async {
     _disposed = true;
     _holdRecheck?.cancel();
+    await _lockChanges.cancel();
+    await _lastAdvance;
     await _lastQueueSave;
-    await _slot.dispose();
+    for (final worker in _workers) {
+      await worker.slot.dispose();
+      await worker.console.dispose();
+    }
     await _jobUpdatedController.close();
     await _waitQueue.dispose();
-    await _console.dispose();
   }
 
-  Future<void> _beginNextAfterActiveEnded() async {
-    _slot.clearProcessHandles();
+  Future<void> _beginNextAfterActiveEnded(ActiveDeploySlot slot) async {
+    slot.clearProcessHandles();
+    _inUse.remove(slot);
+    if (_restoring || _disposed) return;
     await _advance();
-    if (_slot.hasActiveRunner) return;
-    unawaited(_slot.clearSession());
-    onBecameIdle?.call();
+    if (isIdle) onBecameIdle?.call();
   }
 
   /// Brings every hold up to date, then begins the first deploy that may, if
@@ -334,22 +458,70 @@ class DeployPipeline {
   Future<void> _updateHoldsAndBeginNext() async {
     if (_disposed) return;
     await Future.wait(_waitQueue.jobs.map(_updateHold));
-    while (!_slot.hasActiveRunner && !_disposed) {
-      final DeployJob? next = _waitQueue.takeNext();
-      if (next == null) break;
-      final project = await findProject(next.projectId);
+    if (_disposed) return;
+    for (final job in _waitQueue.jobs) {
+      final holder = _buildKeys(job)
+          .map(_buildLocks.holderOf)
+          .nonNulls
+          .firstOrNull;
+      final waitingForBuild = holder?.description;
+      if (job.waitingForBuild != waitingForBuild) {
+        _waitQueue.update(job.copyWith(waitingForBuild: () => waitingForBuild));
+      }
+    }
+    for (final candidate in _waitQueue.jobs) {
+      if (_disposed || !_hasWorkerCapacity) break;
+      final worker = _workers.firstWhere(
+        (worker) => !_inUse.contains(worker.slot),
+      );
+      if (!_canDispatch(candidate)) continue;
+      final project = await findProject(candidate.projectId);
+      if (_disposed) break;
+      final next = _waitQueue.jobById(candidate.jobId);
+      if (next == null || !_canDispatch(next)) continue;
+      _waitQueue.cancel(next.jobId);
       if (project == null || !project.supports(next.platform)) continue;
       final starting = next.copyWith(
+        dispatchedAt: DateTime.now(),
+        waitingForBuild: () => null,
         status: DeployJobStatus.queued,
         checklist: next.asDeploy.plannedChecklist(),
       );
-      _console.begin(starting, projectPath: project.path);
-      unawaited(_slot.start(starting, project));
+      _inUse.add(worker.slot);
+      worker.console.begin(starting, projectPath: project.path);
+      unawaited(worker.slot.start(starting, project));
     }
     _holdRecheck?.cancel();
     if (_disposed || !_waitQueue.jobs.any((job) => job.isHeld)) return;
     _holdRecheck = Timer(_holdRecheckInterval, () => unawaited(_advance()));
   }
+
+  bool get _hasWorkerCapacity =>
+      _inUse.length < (_stagedInstalls ? _workers.length : _workerLimit) &&
+      _inUse.where((slot) => slot.usesBuildWorker).length < _workerLimit;
+
+  Iterable<BuildLockKey> _buildKeys(DeployJob job) sync* {
+    final platforms = _workerLimit > 1 || _stagedInstalls
+        ? DeployPlatform.values
+        : [job.platform];
+    for (final platform in platforms) {
+      yield BuildLockKey(projectId: job.projectId, platform: platform);
+    }
+  }
+
+  bool _canDispatch(DeployJob job) =>
+      !job.isHeld &&
+      _buildKeys(job).every(_buildLocks.isAvailable) &&
+      (_workerLimit == 1 && !_stagedInstalls ||
+          !activeJobs.any(
+            (running) =>
+                running.projectId == job.projectId ||
+                (running.platform == DeployPlatform.ios &&
+                    job.platform == DeployPlatform.ios &&
+                    (!_stagedInstalls ||
+                        running.asDeploy.installStep.existingBuild ||
+                        job.asDeploy.installStep.existingBuild)),
+          ));
 
   /// A deploy goes ahead when it cannot be told who is unfinished: holding it
   /// for that would hold it for good. Its log says so.

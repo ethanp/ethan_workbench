@@ -105,13 +105,17 @@ async function latestSaid() {
 }
 
 /** What the session's copy holds that main does not; nothing when it has no copy. */
-async function copyChanges() {
+async function copyChanges({ includeLandedInputs = false } = {}) {
   const codeRoot = process.env.FEEDBACK_CODE_ROOT;
   if (!codeRoot) return {};
   const copies = new FeedbackCopies(codeRoot);
   // Any will do: they share the copy. An item resolved a while ago has left it.
   const id = (await itsFeedback()).map((feedback) => feedback.id).find((each) => existsSync(join(copies.folderOf(each), '.complete')));
-  return id ? copies.changes(id) : {};
+  if (!id) return {};
+  const changes = await copies.changes(id);
+  if (!includeLandedInputs || changes.files.length > 0) return changes;
+  const landedInputs = await copies.landedInputs(id);
+  return landedInputs ? { ...changes, landedInputs } : changes;
 }
 
 const event = JSON.parse(await text(process.stdin));
@@ -221,7 +225,9 @@ async function reportOutcome() {
   const { tool_name: tool, tool_input: input, tool_response: response } = event;
   if (!['Edit', 'Write', 'NotebookEdit', 'Bash', ...deployTools].includes(tool)) return;
   const hasFailed = event.hook_event_name === 'PostToolUseFailure';
-  const changes = await copyChanges();
+  const changes = await copyChanges({
+    includeLandedInputs: !hasFailed && tool === 'Bash' && landingCommand.test(commandsIn(input.command ?? '')),
+  });
   const evidence = evidenceOf(tool, input, hasFailed ? event.error : response,
     { hasFailed, hasUnlanded: changes.files?.length > 0 });
   // Items that share a session share its copy, and so what is proven about it.

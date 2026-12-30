@@ -11,6 +11,12 @@ import 'package:workbench/projects/workbench_project.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _MemoryPersistence() extends DeploySessionPersistence {
+  final Map<int, _MemoryPersistence> _workerPersistence = {};
+
+  @override
+  DeploySessionPersistence forWorker(int worker) => worker == 0
+      ? this
+      : _workerPersistence.putIfAbsent(worker, _MemoryPersistence.new);
   DeploySessionRecord? record;
   List<DeployJob> waitQueue = const [];
   final deletedExitPaths = <String>[];
@@ -45,7 +51,10 @@ class _MemoryPersistence() extends DeploySessionPersistence {
   }
 }
 
-class _ControllableScriptRunner() extends DeployScriptRunner {
+class _ControllableScriptRunner({super.stageBuilds})
+    extends DeployScriptRunner {
+  final outputs = <void Function(String)>[];
+  final exitPaths = <String?>[];
   final _starts = <Completer<int>>[];
 
   @override
@@ -63,6 +72,8 @@ class _ControllableScriptRunner() extends DeployScriptRunner {
   }) {
     final completer = Completer<int>();
     _starts.add(completer);
+    outputs.add(onOutput);
+    exitPaths.add(exitCodePath);
     onStarted?.call(4242);
     onOutput('fake deploy\n');
     return completer.future;
@@ -90,6 +101,99 @@ void main() {
       await tempDir.delete(recursive: true);
     }
   });
+
+  test(
+    'both pilot workers are reclaimed even after rollback to one worker',
+    () async {
+      final persistence = _MemoryPersistence();
+      final runner = _ControllableScriptRunner();
+      DeployPipeline newPipeline(int workers) => DeployPipeline(
+        flutterRoots: const [],
+        deployRbPath: '/tmp/deploy.rb',
+        scriptRunner: runner,
+        persistence: persistence,
+        resolveProject: (id) async => _project(id),
+        deployScriptExists: () async => true,
+        isPidAlive: (_) async => true,
+        workers: workers,
+      );
+      final beforeRestart = newPipeline(2);
+      final first = await beforeRestart.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      final second = await beforeRestart.startDeploy(
+        projectId: 'b',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      await pumpEventQueue();
+      expect(persistence.record?.activeJob.jobId, first.jobId);
+      final secondary = persistence.forWorker(1) as _MemoryPersistence;
+      expect(secondary.record?.activeJob.jobId, second.jobId);
+      await beforeRestart.dispose();
+
+      final restarted = newPipeline(1);
+      addTearDown(restarted.dispose);
+      await restarted.restorePersistedSession();
+      expect(restarted.activeJobs.map((job) => job.jobId), [
+        first.jobId,
+        second.jobId,
+      ]);
+      final queued = await restarted.startDeploy(
+        projectId: 'c',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      expect(queued.status, DeployJobStatus.waiting);
+      expect(runner._starts, hasLength(2));
+    },
+  );
+
+  test(
+    'a staged install frees the build worker without freeing its job slot',
+    () async {
+      final persistence = _MemoryPersistence();
+      final runner = _ControllableScriptRunner(stageBuilds: true);
+      final pipeline = DeployPipeline(
+        flutterRoots: const [],
+        deployRbPath: '/tmp/deploy.rb',
+        scriptRunner: runner,
+        persistence: persistence,
+        resolveProject: (id) async => _project(id),
+        deployScriptExists: () async => true,
+        workers: 1,
+      );
+      addTearDown(pipeline.dispose);
+      final first = await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      final second = await pipeline.startDeploy(
+        projectId: 'b',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      await pumpEventQueue();
+      expect(second.status, DeployJobStatus.waiting);
+      expect(runner._starts, hasLength(1));
+
+      final ready = Directory('${runner.exitPaths.single}.artifact');
+      addTearDown(() => ready.delete(recursive: true));
+      await ready.create();
+      await File('${ready.path}/artifact.json').writeAsString('{}');
+      runner.outputs.single('DEPLOY_PHASE:installing\n');
+      await pumpEventQueue();
+
+      expect(runner._starts, hasLength(2));
+      expect(pipeline.activeJobs.map((job) => job.jobId), [
+        first.jobId,
+        second.jobId,
+      ]);
+      for (final attempt in runner._starts) {
+        attempt.complete(0);
+      }
+      await pumpEventQueue();
+      expect(pipeline.activeJobs, isEmpty);
+    },
+  );
 
   test('startDeploy checkpoints session with pid for reclaim', () async {
     final persistence = _MemoryPersistence();

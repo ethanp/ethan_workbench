@@ -6,6 +6,7 @@ import 'package:powersync/powersync.dart';
 
 import '../build/build_requester.dart';
 import '../deploy/deploy_checklist.dart';
+import '../deploy/deploy.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_run_record.dart';
@@ -39,6 +40,10 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     'log': truncatedLog(job.log),
     'stage_durations': DeployRunRecord.stageDurationsToJson(job.stageDurations),
     'requested_by': job.requestedBy,
+    'batch_id': job.asDeploy.batchId,
+    'requested_at': job.createdAt.millisecondsSinceEpoch,
+    'dispatched_at': job.dispatchedAt?.millisecondsSinceEpoch,
+    'checklist': jsonEncode(job.checklist.mapL((item) => item.toJson())),
     'changes': job.changes == null ? null : jsonEncode(job.changes!.toJson()),
   });
 
@@ -82,7 +87,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
       'started_at, finished_at, exit_code, stage_durations, '
-      'requested_by, changes, '
+      'requested_by, changes, batch_id, requested_at, dispatched_at, checklist, '
       "CASE WHEN status = 'failed' "
       'THEN substr(log, -$_failedLogTailChars) END AS failed_log '
       'FROM deploy_runs '
@@ -97,7 +102,8 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
   Future<DeployJob?> fetchJob(String jobId) async {
     final row = await _powerSync.getOptional(
       'SELECT id, project_id, project_name, platform, force, status, '
-      'started_at, finished_at, exit_code, log, requested_by, changes '
+      'started_at, finished_at, exit_code, log, requested_by, changes, '
+      'batch_id, requested_at, dispatched_at, checklist '
       'FROM deploy_runs WHERE id = ?',
       [jobId],
     );
@@ -114,7 +120,20 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
         log: row.stringOrEmpty('log'),
       ),
       log: row.stringOrEmpty('log'),
-      createdAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
+      deploy: row['batch_id'] == null
+          ? null
+          : Deploy.full(
+              platform: DeployPlatform.fromName(row['platform'] as String),
+              force: (row['force'] as int? ?? 0) != 0,
+              batchId: row['batch_id'] as String,
+            ),
+      checklist: DeployRunRecord.checklistFromLedger(
+        row['checklist'] as String?,
+      ),
+      dispatchedAt: DeployRunRecord.optionalTimestamp(row['dispatched_at']),
+      createdAt:
+          DeployRunRecord.optionalTimestamp(row['requested_at']) ??
+          DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
       startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
       finishedAt: finishedMillis == null
           ? null

@@ -103,6 +103,7 @@ class DeployCommands({
         'platform': request.platform,
         'force': request.force,
         'anyway': request.anyway,
+        'currentInputs': true,
       },
       conflictOk: true,
     );

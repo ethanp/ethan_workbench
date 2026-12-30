@@ -486,6 +486,8 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
           deploy: Deploy.retryingInstall(
             platform: _job.platform,
             force: _job.force,
+            batchId: _job.asDeploy.batchId,
+            stagedFromJobId: _job.stagedInstallJobId,
           ),
         ),
       ],
@@ -493,7 +495,11 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   }
 
   Widget _retryActions() {
-    final retry = _job.installStep?.install.retry(force: _job.force);
+    final retry = _job.installStep?.install.retry(
+      force: _job.force,
+      batchId: _job.asDeploy.batchId,
+      stagedFromJobId: _job.stagedInstallJobId,
+    );
     final full = Deploy.full(platform: _job.platform, force: _job.force);
     if (retry == null) {
       return _retryButton(

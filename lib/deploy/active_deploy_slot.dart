@@ -12,6 +12,7 @@ import 'active_deploy_completion.dart';
 import 'deploy_checklist.dart';
 import 'deploy_console.dart';
 import 'deploy_job.dart';
+import 'deploy_platform.dart';
 import 'deploy_log_file_follow.dart';
 import 'deploy_session_persistence.dart';
 import 'deployed_changes.dart';
@@ -32,6 +33,7 @@ class ActiveDeploySlot({
   required final Future<void> Function() onPromoteNext,
   required final BuildLocks _buildLocks,
   final DeploySessionPersistence? _persistence,
+  final bool lockWholeProject = false,
   final Future<bool> Function(int pid)? _isPidAlive,
   final ChangesSinceInstall? _changesSinceInstall,
 
@@ -50,7 +52,8 @@ class ActiveDeploySlot({
     onPromoteNext: onPromoteNext,
   );
 
-  BuildClaim? _buildClaim;
+  final List<BuildClaim> _buildClaims = [];
+  bool get usesBuildWorker => _buildClaims.isNotEmpty || _exitCodePath == null;
   int? _pid;
   String? _projectPath;
   bool _cancelRequested = false;
@@ -156,18 +159,52 @@ class ActiveDeploySlot({
   /// Takes the project's build lock for [job], held until the deploy ends.
   /// The job stays queued while another build holds it. False when the
   /// deploy was cancelled while waiting.
+  void _claimBuildLocks(DeployJob job) {
+    final platforms = lockWholeProject ? DeployPlatform.values : [job.platform];
+    for (final platform in platforms) {
+      _buildClaims.add(
+        _buildLocks.request(
+          key: BuildLockKey(projectId: job.projectId, platform: platform),
+          purpose: BuildPurpose.deploy,
+          requestedBy: job.requestedBy,
+        ),
+      );
+    }
+  }
+
   Future<bool> _waitForBuildLock(DeployJob job) async {
-    final BuildClaim buildClaim = _buildLocks.request(
-      key: BuildLockKey(projectId: job.projectId, platform: job.platform),
-      purpose: BuildPurpose.deploy,
-      requestedBy: job.requestedBy,
+    _claimBuildLocks(job);
+    for (final claim in _buildClaims.toList()) {
+      if (claim.isHeld) continue;
+      _console.append(_buildLocks.waitingNotice(claim));
+      if (!await claim.waitUntilHeld()) return false;
+      _console.append('Build lock acquired.\n');
+    }
+    return !_cancelRequested;
+  }
+
+  void _releaseBuildLocks() {
+    for (final claim in _buildClaims) {
+      claim.release();
+    }
+    _buildClaims.clear();
+  }
+
+  void _releaseForStagedInstall(DeployJob job) {
+    if (_buildClaims.isEmpty) return;
+    final directory = _scriptRunner.stagedArtifactDirectory(
+      _exitCodePath,
+      job.asDeploy,
     );
-    _buildClaim = buildClaim;
-    if (buildClaim.isHeld) return true;
-    _console.append(_buildLocks.waitingNotice(buildClaim));
-    final bool gotLock = await buildClaim.waitUntilHeld();
-    if (gotLock) _console.append('Build lock acquired.\n');
-    return gotLock;
+    if (directory == null) return;
+    final installing =
+        _console.job?.checklist.any(
+          (item) => item.id == 'installing' && item.startedAt != null,
+        ) ??
+        false;
+    if (installing && File('$directory/artifact.json').existsSync()) {
+      _releaseBuildLocks();
+    }
   }
 
   Future<void> _runScript({
@@ -183,7 +220,10 @@ class ActiveDeploySlot({
         platform: job.platform,
         force: job.force,
         deploy: job.asDeploy,
-        onOutput: _console.append,
+        onOutput: (chunk) {
+          _console.append(chunk);
+          _releaseForStagedInstall(job);
+        },
         exitCodePath: exitCodePath,
         logPath: logPath,
         onStarted: (pid) {
@@ -238,11 +278,7 @@ class ActiveDeploySlot({
     _exitCodePath = exitCodePath;
     _logPath = logPath;
     _pid = pid;
-    _buildClaim = _buildLocks.request(
-      key: BuildLockKey(projectId: job.projectId, platform: job.platform),
-      purpose: BuildPurpose.deploy,
-      requestedBy: job.requestedBy,
-    );
+    _claimBuildLocks(job);
 
     final mergedLog = await _logMergedFromDisk(job.log, logPath);
     final reclaimed = job.copyWith(
@@ -253,6 +289,7 @@ class ActiveDeploySlot({
           'Resuming live log…\n',
     );
     _console.seed(reclaimed, projectPath: projectPath);
+    _releaseForStagedInstall(reclaimed);
     unawaited(checkpoint());
     await _startLogFollow(logPath);
     _pidWatch.watch(pid, onDead: () => _finishDeployForDeadPid(pid));
@@ -316,8 +353,7 @@ class ActiveDeploySlot({
   }
 
   Future<void> clearSession() async {
-    _buildClaim?.release();
-    _buildClaim = null;
+    _releaseBuildLocks();
     _pidWatch.cancel();
     await _stopLogFollow();
     final exitCodePath = _exitCodePath;
@@ -340,8 +376,9 @@ class ActiveDeploySlot({
     if (expectedJobId != null && jobId != expectedJobId) return false;
     final settled = _runSettled;
     _cancelRequested = true;
-    final BuildClaim? buildClaim = _buildClaim;
-    if (buildClaim != null && !buildClaim.isHeld) buildClaim.release();
+    for (final claim in _buildClaims.where((claim) => !claim.isHeld)) {
+      claim.release();
+    }
     final cancelRun = _cancelOngoing;
     if (cancelRun != null) {
       await cancelRun();
@@ -393,7 +430,7 @@ class ActiveDeploySlot({
   }
 
   Future<void> dispose() async {
-    _buildClaim?.release();
+    _releaseBuildLocks();
     _pidWatch.cancel();
     await _stopLogFollow();
   }
@@ -405,7 +442,11 @@ class ActiveDeploySlot({
     final startOffset = await logFile.exists() ? await logFile.length() : 0;
     final follow = DeployLogFileFollow(
       logPath: logPath,
-      onChunk: _console.append,
+      onChunk: (chunk) {
+        _console.append(chunk);
+        final active = job;
+        if (active != null) _releaseForStagedInstall(active);
+      },
       startOffset: startOffset,
     );
     _logFollow = follow;

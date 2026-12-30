@@ -85,6 +85,10 @@ class BuildLocks() {
   /// Fires whenever a lock is taken, handed on, or given up.
   Stream<void> get changes => _changes.stream;
 
+  BuildClaim? holderOf(BuildLockKey key) => _claimsByKey[key]?.firstOrNull;
+
+  bool isAvailable(BuildLockKey key) => holderOf(key) == null;
+
   /// Every lock that is held, with who holds it and who waits.
   List<BuildLockStatus> get statuses => [
     for (final MapEntry(:key, value: claims) in _claimsByKey.entries)

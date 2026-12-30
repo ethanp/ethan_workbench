@@ -125,6 +125,7 @@ class const FeedbackProgress({
   /// Null when nothing has counted them.
   final TokenCounts? tokens,
   final DateTime? landedAt,
+  final Map<String, String> landedInputs = const {},
   final DateTime? serverDeployedAt,
 
   /// When the app was last installed on the phone, and on the Mac.
@@ -201,6 +202,10 @@ class const FeedbackProgress({
               written: tokens['written'] as int,
             ),
       landedAt: timeOf('landedAt'),
+      landedInputs:
+          (json['landedInputs'] as Map<String, dynamic>?)
+              ?.cast<String, String>() ??
+          const {},
       serverDeployedAt: timeOf('serverDeployedAt'),
       phoneInstalledAt: lastInstall(onPhone: true),
       macInstalledAt: lastInstall(onPhone: false),

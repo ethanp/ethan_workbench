@@ -8,6 +8,7 @@ Encoding.default_external = Encoding::UTF_8
 Encoding.default_internal = Encoding::UTF_8
 
 require 'digest'
+require "tmpdir"
 require 'fileutils'
 require 'find'
 require 'json'
@@ -189,13 +190,19 @@ class PhoneNotReachable < StandardError
 end
 
 class Deployer
-  def initialize(force:, from_install: false)
+  def initialize(force:, from_install: false, stage_build: nil, install_artifact: nil)
     @force = force
     @from_install = from_install
+    @stage_build = stage_build
+    @install_artifact = install_artifact
   end
 
   def run
     exclude_fingerprints_from_git
+    if @install_artifact
+      install_staged_artifact
+      return
+    end
     if @from_install
       resume_from_install
       return
@@ -210,7 +217,19 @@ class Deployer
     end
     phase 'resolving'
     resolve_dependencies
-    deploy
+    if @stage_build
+      phase 'building'
+      build_for_artifact
+      artifact = DeployArtifact.new(@stage_build, project_path: Dir.pwd, platform: platform_name)
+      artifact.publish(
+        bundle: built_app_bundle,
+        source_hash_file: built_source_hash_file,
+        input_manifest_file: built_input_manifest_file
+      )
+      puts "DEPLOY_ARTIFACT_READY"
+    else
+      deploy
+    end
   end
 
   # Covers each file's path as well as its contents, so a rename counts.
@@ -236,15 +255,20 @@ class Deployer
 
     exclude_file = exclude_path.chomp
     listed = File.exist?(exclude_file) ? File.read(exclude_file) : ""
-    pattern = ".deploy_*_hash"
-    return if listed.lines(chomp: true).include?(pattern)
+    patterns = [
+      ".deploy_*_hash", ".deploy_*_inputs.json", ".deploy_*_inputs.json.tmp",
+      ".deploy_*_attempt.json", ".deploy_*_attempt.json.tmp"
+    ]
+    missing = patterns - listed.lines(chomp: true)
+    return if missing.empty?
 
     FileUtils.mkdir_p File.dirname(exclude_file)
     separator = listed.empty? || listed.end_with?("\n") ? "" : "\n"
-    File.write(exclude_file, "#{separator}#{pattern}\n", mode: "a")
+    File.write(exclude_file, "#{separator}#{missing.join("\n")}\n", mode: "a")
   end
 
   def phase(id)
+    record_install_attempt if id == "installing"
     puts "DEPLOY_PHASE:#{id}"
     $stdout.flush
   end
@@ -258,6 +282,25 @@ class Deployer
     record_installed_source
     phase 'done'
     puts finished_message
+  end
+
+  def install_staged_artifact
+    artifact = DeployArtifact.new(@install_artifact, project_path: Dir.pwd, platform: platform_name)
+    artifact.validate!
+    artifact.with_install_lock(install_destination) do
+      if File.file?(hash_file) && File.mtime(hash_file) >= File.mtime(artifact.source_hash_file)
+        raise "Staged artifact predates the installed build"
+      end
+      phase 'installing'
+      install_artifact_bundle(artifact.bundle)
+      phase 'recording'
+      record_installed_source(
+        source_hash_file: artifact.source_hash_file,
+        input_manifest_file: artifact.input_manifest_file
+      )
+      phase 'done'
+      puts finished_message
+    end
   end
 
   # Only `flutter pub get` when dependency manifests change. Keeps build/
@@ -310,15 +353,66 @@ class Deployer
 
   # What the device now runs is what the build was made from, not what the
   # source says by the time the install ends.
-  def record_installed_source
-    unless File.exist?(built_source_hash_file)
+  def record_installed_source(source_hash_file: built_source_hash_file, input_manifest_file: built_input_manifest_file)
+    installed_manifest = ".deploy_#{platform_name}_inputs.json"
+    FileUtils.rm_f installed_manifest
+    unless File.exist?(source_hash_file)
       puts "Not known which source this build was made from, so it is not recorded as deployed"
       return
     end
-    FileUtils.cp built_source_hash_file, hash_file
+    FileUtils.cp source_hash_file, hash_file, preserve: true
+    record_input_proof(input_manifest_file, installed_manifest)
   end
 
-  # Kept in build/ so that it goes when the build does.
+  def record_install_attempt
+    attempt_manifest = ".deploy_#{platform_name}_attempt.json"
+    FileUtils.rm_f attempt_manifest
+    manifest = @install_artifact ? File.join(@install_artifact, "inputs.json") : built_input_manifest_file
+    record_input_proof(manifest, attempt_manifest, requires_job_id: true)
+  rescue SystemCallError => error
+    puts "Could not record attempted input evidence: #{error.message}"
+  end
+
+  def record_input_proof(input_manifest_file, proof_file, requires_job_id: false)
+    return unless File.exist?(input_manifest_file)
+
+    job_id = ENV["WORKBENCH_DEPLOY_JOB_ID"]
+    job_id = nil unless job_id && job_id.match?(/\A[0-9]+-[0-9a-f]+\z/)
+    return if requires_job_id && !job_id
+
+    proof = { "inputs" => JSON.parse(File.read(input_manifest_file)) }
+    proof["jobId"] = job_id if job_id
+    File.write("#{proof_file}.tmp", JSON.generate(proof))
+    File.rename("#{proof_file}.tmp", proof_file)
+  rescue JSON::ParserError, SystemCallError => error
+    puts "Could not record deploy input evidence: #{error.message}"
+  end
+
+  # Only inputs under the Flutter workspace can be matched against Feedback
+  # paths. Never publish file contents or checkout-specific absolute paths.
+  def build_input_manifest
+    app_root = Pathname.new(Dir.pwd)
+    flutter_root = app_root.ascend.find { |entry| entry.basename.to_s == "Flutter" }
+    return nil unless flutter_root
+
+    source_files.each_with_object({}) do |file_path, inputs|
+      relative = Pathname.new(file_path).relative_path_from(flutter_root)
+      next if relative.each_filename.first == ".."
+      before = File.stat(file_path)
+      digest = Digest::SHA256.file(file_path).hexdigest
+      after = File.stat(file_path)
+      return nil unless [before.ino, before.mtime, before.ctime] == [after.ino, after.mtime, after.ctime]
+
+      inputs["Flutter/#{relative}"] = [digest, after.ino, after.mtime, after.ctime]
+    end
+  rescue SystemCallError
+    nil
+  end
+
+  def built_input_manifest_file
+    File.join("build", ".#{platform_name}_built_inputs.json")
+  end
+
   def built_source_hash_file
     File.join("build", ".#{platform_name}_built_source_hash")
   end
@@ -424,8 +518,9 @@ class Deployer
   def flutter_build!(cmd)
     # Taken before the build, so an edit made while it runs still counts as a
     # change. A failed build leaves none, since what is in build/ is then older.
-    FileUtils.rm_f built_source_hash_file
+    FileUtils.rm_f [built_source_hash_file, built_input_manifest_file]
     hash_before_build = source_hash
+    inputs_before_build = build_input_manifest
     build_started_at = Time.now
     unless flutter_build(cmd)
       raise "Command failed: #{cmd}" unless xcode_build_service_crashed_since?(build_started_at)
@@ -435,6 +530,10 @@ class Deployer
     end
     FileUtils.mkdir_p File.dirname(built_source_hash_file)
     File.write(built_source_hash_file, hash_before_build)
+    if inputs_before_build && inputs_before_build == build_input_manifest
+      File.write(built_input_manifest_file, JSON.generate(inputs_before_build.transform_values(&:first)))
+      puts "DEPLOY_BUILD_SOURCE_HASH:#{hash_before_build}"
+    end
   end
 
   def flutter_build(cmd)
@@ -449,6 +548,58 @@ class Deployer
     crash_reports = Dir.glob(File.expand_path('~/Library/Logs/DiagnosticReports/SWBBuildService-*.ips'))
     crash_reports.any? { |crash_report| File.mtime(crash_report) >= time }
   end
+end
+
+# A published directory is complete. It belongs to one job and is never
+# modified in place, so an installer can use it after the build lock is released.
+class DeployArtifact
+  METADATA = "artifact.json"
+
+  def initialize(path, project_path:, platform:)
+    @path = File.expand_path(path)
+    @project_path = File.realpath(project_path)
+    @platform = platform
+  end
+
+  def publish(bundle:, source_hash_file:, input_manifest_file:)
+    raise "Artifact already exists: #{@path}" if File.exist?(@path)
+    FileUtils.mkdir_p(File.dirname(@path))
+    Dir.mktmpdir(".deploy-artifact-", File.dirname(@path)) do |temporary|
+      ready = File.join(temporary, "ready")
+      Dir.mkdir(ready)
+      FileUtils.cp_r(bundle, File.join(ready, "App.app"), preserve: true)
+      FileUtils.cp(source_hash_file, File.join(ready, "source_hash"), preserve: true)
+      if File.file?(input_manifest_file)
+        FileUtils.cp(input_manifest_file, File.join(ready, "inputs.json"))
+      end
+      File.write(File.join(ready, METADATA), JSON.generate(
+        "project" => @project_path, "platform" => @platform
+      ))
+      File.rename(ready, @path)
+    end
+  end
+
+  def validate!
+    expected = { "project" => @project_path, "platform" => @platform }
+    metadata = JSON.parse(File.read(File.join(@path, METADATA)))
+    raise "Artifact is for a different deploy target" unless metadata == expected
+    raise "Staged app bundle is missing" unless File.directory?(bundle)
+    raise "Staged source fingerprint is missing" unless File.file?(source_hash_file)
+    self
+  end
+
+  def with_install_lock(destination)
+    lock_id = Digest::SHA256.hexdigest(destination)
+    lock_path = File.join(File.dirname(@path), ".install-#{lock_id}.lock")
+    File.open(lock_path, File::RDWR | File::CREAT, 0o600) do |lock|
+      lock.flock(File::LOCK_EX)
+      yield
+    end
+  end
+
+  def bundle = File.join(@path, "App.app")
+  def source_hash_file = File.join(@path, "source_hash")
+  def input_manifest_file = File.join(@path, "inputs.json")
 end
 
 class MacosDeployer < Deployer
@@ -471,6 +622,18 @@ class MacosDeployer < Deployer
 
   def finished_message
     "✓ Installed to /Applications/#{app_name}.app"
+  end
+
+  def built_app_bundle
+    Dir["build/macos/Build/Products/Profile/*.app"].first or raise "No .app bundle found"
+  end
+
+  def build_for_artifact = build_macos
+
+  def install_destination = "macos:/Applications/#{app_name}.app"
+
+  def install_artifact_bundle(bundle)
+    MacosInstall.new(app_name).run(bundle: bundle)
   end
 
   def build_macos
@@ -505,6 +668,20 @@ class IosDeployer < Deployer
 
   def finished_message
     "✓ Deployed to iPhone"
+  end
+
+  def built_app_bundle
+    Dir["build/ios/iphoneos/*.app"].first or raise "No .app bundle found"
+  end
+
+  def build_for_artifact = build_ios
+
+  # One iPhone is supported by this daemon. Serialize destination selection
+  # with installation so concurrent attempts cannot choose the same device.
+  def install_destination = "ios:iphone"
+
+  def install_artifact_bundle(bundle)
+    IosInstall.new.run_existing_build(bundle: bundle)
   end
 
   def build_ios
@@ -557,8 +734,8 @@ class MacosInstall
   # The bundle swapped out stays, hidden, while a process still runs from it.
   # macOS checks an open app against its files on disk, and once they are
   # deleted it refuses that app its system panels, the file chooser among them.
-  def run
-    built_app = Dir["build/macos/Build/Products/Profile/*.app"].first or raise "No .app bundle found"
+  def run(bundle: nil)
+    built_app = bundle || Dir["build/macos/Build/Products/Profile/*.app"].first or raise "No .app bundle found"
     put_back_app_from_interrupted_install
     FileUtils.rm_rf @incoming
     FileUtils.cp_r built_app, @incoming
@@ -608,9 +785,9 @@ class IosInstall
     install_with_retry(device_id)
   end
 
-  def run_existing_build
+  def run_existing_build(bundle: nil)
     puts "Installing existing build on iPhone..."
-    return if install_with_retry(device_id).succeeded?
+    return if install_with_retry(device_id, bundle: bundle).succeeded?
 
     require_reachable_phone
     raise "Install failed"
@@ -642,13 +819,13 @@ class IosInstall
   # "── Install attempt N ──" and "✗ Install attempt N failed (exit E)" lines,
   # which Workbench reads (deploy_install_retries.dart) to keep and show the
   # first attempt's error instead of losing it in the log.
-  def install_with_retry(id)
-    first_attempt = IosInstallAttempt.new(id, number: 1).run
+  def install_with_retry(id, bundle: nil)
+    first_attempt = IosInstallAttempt.new(id, number: 1).run(bundle: bundle)
     return first_attempt if first_attempt.succeeded?
 
     puts "✗ Install attempt 1 failed (exit #{first_attempt.exit_status}); retrying in 3s"
     sleep 3
-    IosInstallAttempt.new(id, number: 2).run
+    IosInstallAttempt.new(id, number: 2).run(bundle: bundle)
   end
 end
 
@@ -661,12 +838,12 @@ class IosInstallAttempt
     @console_output = ""
   end
 
-  def run
+  def run(bundle: nil)
     @console_output = +""
     puts "── Install attempt #{@number} ──"
     # Not `flutter install`: it uninstalls the old app first, which deletes the
     # app's data on the phone and resets its Apple Health access.
-    built_app = Dir["build/ios/iphoneos/*.app"].first or raise "No .app bundle found"
+    built_app = bundle || Dir["build/ios/iphoneos/*.app"].first or raise "No .app bundle found"
     install_over_existing = ["xcrun", "devicectl", "device", "install", "app", "--device", @device_id, built_app]
     Open3.popen2e(*install_over_existing) do |_stdin, stdout_and_err, wait_thread|
       stdout_and_err.each do |line|
@@ -690,11 +867,24 @@ if $PROGRAM_NAME == __FILE__
   force    = ARGV.delete("--force") || ARGV.delete("-f")
   from_install = ARGV.delete("--from-install")
   print_source_hash = ARGV.delete("--print-source-hash")
+  stage_build_index = ARGV.index("--stage-build")
+  stage_build = ARGV.slice!(stage_build_index, 2).last if stage_build_index
+  if stage_build_index && (stage_build.empty? || stage_build.start_with?("-"))
+    abort "--stage-build requires an artifact directory"
+  end
+  install_artifact_index = ARGV.index("--install-artifact")
+  install_artifact = ARGV.slice!(install_artifact_index, 2).last if install_artifact_index
+  if install_artifact_index && (install_artifact.empty? || install_artifact.start_with?("-"))
+    abort "--install-artifact requires an artifact directory"
+  end
+  if [stage_build, install_artifact, from_install].count { |mode| mode } > 1
+    abort "Choose one of --stage-build, --install-artifact or --from-install"
+  end
   platform = ARGV.first
 
   abort "Usage: #{$0} <macos|ios> [--force|-f] [--from-install]" unless %w[macos ios].include?(platform)
 
-  deployer = platform == "ios" ? IosDeployer.new(force: force, from_install: from_install) : MacosDeployer.new(force: force, from_install: from_install)
+  deployer = platform == "ios" ? IosDeployer.new(force: force, from_install: from_install, stage_build: stage_build, install_artifact: install_artifact) : MacosDeployer.new(force: force, from_install: from_install, stage_build: stage_build, install_artifact: install_artifact)
 
   begin
     if print_source_hash

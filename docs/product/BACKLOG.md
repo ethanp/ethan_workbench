@@ -20,7 +20,7 @@ Nothing on this page describes finished behavior.
 
 ## Requested
 
-Nothing else is waiting.
+- [Faster deploy iteration](DEPLOY_ITERATION.md) addresses fleet deploys that can block an individual app for over 16 minutes and Feedback rows that stay **In progress** when one install carries several agents’ changes. Open the plan for the measured baseline, queue and Feedback changes, and the rollout for parallel builds and fewer rebuilds.
 
 ## Discrepancies and risks
 

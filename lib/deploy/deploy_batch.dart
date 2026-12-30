@@ -23,33 +23,55 @@ class DeployBatch._({
   /// left out.
   static List<DeployBatch> newestFirst(List<DeployRunRecord> runs) {
     final batchedRuns = <List<DeployRunRecord>>[];
+    final explicitBatches = <String, List<DeployRunRecord>>{};
+    List<DeployRunRecord>? legacyBatch;
     for (final run in runs) {
+      final batchId = run.batchId;
+      if (batchId != null) {
+        final batch = explicitBatches.putIfAbsent(batchId, () {
+          final created = <DeployRunRecord>[];
+          batchedRuns.add(created);
+          return created;
+        });
+        batch.add(run);
+        legacyBatch = null;
+        continue;
+      }
+      if (run.requestedAt != null) {
+        batchedRuns.add([run]);
+        legacyBatch = null;
+        continue;
+      }
       if (run.outcome == DeployOutcome.ongoing && batchedRuns.isNotEmpty) {
         continue;
       }
-      final DeployRunRecord? nextRun = batchedRuns.lastOrNull?.last;
-      final bool sameBatch =
+      final nextRun = legacyBatch?.lastOrNull;
+      final sameBatch =
           nextRun != null &&
           nextRun.startedAt.difference(run.finishedAt ?? run.startedAt) <
               newBatchAfter;
-      if (sameBatch) {
-        batchedRuns.last.add(run);
+      if (sameBatch && legacyBatch != null) {
+        legacyBatch.add(run);
       } else {
-        batchedRuns.add([run]);
+        legacyBatch = [run];
+        batchedRuns.add(legacyBatch);
       }
     }
     return batchedRuns.mapL((runs) => DeployBatch._(runs: runs));
   }
 
   /// Stays the same while the batch grows.
-  String get id => runs.last.runId;
+  String get id => runs.first.batchId ?? runs.last.runId;
 
   DateTime get startedAt => runs.last.startedAt;
 
   /// Null while a deploy is ongoing.
-  DateTime? get finishedAt => outcome == DeployOutcome.ongoing
-      ? null
-      : runs.first.finishedAt ?? runs.first.startedAt;
+  DateTime? get finishedAt {
+    if (outcome == DeployOutcome.ongoing) return null;
+    return runs
+        .map((run) => run.finishedAt ?? run.startedAt)
+        .reduce((left, right) => left.isAfter(right) ? left : right);
+  }
 
   /// The newest run of each app on each platform, by app name. A deploy that
   /// failed and was done again within the batch counts once, by its last try.

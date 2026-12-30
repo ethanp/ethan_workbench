@@ -7,6 +7,8 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
+import '../feedback/feedback_deploy_evidence.dart';
+import 'feedback_deploy_lookup.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_pipeline.dart';
@@ -29,6 +31,7 @@ class DeployHttpRoutes({
       ..post('/daemon/restart', _enqueueDaemonRestart)
       ..get('/daemon/restart', _daemonRestartStatus)
       ..post('/deploy', _startDeploy)
+      ..post('/deploy/feedback-evidence', _feedbackDeployEvidence)
       ..get('/deploy/queue', _listDeployQueue)
       ..delete('/deploy/queue/<jobId>', _cancelQueuedDeploy)
       ..patch('/deploy/queue/<jobId>', _reorderQueuedDeploy)
@@ -56,6 +59,30 @@ class DeployHttpRoutes({
     });
   }
 
+  Future<Response> _feedbackDeployEvidence(Request request) async {
+    final List<FeedbackDeployRequest> requests;
+    try {
+      requests = (jsonDecode(await request.readAsString()) as List<dynamic>)
+          .cast<Map<String, dynamic>>()
+          .map(FeedbackDeployRequest.fromJson)
+          .toList();
+      for (final report in requests) {
+        // Validate the lazily cast input values before passing them to lookup.
+        report.inputs.values.toList();
+      }
+    } on FormatException {
+      return jsonError('Invalid feedback deploy evidence request', status: 400);
+    } on TypeError {
+      return jsonError('Invalid feedback deploy evidence request', status: 400);
+    }
+    final evidence = await FeedbackDeployLookup(
+      listProjects: deployPipeline.listProjects,
+      activeJobs: () => deployPipeline.activeJobs,
+      fetchJob: deployPipeline.fetchJob,
+    ).lookup(requests);
+    return jsonOk({'evidence': evidence.map((item) => item.toJson()).toList()});
+  }
+
   Future<Response> _startDeploy(Request request) async {
     try {
       final body =
@@ -78,9 +105,17 @@ class DeployHttpRoutes({
               platform: DeployPlatform.fromName(platformName),
               force: force,
             );
+      final desired = deploy.desiredSourceHash;
+      if (desired != null && !RegExp(r'^[a-f0-9]{32}$').hasMatch(desired)) {
+        return jsonError(
+          'desiredSourceHash must be a source fingerprint',
+          status: 400,
+        );
+      }
       final job = await deployPipeline.startDeploy(
         projectId: projectId,
         deploy: deploy,
+        currentInputs: body['currentInputs'] == true,
         requestedBy: await requestOrigin.nameOf(request),
         requestingSessionId: RequestOrigin.sessionIdOf(request),
         startsAnyway: body['anyway'] as bool? ?? false,
@@ -126,6 +161,7 @@ class DeployHttpRoutes({
   Future<Response> _listDeployQueue(Request request) async {
     return jsonOk({
       'jobs': deployPipeline.waitingQueue.map((job) => job.toJson()).toList(),
+      'active': deployPipeline.activeJobs.map((job) => job.toJson()).toList(),
       'restartAfterQueue': restartAfterQueue.scheduled,
     });
   }
@@ -264,8 +300,8 @@ class DeployHttpRoutes({
       'SSE subscriber open active='
       '${activeJob?.debugSummary ?? 'none'}',
     );
-    if (activeJob != null && !activeJob.status.isTerminal) {
-      emitJob(activeJob);
+    for (final running in deployPipeline.activeJobs) {
+      emitJob(running);
     }
     emitQueue(deployPipeline.waitingQueue);
 
@@ -298,8 +334,7 @@ class DeployHttpRoutes({
   }
 
   FutureOr<Response> _streamLog(Request request, String jobId) {
-    final job = deployPipeline.activeJob;
-    if (job == null || job.jobId != jobId) {
+    if (!deployPipeline.activeJobs.any((job) => job.jobId == jobId)) {
       return jsonError('Job not found', status: 404);
     }
 

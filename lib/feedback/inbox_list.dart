@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
 import 'feedback_status_appearance.dart';
+import 'feedback_deploy_evidence.dart';
 import 'inbox_style.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
@@ -73,6 +74,7 @@ class const InboxEntry({
 
     /// The other item of the session that has this one, when they share it.
     ReceivedFeedback? sessionmate,
+    Iterable<FeedbackDeployEvidence> deployEvidence = const [],
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
@@ -81,6 +83,14 @@ class const InboxEntry({
     appIcon: appIcon,
     stateLabel: feedback.status == FeedbackStatus.resolved
         ? null
+        : feedback.status == FeedbackStatus.working && deployEvidence.isNotEmpty
+        ? deployEvidence
+              .map(
+                (item) =>
+                    '${item.stage.label} on ${item.platform.deployTargetLabel}',
+              )
+              .toSet()
+              .join(' · ')
         : feedback.status.label,
     stateTone: feedback.status == FeedbackStatus.resolved
         ? null

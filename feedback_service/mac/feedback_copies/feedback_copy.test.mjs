@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -104,6 +105,22 @@ test('work lands on main in every repo it touched, beside edits under way there'
   assert.equal(git('Flutter/app', 'branch', '--show-current'), 'main');
   await copies.check(id);
   assert.deepEqual(await copies.land(id), []);
+});
+
+test('landing records exact bytes and a later deletion clears stale evidence', async () => {
+  const copy = '.feedback_copies/0a1b2c3d/Flutter/app';
+  await copies.make(id);
+  await write(`${copy}/app.txt`, 'mine\n');
+  commit(copy, 'mine');
+  await copies.land(id);
+  assert.deepEqual(await copies.landedInputs(id), {
+    'Flutter/app/app.txt': createHash('sha256').update('mine\n').digest('hex'),
+  });
+  await rm(join(root, copy, 'app.txt'));
+  git(copy, 'add', '-A');
+  git(copy, 'commit', '-qm', 'remove');
+  await copies.land(id);
+  assert.equal(await copies.landedInputs(id), undefined);
 });
 
 test('nothing lands anywhere while one repo cannot', async () => {

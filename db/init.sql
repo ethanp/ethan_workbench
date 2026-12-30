@@ -13,6 +13,10 @@ CREATE TABLE IF NOT EXISTS deploy_runs (
     exit_code INTEGER,
     log TEXT,
     stage_durations TEXT,
+    batch_id TEXT,
+    requested_at BIGINT,
+    dispatched_at BIGINT,
+    checklist TEXT,
     requested_by TEXT,
     changes TEXT
 );

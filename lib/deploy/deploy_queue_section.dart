@@ -27,14 +27,16 @@ class const DeployQueueSection({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final DeployJob? ongoing = activeDeploy.ongoing;
+    final ongoingJobs = activeDeploy.ongoingJobs;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (ongoing != null) ...[
+        if (ongoingJobs.isNotEmpty) ...[
           _heading('Now'),
-          _ongoingCard(context, ongoing),
-          ELayout.vSpace.lg,
+          for (final ongoing in ongoingJobs) ...[
+            _ongoingCard(context, ongoing),
+            ELayout.vSpace.lg,
+          ],
         ],
         if (activeDeploy.upNext.isNotEmpty) ...[
           _heading('Up next', caption: _waitingAndTimeLeft()),
@@ -93,12 +95,12 @@ class const DeployQueueSection({
       key: ValueKey(ongoing.jobId),
       job: ongoing,
       iconPngBytes: iconsByProjectId[ongoing.projectId],
-      remaining: activeDeploy.ongoingRemainingEstimate,
+      remaining: activeDeploy.remainingEstimateFor(ongoing),
       onActivated: () => onOngoingSelected(ongoing),
       onCancel: () => unawaited(
         _tryAction(
           context,
-          activeDeploy.cancelOngoing,
+          () => activeDeploy.cancelOngoing(ongoing.jobId),
           failureMessage: 'Could not cancel deploy',
         ),
       ),

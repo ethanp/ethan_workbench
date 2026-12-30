@@ -29,7 +29,7 @@ const appPath = /^Flutter\/[^/]+\/((lib|ios|assets)\/|pubspec\.yaml$)/;
  * tells the two apart.
  */
 export function progressAfter(progress, report, now) {
-  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, hasDeployedServer, installs, tokens } = report;
+  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, landedInputs, hasDeployedServer, installs, tokens } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
 
   // Each report counts from the start, so the latest replaces the one before.
@@ -53,12 +53,15 @@ export function progressAfter(progress, report, now) {
     if (files.length > 0) next.filesChangedAt = now;
   } else if (files?.length > 0 && next.landedAt && fingerprint !== next.fingerprint) {
     // More work after landing: what was on main and installed is no longer all of it.
-    Object.assign(next, { files, fingerprint, filesChangedAt: now, landedAt: undefined, serverDeployedAt: undefined, installs: undefined });
+    Object.assign(next, { files, fingerprint, filesChangedAt: now, landedAt: undefined, landedInputs: undefined, serverDeployedAt: undefined, installs: undefined });
   }
   if (testRun) {
     next.tests = { ...testRun, at: now, fingerprint: next.fingerprint };
   }
-  if (hasLanded) next.landedAt ??= now;
+  if (hasLanded) {
+    next.landedAt ??= now;
+    if (landedInputs) next.landedInputs = landedInputs;
+  }
   if (hasDeployedServer) next.serverDeployedAt = now;
   if (installs) next.installs = [...next.installs ?? [], ...installs.map((install) => ({ at: now, ...install }))];
   return next;

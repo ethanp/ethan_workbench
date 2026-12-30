@@ -112,6 +112,50 @@ void main() {
     expect(finished.log, contains('not on iPhone'));
   });
 
+  test('two-worker pilot overlaps projects and cancels by job id', () async {
+    final pilot = DeployPipeline(
+      flutterRoots: const [],
+      deployRbPath: '/tmp/deploy.rb',
+      scriptRunner: scriptRunner,
+      buildLocks: buildLocks,
+      resolveProject: (id) async => projects[id],
+      deployScriptExists: () async => true,
+      workers: 2,
+    );
+    addTearDown(pilot.dispose);
+    final first = await pilot.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.macos),
+    );
+    final sameProject = await pilot.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+    final second = await pilot.startDeploy(
+      projectId: 'b',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+    await pumpEventQueue();
+
+    expect(pilot.activeJobs.map((job) => job.jobId), [
+      first.jobId,
+      second.jobId,
+    ]);
+    expect(pilot.waitingQueue.single.jobId, sameProject.jobId);
+    expect(scriptRunner.startedCount, 2);
+
+    expect(await pilot.cancelOngoing(expectedJobId: second.jobId), isTrue);
+    expect(
+      (await pilot.fetchJob(second.jobId)).status,
+      DeployJobStatus.cancelled,
+    );
+    expect(pilot.activeJobs.single.jobId, first.jobId);
+    expect(pilot.waitingQueue.single.jobId, sameProject.jobId);
+    expect(await pilot.cancelOngoing(expectedJobId: first.jobId), isTrue);
+    expect(pilot.activeJobs.single.jobId, sameProject.jobId);
+    expect(await pilot.cancelOngoing(expectedJobId: sameProject.jobId), isTrue);
+  });
+
   test('second start enqueues while first is running', () async {
     final first = await pipeline.startDeploy(
       projectId: 'a',
@@ -152,18 +196,38 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(scriptRunner.startedCount, 0);
-      expect(pipeline.activeJob?.status, DeployJobStatus.queued);
-      expect(pipeline.activeJob?.log, contains('Claude session local_aaa'));
+      expect(pipeline.activeJob, isNull);
+      expect(pipeline.waitingQueue.single.projectId, 'a');
       expect(
-        buildLocks.statuses.single.waiting.single.requestedBy,
-        'Workbench app',
+        pipeline.waitingQueue.single.waitingForBuild,
+        contains('Claude session local_aaa'),
       );
+      expect(buildLocks.statuses.single.holder, localRunBuild);
 
       localRunBuild.release();
       await Future<void>.delayed(Duration.zero);
 
       expect(scriptRunner.startedCount, 1);
       expect(pipeline.activeJob?.status, DeployJobStatus.running);
+    });
+
+    test('a locked target does not occupy the deploy runner', () async {
+      final localRunBuild = buildLocks.request(
+        key: projectAMacos,
+        purpose: BuildPurpose.localRun,
+        requestedBy: 'local run',
+      );
+      await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      final unrelated = await pipeline.startDeploy(
+        projectId: 'b',
+        deploy: Deploy.full(platform: DeployPlatform.ios),
+      );
+      expect(pipeline.activeJob?.jobId, unrelated.jobId);
+      expect(pipeline.waitingQueue.single.projectId, 'a');
+      localRunBuild.release();
     });
 
     test('a deploy for another platform does not wait', () async {
@@ -211,11 +275,14 @@ void main() {
       );
       await Future<void>.delayed(Duration.zero);
 
-      await pipeline.cancelOngoing();
+      expect(
+        pipeline.cancelWaiting(pipeline.waitingQueue.single.jobId),
+        isTrue,
+      );
       await Future<void>.delayed(Duration.zero);
 
       expect(scriptRunner.startedCount, 0);
-      expect(pipeline.activeJob?.status, DeployJobStatus.cancelled);
+      expect(pipeline.waitingQueue, isEmpty);
       expect(buildLocks.statuses.single.holder, localRunBuild);
       expect(buildLocks.statuses.single.waiting, isEmpty);
     });
@@ -290,6 +357,63 @@ void main() {
     expect(pipeline.waitingQueue, isEmpty);
     expect(pipeline.cancelWaiting(waiting.jobId), isFalse);
   });
+
+  test('an individual request promotes the same fleet job', () async {
+    await pipeline.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.macos),
+    );
+    final firstBulk = await pipeline.startDeploy(
+      projectId: 'a',
+      deploy: Deploy.full(platform: DeployPlatform.ios, batchId: 'fleet'),
+    );
+    final secondBulk = await pipeline.startDeploy(
+      projectId: 'b',
+      deploy: Deploy.full(platform: DeployPlatform.ios, batchId: 'fleet'),
+    );
+
+    final promoted = await pipeline.startDeploy(
+      projectId: 'b',
+      deploy: Deploy.full(platform: DeployPlatform.ios),
+    );
+
+    expect(promoted.jobId, secondBulk.jobId);
+    expect(pipeline.waitingQueue.map((job) => job.jobId), [
+      secondBulk.jobId,
+      firstBulk.jobId,
+    ]);
+    expect(scriptRunner.startedCount, 1);
+  });
+
+  test(
+    'explicit newer inputs keep one follow-up behind an active deploy',
+    () async {
+      final running = await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(platform: DeployPlatform.macos),
+      );
+      final next = await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(
+          platform: DeployPlatform.macos,
+          desiredSourceHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        ),
+      );
+      final newest = await pipeline.startDeploy(
+        projectId: 'a',
+        deploy: Deploy.full(
+          platform: DeployPlatform.macos,
+          desiredSourceHash: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+        ),
+      );
+      expect(next.jobId, isNot(running.jobId));
+      expect(newest.jobId, next.jobId);
+      expect(
+        pipeline.waitingQueue.single.asDeploy.desiredSourceHash,
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+      );
+    },
+  );
 
   test('duplicate waiting throws DeployAlreadyQueued', () async {
     await pipeline.startDeploy(

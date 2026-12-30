@@ -152,9 +152,17 @@ class const WorkbenchRowLayout({
     );
   }
 
-  double get _linesWidth => _lines
-      .map((line) => line.map(_cellWidth).reduce((a, b) => a + columnGap + b))
-      .reduce(math.max);
+  EAlignedColumns<WorkbenchColumn> get _alignedColumns => EAlignedColumns(
+    widths: {
+      for (final column in columnWidths.keys) column: _cellWidth(column),
+    },
+    gap: columnGap,
+  );
+
+  double get _linesWidth {
+    final EAlignedColumns<WorkbenchColumn> columns = _alignedColumns;
+    return _lines.map(columns.lineWidth).fold(0, math.max);
+  }
 
   /// A card's name line and its columns share the room beside the icon.
   double get contentWidth => switch (composition) {
@@ -289,12 +297,7 @@ class const WorkbenchRowLayout({
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final (index, column) in line.indexed) ...[
-                if (index > 0) SizedBox(width: columnGap),
-                SizedBox(width: _cellWidth(column), child: targets[column]),
-              ],
-            ],
+            children: _alignedColumns.line(line, targets),
           ),
         ],
       ],

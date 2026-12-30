@@ -82,6 +82,7 @@ class ProjectDeployFlow({
       return;
     }
 
+    final batchId = DeployJob.newId();
     DeployJob? firstStarted;
     for (final changedDeploy in changedDeploys) {
       if (!context.mounted) return;
@@ -98,7 +99,10 @@ class ProjectDeployFlow({
       try {
         final job = await trigger.startDeploy(
           projectId: changedDeploy.project.projectId,
-          deploy: Deploy.full(platform: changedDeploy.platform),
+          deploy: Deploy.full(
+            platform: changedDeploy.platform,
+            batchId: batchId,
+          ),
         );
         if (!job.status.isWaiting) firstStarted ??= job;
         await activeDeploy.refresh();
@@ -155,7 +159,9 @@ class ProjectDeployFlow({
       platformName: platform.name,
     );
     // One held for other sessions begins when a person asks for it.
-    if (alreadyWaiting != null && !alreadyWaiting.isHeld) {
+    if (alreadyWaiting != null &&
+        !alreadyWaiting.isHeld &&
+        alreadyWaiting.asDeploy.batchId == null) {
       if (!context.mounted) return;
       context.textSnackBar(
         'Already queued: ${project.name} (${platform.label})',

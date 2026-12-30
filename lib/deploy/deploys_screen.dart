@@ -243,10 +243,19 @@ class DeploysScreenState() extends State<DeploysScreen> {
   Future<bool> _deployAgain(DeployRunRecord run) async {
     setState(() => _startingAgainRunId = run.runId);
     try {
+      final installFailed = run.failure?.step == DeployFailureStep.install;
+      final failedJob = installFailed
+          ? await widget.trigger.fetchJob(run.runId)
+          : null;
       final job = await widget.trigger.startDeploy(
         projectId: run.projectId,
-        deploy: run.failure?.step == DeployFailureStep.install
-            ? Deploy.retryingInstall(platform: run.platform, force: run.force)
+        deploy: installFailed
+            ? Deploy.retryingInstall(
+                platform: run.platform,
+                force: run.force,
+                batchId: run.batchId,
+                stagedFromJobId: failedJob?.stagedInstallJobId,
+              )
             : Deploy.full(platform: run.platform, force: run.force),
       );
       if (!mounted) return true;

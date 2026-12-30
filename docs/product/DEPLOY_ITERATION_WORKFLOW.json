@@ -1,0 +1,114 @@
+{
+  "action": "createPlan",
+  "eventId": "register-deploy-iteration",
+  "planId": "deploy-iteration",
+  "expectedRevision": 0,
+  "title": "Faster deploy iteration",
+  "objective": "Get app changes onto the intended device quickly and show what each deploy contains.",
+  "documentPath": "docs/product/DEPLOY_ITERATION.md",
+  "assignments": [
+    {
+      "assignmentId": "A",
+      "title": "Baseline and job records",
+      "track": "Deploy",
+      "prerequisites": []
+    },
+    {
+      "assignmentId": "B",
+      "title": "Queue priority",
+      "track": "Deploy",
+      "prerequisites": [
+        "A"
+      ]
+    },
+    {
+      "assignmentId": "C",
+      "title": "Build provenance and Feedback",
+      "track": "Deploy",
+      "prerequisites": [
+        "B"
+      ]
+    },
+    {
+      "assignmentId": "D",
+      "title": "Build and install separation",
+      "track": "Deploy",
+      "prerequisites": [
+        "C"
+      ]
+    },
+    {
+      "assignmentId": "E",
+      "title": "Two-worker pilot",
+      "track": "Deploy",
+      "prerequisites": [
+        "D"
+      ]
+    },
+    {
+      "assignmentId": "F",
+      "title": "Artifact reuse",
+      "track": "Deploy",
+      "prerequisites": [
+        "D"
+      ]
+    },
+    {
+      "assignmentId": "G",
+      "title": "Shared layout in ethan_ui",
+      "track": "Shared UI",
+      "prerequisites": []
+    },
+    {
+      "assignmentId": "H",
+      "title": "Workbench layout adoption",
+      "track": "Shared UI",
+      "prerequisites": [
+        "G"
+      ]
+    },
+    {
+      "assignmentId": "I",
+      "title": "Second-app layout adoption",
+      "track": "Shared UI",
+      "prerequisites": [
+        "G"
+      ]
+    },
+    {
+      "assignmentId": "K",
+      "title": "Workflow record",
+      "track": "Plans",
+      "prerequisites": []
+    },
+    {
+      "assignmentId": "L",
+      "title": "Workbench Plans view",
+      "track": "Plans",
+      "prerequisites": [
+        "K"
+      ]
+    },
+    {
+      "assignmentId": "M",
+      "title": "Link release evidence",
+      "track": "Plans",
+      "prerequisites": [
+        "C",
+        "L"
+      ]
+    },
+    {
+      "assignmentId": "J",
+      "title": "Integration and docs",
+      "track": "Integration",
+      "prerequisites": [
+        "E",
+        "F",
+        "H",
+        "I",
+        "M"
+      ]
+    }
+  ]
+}

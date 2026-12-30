@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'active_deploy_completion.dart';
+import 'deploy_checklist.dart';
 import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
@@ -32,6 +33,10 @@ class const DeployRunRecord({
   required final DateTime startedAt,
   final DateTime? finishedAt,
   final int? exitCode,
+  final String? batchId,
+  final DateTime? requestedAt,
+  final DateTime? dispatchedAt,
+  final List<DeployChecklistItem> checklist = const [],
 
   /// Wall time of each stage that completed, by checklist stage id; empty for
   /// runs recorded before stage times were kept.
@@ -109,6 +114,10 @@ class const DeployRunRecord({
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),
       exitCode: row['exit_code'] as int?,
+      batchId: row['batch_id'] as String?,
+      requestedAt: optionalTimestamp(row['requested_at']),
+      dispatchedAt: optionalTimestamp(row['dispatched_at']),
+      checklist: checklistFromLedger(row['checklist'] as String?),
       stageDurations: stageDurations,
       failure: failedLog == null || !status.isFailed
           ? null
@@ -117,6 +126,16 @@ class const DeployRunRecord({
       changes: changesFromLedger(row['changes'] as String?),
     );
   }
+
+  static DateTime? optionalTimestamp(Object? value) =>
+      value is int ? DateTime.fromMillisecondsSinceEpoch(value) : null;
+
+  static List<DeployChecklistItem> checklistFromLedger(String? json) =>
+      json == null
+      ? const []
+      : (jsonDecode(json) as List<dynamic>).mapL(
+          (item) => DeployChecklistItem.fromJson(item as Map<String, dynamic>),
+        );
 
   static DeployedChanges? changesFromLedger(String? json) => json == null
       ? null
@@ -152,6 +171,10 @@ class const DeployRunRecord({
           ? null
           : DateTime.parse(json['finishedAt'] as String),
       exitCode: json['exitCode'] as int?,
+      batchId: json['batchId'] as String?,
+      requestedAt: DateTime.tryParse(json['requestedAt'] as String? ?? ''),
+      dispatchedAt: DateTime.tryParse(json['dispatchedAt'] as String? ?? ''),
+      checklist: checklistFromLedger(json['checklist'] as String?),
       stageDurations: stageDurationsFromJson(json['stageDurations'] as String?),
       failure: json['failure'] == null
           ? null
@@ -175,6 +198,11 @@ class const DeployRunRecord({
     'startedAt': startedAt.toIso8601String(),
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
+    'batchId': ?batchId,
+    'requestedAt': ?requestedAt?.toIso8601String(),
+    'dispatchedAt': ?dispatchedAt?.toIso8601String(),
+    if (checklist.isNotEmpty)
+      'checklist': jsonEncode(checklist.mapL((item) => item.toJson())),
     'stageDurations': stageDurationsToJson(stageDurations),
     'failure': ?failure?.toJson(),
     'requestedBy': ?requestedBy,

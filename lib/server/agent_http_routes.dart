@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
@@ -7,6 +9,8 @@ import '../agents/deploy_holds.dart';
 import '../agents/deploy_waits.dart';
 import '../deploy/deploy_job.dart';
 import '../projects/workbench_project.dart';
+import '../plans/implementation_plan.dart';
+import '../plans/implementation_plan_store.dart';
 import 'json_http.dart';
 import 'known_repos.dart';
 import 'request_origin.dart';
@@ -18,10 +22,34 @@ class AgentHttpRoutes({
   required final KnownRepos knownRepos,
   required final List<DeployJob> Function() waitingDeploys,
 }) {
+  final ImplementationPlanStore _plans = ImplementationPlanStore.onThisMac();
+
+  Future<List<ImplementationPlan>> readPlans() => _plans.list();
+
   final DeployWaits _deployWaits = DeployWaits();
 
   void mount(Router router) {
-    router.get('/agents', _listAgents);
+    router
+      ..get('/agents', _listAgents)
+      ..get('/plans', (_) async => jsonOk({'plans': await readPlans()}))
+      ..post('/plans/events', _recordPlanEvent);
+  }
+
+  Future<Response> _recordPlanEvent(Request request) async {
+    try {
+      final event = jsonDecode(await request.readAsString());
+      if (event is! Map<String, dynamic>) {
+        return jsonError('Expected a plan event object.', status: 400);
+      }
+      await _plans.apply(event);
+      return jsonOk({'ok': true});
+    } on PlanConflict catch (error) {
+      return jsonError(error.message, status: 409);
+    } on FormatException catch (error) {
+      return jsonError(error.message, status: 400);
+    } on TypeError {
+      return jsonError('Invalid plan event field type.', status: 400);
+    }
   }
 
   Future<OpenAgents> readOpenAgents() async {

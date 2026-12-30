@@ -13,9 +13,42 @@ class DeployWaitQueue({final void Function()? onQueueChanged}) {
   bool get isEmpty => _jobs.isEmpty;
   bool get isNotEmpty => _jobs.isNotEmpty;
 
+  static const _bulkPriorityAfter = Duration(minutes: 3);
+
   void enqueue(DeployJob job) {
-    _jobs.add(job);
+    final index = job.asDeploy.batchId == null
+        ? _interactiveInsertionIndex(job.createdAt)
+        : _jobs.length;
+    _jobs.insert(index, job);
     _emit();
+  }
+
+  /// Give a queued bulk target the turn a fresh individual request would get.
+  /// Its original job and agent hold travel with it.
+  void promoteBulkJob(DeployJob job, DateTime now) {
+    if (job.asDeploy.batchId == null) return;
+    final fromIndex = _jobs.indexOf(job);
+    final toIndex = _interactiveInsertionIndex(now);
+    if (fromIndex < 0 || job.queuePositionExplicit) return;
+    if (toIndex < fromIndex) {
+      moveToIndex(jobId: job.jobId, toIndex: toIndex);
+    } else {
+      update(job.copyWith(queuePositionExplicit: true));
+    }
+  }
+
+  int _interactiveInsertionIndex(DateTime now) {
+    var index = _jobs.length;
+    while (index > 0) {
+      final preceding = _jobs[index - 1];
+      if (preceding.queuePositionExplicit ||
+          preceding.asDeploy.batchId == null ||
+          now.difference(preceding.createdAt) >= _bulkPriorityAfter) {
+        break;
+      }
+      index--;
+    }
+    return index;
   }
 
   /// Removes a waiting job. Returns false if [jobId] is not queued.
@@ -35,7 +68,7 @@ class DeployWaitQueue({final void Function()? onQueueChanged}) {
     if (toIndex < 0 || toIndex >= _jobs.length) return false;
     if (fromIndex == toIndex) return true;
     final job = _jobs.removeAt(fromIndex);
-    _jobs.insert(toIndex, job);
+    _jobs.insert(toIndex, job.copyWith(queuePositionExplicit: true));
     _emit();
     return true;
   }

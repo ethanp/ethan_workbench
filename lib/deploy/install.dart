@@ -74,9 +74,18 @@ class const Install({required final InstallStep step}) {
   static const _scriptArgument = '--from-install';
 
   /// When [step] failed, a deploy that performs only that install.
-  Deploy? retry({required bool force}) {
+  Deploy? retry({
+    required bool force,
+    String? batchId,
+    String? stagedFromJobId,
+  }) {
     if (!step.failed) return null;
-    return Deploy.retryingInstall(platform: step.platform, force: force);
+    return Deploy.retryingInstall(
+      platform: step.platform,
+      force: force,
+      batchId: batchId,
+      stagedFromJobId: stagedFromJobId,
+    );
   }
 
   void addScriptArguments(List<String> arguments) {

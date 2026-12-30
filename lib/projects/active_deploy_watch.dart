@@ -18,7 +18,9 @@ class ActiveDeployWatch({
   /// Fired once per job when it first reaches a terminal status.
   final void Function(DeployJob job)? onDeployFinished,
 }) {
-  DeployJob? ongoing;
+  List<DeployJob> _ongoingJobs = const [];
+  List<DeployJob> get ongoingJobs => _ongoingJobs;
+  DeployJob? get ongoing => _ongoingJobs.firstOrNull;
 
   /// Every deploy that has not begun, held ones included, in queue order.
   List<DeployJob> waiting = const [];
@@ -33,7 +35,7 @@ class ActiveDeployWatch({
   var _refreshInFlight = false;
   StreamSubscription<DeployJob>? _jobSubscription;
   StreamSubscription<List<DeployJob>>? _queueSubscription;
-  String? _finishedJobId;
+  final Set<String> _finishedJobIds = {};
 
   /// Those that begin once their turn comes.
   List<DeployJob> get upNext => waiting.whereL((job) => !job.isHeld);
@@ -42,7 +44,7 @@ class ActiveDeployWatch({
   List<DeployJob> get held => waiting.whereL((job) => job.isHeld);
 
   /// The ongoing deploy plus those waiting, held ones included.
-  int get jobsInQueue => (ongoing == null ? 0 : 1) + waiting.length;
+  int get jobsInQueue => ongoingJobs.length + waiting.length;
 
   bool get hasQueueContent =>
       ongoing != null || waiting.isNotEmpty || restartAfterQueue;
@@ -52,7 +54,11 @@ class ActiveDeployWatch({
   /// time seen instead of stopping at zero.
   Duration? get ongoingRemainingEstimate {
     final job = ongoing;
-    if (job == null || job.asDeploy.installStep.existingBuild) return null;
+    return job == null ? null : remainingEstimateFor(job);
+  }
+
+  Duration? remainingEstimateFor(DeployJob job) {
+    if (job.asDeploy.installStep.existingBuild) return null;
     final stageSpreads = DeployDurationEstimate.stageSpreads(
       runs: _deployHistory,
       projectId: job.projectId,
@@ -107,6 +113,7 @@ class ActiveDeployWatch({
   /// remaining time plus the typical time of each one up next. Null when nothing queued has
   /// an estimate.
   DeployQueueEstimate? get queueEstimate {
+    if (ongoingJobs.length > 1) return null;
     var total = Duration.zero;
     var jobsEstimated = 0;
     final Duration? ongoingRemaining = ongoingRemainingEstimate;
@@ -147,21 +154,27 @@ class ActiveDeployWatch({
 
   void _setNowJobFromStream(DeployJob job) {
     if (job.status.isWaiting) return;
-    final previous = ongoing;
-    ongoing = job.status.isTerminal ? null : job;
+    final previous = _ongoingJobs;
+    _replaceOngoingJob(job);
     _notifyIfFinished(job);
-    if (_sameQueueChrome(previous, ongoing)) return;
-    _log.log(
-      'stream update was=${previous?.debugSummary ?? 'none'} '
-      'now=${ongoing?.debugSummary ?? 'none'}',
-    );
-    onActiveDeployChanged();
+    if (!_sameActiveJobs(previous, _ongoingJobs)) onActiveDeployChanged();
+  }
+
+  void _replaceOngoingJob(DeployJob job) {
+    final wasPresent = _ongoingJobs.any((active) => active.jobId == job.jobId);
+    _ongoingJobs = List.unmodifiable([
+      for (final active in _ongoingJobs)
+        if (active.jobId != job.jobId)
+          active
+        else if (!job.status.isTerminal)
+          job,
+      if (!wasPresent && !job.status.isTerminal) job,
+    ]);
   }
 
   void _notifyIfFinished(DeployJob job) {
     if (!job.status.isTerminal) return;
-    if (_finishedJobId == job.jobId) return;
-    _finishedJobId = job.jobId;
+    if (!_finishedJobIds.add(job.jobId)) return;
     unawaited(_loadDeployHistory());
     onDeployFinished?.call(job);
   }
@@ -181,16 +194,12 @@ class ActiveDeployWatch({
 
   void remember(DeployJob job) {
     if (job.status.isWaiting) return;
-    ongoing = job.status.isTerminal ? null : job;
-    _log.log('remember ${ongoing?.debugSummary ?? 'none'}');
+    _replaceOngoingJob(job);
     onActiveDeployChanged();
   }
 
-  DeployJob? forProject(String projectId) {
-    final job = ongoing;
-    if (job == null || job.projectId != projectId) return null;
-    return job;
-  }
+  DeployJob? forProject(String projectId) =>
+      ongoingJobs.where((job) => job.projectId == projectId).firstOrNull;
 
   DeployJob? waitingFor({
     required String projectId,
@@ -208,26 +217,29 @@ class ActiveDeployWatch({
     if (_refreshInFlight) return;
     _refreshInFlight = true;
     try {
-      final previousOngoing = ongoing;
-      final job = await trigger.fetchActiveJob();
-      final next = job != null && !job.status.isTerminal ? job : null;
+      final previousOngoing = _ongoingJobs;
       final queue = await trigger.fetchDeployQueue();
+      final active = queue.active;
+      if (active == null) {
+        final job = await trigger.fetchActiveJob();
+        _ongoingJobs = job != null && !job.status.isTerminal ? [job] : const [];
+      } else {
+        _ongoingJobs = List.unmodifiable(active);
+      }
       final waitingChanged =
           !_sameWaitingJobs(waiting, queue.waiting) ||
           restartAfterQueue != queue.restartAfterQueue;
-      final was = previousOngoing?.debugSummary ?? 'none';
-      final now = next?.debugSummary ?? 'none';
-      ongoing = next;
       waiting = List.unmodifiable(queue.waiting);
       restartAfterQueue = queue.restartAfterQueue;
       if (!_deployHistoryLoaded) unawaited(_loadDeployHistory());
-      if (was != now) {
-        _log.log('refresh $was → $now waiting=${queue.waiting.length}');
+      for (final job in previousOngoing) {
+        if (!_ongoingJobs.any((active) => active.jobId == job.jobId)) {
+          unawaited(_notifyFinishedFromRefresh(job.jobId));
+        }
       }
-      if (previousOngoing != null && previousOngoing.jobId != next?.jobId) {
-        unawaited(_notifyFinishedFromRefresh(previousOngoing.jobId));
+      if (_sameActiveJobs(previousOngoing, _ongoingJobs) && !waitingChanged) {
+        return;
       }
-      if (_sameQueueChrome(previousOngoing, next) && !waitingChanged) return;
       onActiveDeployChanged();
     } on ServerRequestException catch (error) {
       _log.warn('refresh failed: ${error.message}', error);
@@ -270,8 +282,13 @@ class ActiveDeployWatch({
     await refresh();
   }
 
-  Future<void> cancelOngoing() async {
-    await trigger.cancelOngoingDeploy();
+  Future<void> cancelOngoing([String? jobId]) async {
+    final cancelJob = trigger.cancelDeployJob;
+    if (jobId != null && cancelJob != null) {
+      await cancelJob(jobId);
+    } else if (jobId == null || jobId == ongoing?.jobId) {
+      await trigger.cancelOngoingDeploy();
+    }
     await refresh();
   }
 
@@ -284,9 +301,12 @@ class ActiveDeployWatch({
     await refresh();
   }
 
-  static bool _sameQueueChrome(DeployJob? left, DeployJob? right) {
-    if (left == null || right == null) return left == right;
-    return left.sameQueueChromeAs(right);
+  static bool _sameActiveJobs(List<DeployJob> left, List<DeployJob> right) {
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (!left[index].sameQueueChromeAs(right[index])) return false;
+    }
+    return true;
   }
 
   static bool _sameWaitingJobs(List<DeployJob> left, List<DeployJob> right) {
@@ -295,6 +315,9 @@ class ActiveDeployWatch({
       if (left[index].jobId != right[index].jobId) return false;
       if (left[index].status != right[index].status) return false;
       if (left[index].hold?.caption != right[index].hold?.caption) return false;
+      if (left[index].waitingForBuild != right[index].waitingForBuild) {
+        return false;
+      }
     }
     return true;
   }

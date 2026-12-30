@@ -11,6 +11,7 @@ import '../deploy/deploy_trigger.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/feedback_reading.dart';
 import '../phone/deploy_http_client.dart';
+import '../plans/implementation_plans_view.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/workbench_project.dart';
 import '../ui/failure_card.dart';
@@ -54,6 +55,7 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   /// Whether the last load of feedback failed, leaving sessions under their
   /// titles or with what was last heard.
   bool _isFeedbackOutOfDate = false;
+  bool _showsPlans = false;
 
   /// Also what a session's open card follows.
   final ValueNotifier<AgentBoard> _board = ValueNotifier(const AgentBoard([]));
@@ -156,19 +158,37 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       contentMaxWidth: ELayout.sheetMaxWidth,
       appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
-        title: _showsSlowChecks ? 'Slow checks' : 'Agents',
+        title: _showsPlans
+            ? 'Plans'
+            : (_showsSlowChecks ? 'Slow checks' : 'Agents'),
         actions: [
-          EIconLabelButton(
-            icon: _showsSlowChecks
-                ? Icons.smart_toy_rounded
-                : Icons.timer_outlined,
-            label: _showsSlowChecks ? 'Agents' : 'Slow checks',
-            onPressed: () =>
-                setState(() => _showsSlowChecks = !_showsSlowChecks),
-          ),
+          if (widget.trigger.fetchPlans != null && !_showsSlowChecks)
+            EIconLabelButton(
+              icon: _showsPlans ? Icons.smart_toy_rounded : Icons.list_alt,
+              label: _showsPlans ? 'Agents' : 'Plans',
+              onPressed: () => setState(() => _showsPlans = !_showsPlans),
+            ),
+          if (!_showsPlans)
+            EIconLabelButton(
+              icon: _showsSlowChecks
+                  ? Icons.smart_toy_rounded
+                  : Icons.timer_outlined,
+              label: _showsSlowChecks ? 'Agents' : 'Slow checks',
+              onPressed: () =>
+                  setState(() => _showsSlowChecks = !_showsSlowChecks),
+            ),
         ],
       ),
-      body: _showsSlowChecks
+      body: _showsPlans
+          ? ImplementationPlansView(
+              fetchPlans: widget.trigger.fetchPlans!,
+              trigger: widget.trigger,
+              openSession: _showSession,
+              hasSession: (id) =>
+                  _openAgents?.agents.any((agent) => agent.sessionId == id) ??
+                  false,
+            )
+          : _showsSlowChecks
           ? SlowChecksView(
               fetchSlowChecks: widget.trigger.fetchSlowChecks,
               feedbackService: widget.feedbackService,
