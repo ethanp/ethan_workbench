@@ -75,6 +75,10 @@ each start a session for the same item. A second one waits for the first. The
 lock is on `~/.feedback-start-sessions.lock` and goes with the process that holds
 it, so a pass that crashed leaves nothing to clear. It needs macOS.
 
+A pass can also end after its session started and before the service heard of it.
+It notes each start in `~/.feedback-unreported-starts.json` first, and the next
+pass reports that session instead of starting another.
+
 Without a [copy of the code](#a-copy-of-the-code-for-each-item)
 for each item, one session works at a time.
 

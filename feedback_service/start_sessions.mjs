@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
+import { UnreportedStarts } from './unreported_starts.mjs';
 
 const run = promisify(execFile);
 
@@ -200,10 +201,12 @@ async function requireSignedIn(claude) {
   if (!JSON.parse(stdout || '{}').loggedIn) throw new Error(`${claude} is not signed in; run "auth login" with it.`);
 }
 
-async function claudeSessionWith(claudeSession) {
+async function claudeSessions() {
   const { stdout } = await run(process.env.CLAUDE_BIN || 'claude', ['agents', '--json', '--all'], { timeout: 30_000 });
-  return JSON.parse(stdout).find(({ id }) => id === claudeSession);
+  return JSON.parse(stdout);
 }
+
+const claudeSessionWith = async (claudeSession) => (await claudeSessions()).find(({ id }) => id === claudeSession);
 
 const stopSession = (claudeSession) =>
   run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
@@ -328,6 +331,19 @@ async function startClaudeSession(feedback) {
   return { claudeSession, isIsolated: Boolean(copyFolder) };
 }
 
+/**
+ * Starts a session for `feedback`, unless an earlier pass started one and ended
+ * before the service heard of it: that one is reported instead.
+ */
+async function startOrReportSession(feedback, unreportedStarts) {
+  const begunAt = await unreportedStarts.begunAt(feedback.id);
+  const running = begunAt && (await claudeSessions()).find((session) =>
+    session.name === sessionNameOf(feedback) && session.startedAt >= begunAt && !isOverIn(session));
+  if (running) return { claudeSession: running.id, isIsolated: Boolean(process.env.FEEDBACK_COPY_COMMAND) };
+  await unreportedStarts.begin(feedback.id);
+  return startClaudeSession(feedback);
+}
+
 /** Removes the copies of feedback that is done with. */
 async function pruneCopies(request) {
   const { feedback } = await (await request('GET', '/feedback?status=all')).json();
@@ -365,11 +381,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let passLock;
   try {
     passLock = await waitForOtherPasses();
+    const unreportedStarts = new UnreportedStarts(join(homedir(), '.feedback-unreported-starts.json'));
+    // The service heard of these after all, though its answer was lost.
+    const { feedback: all } = await (await request('GET', '/feedback?status=all')).json();
+    await unreportedStarts.forget(all.filter(({ claudeSession }) => claudeSession).map(({ id }) => id));
     const claude = process.env.CLAUDE_BIN || 'claude';
     let found;
     while ((found = await startNextSession({
       request,
-      startSession: startClaudeSession,
+      startSession: (feedback) => startOrReportSession(feedback, unreportedStarts),
       chooseSession: (feedback, sessions) => chooseSession(feedback, sessions, { claude }),
       shareCopy: (feedback, other) => runCopyCommand('join', feedback.id, other.id),
       claudeSessionWith,
@@ -381,6 +401,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const did = isAsked ? `asked which session takes ${id}`
         : reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`;
       console.log(`${new Date().toISOString()} ${did}`);
+      if (claudeSession) await unreportedStarts.forget([id]);
     }
     if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);
   } catch (error) {

@@ -17,9 +17,9 @@ const startSessions = fileURLToPath(new URL('./start_sessions.mjs', import.meta.
 const fakeClaude = `#!/bin/bash
 case "$1" in
   auth) echo '{"loggedIn":true}' ;;
-  agents) echo '[]' ;;
+  agents) echo "[$(paste -sd, "$HOME/started" 2>/dev/null)]" ;;
   --bg)
-    echo started >> "$HOME/started"
+    echo "{\\"id\\":\\"d4c23ad2\\",\\"name\\":\\"$3\\",\\"state\\":\\"working\\",\\"startedAt\\":$(($(date +%s) * 1000 + 999))}" >> "$HOME/started"
     # The first one hangs where a test wants a pass to die.
     if [ -e "$HOME/hang" ]; then rm "$HOME/hang"; exec sleep 5 > /dev/null 2>&1; fi
     sleep 1
@@ -30,6 +30,7 @@ esac
 let home;
 let server;
 let passes;
+let feedbackId;
 
 beforeEach(async () => {
   home = await mkdtemp(join(tmpdir(), 'start_sessions_overlap_'));
@@ -39,9 +40,9 @@ beforeEach(async () => {
   await writeFile(join(home, 'claude'), fakeClaude);
   await chmod(join(home, 'claude'), 0o755);
   await writeFile(join(home, 'prompt.md'), 'Handle the feedback.');
-  const sent = await fetch(`http://127.0.0.1:${server.address().port}/feedback/${randomUUID()}`, {
+  feedbackId = randomUUID();
+  const sent = await service(`/feedback/${feedbackId}`, {
     method: 'PUT',
-    headers: { Authorization: `Bearer ${password}` },
     body: JSON.stringify({ app: 'workouts', message: 'Rest timer covers the set list', sentAt: '2026-12-24T18:00:00Z', platform: 'ios' }),
   });
   assert.equal(sent.status, 200);
@@ -53,6 +54,14 @@ afterEach(async () => {
   server.close();
   await rm(home, { recursive: true, force: true });
 });
+
+const service = (path, { headers, ...options } = {}) => fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+  headers: { Authorization: `Bearer ${password}`, ...headers },
+  ...options,
+});
+
+const listedSession = async () =>
+  (await (await service('/feedback?status=all')).json()).feedback[0].claudeSession;
 
 /** One run of the script, as the loop, the installer or a person would make it. */
 function startPass() {
@@ -87,15 +96,27 @@ test('two passes at once start one session for an item', { timeout: 30_000 }, as
   assert.equal(await sessionsStarted(), 1);
 });
 
-test('a pass that was killed holds nothing up', { timeout: 30_000 }, async () => {
+test('the session of a killed pass is reported by the next, not started again', { timeout: 30_000 }, async () => {
   await writeFile(join(home, 'hang'), '');
   const killed = startPass();
   while (await sessionsStarted() === 0) await sleep(50);
   killed.process.kill('SIGKILL');
+  assert.equal(await listedSession(), undefined);
 
   const { exitCode, output } = await startPass().ended;
 
   assert.equal(exitCode, 0, output);
   assert.doesNotMatch(output, /waiting for another pass/);
+  assert.equal(await sessionsStarted(), 1);
+  assert.equal(await listedSession(), 'd4c23ad2');
+});
+
+test('a session from before this start is not taken for it', { timeout: 30_000 }, async () => {
+  await writeFile(join(home, 'started'), `${JSON.stringify({ id: '0000aaaa', name: `Feedback ${feedbackId.slice(0, 8)}`, state: 'blocked', startedAt: 1 })}\n`);
+
+  const { exitCode, output } = await startPass().ended;
+
+  assert.equal(exitCode, 0, output);
   assert.equal(await sessionsStarted(), 2);
+  assert.equal(await listedSession(), 'd4c23ad2');
 });
