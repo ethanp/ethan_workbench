@@ -22,9 +22,9 @@ import '../sync/synced_deploy_ledger.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 
 import '../tooling/installed_mac_app.dart';
+import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
-import '../ui/widgets/status_pill.dart';
 import 'deploy_server.dart';
 import 'server_config.dart';
 import 'server_endpoint.dart';
@@ -134,12 +134,8 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       if (!mounted) return;
       setState(() => _activeJob = job);
     });
+    if (mounted) setState(() {});
     unawaited(_refreshActiveJobFromDaemon());
-    if (mounted) {
-      setState(() {
-        _statusMessage = 'Using workbench daemon on $loopbackServerBaseUrl';
-      });
-    }
   }
 
   Future<void> _refreshActiveJobFromDaemon() async {
@@ -327,10 +323,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           _endpointPanel(),
           const SizedBox(height: 14),
           _jobPanel(),
-          if (_statusMessage != null) ...[
-            const SizedBox(height: 16),
-            SelectableText(_statusMessage!, style: EText.caption),
-          ],
           const SizedBox(height: 14),
           const SizedBox(height: 280, child: EAppLogViewer(maxBodyHeight: 220)),
         ],
@@ -346,7 +338,9 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           : (_inProcessServer?.isRunning ?? false)
           ? 'Ready for the iOS client'
           : 'Server offline',
-      trailing: StatusPill.server(running: _isListening),
+      status: _isListening
+          ? const EStatusDot(label: 'Listening', tone: EStatusTone.success)
+          : const EStatusDot(label: 'Stopped', tone: EStatusTone.muted),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -403,12 +397,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ESurface(
-            kind: ESurfaceKind.inset,
-            borderRadius: ELayout.borderRadiusSm,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: SelectableText(serverBaseUrl, style: EText.monoEmphasis),
-          ),
+          Text(serverBaseUrl, style: EText.monoEmphasis),
           if (_lanAddress != null) ...[
             const SizedBox(height: 10),
             Text(
@@ -426,14 +415,14 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               color: passwordConfigured ? null : EColors.warning,
             ),
           ),
-          const SizedBox(height: 10),
-          Text(
-            _usingDaemon
-                ? 'The workbench daemon owns the HTTP port. This window is a client.'
-                : 'Keep this window open while deploying from the phone, '
-                      'or run scripts/workbench daemon start.',
-            style: EText.body.medium,
-          ),
+          if (!_usingDaemon) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Keep this window open while deploying from the phone, '
+              'or run scripts/workbench daemon start.',
+              style: EText.body.medium,
+            ),
+          ],
         ],
       ),
     );
@@ -444,7 +433,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     return EPanel(
       title: 'Active job',
       subtitle: job == null ? 'Waiting for a deploy' : job.projectName,
-      trailing: job == null ? null : StatusPill.job(job.status),
+      status: job == null
+          ? null
+          : EStatusDot(
+              label: job.status.pillLabel,
+              tone: job.status.statusTone,
+            ),
       child: job == null
           ? Text(
               'Deploys from this Mac, the CLI, or the iOS client show here.',

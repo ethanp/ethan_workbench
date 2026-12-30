@@ -10,13 +10,6 @@ class const StatusPill({
   required final String label,
   required final EStatusTone tone,
 }) extends StatelessWidget {
-  factory server({required bool running}) {
-    if (running) {
-      return const StatusPill(label: 'Listening', tone: EStatusTone.success);
-    }
-    return const StatusPill(label: 'Stopped', tone: EStatusTone.muted);
-  }
-
   factory job(DeployJobStatus status) {
     return StatusPill(label: status.pillLabel, tone: status.statusTone);
   }
