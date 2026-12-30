@@ -108,22 +108,41 @@ async function interruptForFollowUp(feedback, sharing, { request, stopSession, r
 }
 
 /**
+ * Takes off Claude Code's list the sessions that are done for good: each handed
+ * an item to the user for a review, and another session has since gone on with
+ * it. One still in the middle of a turn, or with another item open, stays.
+ */
+async function removeSupersededSessions(all, { claudeSessionWith, removeSession }) {
+  const stillNeeded = new Set(all.filter(({ status }) => status !== 'resolved').map(({ claudeSession }) => claudeSession));
+  const superseded = new Set(all.flatMap(({ supersededSessions = [] }) => supersededSessions));
+  for (const claudeSession of superseded) {
+    if (stillNeeded.has(claudeSession)) continue;
+    const session = await claudeSessionWith(claudeSession);
+    if (!session || session.state === 'working') continue;
+    await removeSession(claudeSession).catch((error) => console.error(`Could not remove ${claudeSession}: ${error.message}`));
+  }
+}
+
+/**
  * Finds a session for what comes next, and resolves to `{ id, claudeSession,
- * reason? }`, with the reason when that session was already at work. Resolves to
- * null when nothing can start.
+ * reason? }`, with the reason when that session was already at work, or to
+ * `{ id, isAsked: true }` when the user was asked which session takes it. Resolves
+ * to null when nothing can start.
  *
  * `startSession(feedback)` resolves to `{ claudeSession, isIsolated }`, the
  * session's id for Claude Code and whether it works in a copy of its own; it must
  * reject if no session began, and the feedback then waits for the next pass.
- * `chooseSession(feedback, sessions)` resolves to `{ session, reason }`, the one of
- * them to give it to or null. `shareCopy(feedback, other)` lets it into the copy
+ * `chooseSession(feedback, sessions)` resolves as routeFrom in session_router.mjs
+ * does. `shareCopy(feedback, other)` lets it into the copy
  * that `other` has. `claudeSessionWith(id)` resolves to that session's
  * `{ id, sessionId, state }`, or undefined. `resumeSession(session, prompt)`
  * continues a stopped one under the same id, and rejects if it cannot.
  */
-export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, now = Date.now() }) {
-  const openFeedback = async () => (await (await request('GET', '/feedback?status=open')).json()).feedback;
-  const open = await openFeedback();
+export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, removeSession, now = Date.now() }) {
+  const feedbackWith = async (status) => (await (await request('GET', `/feedback?status=${status}`)).json()).feedback;
+  const all = await feedbackWith('all');
+  await removeSupersededSessions(all, { claudeSessionWith, removeSession });
+  const open = all.filter(({ status }) => status !== 'resolved');
   // Items that share a session are interrupted by one stop and continue.
   const interrupted = new Set();
   for (const feedback of open) {
@@ -138,20 +157,37 @@ export async function startNextSession({ request, startSession, chooseSession, s
   const { feedback: next } = await (await request('GET', '/next')).json();
   if (!next) return null;
   const isAtWork = async (claudeSession) => (await claudeSessionWith(claudeSession))?.state === 'working';
-  const joinable = canJoin(next) ? await joinableSessions(await openFeedback(), isAtWork) : [];
-  if (joinable.length > 0) {
-    try {
-      const { session, reason } = await chooseSession(next, joinable);
-      if (session) {
-        await shareCopy(next, session.items[0]);
-        const { claudeSession } = session;
-        await request('POST', `/feedback/${next.id}/start`, { claudeSession, isIsolated: true, hasJoined: true });
-        return { id: next.id, claudeSession, reason };
+  const sessionsToJoin = async () => joinableSessions(await feedbackWith('open'), isAtWork);
+
+  const join = async ({ claudeSession, items }, reason) => {
+    await shareCopy(next, items[0]);
+    await request('POST', `/feedback/${next.id}/start`, { claudeSession, isIsolated: true, hasJoined: true, joinReason: reason });
+    return { id: next.id, claudeSession, reason };
+  };
+
+  try {
+    // Asked about already, so what was picked holds, if that session can still take it.
+    if (next.route?.claudeSession) {
+      const picked = (await sessionsToJoin()).find(({ claudeSession }) => claudeSession === next.route.claudeSession);
+      if (picked) return await join(picked, 'You picked it.');
+      await request('POST', `/feedback/${next.id}/conversation`, {
+        from: 'claude',
+        text: 'The session you picked could no longer take it, so it gets one of its own.',
+      });
+    } else if (!next.route && canJoin(next)) {
+      const joinable = await sessionsToJoin();
+      if (joinable.length > 0) {
+        const { session, reason, doubt } = await chooseSession(next, joinable);
+        if (session) return await join(session, reason);
+        if (doubt) {
+          await request('POST', `/feedback/${next.id}/route-question`, doubt);
+          return { id: next.id, isAsked: true };
+        }
       }
-    } catch (error) {
-      // A session of its own is always right, only dearer.
-      console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
     }
+  } catch (error) {
+    // A session of its own is always right, only dearer.
+    console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
   }
   const started = await startSession(next);
   await request('POST', `/feedback/${next.id}/start`, started);
@@ -171,6 +207,10 @@ async function claudeSessionWith(claudeSession) {
 
 const stopSession = (claudeSession) =>
   run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
+
+/** Its conversation is kept: `claude --resume` still lists it. */
+const removeSession = (claudeSession) =>
+  run(process.env.CLAUDE_BIN || 'claude', ['rm', claudeSession], { timeout: 30_000 });
 
 /**
  * Continues a stopped background session under its id. It keeps its own saved
@@ -313,9 +353,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       claudeSessionWith,
       stopSession,
       resumeSession,
+      removeSession,
     }))) {
-      const { id, claudeSession, reason } = found;
-      console.log(`${new Date().toISOString()} ${reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`}`);
+      const { id, claudeSession, reason, isAsked } = found;
+      const did = isAsked ? `asked which session takes ${id}`
+        : reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`;
+      console.log(`${new Date().toISOString()} ${did}`);
     }
     if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);
   } catch (error) {

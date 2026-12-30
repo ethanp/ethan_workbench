@@ -63,6 +63,10 @@ class const QuestionPrompt({
   /// Whether it is the second one: may what was built ship.
   bool get asksToShip => header == 'Review';
 
+  /// Whether it asks which session takes a new item. The service asks that one
+  /// itself, with the same header.
+  bool get asksWhereToRoute => header == 'Route';
+
   static const sessionPermissionHeaders = {'Permission', 'Plan'};
 
   factory fromJson(Map<String, dynamic> json) => QuestionPrompt(
@@ -97,6 +101,9 @@ class const OpenQuestion({
   /// The reply that ended in the question; empty for a dialog question.
   final String context = '',
   final List<QuestionPicture> pictures = const [],
+
+  /// When it is decided without the user, for a question that does not wait.
+  final DateTime? defaultsAt,
 }) {
   /// The one holding up the most work first, then the one waiting longest.
   static int byWorkHeldUp(OpenQuestion a, OpenQuestion b) {
@@ -120,6 +127,7 @@ class const OpenQuestion({
       _ => 0,
     },
     context: json['context'] as String? ?? '',
+    defaultsAt: DateTime.tryParse(json['defaultsAt'] as String? ?? ''),
     pictures: [
       for (final (index, picture)
           in (json['pictures'] as List<dynamic>? ?? const []).indexed)

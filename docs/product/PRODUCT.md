@@ -37,7 +37,8 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 
 - **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
 - For work that began as feedback, its item also shows the plan, what is proven and what is installed.
-- Feedback given to a session already at work names the item that session is on and links to it.
+- Feedback given to a session already at work names the item that session is on, links to it and says why it went there. When that is unsure, **Needs you** asks which session takes it.
+- A session that handed you designs or a build to review leaves Claude Code's list once another has gone on with your answer. Its conversation is kept.
 - Each session shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)
 - Missing: a session that writes no plan where Workbench can see it shows only the last thing it did. What a session said along the way is shown for feedback only.
 

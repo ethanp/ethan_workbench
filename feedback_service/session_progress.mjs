@@ -9,7 +9,7 @@ const maxSpans = 300;
 
 /** The feedback service's files that its container holds, as its Dockerfile copies them. */
 export const serverFiles = [
-  'package.json', 'server.mjs', 'feedback_store.mjs', 'feedback_status.mjs', 'design_first.mjs', 'conversation.mjs',
+  'package.json', 'server.mjs', 'feedback_store.mjs', 'feedback_status.mjs', 'design_first.mjs', 'route_question.mjs', 'conversation.mjs',
   'question_board.mjs', 'session_progress.mjs',
 ];
 

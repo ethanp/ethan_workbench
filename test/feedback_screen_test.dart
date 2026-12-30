@@ -12,6 +12,7 @@ import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
+import 'package:workbench/feedback/feedback_status_appearance.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/question_picture.dart';
 import 'package:workbench/feedback/received_feedback.dart';
@@ -984,6 +985,82 @@ void main() {
       );
     });
 
+    testWidgets('an item of unsure place asks which session takes it, and one '
+        'tap answers ($name)', (tester) async {
+      final unplaced = ReceivedFeedback(
+        id: '5a1c0ffe-0000-4000-8000-000000000000',
+        app: 'workbench',
+        message: 'Sync button label is unclear. Say what it syncs.',
+        sentAt: ago(const Duration(seconds: 20)),
+        platform: 'macOS 1440x900',
+        status: FeedbackStatus.waiting,
+        hasScreenshot: true,
+      );
+      final bool isPhone = !name.startsWith('mac');
+      final posted = <String>[];
+      final List<int> openCounts = await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [...received, unplaced],
+          questions: [
+            {
+              'sessionId': unplaced.id,
+              'id': 'routing-1',
+              'title': 'Feedback 5a1c0ffe',
+              'askedAt': ago(const Duration(seconds: 5))
+                  .toUtc()
+                  .toIso8601String(),
+              'defaultsAt': DateTime.now()
+                  .add(const Duration(seconds: 115))
+                  .toUtc()
+                  .toIso8601String(),
+              'context':
+                  'It may be on the screen a session is changing, but the '
+                  'message does not say which button.',
+              'questions': [
+                {
+                  'question': 'Which session should fix "Sync button label is unclear"?',
+                  'header': 'Route',
+                  'multiSelect': false,
+                  'options': [
+                    {
+                      'label': 'Its own session',
+                      'description': 'Starts clean. Costs one more session.',
+                    },
+                    {
+                      'label': 'With: ${started.headline}',
+                      'description': 'Possibly the same screen. 2 steps left.',
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      expect(openCounts.last, 4);
+      if (isPhone) {
+        await updateScreenshot(tester, 'feedback-routing-list-$name');
+        await tester.tap(find.textContaining('Which session should fix'));
+        await tester.pumpAndSettle();
+      }
+      await decodePictures(tester);
+
+      expect(find.text('Where should this go?'), findsOneWidget);
+      expect(find.textContaining('it gets its own session.'), findsOneWidget);
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-routing-$name');
+
+      await tester.tap(find.text('With: ${started.headline}'));
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(posted.single, contains('"With: ${started.headline}"'));
+      expect(openCounts.last, 4);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('feedback given to a session at work names what it is on '
         'and links there ($name)', (tester) async {
       final onIt = ReceivedFeedback(
@@ -1012,6 +1089,7 @@ void main() {
         sharedSession: SharedFeedbackSession(
           feedbackId: onIt.id,
           isUnread: isUnread,
+          reason: 'Shares the chart caption.',
         ),
         progress: FeedbackProgress(
           step: isUnread
@@ -1040,6 +1118,7 @@ void main() {
           find.text(isUnread ? 'Given to the session on' : 'Same session as'),
           findsOneWidget,
         );
+        expect(find.text('Shares the chart caption.'), findsOneWidget);
         expect(tester.takeException(), isNull);
         await updateScreenshot(
           tester,

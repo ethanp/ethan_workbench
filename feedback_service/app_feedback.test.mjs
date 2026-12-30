@@ -13,7 +13,7 @@ import { QuestionBoard } from './question_board.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
 import { serverFiles } from './session_progress.mjs';
-import { canJoin, maxOpenItems, routingQuestion } from './session_router.mjs';
+import { canJoin, maxOpenItems, routeFrom, routingQuestion } from './session_router.mjs';
 import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, unapprovedMcpServers } from './start_sessions.mjs';
 
 /**
@@ -23,7 +23,8 @@ import { feedbackSessionSettings, sessionInstructions, startNextSession as start
 const startNextSession = ({ now = Date.now(), ...options }) => {
   clock = () => now;
   return startNextSessionOf({
-    claudeSessionWith: async (id) => ({ id, state: 'working' }), chooseSession: async () => ({ session: null }), now, ...options,
+    claudeSessionWith: async (id) => ({ id, state: 'working' }), chooseSession: async () => ({ session: null }),
+    removeSession: async () => {}, now, ...options,
   })
     .then((found) => found && found.id)
     .finally(() => { clock = Date.now; });
@@ -1290,10 +1291,11 @@ async function pass({ chosen, minutes = 0, state = 'working', ...options } = {})
     startSession: async ({ id }) => { did.started.push(id); return { claudeSession: did.started.length === 1 ? shortId : 'bbbb2222', isIsolated: true }; },
     chooseSession: async (feedback, sessions) => {
       did.asked.push(sessions.map(({ claudeSession, items }) => [claudeSession, items.length]));
-      return { session: sessions.find(({ claudeSession }) => claudeSession === chosen) ?? null, reason: 'Same screen.' };
+      return { session: sessions.find(({ claudeSession }) => claudeSession === chosen) ?? null, reason: 'Shares the set list.' };
     },
     shareCopy: async (feedback, other) => { did.shared.push([feedback.id, other.id]); },
     claudeSessionWith: async (id) => (state ? { id, state } : undefined),
+    removeSession: async () => {},
     ...options,
   });
   return did;
@@ -1311,7 +1313,7 @@ test('new feedback starts a session at once, and the next joins it if it fits', 
   const given = await itemOf(second);
   assert.deepEqual([given.status, given.claudeSession, given.isNewToSession], ['working', shortId, true]);
   assert.match(given.progress.step, /reads it next/);
-  assert.deepEqual(given.sharedSession, { id: first, isUnread: true });
+  assert.deepEqual(given.sharedSession, { id: first, isUnread: true, reason: 'Shares the set list.' });
   assert.equal((await itemOf(first)).sharedSession, undefined, 'the session started on that one');
 
   await send(third);
@@ -1337,7 +1339,7 @@ test('a session is told of new feedback until it has read it, and reports on it 
 
   await tool('get_feedback', { id: second });
   assert.equal((await itemOf(second)).isNewToSession, undefined);
-  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: false });
+  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: false, reason: 'Shares the set list.' });
   assert.equal((await progressHook(first, toolCall)).stdout, '');
   assert.equal((await itemOf(second)).progress.step, 'Look');
 
@@ -1381,6 +1383,121 @@ test('a session in one very long step does not keep new feedback waiting', async
   await pass({ chosen: shortId });
   assert.deepEqual((await pass({ minutes: 9 })).started, []);
   assert.deepEqual((await pass({ minutes: 11 })).started, [second]);
+});
+
+/** Claude's doubt whether the new item overlaps the session of `shortId`. */
+const unsure = async (feedback, sessions) => routeFrom(
+  { doubt: 'The message does not say which button.', sessions: [{ session: shortId, link: 'possible', name: '', why: 'Possibly the same screen.' }] },
+  sessions,
+);
+
+const routingQuestions = async () =>
+  (await (await call('GET', '/questions')).json()).questions.filter(({ questions }) => questions[0].header === 'Route');
+
+/** A first item with a session at work, and a second the user is asked about. */
+async function askedAboutSecond() {
+  const [first, second] = [randomUUID(), randomUUID()];
+  await send(first);
+  await pass();
+  await call('POST', `/feedback/${first}/plan`, { body: { summary: 'Dates overlap.', steps: ['Fix', 'Ship'], done: 1 } });
+  await send(second, { message: 'Sync button label is unclear' });
+  const did = await pass({ chooseSession: unsure });
+  return { first, second, did };
+}
+
+const answerRouting = async (label) => {
+  const [asked] = await routingQuestions();
+  return call('POST', `/questions/${asked.sessionId}/answer`, { body: { id: asked.id, answers: { [asked.questions[0].question]: label } } });
+};
+
+test('a session takes a new item only for something shared that can be named, and doubt asks', () => {
+  const sessions = ['near', 'far'].map((claudeSession) => ({
+    claudeSession,
+    items: [{ progress: { plan: [{ title: 'Fix', doneAt: null }, ...(claudeSession === 'far' ? [{ title: 'Ship' }] : [])] } }],
+  }));
+  const route = (near, far) => routeFrom({ doubt: '', sessions: [{ session: 'near', why: '', name: '', ...near }, { session: 'far', why: '', name: '', ...far }] }, sessions);
+  assert.equal(route({ link: 'none' }, { link: 'none' }).session, null);
+  assert.equal(route({ link: 'shared', name: 'the rest timer' }, { link: 'shared', name: 'the rest timer' }).session.claudeSession, 'near', 'less left to do');
+  assert.deepEqual(
+    route({ link: 'none' }, { link: 'shared', name: ' ' }).doubt.candidates,
+    [{ claudeSession: 'far', note: 'No shared screen found. 2 steps left.' }, { claudeSession: 'near', note: 'No shared screen found. 1 step left.' }],
+  );
+});
+
+test('doubt asks the user, holds nothing up, and the answer is followed', async () => {
+  const { first, second, did } = await askedAboutSecond();
+  assert.deepEqual([did.found, did.started, did.shared], [second, [], []]);
+  const [asked] = await routingQuestions();
+  assert.equal(asked.questions[0].question, 'Which session should fix "Sync button label is unclear"?');
+  assert.equal(asked.context, 'The message does not say which button.');
+  assert.equal(Date.parse(asked.defaultsAt) - Date.parse(asked.askedAt), 2 * 60_000);
+  assert.deepEqual(asked.questions[0].options, [
+    { label: 'Its own session', description: 'Starts clean. Costs one more session.' },
+    { label: 'With: Dates overlap.', description: 'Possibly the same screen. 1 step left.' },
+  ]);
+  assert.equal((await itemOf(second)).status, 'waiting');
+
+  // Another item does not wait behind it.
+  const third = randomUUID();
+  await send(third);
+  const elsewhere = await pass({ startSession: async () => ({ claudeSession: 'cccc3333', isIsolated: true }) });
+  assert.equal(elsewhere.found, third);
+
+  assert.equal((await answerRouting('Whichever')).status, 400);
+  assert.equal((await answerRouting('With: Dates overlap.')).status, 200);
+  assert.deepEqual(await routingQuestions(), []);
+  const followed = await pass({ chooseSession: async () => assert.fail('it was decided') });
+  assert.deepEqual([followed.started, followed.shared], [[], [[second, first]]]);
+  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: true, reason: 'You picked it.' });
+});
+
+test('an item the user keeps apart, or says nothing about for two minutes, gets its own session', async () => {
+  const kept = await askedAboutSecond();
+  await answerRouting('Its own session');
+  assert.deepEqual((await pass()).started, [kept.second]);
+
+  await rm(root, { recursive: true });
+  await mkdir(root);
+  const silent = await askedAboutSecond();
+  assert.deepEqual((await pass({ minutes: 1.9 })).found, null);
+  assert.deepEqual((await pass({ minutes: 2.1, chooseSession: async () => assert.fail('asked once') })).started, [silent.second]);
+});
+
+test('a session picked after it stopped taking items leaves the item its own, and says so', async () => {
+  const { second } = await askedAboutSecond();
+  await answerRouting('With: Dates overlap.');
+  assert.deepEqual((await pass({ state: 'done' })).started, [second]);
+  assert.match((await said(second)).at(-1), /could no longer take it/);
+});
+
+test('a follow-up on an item being asked about withdraws the question', async () => {
+  const { second } = await askedAboutSecond();
+  await followUp(second, 'Bigger too');
+  assert.deepEqual(await routingQuestions(), []);
+  assert.deepEqual((await pass({ chooseSession: async () => assert.fail('asked once') })).started, [second]);
+});
+
+test('a session that handed over a review leaves the list once another has taken the item on', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true });
+  await pass();
+  const designs = ['A', 'B', 'C', 'D', 'E'];
+  await call('POST', `/feedback/${id}/review`, { body: {
+    kind: 'design', question: 'Which?', options: designs.map((label) => ({ label })),
+    pictures: designs.map((label) => ({ label, option: label, data: png.toString('base64') })),
+  } });
+  const removed = [];
+  const watch = { removeSession: async (session) => { removed.push(session); }, state: 'blocked' };
+  await pass(watch);
+  assert.deepEqual(removed, [], 'nothing is picked yet');
+
+  const [asked] = (await (await call('GET', '/questions')).json()).questions;
+  await call('POST', `/questions/${id}/answer`, { body: { id: asked.id, answers: { 'Which?': 'B' } } });
+  await pass({ ...watch, startSession: async () => ({ claudeSession: 'bbbb2222', isIsolated: true }) });
+  await pass({ ...watch, state: 'working' });
+  assert.deepEqual(removed, [], 'one in the middle of a turn is left to end it');
+  await pass(watch);
+  assert.deepEqual(removed, [shortId]);
 });
 
 test('a session can hand back what it was given, and only that', async () => {

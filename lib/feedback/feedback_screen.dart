@@ -17,6 +17,7 @@ import 'inbox_style.dart';
 import 'open_question.dart';
 import 'question_detail.dart';
 import 'received_feedback.dart';
+import 'route_question_detail.dart';
 import 'remembered_sync_apps.dart';
 import 'stale_feedback_notice.dart';
 
@@ -366,6 +367,16 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     required Future<void> Function(Map<String, String> answers) onAnswered,
   }) {
     final ReceivedFeedback? about = _queue?.askedAbout(question);
+    if (question.prompts.firstOrNull?.asksWhereToRoute ?? false) {
+      return RouteQuestionDetail(
+        key: ValueKey(question.id),
+        question: question,
+        service: widget.service,
+        about: about,
+        appIcon: _iconsByApp[about?.app],
+        onAnswered: onAnswered,
+      );
+    }
     return QuestionDetail(
       key: ValueKey(question.id),
       question: question,

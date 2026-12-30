@@ -69,10 +69,14 @@ class const SharedFeedbackSession({
 
   /// Whether the session has yet to read this feedback.
   required final bool isUnread,
+
+  /// Why this feedback went to that session, as whoever sent it there put it.
+  final String? reason,
 }) {
   factory fromJson(Map<String, dynamic> json) => SharedFeedbackSession(
     feedbackId: json['id'] as String,
     isUnread: json['isUnread'] as bool,
+    reason: json['reason'] as String?,
   );
 }
 

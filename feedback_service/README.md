@@ -90,12 +90,22 @@ with the sessions that worked on it, its reviews and its result.
 
 ### New items join a session at work
 
-Starting a session costs far more than one more small fix, and two sessions on one
-screen change the same lines. So a new item is not held until others arrive. It
-gets a session at once, and `session_router.mjs` decides which. It asks Claude (one
-`claude -p` call without tools, about 2 seconds), which sees the item's text and
-what each session has to do, has done and has changed, and names one of them or a
-new session.
+Two sessions on one screen change the same lines, and a session given unrelated
+work muddles both. So a new item is not held until others arrive. It gets a
+session at once, or a question, and `session_router.mjs` decides which. It asks
+Claude (one `claude -p` call without tools, about 2 seconds), which sees the item's
+text and what each session has to do, has done and has changed, and says for each
+what they share. The code decides from that:
+
+| Claude finds | The item |
+|---|---|
+| A screen, control, file or problem it can name | Joins that session, and keeps the name as why |
+| Something that may overlap, which the text does not settle | Waits while you are asked which session takes it |
+| Neither. The same app is not enough | Gets its own session |
+
+The question is listed by `GET /questions` under the item's own id, with
+`defaultsAt`. Unanswered by then (2 minutes), or followed up, the item gets its
+own session. It holds nothing else up meanwhile.
 
 - Only new items join: one that is design-first, has a follow-up, was reopened, or
   that a session had before gets a session of its own.
@@ -104,7 +114,8 @@ new session.
 - If the router fails, or takes longer than 45 seconds, the item gets a new session.
 
 The item then works in that session's copy of the code. The service serves it with
-`sharedSession`: `{ id, isUnread }`, the other item that session is on. `progress_hook.mjs` tells
+`sharedSession`: `{ id, isUnread, reason }`, the other item that session is on and
+why the item went there. `progress_hook.mjs` tells
 the session at its next tool call, or wakes it as it stops, until it has read the
 item with `get_feedback`. It can return an item that does not fit with
 `hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if
@@ -180,6 +191,13 @@ only lists the rules, which load by themselves; what else it says is in the prom
 
 `agent-rules` is not copied: its git hooks repoint the live rules at whatever
 checkout they run in.
+
+## Sessions that handed over
+
+A session that asks for a design or build review ends its turn, and Claude Code
+goes on listing it as waiting for you. Once another session has gone on with the
+item, the watcher takes the earlier one off that list (`claude rm`, which keeps
+the conversation), unless it is mid-turn or has another item open.
 
 ## Stop a session
 

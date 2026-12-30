@@ -105,6 +105,8 @@ Example: the last round ran Monday at 3:30 AM. If Tuesday's never reaches the Ma
 
 So an empty list does not prove that no session is waiting.
 
+Workbench's own question of [which session takes new feedback](WORKFLOWS.md#say-where-new-feedback-goes) is listed too, for 2 minutes. It holds up no steps.
+
 The question holding up the most steps comes first, and among equals the one waiting longest.
 
 | Asked by | Steps held up |

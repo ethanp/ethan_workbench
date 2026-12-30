@@ -117,6 +117,7 @@ FeedbackService sampleFeedbackService({
                         'sharedSession': {
                           'id': shared.feedbackId,
                           'isUnread': shared.isUnread,
+                          'reason': ?shared.reason,
                         },
                       'hasMarkedScreenshot': feedback.hasMarkedScreenshot,
                       if (feedback.markNotes.isNotEmpty)

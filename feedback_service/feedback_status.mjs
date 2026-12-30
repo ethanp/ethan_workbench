@@ -4,11 +4,16 @@
 // Feedback is worked on in rounds. The first begins when it is sent, and each
 // follow-up on a resolved item begins another. A round is what happened in it:
 //
-//   { sessions, reviews?, result?, earlierResult? }
+//   { sessions, routing?, reviews?, result?, earlierResult? }
 //
 // A round with a result is resolved. A question its session asks afterwards
 // takes the result back, as `earlierResult`, and reopens the round until the
 // session resolves it again.
+//
+// `routing` is the question of which session takes a new item, asked when that is
+// unsure: `{ id, askedAt, reason, options: [{ label, description,
+// claudeSession? }], answeredAt?, answer? }`. The option without a session is one
+// of the item's own, which is also what silence gets.
 //
 // `reviews` is every time design-first feedback was handed to the user in that
 // round, oldest first, each `{ kind: design | build, ... }` and, once answered,
@@ -17,8 +22,8 @@
 //
 // and a session, which is one attempt by one Claude Code session:
 //
-//   { startedAt, claudeSession?, isIsolated?, hasJoined?, isUnread?, progress?,
-//     stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
+//   { startedAt, claudeSession?, isIsolated?, hasJoined?, joinReason?, isUnread?,
+//     progress?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
 //
 // `claudeSession` is its short id in `claude agents`; only sessions that the
 // starter began have one. `isIsolated` says it works in a copy of the code of
@@ -46,6 +51,9 @@ const goesOnWithinMs = 2 * 60 * 1000;
 
 /** A session silent for longer than this no longer keeps others from starting. */
 const holdsQueueMs = 2 * 60 * 60 * 1000;
+
+/** Long enough to tap an answer, short enough that an item never sits. */
+export const answersRoutingWithinMs = 2 * 60 * 1000;
 
 /** More would fail the same way, again and again, with nobody told. */
 const maxFalseStarts = 3;
@@ -91,6 +99,28 @@ export function openReview(feedback) {
   const { result } = currentRound(feedback);
   const review = buildReviewOf(feedback) ?? designReviewOf(feedback);
   return result || !review || review.answeredAt ? null : review;
+}
+
+/** A follow-up makes it an item for a session of its own, whatever was asked. */
+const isFollowedUp = ({ conversation = [] }) => conversation.some(({ kind }) => kind === 'followUp');
+
+/** The routing question the user can still answer, or null. */
+export function openRouting(feedback, now) {
+  const { routing, sessions, result } = currentRound(feedback);
+  const isOpen = routing && !routing.answeredAt && !result && sessions.length === 0 && !isFollowedUp(feedback)
+    && now - Date.parse(routing.askedAt) < answersRoutingWithinMs;
+  return isOpen ? routing : null;
+}
+
+/**
+ * For feedback that was asked about and no longer is, `{ claudeSession? }`: the
+ * session the user picked, or none for one of its own. Else undefined.
+ */
+function settledRoute(feedback, now) {
+  const { routing } = currentRound(feedback);
+  if (!routing || openRouting(feedback, now)) return undefined;
+  const picked = isFollowedUp(feedback) ? undefined : routing.options.find(({ label }) => label === routing.answer);
+  return { claudeSession: picked?.claudeSession };
 }
 
 /**
@@ -159,7 +189,8 @@ function holdsQueue(feedback, now) {
  * that waits for the user's review, and how many others get a session first.
  */
 export function queueOf(all, now) {
-  const waiting = all.filter((feedback) => statusOf(feedback, now) === 'waiting');
+  // One the user is being asked about waits for that, and holds nothing up.
+  const waiting = all.filter((feedback) => statusOf(feedback, now) === 'waiting' && !openRouting(feedback, now));
   // Work the user has looked at goes on before anything new.
   const isReviewed = (feedback) => Boolean(buildReviewOf(feedback));
   const inOrder = [...waiting.filter(isReviewed), ...waiting.filter((feedback) => !isReviewed(feedback))];
@@ -174,8 +205,9 @@ export function queueOf(all, now) {
 }
 
 /**
- * For feedback given to a session already at work, `{ id, isUnread }`: the item
- * of `all` that the same session is on, and whether it has yet to read this one.
+ * For feedback given to a session already at work, `{ id, isUnread, reason? }`: the
+ * item of `all` that the same session is on, whether it has yet to read this one,
+ * and why it went there.
  * Of several, one it has not finished with, the one it last reported on.
  */
 function sharedSessionOf(feedback, all) {
@@ -189,7 +221,7 @@ function sharedSessionOf(feedback, all) {
       return ownTurn ? [{ id: other.id, isOpen: !ownTurn.end, reportedAt: ownTurn.progress?.updatedAt ?? ownTurn.startedAt }] : [];
     })
     .sort((a, b) => b.isOpen - a.isOpen || b.reportedAt.localeCompare(a.reportedAt));
-  return closest && { id: closest.id, isUnread: session.isUnread === true };
+  return closest && { id: closest.id, isUnread: session.isUnread === true, reason: session.joinReason };
 }
 
 /** Shown until the session that was given it while at work begins on it. */
@@ -217,6 +249,10 @@ export function pastSessions(feedback, status) {
   });
 }
 
+/** The sessions that handed it to the user for a review, and that another has since taken over from. */
+const supersededSessions = ({ rounds }) => rounds.flatMap(({ sessions }) => sessions).slice(0, -1)
+  .flatMap(({ end, claudeSession }) => (end === 'handedOver' && claudeSession ? [claudeSession] : []));
+
 /**
  * Feedback as it is served: what was sent and said, and where the current round
  * stands. `status` is that of statusOf, or `blocked` for what waits behind another item.
@@ -235,11 +271,14 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const interruptRequestedAt = status === 'working' && unreadFollowUps(feedback).length > 0
     ? session.interruptRequestedAt
     : undefined;
+  const superseded = supersededSessions(feedback);
   return {
     ...sent,
     status: blockedOn ? 'blocked' : status,
     blockedOn,
     sharedSession: sharedSessionOf(feedback, all),
+    // For the Mac: what was decided about an item the user was asked about.
+    route: status === 'waiting' ? settledRoute(feedback, now) : undefined,
     designFirstStep: designFirstStep(feedback) ?? undefined,
     designReview: designReviewOf(feedback),
     buildReview: buildReviewOf(feedback),
@@ -248,6 +287,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     hasHadSession: sessions.length > 0 ? true : undefined,
     isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
+    supersededSessions: superseded.length > 0 ? superseded : undefined,
     sessionStartedAt: session?.startedAt,
     progress: session?.isUnread ? servedProgress(notReadYet(session)) : servedProgress(shownLive?.progress, shownLive?.stoppedAt ?? shownLive?.endedAt),
     pastSessionCount: pastSessions(feedback, status).length || undefined,

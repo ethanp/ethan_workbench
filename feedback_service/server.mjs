@@ -17,10 +17,16 @@
 //                                      the user sends feedback, follows up or
 //                                      answers a review. While it is still
 //                                      <n>, the reply is held back, for a while
-//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated?, hasJoined? }
-//                                      a session took it: its id for Claude Code,
-//                                      whether it has a copy of the code, and
-//                                      whether it was already at work
+//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated?, hasJoined?,
+//                                      joinReason? } a session took it: its id
+//                                      for Claude Code, whether it has a copy of
+//                                      the code, whether it was already at work,
+//                                      and if so why it went there
+//   POST /feedback/<uuid>/route-question
+//                                      { reason, candidates: [{ claudeSession,
+//                                      note }] } asks the user which session takes
+//                                      new feedback; listed and answered under
+//                                      /questions, by the feedback's own id
 //   POST /feedback/<uuid>/never-began  that session ended before it did anything
 //   POST /feedback/<uuid>/hand-back    a session it was given to while at work
 //                                      does not take it
@@ -80,9 +86,13 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { isInFollowUpOfThisRound, spokenQuestion, unreadFollowUps } from './conversation.mjs';
 import { designCount, questionOfReview } from './design_first.mjs';
-import { currentRound, designFirstStep, designReviewOf, openReview, openSession, pastSessions, queueOf, served, shipIt, statusOf } from './feedback_status.mjs';
+import {
+  answersRoutingWithinMs, currentRound, designFirstStep, designReviewOf, openReview, openRouting, openSession, pastSessions, queueOf, served,
+  shipIt, statusOf,
+} from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
+import { questionOfRouting, routeOptions } from './route_question.mjs';
 import { activities, servedProgress } from './session_progress.mjs';
 
 // Marked-up pictures arrive twice, clean and marked, and one request can have several.
@@ -98,7 +108,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -346,8 +356,10 @@ export function createFeedbackServer({ store, password, questions = new Question
   }
 
   async function allQuestions() {
-    const reviews = (await store.all()).filter(openReview).map(questionOfReview);
-    return [...questions.open(), ...reviews].sort((a, b) => a.askedAt.localeCompare(b.askedAt));
+    const all = await store.all();
+    const reviews = all.filter(openReview).map(questionOfReview);
+    const routings = all.filter((feedback) => openRouting(feedback, now())).map(questionOfRouting);
+    return [...questions.open(), ...reviews, ...routings].sort((a, b) => a.askedAt.localeCompare(b.askedAt));
   }
 
   async function questionPicture(sessionId, index) {
@@ -392,6 +404,16 @@ export function createFeedbackServer({ store, password, questions = new Question
         const answer = answers[openReview(reviewed).question]?.trim();
         if (!answer) throw new RequestError(400, 'The answer is empty');
         if (await store.answerReview(sessionId, id, answer)) {
+          arrivals.note();
+          return { ok: true };
+        }
+      }
+      const unrouted = await store.find(sessionId);
+      if (unrouted && openRouting(unrouted, now())) {
+        const [{ question, options }] = questionOfRouting(unrouted).questions;
+        const answer = answers[question]?.trim();
+        if (!options.some(({ label }) => label === answer)) throw new RequestError(400, 'Choose one of the options');
+        if (await store.answerRouting(sessionId, id, answer, question)) {
           arrivals.note();
           return { ok: true };
         }
@@ -452,7 +474,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /work', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -482,11 +504,27 @@ export function createFeedbackServer({ store, password, questions = new Question
       });
     }
     if (action === 'POST /start') {
-      const { claudeSession, isIsolated, hasJoined } = await readJson(request);
+      const { claudeSession, isIsolated, hasJoined, joinReason } = await readJson(request);
       if (claudeSession !== undefined && typeof claudeSession !== 'string') throw new RequestError(400, 'claudeSession must be text');
+      if (joinReason !== undefined && typeof joinReason !== 'string') throw new RequestError(400, 'joinReason must be text');
       if (isResolved) throw new RequestError(409, 'Already resolved');
       if (openReview(feedback)) throw new RequestError(409, 'It waits for the user to answer its review');
-      await store.start(id, { claudeSession, isIsolated: isIsolated === true, hasJoined: hasJoined === true });
+      await store.start(id, { claudeSession, isIsolated: isIsolated === true, hasJoined: hasJoined === true, joinReason });
+    } else if (action === 'POST /route-question') {
+      const { reason, candidates } = await readJson(request);
+      const isText = (value) => typeof value === 'string' && value.trim() !== '';
+      if (!isText(reason) || !Array.isArray(candidates) || !candidates.every((one) => isText(one?.claudeSession) && isText(one.note))) {
+        throw new RequestError(400, 'A routing question needs a reason, and candidates of claudeSession and note');
+      }
+      if (currentRound(feedback).sessions.length > 0 || currentRound(feedback).routing || isResolved) {
+        throw new RequestError(409, 'Only new feedback is asked about, once');
+      }
+      const options = routeOptions(candidates, await store.all());
+      if (options.length < 2) throw new RequestError(409, 'No session is at work to choose');
+      await store.askRouting(id, { reason: reason.trim(), options });
+      arrivals.note();
+      // Silence decides it too, and whoever starts sessions is to hear of that.
+      setTimeout(() => arrivals.note(), answersRoutingWithinMs).unref();
     } else if (action === 'POST /never-began') {
       await store.neverBegan(id);
     } else if (action === 'POST /hand-back') {

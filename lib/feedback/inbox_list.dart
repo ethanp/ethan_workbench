@@ -36,11 +36,13 @@ class const InboxEntry({
     required ReceivedFeedback? about,
     required Uint8List? appIcon,
   }) {
-    final int pictureCount =
-        question.pictures.length +
-        ((about?.hasScreenshot ?? false) ? 1 : 0) +
-        (about?.pictures.length ?? 0);
     final QuestionPrompt? prompt = question.prompts.firstOrNull;
+    // Placing an item is decided by its words; its pictures are not the point.
+    final int pictureCount = prompt?.asksWhereToRoute ?? false
+        ? 0
+        : question.pictures.length +
+              ((about?.hasScreenshot ?? false) ? 1 : 0) +
+              (about?.pictures.length ?? 0);
     final String? requestToAllow = prompt?.requestToAllow;
     // Only its start fits the row, and a request can be of any length.
     final String asked = requestToAllow != null

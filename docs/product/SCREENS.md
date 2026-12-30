@@ -124,6 +124,10 @@ While a session works on the item, that line is its latest step, and there are t
 
 A question shows what you originally asked and the options side by side. **Choose** sends that answer at once. Type in **Something else** if none fits.
 
+![Where new feedback should go, on the Mac](../../screenshots/feedback-routing-mac.png)
+
+[Where new feedback should go](WORKFLOWS.md#say-where-new-feedback-goes) is asked only when unsure. The outlined choice is what silence gets.
+
 ![Five designs to pick from on the Mac](../../screenshots/design-pick-mac.png)
 
 Feedback sent as **Design first** asks twice. First come five designs, each with its idea, after what the feature is for. Select a picture to compare them full size.

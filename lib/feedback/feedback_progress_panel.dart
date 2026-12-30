@@ -131,6 +131,8 @@ class const FeedbackProgressPanel({
           ELayout.vSpace.sm,
           Text('Same session as', style: InboxText.meta),
           _feedbackLink(feedback.sharedSession!.feedbackId, sessionmate),
+          if (feedback.sharedSession!.reason case final reason?)
+            Text(reason, style: InboxText.meta),
         ],
       ],
     );
@@ -143,6 +145,8 @@ class const FeedbackProgressPanel({
     children: [
       Text('Given to the session on', style: InboxText.rowTitle),
       _feedbackLink(feedback.sharedSession!.feedbackId, sessionmate),
+      if (feedback.sharedSession!.reason case final reason?)
+        Text(reason, style: InboxText.detail),
       Text(
         'It reads this one next. '
         'Given ${feedback.progress!.updatedAt.relativeTimeAgo()}.',

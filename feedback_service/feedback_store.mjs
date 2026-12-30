@@ -69,13 +69,35 @@ export class FeedbackStore {
 
   /**
    * A session takes it, now, from any that had it. `hasJoined` when that session
-   * is at work on something else and has yet to be told.
+   * is at work on something else and has yet to be told, with why it went there.
    */
-  start(id, { claudeSession, isIsolated, hasJoined } = {}) {
+  start(id, { claudeSession, isIsolated, hasJoined, joinReason } = {}) {
     const startedAt = new Date().toISOString();
     return this.#updateRound(id, (feedback) => ({
-      sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated, ...(hasJoined ? { hasJoined, isUnread: true } : {}) }],
+      sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated, ...(hasJoined ? { hasJoined, joinReason, isUnread: true } : {}) }],
     }));
+  }
+
+  /** Asks the user which session takes it: see feedback_status.mjs. */
+  askRouting(id, { reason, options }) {
+    const routing = { id: randomUUID(), askedAt: new Date().toISOString(), reason, options };
+    return this.#updateRound(id, () => ({ routing }));
+  }
+
+  /** Null when that question is no longer open. `answer` is the label of one of its options. */
+  async answerRouting(id, routingId, answer, question) {
+    let isTaken = false;
+    await this.#update(id, (feedback) => {
+      const { routing } = currentRound(feedback);
+      if (routing?.id !== routingId || routing.answeredAt) return {};
+      isTaken = true;
+      const answeredAt = new Date().toISOString();
+      return {
+        rounds: [...feedback.rounds.slice(0, -1), { ...currentRound(feedback), routing: { ...routing, answer, answeredAt } }],
+        conversation: withExchange(feedback.conversation, { question, answer, at: answeredAt }),
+      };
+    });
+    return isTaken;
   }
 
   /** Its session is over, or cannot start, and had done nothing. */
