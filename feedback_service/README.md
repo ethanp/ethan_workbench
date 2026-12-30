@@ -179,7 +179,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
-| `feedback-copy.sh` | Makes, lands and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way |
+| `feedback-copy.sh` | Makes, lands, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
 | `feedback-session-settings.json` | The sessions' own permissions, and what they go without to use fewer tokens |
 
@@ -239,6 +239,15 @@ which one an item is at. Sessions for other feedback get neither those
 instructions nor the two review tools.
 
 ## Follow up
+
+### The diff of a resolved item
+
+`land` notes in the copy each run of commits it puts on a main. `resolve_feedback`
+combines those landed since work on the item began with the ones kept from
+earlier rounds, and sends the diff with the resolution. It is kept as
+`<id>/changes.json` and served at `GET /feedback/<id>/changes`; the list carries
+only its counts. Should making it fail, the item resolves without it and the
+tool says so.
 
 The user can add text and marked-up pictures to an item at any time with
 `PUT /feedback/<id>/follow-ups/<uuid>`. `get_feedback` shows them and marks them

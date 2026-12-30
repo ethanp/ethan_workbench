@@ -108,7 +108,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work|\/changes)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -175,6 +175,14 @@ function progressReport(body) {
     throw new RequestError(400, `Progress needs a step, and known fields: ${wrong.join(', ')}`);
   }
   return body;
+}
+
+/** The combined diff of what a resolved item put on main: see feedback_copy.mjs. */
+function isChanges(changes) {
+  const isText = (value) => typeof value === 'string';
+  return Array.isArray(changes?.commits) && changes.commits.every((run) => [run?.repo, run?.base, run?.head].every(isText))
+    && Number.isInteger(changes.commitCount)
+    && Array.isArray(changes.repos) && changes.repos.every((one) => isText(one?.repo) && isText(one.diff));
 }
 
 /** Null for anything but a PNG or JPEG. */
@@ -476,7 +484,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /work', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -504,6 +512,11 @@ export function createFeedbackServer({ store, password, questions = new Question
           { startedAt, progress: servedProgress(progress) }
         )),
       });
+    }
+    if (action === 'GET /changes') {
+      const changes = await store.changesOf(id);
+      if (!changes) throw new RequestError(404, `No changes kept for ${id}`);
+      return response.writeHead(200, { 'Content-Type': 'application/json' }).end(changes);
     }
     if (action === 'POST /start') {
       const { claudeSession, isIsolated, hasJoined, joinReason } = await readJson(request);
@@ -582,8 +595,12 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (kind === 'build' && !designReviewOf(feedback)?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
       await store.askReview(id, kind, review);
     } else if (action === 'POST /resolve') {
-      const { resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPngBase64, afterScreenshotPngBase64 } =
-        await readJson(request);
+      const {
+        resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPngBase64, afterScreenshotPngBase64, changes,
+      } = await readJson(request);
+      if (changes !== undefined && !isChanges(changes)) {
+        throw new RequestError(400, 'changes needs commits, a commitCount, and repos of repo and diff');
+      }
       if (typeof resolution !== 'string' || !resolution.trim()) {
         throw new RequestError(400, 'resolution must say what was done');
       }
@@ -601,6 +618,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       await store.resolve(id, resolution.trim(), {
         changeSummary: changeSummary?.trim(),
         preApprovalQuote: preApprovalQuote?.trim(),
+        changes,
         before: decodePng(beforeScreenshotPngBase64, 'beforeScreenshotPngBase64'),
         after: decodePng(afterScreenshotPngBase64, 'afterScreenshotPngBase64'),
       });

@@ -1,7 +1,7 @@
 import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
 import 'uncommitted_changes.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// Uncommitted changes to read: a whole repo's, or one app's folder of it.
 /// The checkout is on this Mac or, for the phone, behind the Mac's service.
@@ -13,8 +13,8 @@ abstract interface class UncommittedDiff() {
 
   /// A file that came back from [readChanges] as an excerpt, now with its
   /// image or its omitted lines. A very long file can still come back with
-  /// [UncommittedFileDiff.omittedLineCount] above 0.
-  Future<UncommittedFileDiff> readWholeFile(String filePath);
+  /// [FileDiff.omittedLineCount] above 0.
+  Future<FileDiff> readWholeFile(String filePath);
 }
 
 /// A repo to commit and push. Failures are [RepoCommitFailed], whose

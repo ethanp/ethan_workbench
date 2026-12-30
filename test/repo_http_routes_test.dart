@@ -10,7 +10,7 @@ import 'package:shelf/shelf.dart' as shelf;
 import 'package:workbench/commit/repo_working_tree.dart';
 import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
@@ -386,14 +386,14 @@ void main() {
       return response;
     });
     final UncommittedChanges changes = await tree.readChanges();
-    UncommittedFileDiff named(String filePath) =>
+    FileDiff named(String filePath) =>
         changes.files.singleWhere((file) => file.path == filePath);
 
-    final UncommittedFileDiff long = named('lib/long.dart');
+    final FileDiff long = named('lib/long.dart');
     expect(long.added, 1000);
     expect(long.lines, hasLength(400));
     expect(long.omittedLineCount, 601);
-    final UncommittedFileDiff whole = await tree.readWholeFile(long.path);
+    final FileDiff whole = await tree.readWholeFile(long.path);
     expect(whole.omittedLineCount, 0);
     expect(whole.lines.last.text, contains('line 999'));
 

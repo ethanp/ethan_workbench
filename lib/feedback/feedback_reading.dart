@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
 
+import 'feedback_changes.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
 import 'session_progress.dart';
@@ -25,6 +26,20 @@ extension FeedbackReading on FeedbackService {
     ))
       PastSession.fromJson(session as Map<String, dynamic>),
   ];
+
+  /// The diff of the code it put on main.
+  Future<FeedbackChanges> fetchChanges(String feedbackId) async =>
+      FeedbackChanges.fromJson(
+        jsonDecode(
+              utf8.decode(
+                (await request(
+                  'GET',
+                  '/feedback/$feedbackId/changes',
+                )).bodyBytes,
+              ),
+            )
+            as Map<String, dynamic>,
+      );
 
   /// The PNG sent with it.
   Future<Uint8List> fetchScreenshot(String feedbackId) =>

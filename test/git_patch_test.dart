@@ -1,5 +1,5 @@
 import 'package:workbench/commit/uncommitted_change_counts.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/commit/git_user_facing_output.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,7 +43,7 @@ deleted file mode 100644
 @@ -1 +0,0 @@
 -class Gone {}
 ''';
-    final files = UncommittedPatch.fromGitDiff(diff);
+    final files = GitPatch.fromGitDiff(diff);
     expect(files, hasLength(2));
     expect(files.first.path, 'lib/a.dart');
     expect(files.first.added, 1);
@@ -58,7 +58,7 @@ diff --git a/test/goldens/day_pace.png b/test/goldens/day_pace.png
 index 1111111..2222222 100644
 Binary files a/test/goldens/day_pace.png and b/test/goldens/day_pace.png differ
 ''';
-    final files = UncommittedPatch.fromGitDiff(diff);
+    final files = GitPatch.fromGitDiff(diff);
     expect(files.single.path, 'test/goldens/day_pace.png');
     expect(files.single.isBinary, isTrue);
     expect(files.single.pathAtHead, isNull);
@@ -70,7 +70,7 @@ diff --git "a/test/goldens/day pace.png" "b/test/goldens/day pace.png"
 index 1111111..2222222 100644
 Binary files "a/test/goldens/day pace.png" and "b/test/goldens/day pace.png" differ
 ''';
-    final files = UncommittedPatch.fromGitDiff(diff);
+    final files = GitPatch.fromGitDiff(diff);
     expect(files.single.path, 'test/goldens/day pace.png');
   });
 

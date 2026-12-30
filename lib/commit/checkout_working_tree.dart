@@ -7,7 +7,7 @@ import 'git_working_tree.dart';
 import 'repo_working_tree.dart';
 import 'uncommitted_change_counts.dart';
 import 'uncommitted_changes.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// Uncommitted changes under one folder of a checkout on this Mac.
 class CheckoutFolderDiff({
@@ -28,7 +28,7 @@ class CheckoutFolderDiff({
   );
 
   @override
-  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+  Future<FileDiff> readWholeFile(String filePath) async =>
       (await _gitWorkingTree.fileDiffs(withinFolder: _withinFolder))
           .changedFileAt(filePath);
 }
@@ -45,7 +45,7 @@ class CheckoutSessionDiff({required final SessionRepoDiff repoDiff})
 
   @override
   Future<UncommittedChanges> readChanges() async {
-    final List<UncommittedFileDiff> files = await _sessionFiles();
+    final List<FileDiff> files = await _sessionFiles();
     return UncommittedChanges(
       files: files,
       counts: UncommittedChangeCounts(
@@ -60,12 +60,12 @@ class CheckoutSessionDiff({required final SessionRepoDiff repoDiff})
   }
 
   @override
-  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+  Future<FileDiff> readWholeFile(String filePath) async =>
       (await _sessionFiles()).changedFileAt(filePath);
 
   /// Only the files listed as the session's: a checkout under Active/ holds
   /// other sessions' changes too.
-  Future<List<UncommittedFileDiff>> _sessionFiles() async {
+  Future<List<FileDiff>> _sessionFiles() async {
     final Set<String> listed = {for (final file in repoDiff.files) file.path};
     return [
       for (final file in await _gitWorkingTree.fileDiffs(base: repoDiff.base))
@@ -101,7 +101,7 @@ class CheckoutWorkingTree({
   }
 
   @override
-  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+  Future<FileDiff> readWholeFile(String filePath) async =>
       (await _gitWorkingTree.fileDiffs()).changedFileAt(filePath);
 
   @override
@@ -129,10 +129,10 @@ class CheckoutWorkingTree({
   }) => _gitWorkingTree.pushCommitted(onNotice: onNotice);
 }
 
-extension on List<UncommittedFileDiff> {
+extension on List<FileDiff> {
   /// Looks [filePath] up among the changed files, so a path that names
   /// anything else on this Mac reads nothing.
-  UncommittedFileDiff changedFileAt(String filePath) => firstWhere(
+  FileDiff changedFileAt(String filePath) => firstWhere(
     (file) => file.path == filePath,
     orElse: () => throw RepoCommitFailed('$filePath has no changes now.'),
   );

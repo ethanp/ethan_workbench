@@ -5,6 +5,7 @@
 #   feedback-copy.sh make <feedback id>
 #   feedback-copy.sh join <feedback id> <id of the feedback whose copy it shares>
 #   feedback-copy.sh check|land <feedback id>
+#   feedback-copy.sh changes <feedback id> <since> [<earlier commits, as JSON>]
 set -euo pipefail
 
 MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"

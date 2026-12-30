@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:workbench/code/dart_contract_types.dart';
 import 'package:workbench/commit/commit_diff_pane.dart';
 import 'package:workbench/commit/diff_file_expansion.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 
 import 'dart:typed_data';
 
@@ -22,14 +22,14 @@ void main() {
             expansion: DiffFileExpansion(),
             contractTypes: const DartContractTypes(),
             files: [
-              UncommittedFileDiff(
+              FileDiff(
                 path: 'test/goldens/day_pace.png',
                 added: 0,
                 removed: 0,
                 lines: const [],
                 isBinary: true,
-                imageChange: UncommittedImageChange.updated,
-                image: UncommittedImagePreview(
+                imageChange: DiffImageChange.updated,
+                image: DiffImagePreview(
                   before: _onePixelPng,
                   after: _onePixelPng,
                 ),
@@ -54,7 +54,7 @@ void main() {
   ) async {
     final files = [
       for (var index = 0; index < 8; index++)
-        UncommittedFileDiff(
+        FileDiff(
           path: 'lib/file_$index.dart',
           added: 1,
           removed: 0,

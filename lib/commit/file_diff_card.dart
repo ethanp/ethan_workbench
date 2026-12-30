@@ -8,14 +8,14 @@ import 'package:material_ui/material_ui.dart';
 import '../code/code_token.dart';
 import '../code/dart_contract_types.dart';
 import 'diff_file_expansion.dart';
-import 'repo_working_tree.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// One changed file: its name and counts, and its diff while open.
 class const FileDiffCard({
-  /// Where [file] came from, to read more of it.
-  required final UncommittedDiff diff,
-  required final UncommittedFileDiff file,
+  super.key,
+  /// Reads what [file] left out, when it is an excerpt.
+  required final Future<FileDiff> Function(String filePath) readWholeFile,
+  required final FileDiff file,
   required final int fileCount,
   required final DiffFileExpansion expansion,
   required final DartContractTypes contractTypes,
@@ -35,7 +35,7 @@ class const FileDiffCard({
             if (_expanded)
               _FileDiffContents(
                 file: file,
-                diff: diff,
+                readWholeFile: readWholeFile,
                 contractTypes: contractTypes,
               ),
           ],
@@ -87,32 +87,41 @@ class const FileDiffCard({
 
   Widget _statCaption() {
     if (!file.isBinary && file.hasLineEdits) {
-      return Text.rich(
-        TextSpan(
-          style: EText.label.small.tertiary,
-          children: [
-            TextSpan(
-              text: '+${file.added}',
-              style: TextStyle(color: DiffLineKind.insertion.foreground),
-            ),
-            const TextSpan(text: ' / '),
-            TextSpan(
-              text: '-${file.removed}',
-              style: TextStyle(color: DiffLineKind.deletion.foreground),
-            ),
-          ],
-        ),
-      );
+      return ChangedLineCounts(added: file.added, removed: file.removed);
     }
     return Text(file.statCaption, style: EText.caption);
   }
 }
 
+/// Lines added and removed, in the colors a diff draws them in.
+class const ChangedLineCounts({
+  super.key,
+  required final int added,
+  required final int removed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      style: EText.label.small.copyWith(fontWeight: FontWeight.w700),
+      children: [
+        TextSpan(
+          text: '+$added ',
+          style: TextStyle(color: DiffLineKind.insertion.foreground),
+        ),
+        TextSpan(
+          text: '-$removed',
+          style: TextStyle(color: DiffLineKind.deletion.foreground),
+        ),
+      ],
+    ),
+  );
+}
+
 /// An open card's lines or image. An excerpt reads its image as soon as it is
 /// open, and its omitted lines when asked.
 class const _FileDiffContents({
-  required final UncommittedFileDiff file,
-  required final UncommittedDiff diff,
+  required final FileDiff file,
+  required final Future<FileDiff> Function(String filePath) readWholeFile,
   required final DartContractTypes contractTypes,
 }) extends StatefulWidget {
   @override
@@ -127,7 +136,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
     ELayout.spaceMd,
   );
 
-  UncommittedFileDiff? _wholeFile;
+  FileDiff? _wholeFile;
   var _reading = false;
   String? _errorMessage;
 
@@ -153,15 +162,15 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
   }
 
   Future<void> _readWholeFile() async {
-    final UncommittedFileDiff excerpt = widget.file;
+    final FileDiff excerpt = widget.file;
     setState(() {
       _reading = true;
       _errorMessage = null;
     });
-    UncommittedFileDiff? wholeFile;
+    FileDiff? wholeFile;
     String? errorMessage;
     try {
-      wholeFile = await widget.diff.readWholeFile(excerpt.path);
+      wholeFile = await widget.readWholeFile(excerpt.path);
     } catch (error) {
       errorMessage = error.toString();
     }
@@ -175,7 +184,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
 
   @override
   Widget build(BuildContext context) {
-    final UncommittedFileDiff file = _wholeFile ?? widget.file;
+    final FileDiff file = _wholeFile ?? widget.file;
     if (file.contentsStayOnMac) {
       return _caption('May hold secrets, so its contents stay on the Mac');
     }
@@ -232,7 +241,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
     ),
   );
 
-  Widget _omittedLines(UncommittedFileDiff file) {
+  Widget _omittedLines(FileDiff file) {
     if (_wholeFile != null) {
       return Padding(
         padding: const EdgeInsets.only(top: ELayout.spaceSm),
@@ -260,7 +269,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
     );
   }
 
-  Widget _imageDiff(UncommittedImagePreview image) {
+  Widget _imageDiff(DiffImagePreview image) {
     final before = image.before;
     final after = image.after;
     return Padding(
@@ -323,7 +332,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
     );
   }
 
-  List<Widget> _diffLines(UncommittedFileDiff file) {
+  List<Widget> _diffLines(FileDiff file) {
     final List<List<CodeToken>?> tokensByLine = file.tokensByLine(
       widget.contractTypes,
     );
@@ -335,7 +344,7 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
 
   /// The mark git puts before the line stays in the line's color; [tokens]
   /// color the code after it.
-  Widget _diffLine(UncommittedDiffLine line, List<CodeToken>? tokens) {
+  Widget _diffLine(DiffLine line, List<CodeToken>? tokens) {
     return ColoredBox(
       color: line.kind.background,
       child: Padding(

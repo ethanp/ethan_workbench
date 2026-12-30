@@ -22,7 +22,8 @@ const picturesOnly = 'See the pictures.';
  * `<id>/screenshot.png` when one was sent and `<id>/marked_screenshot.png` when
  * the user marked it, `<id>/review_*` for the pictures of its reviews,
  * `<id>/message_*` for those the user sent with it or said since, and `<id>/result_<round>_*` for
- * those of each round's fix. What feedback.json holds is described in
+ * those of each round's fix, and `<id>/changes.json` for the combined diff of
+ * the code it put on main. What feedback.json holds is described in
  * feedback_status.mjs and conversation.mjs. A folder without feedback.json is a
  * save that never finished and does not count as feedback.
  */
@@ -353,9 +354,10 @@ export class FeedbackStore {
   /**
    * Closes it with what was done. `pictures` holds optional `before` and `after`
    * PNGs of the fix. Resolving again rewrites the note, its summary and any picture
-   * given, and keeps when it was first resolved.
+   * given, and keeps when it was first resolved. `changes` is the whole diff of
+   * every round so far; left out, the one kept stays.
    */
-  async resolve(id, resolution, { changeSummary, preApprovalQuote, before, after } = {}) {
+  async resolve(id, resolution, { changeSummary, preApprovalQuote, before, after, changes } = {}) {
     const found = await this.find(id);
     if (!found) return null;
     if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
@@ -365,11 +367,12 @@ export class FeedbackStore {
       kept[moment] = `result_${found.rounds.length - 1}_${moment}`;
       await writeFile(join(this.root, id, kept[moment]), bytes);
     }
-    return this.#updateRound(id, (feedback) => {
+    if (changes) await writeFile(this.#changesPath(id), JSON.stringify(changes));
+    return this.#update(id, (feedback) => {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
       const { earlierResult, result = earlierResult } = currentRound(feedback);
-      return {
+      const resolved = withRound(feedback, {
         sessions: sessionsEnded(feedback, 'resolved'),
         earlierResult: undefined,
         // Left out, an earlier summary goes: it may no longer say what was done.
@@ -381,8 +384,13 @@ export class FeedbackStore {
           ...(preApprovalQuote ? { preApprovalQuote } : {}),
           ...kept,
         },
-      };
+      });
+      return { ...resolved, ...(changes ? { changes: countsOf(changes) } : {}) };
     });
+  }
+
+  changesOf(id) {
+    return readOrNull(this.#changesPath(id));
   }
 
   /** @param {'before' | 'after'} moment */
@@ -411,6 +419,10 @@ export class FeedbackStore {
     });
     this.#changes = change.catch(() => {});
     return change;
+  }
+
+  #changesPath(id) {
+    return join(this.root, id, 'changes.json');
   }
 
   #screenshotPath(id) {
@@ -465,6 +477,25 @@ function withReviewsListed(feedback) {
     return earlier.length > 0 ? { ...round, reviews: [...earlier, ...(round.reviews ?? [])] } : round;
   });
   return { ...feedback, rounds };
+}
+
+/** What the list says of a diff, so that the apps need not fetch it to offer it. */
+function countsOf({ commitCount, repos }) {
+  const lines = repos.flatMap(({ diff }) => {
+    let isInHunk = false;
+    return diff.split('\n').filter((line) => {
+      // Before a file's first hunk, `+++` and `---` name it.
+      if (line.startsWith('diff --git ')) isInHunk = false;
+      if (line.startsWith('@@')) isInHunk = true;
+      return isInHunk && (line.startsWith('+') || line.startsWith('-'));
+    });
+  });
+  return {
+    commitCount,
+    repoCount: repos.length,
+    added: lines.filter((line) => line.startsWith('+')).length,
+    removed: lines.filter((line) => line.startsWith('-')).length,
+  };
 }
 
 function resultAsMessage({ at, resolution, before, after }) {

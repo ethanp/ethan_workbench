@@ -10,7 +10,7 @@ import '../commit/git_commit_notice.dart';
 import '../commit/git_working_tree.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../commit/repo_working_tree.dart';
-import '../commit/uncommitted_file_diff.dart';
+import '../commit/file_diff.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_analysis_cancelled.dart';
 import '../line_age/line_age_report.dart';
@@ -68,12 +68,12 @@ class RepoHttpRoutes({
   Future<Response> _readWholeFile(Request request) => _answering(() async {
     final Map<String, String> query = request.url.queryParameters;
     final UncommittedDiff diff = await _diffNamedIn(query);
-    final UncommittedFileDiff file = await diff.readWholeFile(
+    final FileDiff file = await diff.readWholeFile(
       _required(query, 'path'),
     );
     return jsonOk(
       file
-          .excerptForPhone(maxLines: _maxWholeFileLines, withImage: true)
+          .excerpt(maxLines: _maxWholeFileLines, withImage: true)
           .toJson(),
     );
   });

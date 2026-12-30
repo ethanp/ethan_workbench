@@ -30,7 +30,7 @@ enum DiffLineKind({
   };
 }
 
-class const UncommittedDiffLine({
+class const DiffLine({
   required final DiffLineKind kind,
   required final String text,
 }) {
@@ -42,7 +42,7 @@ class const UncommittedDiffLine({
           kind.patchPrefix.isNotEmpty && patchLine.startsWith(kind.patchPrefix),
       orElse: () => DiffLineKind.hunkHeader,
     );
-    return UncommittedDiffLine(
+    return DiffLine(
       kind: kind,
       text: patchLine.substring(kind.patchPrefix.length),
     );
@@ -52,18 +52,18 @@ class const UncommittedDiffLine({
   String get patchLine => '${kind.patchPrefix}$text';
 }
 
-enum UncommittedImageChange({required final String caption}) {
+enum DiffImageChange({required final String caption}) {
   added(caption: 'new image'),
   updated(caption: 'updated image'),
   deleted(caption: 'deleted image'),
 }
 
 /// Working-tree and HEAD bytes for a raster image in the commit diff.
-class const UncommittedImagePreview({
+class const DiffImagePreview({
   final Uint8List? before,
   final Uint8List? after,
 }) {
-  factory fromJson(Map<String, dynamic> json) => UncommittedImagePreview(
+  factory fromJson(Map<String, dynamic> json) => DiffImagePreview(
     before: _decoded(json['before']),
     after: _decoded(json['after']),
   );
@@ -73,10 +73,10 @@ class const UncommittedImagePreview({
     if (after != null) 'after': base64Encode(after!),
   };
 
-  UncommittedImageChange get change {
-    if (before == null) return UncommittedImageChange.added;
-    if (after == null) return UncommittedImageChange.deleted;
-    return UncommittedImageChange.updated;
+  DiffImageChange get change {
+    if (before == null) return DiffImageChange.added;
+    if (after == null) return DiffImageChange.deleted;
+    return DiffImageChange.updated;
   }
 
   static Uint8List? _decoded(Object? encoded) =>
@@ -84,21 +84,21 @@ class const UncommittedImagePreview({
 }
 
 /// One file in the uncommitted patch (tracked edit or untracked add).
-class const UncommittedFileDiff({
+class const FileDiff({
   required final String path,
   required final int added,
   required final int removed,
-  required final List<UncommittedDiffLine> lines,
+  required final List<DiffLine> lines,
   final bool isBinary = false,
   final bool isUntracked = false,
   final String? pathAtHead,
 
   /// Null for a file that is not an image, or an image too large to preview.
-  final UncommittedImageChange? imageChange,
+  final DiffImageChange? imageChange,
 
   /// The image's bytes. Null while [imageChange] is set means they were left
   /// out of an excerpt and are still to be read.
-  final UncommittedImagePreview? image,
+  final DiffImagePreview? image,
 
   /// Diff lines an excerpt left out after [lines].
   final int omittedLineCount = 0,
@@ -112,21 +112,21 @@ class const UncommittedFileDiff({
   factory fromJson(Map<String, dynamic> json) {
     final Object? imageJson = json['image'];
     final Object? imageChange = json['imageChange'];
-    return UncommittedFileDiff(
+    return FileDiff(
       path: json['path'] as String,
       added: json['added'] as int,
       removed: json['removed'] as int,
       lines: (json['lines'] as List<dynamic>).mapL(
-        (patchLine) => UncommittedDiffLine.fromPatchLine(patchLine as String),
+        (patchLine) => DiffLine.fromPatchLine(patchLine as String),
       ),
       isBinary: json['isBinary'] as bool,
       isUntracked: json['isUntracked'] as bool,
       pathAtHead: json['pathAtHead'] as String?,
       imageChange: imageChange is String
-          ? UncommittedImageChange.values.byName(imageChange)
+          ? DiffImageChange.values.byName(imageChange)
           : null,
       image: imageJson is Map<String, dynamic>
-          ? UncommittedImagePreview.fromJson(imageJson)
+          ? DiffImagePreview.fromJson(imageJson)
           : null,
       omittedLineCount: json['omittedLineCount'] as int,
       contentsStayOnMac: json['contentsStayOnMac'] as bool,
@@ -153,7 +153,7 @@ class const UncommittedFileDiff({
     required bool isBinary,
   }) {
     if (isBinary) {
-      return UncommittedFileDiff(
+      return FileDiff(
         path: relativePath,
         added: 0,
         removed: 0,
@@ -162,18 +162,18 @@ class const UncommittedFileDiff({
         lines: const [],
       );
     }
-    return UncommittedFileDiff(
+    return FileDiff(
       path: relativePath,
       added: contentLines.length,
       removed: 0,
       isUntracked: true,
       lines: [
-        UncommittedDiffLine(
+        DiffLine(
           kind: DiffLineKind.hunkHeader,
           text: '@@ -0,0 +1,${contentLines.length} @@',
         ),
         for (final line in contentLines)
-          UncommittedDiffLine(kind: DiffLineKind.insertion, text: line),
+          DiffLine(kind: DiffLineKind.insertion, text: line),
       ],
     );
   }
@@ -236,16 +236,16 @@ class const UncommittedFileDiff({
         }.contains(p.extension(fileName));
   }
 
-  /// What leaves this Mac for the phone: at most [maxLines] diff lines, image
+  /// What is sent to the phone or shown before asking for more: at most [maxLines] diff lines, image
   /// bytes only [withImage], and nothing from a file that [mayHoldSecrets].
-  UncommittedFileDiff excerptForPhone({
+  FileDiff excerpt({
     required int maxLines,
     required bool withImage,
   }) {
-    final List<UncommittedDiffLine> sentLines = mayHoldSecrets
+    final List<DiffLine> sentLines = mayHoldSecrets
         ? const []
         : lines.take(maxLines).toList();
-    return UncommittedFileDiff(
+    return FileDiff(
       path: path,
       added: added,
       removed: removed,
@@ -260,9 +260,9 @@ class const UncommittedFileDiff({
     );
   }
 
-  static UncommittedDiffLine _clipped(UncommittedDiffLine line) {
+  static DiffLine _clipped(DiffLine line) {
     if (line.text.length <= _maxExcerptLineLength) return line;
-    return UncommittedDiffLine(
+    return DiffLine(
       kind: line.kind,
       text:
           '${line.text.substring(0, _maxExcerptLineLength)}'
@@ -286,8 +286,18 @@ class const UncommittedFileDiff({
     return '+$added / -$removed';
   }
 
-  UncommittedFileDiff showingImage(UncommittedImagePreview image) {
-    return UncommittedFileDiff(
+  /// This file's diff with that of a [later] change to it listed after.
+  FileDiff followedBy(FileDiff later) => FileDiff(
+    path: path,
+    added: added + later.added,
+    removed: removed + later.removed,
+    lines: [...lines, ...later.lines],
+    isBinary: isBinary || later.isBinary,
+    pathAtHead: pathAtHead,
+  );
+
+  FileDiff showingImage(DiffImagePreview image) {
+    return FileDiff(
       path: path,
       added: added,
       removed: removed,
@@ -302,10 +312,10 @@ class const UncommittedFileDiff({
 }
 
 /// Unified diffs from `git diff HEAD`, split into files.
-abstract final class UncommittedPatch() {
-  static List<UncommittedFileDiff> fromGitDiff(String diff) {
+abstract final class GitPatch() {
+  static List<FileDiff> fromGitDiff(String diff) {
     if (diff.trim().isEmpty) return const [];
-    final files = <UncommittedFileDiff>[];
+    final files = <FileDiff>[];
     _FileDiffBuilder? current;
     for (final line in const LineSplitter().convert(diff)) {
       if (line.startsWith('diff --git ')) {
@@ -327,7 +337,7 @@ class _FileDiffBuilder(String diffGitLine) {
   var _added = 0;
   var _removed = 0;
   var _isBinary = false;
-  final lines = <UncommittedDiffLine>[];
+  final lines = <DiffLine>[];
 
   void add(String line) {
     if (line.startsWith('Binary files ') ||
@@ -335,24 +345,25 @@ class _FileDiffBuilder(String diffGitLine) {
       _isBinary = true;
       return;
     }
-    if (line.startsWith('+++ ')) {
+    // Inside a hunk, a removed `-- comment` also starts with `--- `.
+    if (lines.isEmpty && line.startsWith('+++ ')) {
       final parsed = _pathFromDiffMarker(line, '+++ ');
       if (parsed.isNotEmpty) _path = parsed;
       return;
     }
-    if (line.startsWith('--- ')) {
+    if (lines.isEmpty && line.startsWith('--- ')) {
       final parsed = _pathFromDiffMarker(line, '--- ');
       if (parsed.isNotEmpty) _deletedPath = parsed;
       return;
     }
     if (line.startsWith('@@')) {
-      lines.add(UncommittedDiffLine(kind: DiffLineKind.hunkHeader, text: line));
+      lines.add(DiffLine(kind: DiffLineKind.hunkHeader, text: line));
       return;
     }
     if (line.startsWith('+')) {
       _added += 1;
       lines.add(
-        UncommittedDiffLine(
+        DiffLine(
           kind: DiffLineKind.insertion,
           text: line.substring(1),
         ),
@@ -362,7 +373,7 @@ class _FileDiffBuilder(String diffGitLine) {
     if (line.startsWith('-')) {
       _removed += 1;
       lines.add(
-        UncommittedDiffLine(
+        DiffLine(
           kind: DiffLineKind.deletion,
           text: line.substring(1),
         ),
@@ -371,7 +382,7 @@ class _FileDiffBuilder(String diffGitLine) {
     }
     if (line.startsWith(' ') || line.isEmpty) {
       lines.add(
-        UncommittedDiffLine(
+        DiffLine(
           kind: DiffLineKind.context,
           text: line.isEmpty ? line : line.substring(1),
         ),
@@ -379,12 +390,12 @@ class _FileDiffBuilder(String diffGitLine) {
     }
   }
 
-  UncommittedFileDiff build() {
+  FileDiff build() {
     final path = _path.isNotEmpty ? _path : _deletedPath;
     final pathAtHead = _deletedPath.isNotEmpty && _deletedPath != path
         ? _deletedPath
         : null;
-    return UncommittedFileDiff(
+    return FileDiff(
       path: path,
       added: _added,
       removed: _removed,

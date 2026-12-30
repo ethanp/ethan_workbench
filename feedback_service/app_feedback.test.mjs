@@ -255,6 +255,23 @@ test("the server's container holds every file that a deploy is asked for", async
   }
 });
 
+test('a resolve keeps the diff of what landed, which its counts are read from', async () => {
+  const id = randomUUID();
+  await send(id);
+  const resolve = (body) => call('POST', `/feedback/${id}/resolve`, { body });
+  assert.equal((await call('GET', `/feedback/${id}/changes`)).status, 404);
+  assert.equal((await resolve({ resolution: 'Done', changes: { repos: [] } })).status, 400);
+  const changes = {
+    commits: [{ repo: 'Flutter/app', base: 'a', head: 'b' }],
+    commitCount: 2,
+    repos: [{ repo: 'Flutter/app', diff: 'diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n--- a comment\n+two\n+three' }],
+  };
+  const resolved = await (await resolve({ resolution: 'Done', changes })).json();
+  assert.deepEqual(resolved.changes, { commitCount: 2, repoCount: 1, added: 2, removed: 1 });
+  assert.deepEqual(await (await call('GET', `/feedback/${id}/changes`)).json(), changes);
+  assert.deepEqual((await (await resolve({ resolution: 'Reworded' })).json()).changes, resolved.changes);
+});
+
 test('a resolve says what was done, and keeps the pictures of the fix', async () => {
   const id = randomUUID();
   await send(id);

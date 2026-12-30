@@ -13,7 +13,7 @@ import 'git_commit_notice.dart';
 import 'repo_working_tree.dart';
 import 'uncommitted_change_counts.dart';
 import 'uncommitted_changes.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// One repo's uncommitted diff over a message to commit it with. Closes
 /// itself once the commit, and its push where there is a remote, are through.
@@ -142,7 +142,7 @@ class _CommitScreenState() extends State<CommitScreen> {
   }
 
   /// None once committed: only the push is left.
-  List<UncommittedFileDiff> get _files =>
+  List<FileDiff> get _files =>
       _commitCompleted ? const [] : _changes?.files ?? const [];
 
   @override

@@ -20,6 +20,10 @@ FeedbackService sampleFeedbackService({
 
   /// What `GET /feedback/<id>/work` lists, by feedback id.
   Map<String, List<PastSession>> workRecords = const {},
+
+  /// What `GET /feedback/<id>/changes` answers, in the service's JSON. Listed
+  /// feedback with counts has them.
+  Map<String, Object?>? changes,
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request stop)? onStopPosted,
@@ -35,6 +39,8 @@ FeedbackService sampleFeedbackService({
   httpClient: MockClient(
     (request) async => request.url.path.startsWith('/questions')
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
+        : request.url.path.endsWith('/changes') && changes != null
+        ? http.Response.bytes(utf8.encode(jsonEncode(changes)), 200)
         : request.url.path.endsWith('/work')
         ? _listWork(workRecords[request.url.pathSegments[1]] ?? const [])
         : request.url.path.contains('/follow-ups/')
@@ -67,6 +73,13 @@ FeedbackService sampleFeedbackService({
                           ? 'addedLater'
                           : feedback.status.name,
                       'hasScreenshot': feedback.hasScreenshot,
+                      if (feedback.changeCounts case final counts?)
+                        'changes': {
+                          'commitCount': counts.commitCount,
+                          'repoCount': counts.repoCount,
+                          'added': counts.added,
+                          'removed': counts.removed,
+                        },
                       'designFirstStep': ?feedback.designFirstStep?.name,
                       'canStop': feedback.canStop,
                       'canInterrupt': feedback.canInterrupt,

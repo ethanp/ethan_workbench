@@ -1,3 +1,4 @@
+import 'feedback_changes.dart';
 import 'feedback_message.dart';
 import 'feedback_review.dart';
 import 'session_progress.dart';
@@ -133,6 +134,9 @@ class const ReceivedFeedback({
   final bool hasBeforeScreenshot = false,
   final bool hasAfterScreenshot = false,
 
+  /// How big the diff of the code it put on main is. Null when none was kept.
+  final FeedbackChangeCounts? changeCounts,
+
   /// Null for feedback that is fixed without asking the user first.
   final DesignFirstStep? designFirstStep,
 
@@ -218,6 +222,11 @@ class const ReceivedFeedback({
     changeSummary: json['changeSummary'] as String?,
     hasBeforeScreenshot: json['hasBeforeScreenshot'] as bool? ?? false,
     hasAfterScreenshot: json['hasAfterScreenshot'] as bool? ?? false,
+    changeCounts: json['changes'] == null
+        ? null
+        : FeedbackChangeCounts.fromJson(
+            json['changes'] as Map<String, dynamic>,
+          ),
     designFirstStep: DesignFirstStep.values
         .asNameMap()[json['designFirstStep']],
     reviews: [

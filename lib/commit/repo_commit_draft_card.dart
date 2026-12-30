@@ -86,7 +86,7 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
     for (final file in changes.files) ...[
       ELayout.vSpace.xs,
       FileDiffCard(
-        diff: draft.workingTree,
+        readWholeFile: draft.workingTree.readWholeFile,
         file: file,
         fileCount: changes.files.length,
         expansion: draft.fileExpansion,

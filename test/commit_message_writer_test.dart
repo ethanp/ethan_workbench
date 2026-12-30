@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:workbench/commit/commit_message_writer.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 
 void main() {
   test('a huge diff fits the proxy limit and keeps the small edits', () async {
@@ -120,8 +120,8 @@ void main() {
 String _userPrompt(http.Request request) =>
     (jsonDecode(request.body)['messages'] as List).last['content'] as String;
 
-UncommittedFileDiff _file(String filePath, List<String> contentLines) =>
-    UncommittedFileDiff.untracked(
+FileDiff _file(String filePath, List<String> contentLines) =>
+    FileDiff.untracked(
       relativePath: filePath,
       contentLines: contentLines,
       isBinary: false,

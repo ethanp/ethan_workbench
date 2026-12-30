@@ -13,6 +13,8 @@
 //   feedback_copy.mjs check <id>           fails when the copy holds work that has not landed
 //   feedback_copy.mjs land <id>            brings its commits to each repo's main, and pushes them
 //   feedback_copy.mjs prune <id to keep>...   removes every other copy
+//   feedback_copy.mjs changes <id> <since> [<earlier commits, as JSON>]
+//                                           prints the combined diff of what was landed
 //
 // Takes FEEDBACK_CODE_ROOT, the Active/ folder.
 import { execFile } from 'node:child_process';
@@ -51,6 +53,13 @@ const withoutCopy = 'agent-rules';
  */
 const gitIn = (folder) => async (...args) =>
   (await run('git', ['-C', folder, '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout.trimEnd();
+
+/** In a copy: every run of commits it has put on a main, oldest first. */
+const landedCommitsFile = '.landed_commits.json';
+
+/** Committed by mistake or not, their contents are not sent anywhere. */
+const secretFiles = ['.env', '.env.*', '*.env', '*.pem', '*.key', '*.p8', '*.p12', '*.mobileprovision']
+  .map((name) => `:(exclude,glob)**/${name}`);
 
 /** Ends the name of a copy whose removal has begun. */
 const halfRemoved = '.removing';
@@ -320,8 +329,10 @@ export class FeedbackCopies {
     }
     const landedInputsPath = join(this.folderOf(id), '.landed_inputs.json');
     if (unlanded.length > 0) await rm(landedInputsPath, { force: true });
-    for (const { path, original } of unlanded) {
+    for (const { path, original, main } of unlanded) {
       await gitIn(original)('merge', '--ff-only', '--quiet', revisions.get(path));
+      // At once, since a later step can fail and landing again finds nothing new here.
+      await this.#recordLanded(this.folderOf(id), { repo: path, base: main, head: revisions.get(path), at: new Date().toISOString() });
     }
     for (const { path, original } of unlanded) {
       const inOriginal = gitIn(original);
@@ -334,6 +345,63 @@ export class FeedbackCopies {
       await writeFile(landedInputsPath, JSON.stringify(landedInputs));
     }
     return unlanded.map(({ path }) => path);
+  }
+
+  async #landedCommits(folder) {
+    const saved = await readFile(join(folder, landedCommitsFile), 'utf8').catch(() => null);
+    return saved === null ? [] : JSON.parse(saved);
+  }
+
+  async #recordLanded(folder, landed) {
+    await writeFile(join(folder, landedCommitsFile), JSON.stringify([...await this.#landedCommits(folder), landed]));
+  }
+
+  /**
+   * The code a piece of feedback put on main: `earlier` runs of commits, kept
+   * from when it was resolved before, and those its copy has landed `since`
+   * work on it began. Null when there are none.
+   *
+   * Each repo's runs are combined into one diff without what others committed
+   * between them. A run that changes lines of such a commit cannot be, and is
+   * diffed on its own after the others.
+   */
+  async landedChanges(id, { since, earlier = [] }) {
+    const landed = (await this.#landedCommits(this.folderOf(id)))
+      .filter(({ at }) => at >= since)
+      .map(({ repo, base, head }) => ({ repo, base, head }));
+    const commits = [...new Map([...earlier, ...landed].map((run) => [`${run.repo} ${run.head}`, run])).values()];
+    if (commits.length === 0) return null;
+    let commitCount = 0;
+    const repos = [];
+    for (const repo of [...new Set(commits.map((run) => run.repo))].sort()) {
+      const git = gitIn(join(this.codeRoot, repo));
+      const combined = [];
+      for (const { base, head } of commits.filter((run) => run.repo === repo)) {
+        commitCount += Number(await git('rev-list', '--count', `${base}..${head}`));
+        const last = combined.at(-1);
+        const tip = last && (last.tip === base ? head : await this.#applied(git, { onto: last.tip, base, head }));
+        if (tip) last.tip = tip;
+        else combined.push({ base, tip: head });
+      }
+      const diffs = [];
+      for (const { base, tip } of combined) {
+        diffs.push(await git(
+          '-c', 'core.quotePath=false', 'diff', '--no-color', '--no-ext-diff', '--find-renames',
+          '--src-prefix=a/', '--dst-prefix=b/', base, tip, '--', '.', ...secretFiles,
+        ));
+      }
+      repos.push({ repo, diff: diffs.filter(Boolean).join('\n') });
+    }
+    return { commits, commitCount, repos };
+  }
+
+  /** A commit holding `onto` with the change from `base` to `head` made to it, or null when they conflict. */
+  async #applied(git, { onto, base, head }) {
+    const tree = await git('merge-tree', '--write-tree', `--merge-base=${base}`, onto, head).catch((error) => {
+      if (error.code === 1) return null;
+      throw error;
+    });
+    return tree && git('commit-tree', tree, '-p', onto, '-m', 'Combined for a feedback diff');
   }
 
   /** A copy stays while any of its items does. Resolves to the names of the copies it removed. */
@@ -394,8 +462,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     else if (verb === 'join') await copies.join(ids[0], ids[1]);
     else if (verb === 'check') await copies.check(ids[0]);
     else if (verb === 'land') console.log(`On main: ${(await copies.land(ids[0])).join(', ') || 'nothing new'}`);
-    else if (verb === 'prune') for (const name of await copies.prune(ids)) console.log(`Removed ${name}`);
-    else throw new Error('Usage: feedback_copy.mjs make|join|check|land|prune <id>...');
+    else if (verb === 'changes') {
+      const [id, since, earlier = '[]'] = ids;
+      console.log(JSON.stringify(await copies.landedChanges(id, { since, earlier: JSON.parse(earlier) })));
+    } else if (verb === 'prune') for (const name of await copies.prune(ids)) console.log(`Removed ${name}`);
+    else throw new Error('Usage: feedback_copy.mjs make|join|check|land|changes|prune <id>...');
   } catch (error) {
     console.error(error instanceof CannotLand ? error.message : error);
     process.exitCode = 1;

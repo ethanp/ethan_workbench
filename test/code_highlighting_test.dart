@@ -7,7 +7,7 @@ import 'package:workbench/code/dart_contract_types.dart';
 import 'package:workbench/code/dart_highlighter.dart';
 import 'package:workbench/commit/commit_diff_pane.dart';
 import 'package:workbench/commit/diff_file_expansion.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 
 import 'support/working_tree_samples.dart';
 
@@ -151,7 +151,7 @@ void main() {
   });
 
   test('a comment a removed line opens does not color the added side', () {
-    final file = UncommittedPatch.fromGitDiff(
+    final file = GitPatch.fromGitDiff(
       'diff --git a/lib/a.dart b/lib/a.dart\n'
       '@@ -1,2 +1,2 @@\n'
       '-/* old\n'
@@ -174,7 +174,7 @@ void main() {
             diff: const SampleDiff(),
             expansion: expansion,
             contractTypes: const DartContractTypes(),
-            files: UncommittedPatch.fromGitDiff(
+            files: GitPatch.fromGitDiff(
               'diff --git a/lib/a.dart b/lib/a.dart\n'
               '@@ -1 +1 @@\n'
               '-final a = 1;\n'

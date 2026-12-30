@@ -5,12 +5,12 @@ import '../code/dart_contract_types.dart';
 import 'diff_file_expansion.dart';
 import 'file_diff_card.dart';
 import 'repo_working_tree.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 class const CommitDiffPane({
   /// Where [files] came from, to read more of one.
   required final UncommittedDiff diff,
-  required final List<UncommittedFileDiff> files,
+  required final List<FileDiff> files,
   required final DiffFileExpansion expansion,
   required final DartContractTypes contractTypes,
 }) extends StatelessWidget {
@@ -33,7 +33,7 @@ class const CommitDiffPane({
       itemCount: files.length,
       separatorBuilder: (context, index) => ELayout.vSpace.sm,
       itemBuilder: (context, index) => FileDiffCard(
-        diff: diff,
+        readWholeFile: diff.readWholeFile,
         file: files[index],
         fileCount: files.length,
         expansion: expansion,
@@ -46,7 +46,7 @@ class const CommitDiffPane({
 /// Header action that opens every file card, or closes them all once every
 /// one is open.
 class const ExpandAllDiffsAction({
-  required final List<UncommittedFileDiff> files,
+  required final List<FileDiff> files,
   required final DiffFileExpansion expansion,
 }) extends StatelessWidget {
   @override

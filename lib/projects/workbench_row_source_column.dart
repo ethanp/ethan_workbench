@@ -4,7 +4,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../commit/uncommitted_change_counts.dart';
-import '../commit/uncommitted_file_diff.dart';
+import '../commit/file_diff.dart';
 import '../line_age/line_age_cache.dart';
 import '../ui/workbench_action_accents.dart';
 import 'workbench_row_cell.dart';

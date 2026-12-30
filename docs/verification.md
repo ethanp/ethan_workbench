@@ -80,3 +80,5 @@ DECISIONS.md draws on the owner's statements, README.md, AGENTS.md, comments bes
 - Recording the built source and the swap into /Applications were not run in a live deploy.
 
 On December 30, 2026, the work record was checked with the whole suite, 598 tests, and `node --test` in feedback_service, 77 tests. feedback_screen_test drew it at iPhone and Mac widths with made-up sessions (the two feedback-work-record images). It was not viewed with real sessions on the deployed server.
+
+On December 30, 2026, **Changes** on a resolved item was checked with feedback_changes_dialog_test (which drew the three feedback-changes images with made-up data), feedback_screen_test, and `node --test` for the landing, the combined diff and the service. No item has been resolved against the deployed server with it.

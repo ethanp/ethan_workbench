@@ -4,13 +4,13 @@ import 'package:ethan_utils/ethan_utils.dart';
 
 import '../code/dart_contract_types.dart';
 import 'uncommitted_change_counts.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// A working tree as it was read for review: what Commit shows, and what it
 /// then commits.
 class const UncommittedChanges({
   /// By path.
-  required final List<UncommittedFileDiff> files,
+  required final List<FileDiff> files,
   required final UncommittedChangeCounts counts,
 
   /// Committing also pushes.
@@ -29,7 +29,7 @@ class const UncommittedChanges({
 
   factory fromJson(Map<String, dynamic> json) => UncommittedChanges(
     files: (json['files'] as List<dynamic>).mapL(
-      (file) => UncommittedFileDiff.fromJson(file as Map<String, dynamic>),
+      (file) => FileDiff.fromJson(file as Map<String, dynamic>),
     ),
     counts: UncommittedChangeCounts.fromJson(
       json['counts'] as Map<String, dynamic>,
@@ -53,9 +53,9 @@ class const UncommittedChanges({
   /// [_maxExcerptLines] are used up, and no image bytes.
   UncommittedChanges excerptForPhone() {
     var linesLeft = _maxExcerptLines;
-    final excerpts = <UncommittedFileDiff>[];
+    final excerpts = <FileDiff>[];
     for (final file in files) {
-      final UncommittedFileDiff excerpt = file.excerptForPhone(
+      final FileDiff excerpt = file.excerpt(
         maxLines: math.min(_maxExcerptLinesPerFile, linesLeft),
         withImage: false,
       );

@@ -10,7 +10,7 @@ import 'git_user_facing_output.dart';
 import 'repo_working_tree.dart';
 import '../code/dart_contract_types.dart';
 import 'uncommitted_change_counts.dart';
-import 'uncommitted_file_diff.dart';
+import 'file_diff.dart';
 
 /// Git checkout at [gitRoot]: uncommitted stats, diffs, commit, and push.
 class GitWorkingTree.at(final String gitRoot) {
@@ -132,19 +132,19 @@ class GitWorkingTree.at(final String gitRoot) {
   /// Whole working tree, or only files under [withinFolder] (relative to
   /// [gitRoot]) when given. Paths stay relative to [gitRoot].
   /// With [base], everything since that commit instead of since HEAD.
-  Future<List<UncommittedFileDiff>> fileDiffs({
+  Future<List<FileDiff>> fileDiffs({
     String? withinFolder,
     String base = 'HEAD',
   }) async {
     final List<String> pathspec = _pathspec(withinFolder);
     final parsed = [
-      ...UncommittedPatch.fromGitDiff(
+      ...GitPatch.fromGitDiff(
         await _stdoutAllowFail(['diff', base, '--no-color', ...pathspec]),
       ),
       for (final relativePath in await _untrackedPaths(pathspec))
         _untrackedDiff(relativePath),
     ];
-    final files = <UncommittedFileDiff>[];
+    final files = <FileDiff>[];
     for (final file in parsed) {
       files.add(await _withImagePreview(file, base));
     }
@@ -316,8 +316,8 @@ class GitWorkingTree.at(final String gitRoot) {
     onNotice(GitCommitNotice.success('Pushed $branch'));
   }
 
-  Future<UncommittedFileDiff> _withImagePreview(
-    UncommittedFileDiff file,
+  Future<FileDiff> _withImagePreview(
+    FileDiff file,
     String base,
   ) async {
     if (!file.isRasterImage) return file;
@@ -327,7 +327,7 @@ class GitWorkingTree.at(final String gitRoot) {
     final after = _bytesOnDisk(file.path);
     if (before == null && after == null) return file;
     return file.showingImage(
-      UncommittedImagePreview(before: before, after: after),
+      DiffImagePreview(before: before, after: after),
     );
   }
 
@@ -358,17 +358,17 @@ class GitWorkingTree.at(final String gitRoot) {
     }
   }
 
-  UncommittedFileDiff _untrackedDiff(String relativePath) {
+  FileDiff _untrackedDiff(String relativePath) {
     final file = File(path.join(gitRoot, relativePath));
     final bytes = _readPrefix(file);
     if (bytes != null && _containsNul(bytes)) {
-      return UncommittedFileDiff.untracked(
+      return FileDiff.untracked(
         relativePath: relativePath,
         contentLines: const [],
         isBinary: true,
       );
     }
-    return UncommittedFileDiff.untracked(
+    return FileDiff.untracked(
       relativePath: relativePath,
       contentLines: _textLines(file),
       isBinary: false,

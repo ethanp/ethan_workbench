@@ -114,6 +114,14 @@ The screenshot is a small tile with a magnifier. Select it to fill the window wi
 
 A resolved item ends with **Result**: what was done and, when the fix shows on screen, tiles from before and after it. Select either to compare them full size.
 
+**Changes**, with the lines added and removed, opens the code the item put on main. The files are listed by repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+
+![The changes of a resolved item on the Mac](../../screenshots/feedback-changes-mac.png)
+
+- The commits of one repo read as one diff, without what others committed in between. Where a later commit changed lines that someone else had changed since the earlier one, its part follows in the same file.
+- Items worked on in one session at the same time can share commits, so each shows them.
+- There is no **Changes** on items resolved before this was kept, or where no feedback session's copy of the code landed anything. Edits to `agent-rules` and to files in no repo are not in it, and neither are `.env` files and keys.
+
 Between **Result** and the conversation is **Work record**, open when you get there. Its heading says how many sessions it holds, their time and their tokens, and closes it. Each session shows Claude's plan, what was proven, how its time went and its tokens. What was said is in the **Diary** above it. An item that is waiting on you or was reopened shows it too.
 
 <img src="../../screenshots/feedback-work-record-iphone.png" alt="The work record of a resolved item on iPhone" width="300">

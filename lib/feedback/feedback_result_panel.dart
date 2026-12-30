@@ -3,6 +3,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../commit/file_diff_card.dart';
+import 'feedback_changes_dialog.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
@@ -77,6 +79,32 @@ class _FeedbackResultPanelState() extends State<FeedbackResultPanel> {
             : widget.feedback.resolution!,
         style: InboxText.detail,
       ),
+      if (widget.feedback.changeCounts case final changeCounts?) ...[
+        ELayout.vSpace.sm,
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: inboxButtonStyle(),
+            onPressed: () => showFeedbackChangesDialog(
+              context,
+              feedbackId: widget.feedback.id,
+              changeCounts: changeCounts,
+              service: widget.service,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: ELayout.spaceSm,
+              children: [
+                const Text('Changes'),
+                ChangedLineCounts(
+                  added: changeCounts.added,
+                  removed: changeCounts.removed,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     ],
   );
 

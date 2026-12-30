@@ -123,6 +123,55 @@ test('landing records exact bytes and a later deletion clears stale evidence', a
   assert.equal(await copies.landedInputs(id), undefined);
 });
 
+const changedLines = (diff) => diff.split('\n').filter((line) => /^[+-](?![+-])/.test(line));
+
+test('what was landed reads as one diff, without what others committed in between', async () => {
+  const folder = await copies.make(id);
+  const since = new Date().toISOString();
+  assert.equal(await copies.landedChanges(id, { since }), null);
+  const commitInCopy = async (text, extra = {}) => {
+    await writeFile(join(folder, 'Flutter/app/app.txt'), text);
+    for (const [file, content] of Object.entries(extra)) await writeFile(join(folder, 'Flutter/app', file), content);
+    execFileSync('git', ['-C', join(folder, 'Flutter/app'), 'add', '-f', '.']);
+    execFileSync('git', ['-C', join(folder, 'Flutter/app'), '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'mine']);
+  };
+  await commitInCopy('two\n', { '.env': 'PASSWORD=hunter2\n' });
+  await copies.land(id);
+  await write('Flutter/app/other.txt', 'someone else\n');
+  commit('Flutter/app', 'theirs');
+  execFileSync('git', ['-C', join(folder, 'Flutter/app'), 'checkout', '-q', '--detach', git('Flutter/app', 'rev-parse', 'HEAD')]);
+  await commitInCopy('three\n');
+  await copies.land(id);
+
+  const changes = await copies.landedChanges(id, { since });
+  assert.equal(changes.commitCount, 2);
+  assert.deepEqual(changes.repos.map(({ repo }) => repo), ['Flutter/app']);
+  assert.deepEqual(changedLines(changes.repos[0].diff), ['-one', '+three']);
+  assert.doesNotMatch(changes.repos[0].diff, /hunter2|someone else/);
+  assert.equal(await copies.landedChanges(id, { since: new Date(Date.now() + 1000).toISOString() }), null);
+  // Kept from before, after the copy that landed them is gone.
+  const again = await copies.landedChanges(id, { since: new Date(Date.now() + 1000).toISOString(), earlier: changes.commits });
+  assert.deepEqual(again, changes);
+});
+
+test('a run over lines that others changed since the last one is diffed on its own', async () => {
+  const base = git('Flutter/app', 'rev-parse', 'HEAD');
+  const commitText = async (text) => {
+    await write('Flutter/app/app.txt', text);
+    commit('Flutter/app', text.trim());
+    return git('Flutter/app', 'rev-parse', 'HEAD');
+  };
+  const mine = await commitText('mine\n');
+  const theirs = await commitText('theirs\n');
+  const mineAgain = await commitText('mine again\n');
+  const { repos, commitCount } = await copies.landedChanges(id, {
+    since: '',
+    earlier: [{ repo: 'Flutter/app', base, head: mine }, { repo: 'Flutter/app', base: theirs, head: mineAgain }],
+  });
+  assert.equal(commitCount, 2);
+  assert.deepEqual(changedLines(repos[0].diff), ['-one', '+mine', '-theirs', '+mine again']);
+});
+
 test('nothing lands anywhere while one repo cannot', async () => {
   const copy = '.feedback_copies/0a1b2c3d';
   await copies.make(id);

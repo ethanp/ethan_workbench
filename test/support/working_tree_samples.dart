@@ -6,13 +6,13 @@ import 'package:http/testing.dart';
 import 'package:workbench/commit/repo_working_tree.dart';
 import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
-import 'package:workbench/commit/uncommitted_file_diff.dart';
+import 'package:workbench/commit/file_diff.dart';
 
 /// Changes already read whole: [wholeFiles] answers for the ones that are
 /// excerpts.
 class const SampleDiff({
-  final List<UncommittedFileDiff> files = const [],
-  final List<UncommittedFileDiff> wholeFiles = const [],
+  final List<FileDiff> files = const [],
+  final List<FileDiff> wholeFiles = const [],
 }) implements UncommittedDiff {
   @override
   String get name => 'sample';
@@ -27,7 +27,7 @@ class const SampleDiff({
   );
 
   @override
-  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
+  Future<FileDiff> readWholeFile(String filePath) async =>
       wholeFiles.firstWhere(
         (file) => file.path == filePath,
         orElse: () => throw RepoCommitFailed('$filePath has no changes now.'),

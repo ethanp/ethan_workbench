@@ -88,6 +88,13 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
 - Missing: tests run without the timing script are not counted, nor are Node tests.
 
+### A fix broke something later, or took the code somewhere new
+
+An item was resolved days ago. You want to read what the agent put on main, under which names, without hunting for its commits.
+
+- Its **Result** keeps **Changes**: the combined diff of its commits, by repo and file, on the Mac and the phone. [What it shows](SCREENS.md#feedback)
+- Missing: it does not say why each part changed, and work committed outside a feedback session is not kept.
+
 ### A plan is spread over several sessions
 
 **Agents**, then **Plans**, shows each assignment of a recorded plan: who has it, what it waits for, the tests reported and verified, and what each linked deploy installed. A coordinating session records this with `workbench plans`. Nothing is taken from a session's silence. [Following a plan](WORKFLOWS.md#follow-a-plan)

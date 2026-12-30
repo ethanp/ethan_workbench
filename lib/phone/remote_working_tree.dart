@@ -6,7 +6,7 @@ import '../commit/git_commit_notice.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_changes.dart';
-import '../commit/uncommitted_file_diff.dart';
+import '../commit/file_diff.dart';
 import 'deploy_http_client.dart';
 
 /// Uncommitted changes in a checkout on the Mac.
@@ -23,8 +23,8 @@ class RemoteDiff({
   );
 
   @override
-  Future<UncommittedFileDiff> readWholeFile(String filePath) async =>
-      UncommittedFileDiff.fromJson(
+  Future<FileDiff> readWholeFile(String filePath) async =>
+      FileDiff.fromJson(
         await server.getJson(
           '/repos/changes/file',
           query: {...query, 'path': filePath},

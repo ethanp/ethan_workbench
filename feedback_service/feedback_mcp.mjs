@@ -60,6 +60,22 @@ async function requireLanded(id) {
   });
 }
 
+/**
+ * The combined diff of the code the feedback put on main, for the user to read
+ * in the app. Undefined when no copy of the code landed any.
+ */
+async function landedChanges(id) {
+  if (!process.env.FEEDBACK_COPY_COMMAND) return undefined;
+  const served = `/feedback/${encodeURIComponent(id)}`;
+  const { startedAt, changes } = await (await request('GET', served)).json();
+  if (!startedAt) return undefined;
+  const earlier = changes ? (await (await request('GET', `${served}/changes`)).json()).commits : [];
+  const { stdout } = await promisify(execFile)(
+    process.env.FEEDBACK_COPY_COMMAND, ['changes', id, startedAt, JSON.stringify(earlier)], { maxBuffer: 64 * 1024 * 1024 },
+  );
+  return JSON.parse(stdout) ?? undefined;
+}
+
 const base64Of = async (file) => file && (await readFile(file)).toString('base64');
 
 /** What the user asked to see first, what they answered, and what to do now. */
@@ -384,7 +400,13 @@ runStdioMcpServer({
       async run({ id, resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPath, afterScreenshotPath }) {
         if (!isDropped) await requireLanded(id);
         const path = `/feedback/${encodeURIComponent(id)}/resolve`;
+        // Its diff is worth less than the resolution, which goes through without it.
+        let changesLost = '';
+        const changes = await landedChanges(id).catch((error) => {
+          changesLost = `\nIts diff was not kept: ${error.stderr?.trim() || error.message}`;
+        });
         const body = {
+          changes,
           resolution,
           changeSummary,
           isDropped,
@@ -392,7 +414,7 @@ runStdioMcpServer({
           beforeScreenshotPngBase64: await base64Of(beforeScreenshotPath),
           afterScreenshotPngBase64: await base64Of(afterScreenshotPath),
         };
-        return { content: [textBlock(describe(await (await request('POST', path, body)).json()))] };
+        return { content: [textBlock(describe(await (await request('POST', path, body)).json()) + changesLost)] };
       },
     },
   ],

@@ -13,6 +13,7 @@ import 'package:workbench/feedback/diary_lanes.dart';
 import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
+import 'package:workbench/feedback/feedback_changes.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/feedback_status_appearance.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
@@ -1885,6 +1886,12 @@ void main() {
             resolution: 'Moved the rest timer under the list.',
             hasBeforeScreenshot: true,
             hasAfterScreenshot: true,
+            changeCounts: const FeedbackChangeCounts(
+              commitCount: 3,
+              repoCount: 2,
+              added: 64,
+              removed: 22,
+            ),
           ),
         ],
       ),
@@ -1895,6 +1902,7 @@ void main() {
     }
     await decodePictures(tester);
     expect(find.byType(ScreenshotThumbnail), findsNWidgets(3));
+    expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('RESULT')).dx,
       greaterThan(tester.getTopRight(find.byType(ScreenshotThumbnail).last).dx),
