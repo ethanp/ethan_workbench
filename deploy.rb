@@ -404,9 +404,11 @@ class Deployer
       before = File.stat(file_path)
       digest = Digest::SHA256.file(file_path).hexdigest
       after = File.stat(file_path)
-      return nil unless [before.ino, before.mtime, before.ctime] == [after.ino, after.mtime, after.ctime]
+      return nil unless [before.ino, before.mtime] == [after.ino, after.mtime]
 
-      inputs["Flutter/#{relative}"] = [digest, after.ino, after.mtime, after.ctime]
+      # Not ctime: an iOS build strips extended attributes from every file in
+      # the app, which changes it.
+      inputs["Flutter/#{relative}"] = [digest, after.ino, after.mtime]
     end
   rescue SystemCallError
     nil

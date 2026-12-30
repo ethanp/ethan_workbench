@@ -148,7 +148,8 @@ MacosDeployer.new(
 
   test('a file written during the build is the only one left unproven', () async {
     final result = await deploy(
-      duringBuild: 'printf two > lib/main.dart',
+      // Changing only the mode is what stripping attributes does to a file.
+      duringBuild: 'printf two > lib/main.dart; chmod 600 pubspec.yaml',
       jobId: '1234-abcdef',
     );
     expect(result.exitCode, 0, reason: '${result.stderr}');
