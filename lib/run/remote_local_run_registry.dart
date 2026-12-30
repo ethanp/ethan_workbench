@@ -27,6 +27,11 @@ class RemoteLocalRunRegistry({
   bool _wantListening = false;
   Timer? _pollTimer;
 
+  /// The failure last warned of, until that request works again. Polls and
+  /// reconnects repeat every second or two while the Mac is away.
+  String? _snapshotFailure;
+  String? _eventsFailure;
+
   @override
   Stream<void> get changes => _changes.stream;
 
@@ -62,9 +67,9 @@ class RemoteLocalRunRegistry({
     _ensureListening();
     _pollTimer ??= Timer.periodic(
       const Duration(seconds: 2),
-      (_) => unawaited(_pullSnapshot(reason: 'poll')),
+      (_) => unawaited(_pullSnapshot()),
     );
-    unawaited(_pullSnapshot(reason: 'start'));
+    unawaited(_pullSnapshot());
   }
 
   void stopListening() {
@@ -81,17 +86,15 @@ class RemoteLocalRunRegistry({
   }
 
   Future<void> _runEventsLoop() async {
-    var connectAttempt = 0;
     try {
       while (_wantListening && !_closed) {
-        connectAttempt += 1;
         var eventCount = 0;
         String? lastSignature;
-        _log.log('SSE connect attempt=$connectAttempt');
         try {
           await for (final runState in server.watchLocalRunEvents()) {
             if (!_wantListening || _closed) break;
             eventCount += 1;
+            _eventsFailure = null;
             final signature =
                 '${runState.projectId}/${runState.deviceKey}:${runState.status.name}';
             if (signature != lastSignature || eventCount == 1) {
@@ -104,25 +107,16 @@ class RemoteLocalRunRegistry({
             }
             adopt(runState);
           }
-          _log.warn(
-            'SSE stream ended attempt=$connectAttempt events=$eventCount',
-          );
+          _warnOfEvents('SSE stream ended');
         } on ServerRequestException catch (error) {
-          _log.warn(
-            'SSE ServerRequestException attempt=$connectAttempt '
-            'status=${error.statusCode} ${error.message}',
-          );
+          _warnOfEvents('SSE refused ${error.statusCode} ${error.message}');
           if (error.isUnauthorized) {
             final callback = onUnauthorized;
             if (callback != null) await callback();
             break;
           }
         } catch (error, stackTrace) {
-          _log.warn(
-            'SSE error attempt=$connectAttempt — reconnecting',
-            error,
-            stackTrace,
-          );
+          _warnOfEvents('SSE error, reconnecting: $error', stackTrace);
         }
         if (!_wantListening || _closed) break;
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -136,25 +130,37 @@ class RemoteLocalRunRegistry({
     }
   }
 
-  Future<void> _pullSnapshot({required String reason}) async {
+  void _warnOfEvents(String failure, [StackTrace? stackTrace]) {
+    if (failure == _eventsFailure) return;
+    _eventsFailure = failure;
+    _log.warn(failure, null, stackTrace);
+  }
+
+  void _warnOfSnapshot(String failure, [StackTrace? stackTrace]) {
+    if (failure == _snapshotFailure) return;
+    _snapshotFailure = failure;
+    _log.warn(failure, null, stackTrace);
+  }
+
+  Future<void> _pullSnapshot() async {
     if (_closed || !_wantListening) return;
     try {
       final runStates = await server.fetchLocalRuns();
-      _log.log('$reason snapshot count=${runStates.length}');
+      _snapshotFailure = null;
       for (final runState in runStates) {
         adopt(runState);
       }
       _idleRunsTheDaemonDropped(runStates);
     } on ServerRequestException catch (error) {
       if (error.isUnauthorized) {
-        _log.warn('snapshot unauthorized');
+        _warnOfSnapshot('snapshot unauthorized');
         final callback = onUnauthorized;
         if (callback != null) await callback();
         return;
       }
-      _log.warn('snapshot failed: ${error.message}');
+      _warnOfSnapshot('snapshot failed: ${error.message}');
     } catch (error, stackTrace) {
-      _log.warn('snapshot failed', error, stackTrace);
+      _warnOfSnapshot('snapshot failed: $error', stackTrace);
     }
   }
 
