@@ -18,7 +18,7 @@ The steps are Ensure app has changed, Resolve dependencies, Build app, Install, 
 
 An iPhone install that fails is tried again after 3 seconds. If that also fails, the app is cleaned, rebuilt and installed again, with one more retry, before the deploy fails. The iPhone is looked for after the build, not before. With none on the home network or a cable, nothing is installed and the job ends as **Not on iPhone**, which is a success. Its screen offers **Install on iPhone**, which installs that build without rebuilding once the phone is home. The same applies when the phone leaves while an install is failing. The job notes that a retry was needed and keeps the first error.
 
-A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running. The open copy keeps its file choosers until you quit it: the bundle it runs from stays in Applications, hidden, and a later install removes it.
+A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running. The open copy keeps its file choosers until you quit it: the bundle it runs from stays in Applications, hidden, and a later install removes it. The Workbench daemon keeps running through an install of Workbench too: it reads the deploy history with its own copy of the database libraries, taken from the installed app when it starts.
 
 ## Follow a plan
 

@@ -9,7 +9,7 @@ import '../server/deploy_server.dart';
 import '../server/listening_tcp_port.dart';
 import '../server/server_endpoint.dart';
 import '../server/workbench_loopback.dart';
-import '../sync/installed_app_sqlite_open_factory.dart';
+import '../sync/installed_app_sqlite_copy_open_factory.dart';
 import '../sync/synced_deploy_ledger.dart';
 
 const _log = ELogger('WorkbenchDaemon');
@@ -47,7 +47,7 @@ class WorkbenchDaemonProcess() {
       syncedDeployLedger = await SyncedDeployLedger.attachTo(
         deployServer,
         openFactory: (databasePath) =>
-            InstalledAppSqliteOpenFactory(path: databasePath),
+            InstalledAppSqliteCopyOpenFactory(path: databasePath),
       );
       await deployServer.restoreDeploySession();
     } on SocketException catch (error) {
