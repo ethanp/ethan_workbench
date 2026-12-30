@@ -68,6 +68,9 @@ class const InboxEntry({
 
     /// The item blocking this one, when one does.
     ReceivedFeedback? blocker,
+
+    /// The other item of the session that has this one, when they share it.
+    ReceivedFeedback? sessionmate,
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
@@ -85,6 +88,9 @@ class const InboxEntry({
               '${blocker?.headline ?? 'other feedback'}'
         : feedback.stoppedByUserAt != null
         ? 'You stopped it'
+        : feedback.sharedSession?.isUnread ?? false
+        ? 'Given to the session on: '
+              '${sessionmate?.headline ?? 'other feedback'}'
         : feedback.progress == null
         ? null
         : [

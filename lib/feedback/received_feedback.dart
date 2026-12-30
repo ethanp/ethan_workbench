@@ -62,6 +62,20 @@ class const FeedbackBlock({
   );
 }
 
+/// The session that was already at work when it was given this feedback.
+class const SharedFeedbackSession({
+  /// Another item that session is on, or was.
+  required final String feedbackId,
+
+  /// Whether the session has yet to read this feedback.
+  required final bool isUnread,
+}) {
+  factory fromJson(Map<String, dynamic> json) => SharedFeedbackSession(
+    feedbackId: json['id'] as String,
+    isUnread: json['isUnread'] as bool,
+  );
+}
+
 /// Feedback as the service on the nucbox keeps it.
 class const ReceivedFeedback({
   required final String id,
@@ -130,6 +144,10 @@ class const ReceivedFeedback({
   /// Set exactly when [status] is blocked.
   final FeedbackBlock? block,
 
+  /// Set while a session has it that was at work on something else when it
+  /// was given this.
+  final SharedFeedbackSession? sharedSession,
+
   /// What was said about it since, oldest first.
   final List<FeedbackMessage> conversation = const [],
 }) {
@@ -184,6 +202,11 @@ class const ReceivedFeedback({
     block: json['blockedOn'] == null
         ? null
         : FeedbackBlock.fromJson(json['blockedOn'] as Map<String, dynamic>),
+    sharedSession: json['sharedSession'] == null
+        ? null
+        : SharedFeedbackSession.fromJson(
+            json['sharedSession'] as Map<String, dynamic>,
+          ),
     progress: json['progress'] == null
         ? null
         : FeedbackProgress.fromJson(json['progress'] as Map<String, dynamic>),

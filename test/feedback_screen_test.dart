@@ -856,6 +856,76 @@ void main() {
       );
     });
 
+    testWidgets('feedback given to a session at work names what it is on '
+        'and links there ($name)', (tester) async {
+      final onIt = ReceivedFeedback(
+        id: 'chart-caption',
+        app: 'workbench',
+        message: 'Match the chart caption to the room there is for it.',
+        sentAt: ago(const Duration(minutes: 12)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 11)),
+        progress: FeedbackProgress(
+          step: 'Running workbench tests',
+          updatedAt: ago(const Duration(seconds: 20)),
+        ),
+      );
+      ReceivedFeedback given({required bool isUnread}) => ReceivedFeedback(
+        id: 'say-which-session',
+        app: 'workbench',
+        message: 'Say which one it was given to and link us there.',
+        sentAt: ago(const Duration(minutes: 3)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 2)),
+        sharedSession: SharedFeedbackSession(
+          feedbackId: onIt.id,
+          isUnread: isUnread,
+        ),
+        progress: FeedbackProgress(
+          step: isUnread
+              ? 'Given to a session already at work, which reads it next'
+              : 'Reading the feedback status',
+          updatedAt: ago(const Duration(minutes: 1)),
+        ),
+      );
+
+      for (final isUnread in [true, false]) {
+        final waiting = given(isUnread: isUnread);
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(received: [onIt, waiting]),
+        );
+        if (isUnread) {
+          expect(
+            find.text('Given to the session on: ${onIt.message}'),
+            findsOneWidget,
+          );
+        }
+        await tester.tap(find.text(waiting.message).first);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(isUnread ? 'Given to the session on' : 'Same session as'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(
+          tester,
+          'feedback-${isUnread ? 'given' : 'sharing'}-session-$name',
+        );
+
+        await tester.tap(find.widgetWithText(TextButton, onIt.message));
+        await tester.pumpAndSettle();
+        expect(find.text('Running workbench tests'), findsWidgets);
+        expect(find.text('Same session as'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('feedback whose session stopped needs the user ($name)', (
       tester,
     ) async {

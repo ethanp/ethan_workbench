@@ -103,7 +103,8 @@ new session.
   open and none of them is design-first. With no such session, nothing is asked.
 - If the router fails, or takes longer than 45 seconds, the item gets a new session.
 
-The item then works in that session's copy of the code. `progress_hook.mjs` tells
+The item then works in that session's copy of the code. The service serves it with
+`sharedSession`: `{ id, isUnread }`, the other item that session is on. `progress_hook.mjs` tells
 the session at its next tool call, or wakes it as it stops, until it has read the
 item with `get_feedback`. It can return an item that does not fit with
 `hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if

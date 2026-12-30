@@ -40,6 +40,13 @@ class FeedbackQueue({
     return block == null ? null : find(block.blockerId);
   }
 
+  /// The other item of the session that has [feedback], when it was already at
+  /// work when given it.
+  ReceivedFeedback? sessionmateOf(ReceivedFeedback feedback) {
+    final SharedFeedbackSession? shared = feedback.sharedSession;
+    return shared == null ? null : find(shared.feedbackId);
+  }
+
   /// The feedback the asking session was opened for, when it was.
   ReceivedFeedback? askedAbout(OpenQuestion question) {
     final String? idStart = question.feedbackIdStart;

@@ -406,7 +406,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     service: widget.service,
     appIcon: _iconsByApp[feedback.app],
     blocker: _queue?.blockerOf(feedback),
-    onBlockerSelected: _showItem,
+    sessionmate: _queue?.sessionmateOf(feedback),
+    onFeedbackSelected: _showItem,
   );
 
   /// Opens a piece of feedback, or what it asks when it is asking: that is
@@ -451,6 +452,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       feedback,
       appIcon: _iconsByApp[feedback.app],
       blocker: queue.blockerOf(feedback),
+      sessionmate: queue.sessionmateOf(feedback),
     );
     final List<ReceivedFeedback> openBesidesQuestions = _openBesidesQuestions;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(

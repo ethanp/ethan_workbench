@@ -294,7 +294,7 @@ export function createFeedbackServer({ store, password, questions = new Question
   async function allServed() {
     const all = await store.all();
     const { blockedOn } = queueOf(all, now());
-    return all.map((item) => served(item, { now: now(), blockedOn: blockedOn.get(item.id) }));
+    return all.map((item) => served(item, { now: now(), blockedOn: blockedOn.get(item.id), all }));
   }
 
   const servedWithId = async (id) => (await allServed()).find((item) => item.id === id);

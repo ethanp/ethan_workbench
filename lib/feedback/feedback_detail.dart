@@ -22,7 +22,10 @@ class const FeedbackDetail({
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
-  required final ValueChanged<String> onBlockerSelected,
+
+  /// The other item of the session that has this one, when they share it.
+  final ReceivedFeedback? sessionmate,
+  required final ValueChanged<String> onFeedbackSelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -82,7 +85,8 @@ class const FeedbackDetail({
     feedback: feedback,
     service: service,
     blocker: blocker,
-    onBlockerSelected: onBlockerSelected,
+    sessionmate: sessionmate,
+    onFeedbackSelected: onFeedbackSelected,
   );
 
   Widget _screenshotAndTimes() => InboxPanel(

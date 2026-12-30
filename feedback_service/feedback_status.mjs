@@ -156,14 +156,34 @@ export function queueOf(all, now) {
   };
 }
 
+/**
+ * For feedback given to a session already at work, `{ id, isUnread }`: the item
+ * of `all` that the same session is on, and whether it has yet to read this one.
+ * Of several, one it has not finished with, the one it last reported on.
+ */
+function sharedSessionOf(feedback, all) {
+  const session = openSession(feedback);
+  if (!session?.hasJoined) return undefined;
+  const [closest] = all
+    .filter(({ id }) => id !== feedback.id)
+    .flatMap((other) => {
+      const ownTurn = other.rounds.flatMap(({ sessions }) => sessions).findLast(({ claudeSession, isUnread, end }) =>
+        claudeSession === session.claudeSession && !isUnread && !['handedBack', 'neverBegan', 'replaced'].includes(end));
+      return ownTurn ? [{ id: other.id, isOpen: !ownTurn.end, reportedAt: ownTurn.progress?.updatedAt ?? ownTurn.startedAt }] : [];
+    })
+    .sort((a, b) => b.isOpen - a.isOpen || b.reportedAt.localeCompare(a.reportedAt));
+  return closest && { id: closest.id, isUnread: session.isUnread === true };
+}
+
 /** Shown until the session that was given it while at work begins on it. */
 const notReadYet = ({ startedAt }) => ({ step: 'Given to a session already at work, which reads it next', updatedAt: startedAt });
 
 /**
  * Feedback as it is served: what was sent and said, and where the current round
  * stands. `status` is that of statusOf, or `blocked` for what waits behind another item.
+ * `all` is every piece of feedback, which `sharedSession` is found in.
  */
-export function served(feedback, { now, blockedOn }) {
+export function served(feedback, { now, blockedOn, all = [] }) {
   const { rounds, ...sent } = feedback;
   const { sessions, result } = currentRound(feedback);
   const status = statusOf(feedback, now);
@@ -174,6 +194,7 @@ export function served(feedback, { now, blockedOn }) {
     ...sent,
     status: blockedOn ? 'blocked' : status,
     blockedOn,
+    sharedSession: sharedSessionOf(feedback, all),
     designFirstStep: designFirstStep(feedback) ?? undefined,
     designReview: designReviewOf(feedback),
     buildReview: buildReviewOf(feedback),

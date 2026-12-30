@@ -1184,6 +1184,8 @@ test('new feedback starts a session at once, and the next joins it if it fits', 
   const given = await itemOf(second);
   assert.deepEqual([given.status, given.claudeSession, given.isNewToSession], ['working', shortId, true]);
   assert.match(given.progress.step, /reads it next/);
+  assert.deepEqual(given.sharedSession, { id: first, isUnread: true });
+  assert.equal((await itemOf(first)).sharedSession, undefined, 'the session started on that one');
 
   await send(third);
   assert.deepEqual((await pass()).started, [third]);
@@ -1208,6 +1210,7 @@ test('a session is told of new feedback until it has read it, and reports on it 
 
   await tool('get_feedback', { id: second });
   assert.equal((await itemOf(second)).isNewToSession, undefined);
+  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: false });
   assert.equal((await progressHook(first, toolCall)).stdout, '');
   assert.equal((await itemOf(second)).progress.step, 'Look');
 

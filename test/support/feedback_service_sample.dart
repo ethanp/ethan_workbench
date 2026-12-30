@@ -99,6 +99,11 @@ FeedbackService sampleFeedbackService({
                           'isAwaitingReview': block.isAwaitingReview,
                           'aheadCount': block.aheadCount,
                         },
+                      if (feedback.sharedSession case final shared?)
+                        'sharedSession': {
+                          'id': shared.feedbackId,
+                          'isUnread': shared.isUnread,
+                        },
                       'hasMarkedScreenshot': feedback.hasMarkedScreenshot,
                       if (feedback.markNotes.isNotEmpty)
                         'screenshotMarkup': {

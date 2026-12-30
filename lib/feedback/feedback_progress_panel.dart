@@ -22,7 +22,10 @@ class const FeedbackProgressPanel({
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
-  required final ValueChanged<String> onBlockerSelected,
+
+  /// The other item of the session that has this one, when they share it.
+  final ReceivedFeedback? sessionmate,
+  required final ValueChanged<String> onFeedbackSelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -95,7 +98,11 @@ class const FeedbackProgressPanel({
           : [
               Row(
                 children: [
-                  Expanded(child: _currentAction()),
+                  Expanded(
+                    child: feedback.sharedSession?.isUnread ?? false
+                        ? _givenToSessionAtWork()
+                        : _currentAction(),
+                  ),
                   if (feedback.canStop || feedback.stopRequestedAt != null) ...[
                     ELayout.hSpace.sm,
                     StopSessionButton(feedback: feedback, service: service),
@@ -137,21 +144,43 @@ class const FeedbackProgressPanel({
                 : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
             style: InboxText.meta,
           ),
-        if (feedback.stopRequestedAt != null)
-          Text(
-            'Your Mac stops it as soon as it is reached.',
-            style: InboxText.meta,
-          ),
+        if (feedback.stopRequestedAt != null) _stopIsOnItsWay(),
+        if (feedback.sharedSession != null) ...[
+          ELayout.vSpace.sm,
+          Text('Same session as', style: InboxText.meta),
+          _feedbackLink(feedback.sharedSession!.feedbackId, sessionmate),
+        ],
       ],
     );
   }
+
+  /// Until the session reads this one, the item it is on says more than the
+  /// step the service reports.
+  Widget _givenToSessionAtWork() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Given to the session on', style: InboxText.rowTitle),
+      _feedbackLink(feedback.sharedSession!.feedbackId, sessionmate),
+      Text(
+        'It reads this one next. '
+        'Given ${feedback.progress!.updatedAt.relativeTimeAgo()}.',
+        style: InboxText.meta,
+      ),
+      if (feedback.stopRequestedAt != null) _stopIsOnItsWay(),
+    ],
+  );
+
+  Widget _stopIsOnItsWay() => Text(
+    'Your Mac stops it as soon as it is reached.',
+    style: InboxText.meta,
+  );
 
   List<Widget> _blocked(FeedbackBlock block) => [
     Text(
       block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
       style: InboxText.rowTitle.copyWith(color: EColors.warning),
     ),
-    _blockerLink(block),
+    _feedbackLink(block.blockerId, blocker),
     Text(
       [
         block.isAwaitingReview
@@ -164,16 +193,17 @@ class const FeedbackProgressPanel({
     ),
   ];
 
-  Widget _blockerLink(FeedbackBlock block) => Align(
+  /// [linked] is null when the app has not got that item.
+  Widget _feedbackLink(String feedbackId, ReceivedFeedback? linked) => Align(
     alignment: Alignment.centerLeft,
     child: TextButton(
-      onPressed: () => onBlockerSelected(block.blockerId),
+      onPressed: () => onFeedbackSelected(feedbackId),
       style: TextButton.styleFrom(
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
       ),
       child: Text(
-        blocker?.headline ?? 'Other feedback',
+        linked?.headline ?? 'Other feedback',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: InboxText.detail.copyWith(
