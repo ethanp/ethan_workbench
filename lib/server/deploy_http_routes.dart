@@ -104,6 +104,7 @@ class DeployHttpRoutes({
           : Deploy.full(
               platform: DeployPlatform.fromName(platformName),
               force: force,
+              batchId: body['batchId'] as String?,
             );
       final desired = deploy.desiredSourceHash;
       if (desired != null && !RegExp(r'^[a-f0-9]{32}$').hasMatch(desired)) {

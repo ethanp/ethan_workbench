@@ -2,9 +2,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import '../agents/agent_work.dart';
-import '../deploy/deploy.dart';
-import '../deploy/deploy_job.dart';
-import '../deploy/deploy_platform.dart';
 import '../deploy/deployed_changes.dart';
 import 'workbench_daemon_client.dart';
 
@@ -80,7 +77,9 @@ class DeployCommands({
     final request = DeployRequest.parse(arguments);
     final jobIds = <String>[];
     // Several asked for at once are one batch, which a single request may pass.
-    final batchId = request.projectIds.length > 1 ? DeployJob.newId() : null;
+    final batchId = request.projectIds.length > 1
+        ? 'cli-${DateTime.now().microsecondsSinceEpoch}'
+        : null;
     for (final projectId in request.projectIds) {
       final job = await _enqueue(projectId, request, batchId: batchId);
       _printJob(job);
@@ -110,12 +109,7 @@ class DeployCommands({
         'force': request.force,
         'anyway': request.anyway,
         'currentInputs': true,
-        if (batchId != null)
-          'deploy': Deploy.full(
-            platform: DeployPlatform.fromName(request.platform),
-            force: request.force,
-            batchId: batchId,
-          ).toJson(),
+        'batchId': ?batchId,
       },
       conflictOk: true,
     );
