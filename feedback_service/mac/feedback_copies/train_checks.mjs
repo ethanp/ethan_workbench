@@ -82,6 +82,9 @@ function withDependencies(folder, takes, seen = new Set()) {
   return [...(takes.get(folder) ?? []).flatMap((taken) => withDependencies(taken, takes, seen)), folder];
 }
 
+/** What an app under Flutter/ installs on. */
+export const appPlatforms = (root, id) => ['macos', 'ios'].filter((platform) => existsSync(join(root, 'Flutter', id, platform)));
+
 /** What can stop an app's native build: its platform folders, and what it depends on. */
 function nativelyChanged(changed, platform) {
   return changed.some((file) => file.split('/').includes(platform) || file.endsWith('pubspec.yaml'));
@@ -112,8 +115,9 @@ export async function affectedBy(root, changed) {
   ];
   for (const check of checks.filter(({ kind }) => kind !== 'node')) check.needs = withDependencies(check.folder, takes);
   const apps = [...reached].filter((folder) => folder.startsWith('Flutter/')).flatMap((folder) => {
-    const platforms = ['macos', 'ios'].filter((platform) => existsSync(join(root, folder, platform)));
-    return platforms.length === 0 ? [] : [{ id: folder.slice('Flutter/'.length), platforms, hasOwnChange: own.has(folder) }];
+    const id = folder.slice('Flutter/'.length);
+    const platforms = appPlatforms(root, id);
+    return platforms.length === 0 ? [] : [{ id, platforms, hasOwnChange: own.has(folder) }];
   });
   // Last, being the slowest.
   for (const { id, platforms } of apps) {

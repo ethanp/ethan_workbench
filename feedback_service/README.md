@@ -235,7 +235,8 @@ Whichever waiting session holds the train's lock ships everything queued
 4. Each changed app is queued to deploy once. An app that only takes a changed
    shared package waits until no feedback session is working, unless its own item
    named it. Workouts on the phone is left to the session, which waits for an
-   open workout.
+   open workout. An app the item named is queued even when nothing is left to
+   land, so shipping again retries a deploy that failed.
 
 `.feedback_copies/.release_train/timings.jsonl` has what each step took.
 

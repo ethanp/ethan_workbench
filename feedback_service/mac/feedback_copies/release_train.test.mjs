@@ -185,6 +185,15 @@ test('an app under a changed shared package deploys only once the Mac is idle', 
   assert.equal(existsSync(join(root, '.feedback_copies/.release_train/deferred.json')), false);
 });
 
+test('shipping again queues the app asked for, though nothing is left to land', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  await train().ship(first, ['app']);
+  deployed = [];
+  const again = await train().ship(first, ['app']);
+  assert.equal(again.message, 'On main: nothing new. Queued to deploy: app macos, app ios.');
+  assert.deepEqual(deployed, ['app macos', 'app ios']);
+});
+
 test('every package a change reaches is analyzed and tested', async () => {
   const { checks } = await affectedBy(root, ['Flutter/shared/shared.txt']);
   assert.deepEqual(checks.map(({ label }) => label), [

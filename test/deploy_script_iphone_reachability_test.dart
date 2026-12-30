@@ -32,6 +32,7 @@ void main() {
     required bool phoneInReach,
     bool installFails = false,
     bool fromInstall = false,
+    bool deviceCheckKilled = false,
   }) async {
     final devices = jsonEncode([
       {'id': 'macos', 'targetPlatform': 'darwin', 'emulator': false},
@@ -43,7 +44,7 @@ void main() {
       'flutter':
           '''
 #!/bin/bash
-[ "\$1" = devices ] && echo '$devices'
+[ "\$1" = devices ] && ${deviceCheckKilled ? r'kill -KILL $$' : "echo '$devices'"}
 [ "\$1" = build ] && mkdir -p build/ios/iphoneos/Runner.app
 exit 0
 ''',
@@ -96,6 +97,13 @@ exit ${installFails ? 1 : 0}
     expect(home.exitCode, 0, reason: '${home.stderr}');
     expect(installs.readAsStringSync(), contains('--device PHONE'));
     expect(await sourceStatus(), DeploySourceStatus.unchanged);
+  });
+
+  test('a device check killed by a signal names the signal', () async {
+    final result = await deploy(phoneInReach: true, deviceCheckKilled: true);
+
+    expect(result.exitCode, 1, reason: '${result.stdout}');
+    expect(result.stderr, contains('SIGKILL'));
   });
 
   test(

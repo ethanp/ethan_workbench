@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { reasonToHold } from '../../../factory/factory_hold.mjs';
 import { CannotLand, FeedbackCopies, gitIn, stagingId } from './feedback_copy.mjs';
-import { affectedBy, runCheckIn } from './train_checks.mjs';
+import { affectedBy, appPlatforms, runCheckIn } from './train_checks.mjs';
 
 const run = promisify(execFile);
 
@@ -363,10 +363,14 @@ export class ReleaseTrain {
   /**
    * Deploys the apps whose own code changed and those asked for; the rest that a
    * shared package reaches wait for the Mac to be idle. Resolves to what to say.
+   * One asked for deploys even when nothing changed under it, so that shipping
+   * again retries a failed deploy; Workbench skips an app it already installed.
    */
   async #deployFor(folder, changed, asked) {
     const { apps } = await affectedBy(folder, changed);
-    const now = apps.filter((app) => app.hasOwnChange || asked.includes(app.id));
+    const untouched = [...new Set(asked)].filter((id) => !apps.some((app) => app.id === id))
+      .map((id) => ({ id, platforms: appPlatforms(folder, id) }));
+    const now = [...apps.filter((app) => app.hasOwnChange || asked.includes(app.id)), ...untouched];
     const later = apps.filter((app) => !now.includes(app));
     const deferredFile = join(this.folder, 'deferred.json');
     const deferred = new Map([...await readJson(deferredFile, []), ...later].map((app) => [app.id, app]));

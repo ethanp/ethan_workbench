@@ -812,7 +812,8 @@ class IosInstall
   # Raises PhoneNotReachable when there is none.
   def require_reachable_phone
     listing, status = Open3.capture2("flutter", "devices", "--machine", "--device-timeout", "15")
-    raise "flutter devices failed (exit #{status.exitstatus})" unless status.success?
+    # The whole status: a check killed by a signal has no exit number.
+    raise "flutter devices failed (#{status})" unless status.success?
 
     # Status lines can come before the JSON list.
     list_start = listing.index("[") or raise "flutter devices printed no device list"
