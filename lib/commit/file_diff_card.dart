@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'dart_syntax.dart';
 import 'diff_file_expansion.dart';
 import 'repo_working_tree.dart';
 import 'uncommitted_file_diff.dart';
@@ -185,8 +186,8 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
         children: [
           ESelectableLines(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: file.lines.mapL(_diffLine),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: _diffLines(file),
             ),
           ),
           if (file.omittedLineCount > 0) _omittedLines(file),
@@ -305,12 +306,38 @@ class _FileDiffContentsState() extends State<_FileDiffContents> {
     );
   }
 
-  Widget _diffLine(UncommittedDiffLine line) => Text(
-    line.patchLine,
-    style: EText.mono.copyWith(
-      color: line.kind.foreground,
-      fontSize: ELayout.typeSize(12),
-      height: 1.4,
-    ),
-  );
+  List<Widget> _diffLines(UncommittedFileDiff file) {
+    final List<List<DartToken>?> tokensByLine = file.dartTokensByLine;
+    return [
+      for (final (index, line) in file.lines.indexed)
+        _diffLine(line, tokensByLine[index]),
+    ];
+  }
+
+  /// The mark git puts before the line stays in the line's color; [dartTokens]
+  /// color the code after it.
+  Widget _diffLine(UncommittedDiffLine line, List<DartToken>? dartTokens) {
+    return ColoredBox(
+      color: line.kind.background,
+      child: Text.rich(
+        TextSpan(
+          children: dartTokens == null
+              ? [TextSpan(text: line.patchLine)]
+              : [
+                  TextSpan(text: line.kind.patchPrefix),
+                  for (final token in dartTokens)
+                    TextSpan(
+                      text: token.text,
+                      style: TextStyle(color: token.kind.color),
+                    ),
+                ],
+        ),
+        style: EText.mono.copyWith(
+          color: line.kind.foreground,
+          fontSize: ELayout.typeSize(12),
+          height: 1.4,
+        ),
+      ),
+    );
+  }
 }

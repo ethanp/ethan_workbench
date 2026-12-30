@@ -6,6 +6,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import 'dart_syntax.dart';
+
 enum DiffLineKind({
   required final Color foreground,
 
@@ -16,7 +18,14 @@ enum DiffLineKind({
   context(foreground: EColors.mono, patchPrefix: ' '),
   insertion(foreground: EColors.success, patchPrefix: '+'),
   deletion(foreground: EColors.danger, patchPrefix: '-'),
-  hunkHeader(foreground: EColors.textMuted, patchPrefix: ''),
+  hunkHeader(foreground: EColors.textMuted, patchPrefix: '');
+
+  /// Behind the line, so an added or removed one stands out where its code has
+  /// its own colors.
+  Color get background => switch (this) {
+    insertion || deletion => foreground.withValues(alpha: 0.1),
+    context || hunkHeader => Colors.transparent,
+  };
 }
 
 class const UncommittedDiffLine({
@@ -165,6 +174,39 @@ class const UncommittedFileDiff({
           UncommittedDiffLine(kind: DiffLineKind.insertion, text: line),
       ],
     );
+  }
+
+  /// Each of [lines] as Dart tokens, null for a hunk header and for every line
+  /// of a file that is not Dart. Each hunk is read twice, as the file was and
+  /// as it is, so a comment or string only one side opens stays on that side.
+  List<List<DartToken>?> get dartTokensByLine {
+    final tokensByLine = List<List<DartToken>?>.filled(lines.length, null);
+    if (!path.endsWith('.dart')) return tokensByLine;
+    var hunkStart = 0;
+    for (var end = 0; end <= lines.length; end++) {
+      if (end < lines.length && lines[end].kind != DiffLineKind.hunkHeader) {
+        continue;
+      }
+      for (final changedKind in const [
+        DiffLineKind.deletion,
+        DiffLineKind.insertion,
+      ]) {
+        final List<int> sideIndexes = [
+          for (var index = hunkStart; index < end; index++)
+            if (lines[index].kind == changedKind ||
+                lines[index].kind == DiffLineKind.context)
+              index,
+        ];
+        final List<List<DartToken>> sideTokens = DartLexer.tokenizeLines(
+          sideIndexes.mapL((index) => lines[index].text),
+        );
+        for (final (sideIndex, index) in sideIndexes.indexed) {
+          tokensByLine[index] = sideTokens[sideIndex];
+        }
+      }
+      hunkStart = end + 1;
+    }
+    return tokensByLine;
   }
 
   bool get hasLineEdits => added > 0 || removed > 0;

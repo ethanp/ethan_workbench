@@ -101,7 +101,7 @@ You cannot commit only some of a repo's files.
 ## Commit everything
 
 1. Press **Commit all**. One dialog lists each changed repo with a tick, and drafting starts for all.
-2. Press **Show changes** under a message to see its files, and a file to read its diff. Edit a draft, ask for another, or untick a repo. The button waits until every ticked repo has a message.
+2. Press **Show changes** under a message to see its files, and a file to read its diff. Added lines keep a green + and removed ones a red -, and Dart code is colored by its syntax. Edit a draft, ask for another, or untick a repo. The button waits until every ticked repo has a message.
 3. Confirm. Repos commit and push side by side.
 4. The dialog closes when every ticked repo is through. A failed repo stays with its error, ready to retry.
 
