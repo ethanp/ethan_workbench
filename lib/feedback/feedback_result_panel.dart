@@ -4,6 +4,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../commit/file_diff_card.dart';
+import '../projects/source_repos.dart';
+import '../projects/workbench_project.dart';
 import 'feedback_changes_dialog.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
@@ -17,6 +19,10 @@ class const FeedbackResultPanel({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+
+  /// Where [showFeedbackChangesDialog] reads the repos the fix landed in.
+  required final SourceRepos sourceRepos,
+  required final Future<List<WorkbenchProject>> Function() listProjects,
 }) extends StatefulWidget {
   @override
   State<FeedbackResultPanel> createState() => _FeedbackResultPanelState();
@@ -90,6 +96,8 @@ class _FeedbackResultPanelState() extends State<FeedbackResultPanel> {
               feedbackId: widget.feedback.id,
               changeCounts: changeCounts,
               service: widget.service,
+              sourceRepos: widget.sourceRepos,
+              listProjects: widget.listProjects,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,

@@ -41,6 +41,12 @@ class UncommittedChangesCache._() extends ChangeNotifier {
     return _countsByFolder[path.normalize(gitRoot)];
   }
 
+  /// Recounts the repo at [gitRoot] and answers with it.
+  Future<UncommittedChangeCounts?> countedNow(String gitRoot) async {
+    await refreshAll([gitRoot]);
+    return countsForRepoOf(gitRoot);
+  }
+
   /// Counts for files under [folderPath] only; null until [refreshAll] has
   /// covered it.
   UncommittedChangeCounts? countsForFolder(String folderPath) =>

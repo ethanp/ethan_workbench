@@ -22,6 +22,7 @@ import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/remote_source_repos.dart';
 import 'package:workbench/phone/remote_working_tree.dart';
 import 'package:workbench/server/deploy_server.dart';
+import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/server/server_config.dart';
 
 const _password = 'test-password';
@@ -240,6 +241,57 @@ void main() {
       repos.gitRootOf(path.join(monorepo.path, 'apps', 'one')),
       repos.gitRootOf(path.join(monorepo.path, 'apps', 'two')),
     );
+    repos.dispose();
+  });
+
+  test('what feedback landed reads back with its commits and GitHub page, '
+      'from a package the list does not show too', () async {
+    final Directory shared = _committedRepo(
+      workspace,
+      'Flutter/shared_ui',
+      pubspec: false,
+    );
+    String git(List<String> args) =>
+        (Process.runSync('git', args, workingDirectory: shared.path).stdout
+                as String)
+            .trim();
+    final String base = git(['rev-parse', 'HEAD']);
+    for (final subject in ['Widen the padding', 'Tighten the rows']) {
+      git([
+        '-c',
+        'user.name=Test',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '--allow-empty',
+        '-m',
+        subject,
+      ]);
+    }
+    final String head = git(['rev-parse', 'HEAD']);
+    git(['remote', 'add', 'origin', 'git@github.com:someone/shared_ui.git']);
+    final repos = RemoteSourceRepos(server: clientOver(reachService));
+
+    final LandedRepo landed = await repos.landedRepo('Flutter/shared_ui', [
+      CommitRun(base: base, head: head),
+    ]);
+
+    expect(landed.commits.map((commit) => commit.subject), [
+      'Tighten the rows',
+      'Widen the padding',
+    ]);
+    expect(
+      '${landed.pageOf(landed.commits.first)}',
+      'https://github.com/someone/shared_ui/commit/$head',
+    );
+    expect(landed.uncommitted!.isClean, isTrue);
+    for (final outside in ['..', 'Flutter/../..', 'Flutter/missing']) {
+      await expectLater(
+        repos.landedRepo(outside, const []),
+        throwsA(anything),
+        reason: outside,
+      );
+    }
     repos.dispose();
   });
 

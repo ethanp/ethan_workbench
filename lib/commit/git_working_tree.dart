@@ -8,6 +8,7 @@ import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
 import 'git_process.dart';
 import 'git_user_facing_output.dart';
+import 'landed_repo.dart';
 import 'repo_working_tree.dart';
 import '../code/dart_contract_types.dart';
 import 'uncommitted_change_counts.dart';
@@ -172,6 +173,34 @@ class GitWorkingTree.at(final String gitRoot) {
   /// Newest first; empty before the repo's first commit.
   Future<List<String>> recentCommitSubjects() async => const LineSplitter()
       .convert(await _stdoutAllowFail(['log', '-8', '--pretty=%s']));
+
+  /// The commits of [run], newest first; empty when this checkout no longer
+  /// has them or [run] does not name commits.
+  Future<List<LandedCommit>> commitsOf(CommitRun run) async {
+    if (!run.namesCommits) return const [];
+    final String log = await _stdoutAllowFail([
+      'log',
+      '--format=%H%x09%s',
+      '${run.base}..${run.head}',
+    ]);
+    return [
+      for (final line in const LineSplitter().convert(log))
+        if (line.indexOf('\t') case final tab && > 0)
+          LandedCommit(
+            sha: line.substring(0, tab),
+            subject: line.substring(tab + 1),
+          ),
+    ];
+  }
+
+  /// The repo's page on GitHub; null when it is pushed elsewhere or nowhere.
+  Future<Uri?> get gitHubPage async {
+    final String? remote = await pushRemoteName;
+    if (remote == null) return null;
+    return LandedRepo.gitHubPageOfRemote(
+      (await _stdout(['remote', 'get-url', remote])).trim(),
+    );
+  }
 
   Future<bool> get hasPushRemote async => await pushRemoteName != null;
 

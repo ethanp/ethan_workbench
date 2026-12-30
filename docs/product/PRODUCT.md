@@ -92,7 +92,7 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 
 An item was resolved days ago. You want to read what the agent put on main, under which names, without hunting for its commits.
 
-- Its **Result** keeps **Changes**: the combined diff of its commits, by repo and file, on the Mac and the phone. [What it shows](SCREENS.md#feedback)
+- Its **Result** keeps **Changes**: the combined diff of its commits, as a tree of files by repo, on the Mac and the phone, with its commits to open on GitHub and how each repo stands. [What it shows](SCREENS.md#feedback)
 - Missing: it does not say why each part changed, and work committed outside a feedback session is not kept.
 
 ### A plan is spread over several sessions

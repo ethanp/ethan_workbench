@@ -8,9 +8,12 @@ import '../agents/agents_at_work.dart';
 import '../app_identity.dart';
 import '../commit/checkout_working_tree.dart';
 import '../commit/commit_message_writer.dart';
+import '../commit/git_working_tree.dart';
+import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
 import '../commit/uncommitted_changes_cache.dart';
+import '../line_age/flutter_git_repos.dart';
 import '../line_age/flutter_line_age.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_analysis_cancelled.dart';
@@ -144,6 +147,27 @@ class CheckoutSourceRepos({
   @override
   UncommittedDiff sessionDiffOf(AgentWork agent, SessionRepoDiff repoDiff) =>
       CheckoutSessionDiff(repoDiff: repoDiff);
+
+  @override
+  Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs) async {
+    final String workspaceFolder = path.dirname(flutterRoots.first);
+    final String gitRoot = path.normalize(path.join(workspaceFolder, repoPath));
+    // Only a checkout Workbench would find itself: a request cannot name a
+    // folder elsewhere.
+    final checkouts = FlutterGitRepos(
+      flutterRoots: [...flutterRoots, workspaceFolder],
+    );
+    if (!checkouts.gitRoots.contains(gitRoot)) {
+      throw StateError('No checkout of $repoPath on this Mac');
+    }
+    final gitTree = GitWorkingTree.at(gitRoot);
+    return LandedRepo(
+      gitRoot: gitRoot,
+      gitHubPage: await gitTree.gitHubPage,
+      commits: [for (final run in runs) ...await gitTree.commitsOf(run)],
+      uncommitted: await UncommittedChangesCache.instance.countedNow(gitRoot),
+    );
+  }
 
   @override
   LineAgeAnalysis lineAgeOf(String gitRoot) =>

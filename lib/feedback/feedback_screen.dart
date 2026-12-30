@@ -434,6 +434,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   Widget _feedbackDetail(ReceivedFeedback feedback) => FeedbackDetail(
     feedback: feedback,
     service: widget.service,
+    sourceRepos: widget.trigger.sourceRepos,
+    listProjects: widget.trigger.listProjects,
     appIcon: _iconsByApp[feedback.app],
     blocker: _queue?.blockerOf(feedback),
     sessionmate: _queue?.sessionmateOf(feedback),

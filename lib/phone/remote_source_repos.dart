@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
 import '../agents/agent_work.dart';
+import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
 import '../line_age/line_age_analysis.dart';
@@ -27,6 +28,10 @@ class RemoteSourceRepos({required final DeployServerClient server})
   Map<String, SourceProjectSnapshot> _projectsById = const {};
   String _fleetLineAgeSubtitle = '…';
   List<AgentWork> _agents = const [];
+
+  /// Where the Mac keeps each repo asked about by [landedRepo], which the
+  /// project list may not show.
+  final Map<String, String> _landedRepoPathsByGitRoot = {};
 
   @override
   String? gitRootOf(String projectPath) =>
@@ -131,9 +136,24 @@ class RemoteSourceRepos({required final DeployServerClient server})
       );
 
   @override
+  Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs) async {
+    final repo = LandedRepo.fromJson(
+      await server.postJson('/repos/landed', {
+        'repo': repoPath,
+        'runs': [for (final run in runs) run.toJson()],
+      }),
+    );
+    _landedRepoPathsByGitRoot[repo.gitRoot] = repoPath;
+    return repo;
+  }
+
+  @override
   LineAgeAnalysis lineAgeOf(String gitRoot) => RemoteLineAge(
     server: server,
-    query: {'repoId': _reposByGitRoot[gitRoot]!.repoId},
+    query: switch (_reposByGitRoot[gitRoot]) {
+      final SourceRepoSnapshot listed => {'repoId': listed.repoId},
+      null => {'checkout': _landedRepoPathsByGitRoot[gitRoot]!},
+    },
     title: path.basename(gitRoot),
     comparesRepos: false,
   );

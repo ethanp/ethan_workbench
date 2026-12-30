@@ -114,7 +114,16 @@ The screenshot is a small tile with a magnifier. Select it to fill the window wi
 
 A resolved item ends with **Result**: what was done and, when the fix shows on screen, tiles from before and after it. Select either to compare them full size.
 
-**Changes**, with the lines added and removed, opens the code the item put on main. The files are listed by repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+**Changes**, with the lines added and removed, opens the code the item put on main. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+
+The buttons under the heading say what landed where:
+
+- **Commits** lists each commit by repo. One in a repo pushed to GitHub opens there.
+- Each **repo** button opens how that repo stands: its lines and their growth this month, when it was last deployed, whether it has uncommitted changes, project size at month-end, last-touched project source by month, **GitHub** and **Open Line age**. A shared package has no deploy time.
+
+Both are read from the Mac's checkouts, so on the phone they need the Mac awake. The diffs do not.
+
+![A repo's standing over the changes of a resolved item](../../screenshots/feedback-changes-mac-repo.png)
 
 ![The changes of a resolved item on the Mac](../../screenshots/feedback-changes-mac.png)
 

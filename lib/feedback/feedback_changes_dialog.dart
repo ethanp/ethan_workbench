@@ -1,29 +1,41 @@
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
 
 import '../code/dart_contract_types.dart';
 import '../commit/diff_file_expansion.dart';
 import '../commit/file_diff.dart';
 import '../commit/file_diff_card.dart';
+import '../commit/landed_repo.dart';
+import '../projects/source_repos.dart';
+import '../projects/workbench_project.dart';
+import 'changed_file_tree.dart';
+import 'changed_folder.dart';
 import 'feedback_changes.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
+import 'landed_commits_panel.dart';
+import 'landed_header_button.dart';
+import 'landed_repo_panel.dart';
 
-/// The code a piece of feedback put on main: its files by repo beside their
-/// diffs, or on a narrow screen the diffs under a heading for each repo.
+/// The code a piece of feedback put on main: a tree of its files by repo beside
+/// their diffs, or on a narrow screen the diffs under a heading for each repo.
+/// The heading opens its commits and how each repo stands.
 Future<void> showFeedbackChangesDialog(
   BuildContext context, {
   required String feedbackId,
   required FeedbackChangeCounts changeCounts,
   required FeedbackService service,
+  required SourceRepos sourceRepos,
+  required Future<List<WorkbenchProject>> Function() listProjects,
 }) => showDialog<void>(
   context: context,
   builder: (_) => _FeedbackChangesDialog(
     feedbackId: feedbackId,
     changeCounts: changeCounts,
     service: service,
+    sourceRepos: sourceRepos,
+    listProjects: listProjects,
   ),
 );
 
@@ -31,6 +43,8 @@ class const _FeedbackChangesDialog({
   required final String feedbackId,
   required final FeedbackChangeCounts changeCounts,
   required final FeedbackService service,
+  required final SourceRepos sourceRepos,
+  required final Future<List<WorkbenchProject>> Function() listProjects,
 }) extends StatefulWidget {
   @override
   State<_FeedbackChangesDialog> createState() => _FeedbackChangesDialogState();
@@ -39,8 +53,20 @@ class const _FeedbackChangesDialog({
 class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
   late Future<FeedbackChanges> _changes = _fetchChanges();
 
-  Future<FeedbackChanges> _fetchChanges() =>
-      widget.service.fetchChanges(widget.feedbackId)..ignore();
+  /// Asked once for each repo of [_changes], by repo name.
+  Map<String, Future<LandedRepo>> _reposByName = const {};
+
+  Future<FeedbackChanges> _fetchChanges() async {
+    final FeedbackChanges changes = await widget.service.fetchChanges(
+      widget.feedbackId,
+    );
+    _reposByName = {
+      for (final repo in changes.repos)
+        repo.name: widget.sourceRepos.landedRepo(repo.path, repo.runs)
+          ..ignore(),
+    };
+    return changes;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -65,28 +91,31 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
     );
   }
 
-  Widget _headingAndDiffs({required bool compact}) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _heading(),
-      const Divider(height: 1, color: EColors.border),
-      Expanded(
-        child: FutureBuilder(
-          future: _changes,
-          builder: (context, fetch) {
-            if (fetch.hasError) return _fetchFailed();
-            final FeedbackChanges? changes = fetch.data;
-            if (changes == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return _ChangedFiles(changes: changes, compact: compact);
-          },
-        ),
-      ),
-    ],
+  Widget _headingAndDiffs({required bool compact}) => FutureBuilder(
+    future: _changes,
+    builder: (context, fetch) {
+      final bool isFetched =
+          fetch.connectionState == ConnectionState.done && !fetch.hasError;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _heading(isFetched: isFetched),
+          const Divider(height: 1, color: EColors.border),
+          Expanded(
+            child: switch (fetch) {
+              AsyncSnapshot(hasError: true) => _fetchFailed(),
+              AsyncSnapshot(data: final FeedbackChanges changes)
+                  when isFetched =>
+                _ChangedFiles(changes: changes, compact: compact),
+              _ => const Center(child: CircularProgressIndicator()),
+            },
+          ),
+        ],
+      );
+    },
   );
 
-  Widget _heading() => Padding(
+  Widget _heading({required bool isFetched}) => Padding(
     padding: const EdgeInsets.fromLTRB(
       ELayout.spaceLg,
       ELayout.spaceMd,
@@ -99,16 +128,19 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: ELayout.spaceXs,
+            spacing: ELayout.spaceSm,
             children: [
               Text('Changes for this feedback', style: EText.sectionTitle),
               Wrap(
-                spacing: ELayout.spaceMd,
+                spacing: ELayout.spaceSm,
+                runSpacing: ELayout.spaceSm,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Text(
-                    widget.changeCounts.commitsAndRepos,
-                    style: InboxText.meta,
-                  ),
+                  if (isFetched) ...[
+                    _commitsButton(),
+                    for (final repoName in _reposByName.keys)
+                      _repoButton(repoName),
+                  ],
                   ChangedLineCounts(
                     added: widget.changeCounts.added,
                     removed: widget.changeCounts.removed,
@@ -125,6 +157,27 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
           icon: const Icon(Icons.close),
         ),
       ],
+    ),
+  );
+
+  Widget _commitsButton() => LandedHeaderButton(
+    icon: Icons.commit,
+    label: widget.changeCounts.commitCount == 1
+        ? '1 commit'
+        : '${widget.changeCounts.commitCount} commits',
+    panelWidth: 420,
+    panel: LandedCommitsPanel(reposByName: _reposByName),
+  );
+
+  Widget _repoButton(String repoName) => LandedHeaderButton(
+    icon: Icons.folder_special_outlined,
+    label: repoName,
+    panelWidth: 360,
+    panel: LandedRepoPanel(
+      repoName: repoName,
+      repoRead: _reposByName[repoName]!,
+      sourceRepos: widget.sourceRepos,
+      listProjects: widget.listProjects,
     ),
   );
 
@@ -160,9 +213,15 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
     for (final repo in widget.changes.repos) repo: DiffFileExpansion(),
   };
 
-  late final Map<FileDiff, GlobalKey> _cardKeys = {
+  late final Map<RepoFeedbackChanges, ChangedFolder> _folders = {
     for (final repo in widget.changes.repos)
-      for (final file in repo.files) file: GlobalKey(),
+      repo: ChangedFolder.holding(repo.files),
+  };
+
+  /// In the order the tree lists the files.
+  late final Map<FileDiff, GlobalKey> _cardKeys = {
+    for (final folder in _folders.values)
+      for (final file in folder.filesInTreeOrder) file: GlobalKey(),
   };
 
   /// Made once: a card given a new file forgets that all of it was asked for.
@@ -198,14 +257,14 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(width: ELayout.typeSize(270), child: _fileList()),
+        SizedBox(width: ELayout.typeSize(290), child: _fileTree()),
         const VerticalDivider(width: 1, color: EColors.border),
         Expanded(child: _diffs(repoHeadings: false)),
       ],
     );
   }
 
-  Widget _fileList() => ListView(
+  Widget _fileTree() => ListView(
     padding: const EdgeInsets.symmetric(vertical: ELayout.spaceSm),
     children: [
       for (final repo in widget.changes.repos) ...[
@@ -216,42 +275,17 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
           ),
           child: _repoHeading(repo),
         ),
-        for (final file in repo.files) _fileRow(repo, file),
+        ChangedFileTree(
+          repoFolder: _folders[repo]!,
+          selectedFile: _selectedFile,
+          onFileSelected: (file) => _showFile(repo, file),
+        ),
       ],
     ],
   );
 
   Widget _repoHeading(RepoFeedbackChanges repo) =>
       Text(repo.name.toUpperCase(), style: InboxText.sectionLabel);
-
-  Widget _fileRow(RepoFeedbackChanges repo, FileDiff file) => Material(
-    color: file == _selectedFile ? EColors.accentSoft : Colors.transparent,
-    child: InkWell(
-      onTap: () => _showFile(repo, file),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: ELayout.spaceMd,
-          vertical: ELayout.spaceXs + 2,
-        ),
-        child: Row(
-          spacing: ELayout.spaceSm,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(p.url.basename(file.path), style: InboxText.rowTitle),
-                  if (p.url.dirname(file.path) != '.')
-                    Text(p.url.dirname(file.path), style: InboxText.meta),
-                ],
-              ),
-            ),
-            ChangedLineCounts(added: file.added, removed: file.removed),
-          ],
-        ),
-      ),
-    ),
-  );
 
   /// Not a lazy list: a file picked in the list must have a card to scroll to.
   Widget _diffs({required bool repoHeadings}) => SingleChildScrollView(
@@ -262,7 +296,8 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
       children: [
         for (final repo in widget.changes.repos) ...[
           if (repoHeadings) _repoHeading(repo),
-          for (final file in repo.files) _diffCard(repo, file),
+          for (final file in _folders[repo]!.filesInTreeOrder)
+            _diffCard(repo, file),
         ],
       ],
     ),

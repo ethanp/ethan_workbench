@@ -267,6 +267,7 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       sessionId: sessionId,
       feedbackService: widget.feedbackService,
       sourceRepos: widget.trigger.sourceRepos,
+      listProjects: widget.trigger.listProjects,
     ).show(context),
   );
 

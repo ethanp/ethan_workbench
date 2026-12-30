@@ -14,6 +14,7 @@ import '../feedback/question_picture.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress_sections.dart';
 import '../projects/source_repos.dart';
+import '../projects/workbench_project.dart';
 import 'agent_board.dart';
 import 'session_changes.dart';
 
@@ -26,6 +27,7 @@ class const AgentSessionCard({
   required final String sessionId,
   required final FeedbackService feedbackService,
   required final SourceRepos sourceRepos,
+  required final Future<List<WorkbenchProject>> Function() listProjects,
 }) extends StatefulWidget {
   /// Below this the card is a screen of its own.
   static const _overBoardWidth = 720.0;
@@ -165,6 +167,8 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       final List<Widget> work = [
         if (isResolved)
           FeedbackResultPanel(
+            sourceRepos: widget.sourceRepos,
+            listProjects: widget.listProjects,
             key: ValueKey((ask.id, ask.resolvedAt)),
             feedback: ask,
             service: widget.feedbackService,

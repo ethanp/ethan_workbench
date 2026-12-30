@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../agents/agent_work.dart';
+import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
 import '../line_age/line_age_analysis.dart';
@@ -53,6 +54,12 @@ abstract interface class SourceRepos() implements Listenable {
 
   /// What [agent] changed in the repo of [repoDiff].
   UncommittedDiff sessionDiffOf(AgentWork agent, SessionRepoDiff repoDiff);
+
+  /// What the Mac's checkout of [repoPath] (under `Active/`, such as
+  /// `Flutter/ethan_ui`) says of the commits in [runs]. Also answers for a
+  /// shared package the project list does not show, and after it [lineAgeOf]
+  /// does too. Throws when the Mac has no such checkout or cannot be reached.
+  Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs);
 
   LineAgeAnalysis lineAgeOf(String gitRoot);
 

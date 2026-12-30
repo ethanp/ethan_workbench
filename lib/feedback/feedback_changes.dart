@@ -1,4 +1,5 @@
 import '../commit/file_diff.dart';
+import '../commit/landed_repo.dart';
 
 /// The size of a [FeedbackChanges], served with the feedback itself.
 class const FeedbackChangeCounts({
@@ -26,7 +27,14 @@ class const FeedbackChangeCounts({
 class const FeedbackChanges(final List<RepoFeedbackChanges> repos) {
   factory fromJson(Map<String, dynamic> json) => FeedbackChanges([
     for (final repo in json['repos'] as List<dynamic>)
-      RepoFeedbackChanges.fromJson(repo as Map<String, dynamic>),
+      RepoFeedbackChanges.fromJson(
+        repo as Map<String, dynamic>,
+        runs: [
+          for (final run in json['commits'] as List<dynamic>)
+            if ((run as Map<String, dynamic>)['repo'] == repo['repo'])
+              CommitRun.fromJson(run),
+        ],
+      ),
   ]);
 
   int get fileCount =>
@@ -37,10 +45,11 @@ class const RepoFeedbackChanges({
   /// Where it is under `Active/`, such as `Flutter/workouts`.
   required final String path,
   required final List<FileDiff> files,
+  required final List<CommitRun> runs,
 }) {
   /// The diff names a file once for each run of commits that could not be
   /// combined with the one before; those read as one file, in that order.
-  factory fromJson(Map<String, dynamic> json) {
+  factory fromJson(Map<String, dynamic> json, {required List<CommitRun> runs}) {
     final filesByPath = <String, FileDiff>{};
     for (final file in GitPatch.fromGitDiff(json['diff'] as String)) {
       filesByPath.update(
@@ -52,6 +61,7 @@ class const RepoFeedbackChanges({
     return RepoFeedbackChanges(
       path: json['repo'] as String,
       files: filesByPath.values.toList(),
+      runs: runs,
     );
   }
 

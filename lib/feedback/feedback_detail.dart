@@ -4,6 +4,8 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../projects/source_repos.dart';
+import '../projects/workbench_project.dart';
 import 'feedback_conversation_panel.dart';
 import 'feedback_deploy_evidence.dart';
 import 'feedback_progress_panel.dart';
@@ -20,6 +22,8 @@ class const FeedbackDetail({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+  required final SourceRepos sourceRepos,
+  required final Future<List<WorkbenchProject>> Function() listProjects,
   required final Uint8List? appIcon,
 
   /// The item blocking this one, when one does.
@@ -83,6 +87,8 @@ class const FeedbackDetail({
             key: ValueKey((feedback.id, feedback.resolvedAt)),
             feedback: feedback,
             service: service,
+            sourceRepos: sourceRepos,
+            listProjects: listProjects,
           ),
         ],
         FeedbackSessionRecord(

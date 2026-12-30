@@ -10,6 +10,7 @@ import '../agents/agent_work.dart';
 import '../code/dart_contract_types.dart';
 import '../commit/git_commit_notice.dart';
 import '../commit/git_working_tree.dart';
+import '../commit/landed_repo.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
@@ -44,6 +45,7 @@ class RepoHttpRoutes({
       ..post('/repos/commit', _submitCommit)
       ..post('/repos/push', _submitPush)
       ..get('/repos/submissions/<submissionId>', _submissionStatus)
+      ..post('/repos/landed', _readLandedRepo)
       ..post('/repos/line-age/measure', _measureLineAge)
       ..get('/repos/line-age', _streamLineAge);
   }
@@ -146,6 +148,20 @@ class RepoHttpRoutes({
     return jsonOk(submission.toJson());
   }
 
+  /// What this Mac's checkout says of the commits feedback put on main.
+  Future<Response> _readLandedRepo(Request request) => _answering(() async {
+    final Map<String, dynamic> body = await _jsonBody(request);
+    final Object? runs = body['runs'];
+    if (runs is! List<dynamic>) {
+      throw const _Refused('runs must be a list', status: 400);
+    }
+    final LandedRepo repo = await knownRepos.sourceRepos.landedRepo(
+      _required(body, 'repo'),
+      [for (final run in runs) CommitRun.fromJson(run as Map<String, dynamic>)],
+    );
+    return jsonOk(repo.toJson());
+  });
+
   /// Answers at once; sizes show up in later answers to [_recount].
   Future<Response> _measureLineAge(Request request) => _answering(() async {
     await knownRepos.refresh();
@@ -159,7 +175,14 @@ class RepoHttpRoutes({
     final Map<String, String> query = request.url.queryParameters;
     final LineAgeAnalysis analysis = query['fleet'] == 'true'
         ? knownRepos.sourceRepos.fleetLineAge()
-        : knownRepos.sourceRepos.lineAgeOf(await _repoNamedIn(query));
+        : knownRepos.sourceRepos.lineAgeOf(switch (query['checkout']) {
+            // A shared package, which the project list does not show.
+            final String repoPath => (await knownRepos.sourceRepos.landedRepo(
+              repoPath,
+              const [],
+            )).gitRoot,
+            null => await _repoNamedIn(query),
+          });
     return Response.ok(
       _lineAgeUpdates(analysis).map(
         (update) => utf8.encode('data: ${jsonEncode(update.toJson())}\n\n'),
