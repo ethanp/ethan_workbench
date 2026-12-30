@@ -70,6 +70,11 @@ pass also finds what nothing announces, such as a session that ended silently.
 It prints a count to give it the next time. A timer (cron, launchd) that only
 runs `start_sessions.mjs` works too, and is as slow as its interval.
 
+Only one pass runs at a time on a machine, whoever started it: two at once would
+each start a session for the same item. A second one waits for the first. The
+lock is on `~/.feedback-start-sessions.lock` and goes with the process that holds
+it, so a pass that crashed leaves nothing to clear. It needs macOS.
+
 Without a [copy of the code](#a-copy-of-the-code-for-each-item)
 for each item, one session works at a time.
 

@@ -18,6 +18,9 @@ codesign --force --sign "Apple Development" --identifier "$LABEL" "$APP_BUNDLE"
 
 # Stopped first, so the check below cannot start a session alongside it.
 launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+# A loop can outlive its job: an app built before it shared its process group
+# with the script left one behind at each bootout.
+pkill -f '^/bin/bash .*/feedback_service/mac/start-feedback-sessions\.sh$' || true
 
 # A launchd agent's first LAN connection is refused before macOS has a Local
 # Network decision for the app; a LaunchServices launch asks for one.

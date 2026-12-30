@@ -5,8 +5,8 @@
 // to read a follow-up now. One pass over all that can
 // start now; see the README for when to run it and for its settings.
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { open, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -337,12 +337,34 @@ async function pruneCopies(request) {
   if (removed) console.log(removed);
 }
 
+/**
+ * Resolves once this process is the only one on the machine making a pass, to the
+ * handle that keeps it so. Two passes at once would both read an item as waiting
+ * and each start a session for it. The kernel drops the lock with the process, so
+ * a pass that crashed leaves nothing behind.
+ */
+async function waitForOtherPasses() {
+  // Node does not name macOS's O_EXLOCK, and elsewhere the number means nothing.
+  if (process.platform !== 'darwin') throw new Error('start_sessions.mjs needs macOS to keep two passes apart.');
+  const path = join(homedir(), '.feedback-start-sessions.lock');
+  const exclusiveLock = constants.O_RDWR | constants.O_CREAT | 0x20;
+  try {
+    return await open(path, exclusiveLock | constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code !== 'EAGAIN') throw error;
+    console.log(`${new Date().toISOString()} waiting for another pass to end`);
+    return open(path, exclusiveLock);
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const request = feedbackClient({
     urls: requireEnv('FEEDBACK_URLS'),
     password: requireEnv('FEEDBACK_PASSWORD'),
   });
+  let passLock;
   try {
+    passLock = await waitForOtherPasses();
     const claude = process.env.CLAUDE_BIN || 'claude';
     let found;
     while ((found = await startNextSession({
@@ -364,5 +386,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch (error) {
     console.error(`${new Date().toISOString()} ${error.stderr?.trim() || error.stdout?.trim() || error.message}`);
     process.exitCode = 1;
+  } finally {
+    await passLock?.close();
   }
 }
