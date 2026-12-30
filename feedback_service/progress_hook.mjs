@@ -35,10 +35,10 @@ const tellOfNewFeedback =
   'go on as "Several items at once" in your instructions says. If it does not fit this session, call hand_back_feedback ' +
   'before you change anything for it.';
 
-const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+land(?![\w-])`);
+const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+ship(?![\w-])`);
 const serverDeployCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*\binfra/deploy\.sh\b[^;&|\n]*--up`);
 const shippingCommand = commandMatching(
-  String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+land\b))`,
+  String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
 );
 /** Programs that only look, so a command of nothing but these is reading. */
 const readingProgram = /^(?:cd|ls|cat|head|tail|wc|rg|grep|find|sed -n|sort|uniq|echo|pwd|git(?: -C \S+)? (?:log|diff|status|show))(?![\w-])/;

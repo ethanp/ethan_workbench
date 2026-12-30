@@ -126,6 +126,14 @@ You changed a shared package and several apps now differ from what is installed.
 
 Once a day, and when it starts, the daemon deletes the Xcode simulator runtimes nothing runs on. [Which ones it keeps](RULES.md#unused-simulator-runtimes)
 
+## Feedback ships in batches
+
+Sessions that finish while others wait ship together: checked once, deployed once. [What ships together](RULES.md#what-ships-together)
+
+## Watch and stop the software factory
+
+Sessions, deploys, local runs, builds they leave behind and simulators all take the Mac's processor, memory and disk. The **Factory** tab, on the Mac and the phone, says whether the disk is nearly full or the load high, and lists who holds what. **Pause** starts nothing new and lets work finish. **Stop** ends one owner, and **Stop all work** ends everything but interactive sessions and Workbench itself. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
+
 ## Find a decision
 
 - What can it do, and where? [Features](FEATURES.md)

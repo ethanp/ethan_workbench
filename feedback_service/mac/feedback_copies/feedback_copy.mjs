@@ -11,8 +11,8 @@
 //   feedback_copy.mjs make <id>            prints the folder of its copy; keeps one there is
 //   feedback_copy.mjs join <id> <other id> has it work in the copy that the other has
 //   feedback_copy.mjs check <id>           fails when the copy holds work that has not landed
-//   feedback_copy.mjs land <id>            brings its commits to each repo's main, pushes them, and
-//                                           deletes the copy's build output
+//
+// release_train.mjs brings what is committed in a copy to main.
 //   feedback_copy.mjs prune <id to keep>...   removes every other copy
 //   feedback_copy.mjs changes <id> <since> [<earlier commits, as JSON>]
 //                                           prints the combined diff of what was landed
@@ -52,7 +52,7 @@ const withoutCopy = 'agent-rules';
  * Git run in one checkout; resolves to what it printed. Hooks stay off: they are
  * written for the checkouts under Active/ and may act on more than the repo.
  */
-const gitIn = (folder) => async (...args) =>
+export const gitIn = (folder) => async (...args) =>
   (await run('git', ['-C', folder, '--no-optional-locks', '-c', 'core.hooksPath=/dev/null', ...args], { maxBuffer: 256 * 1024 * 1024 })).stdout.trimEnd();
 
 /** In a copy: every run of commits it has put on a main, oldest first. */
@@ -64,6 +64,9 @@ const secretFiles = ['.env', '.env.*', '*.env', '*.pem', '*.key', '*.p8', '*.p12
 
 /** Ends the name of a copy whose removal has begun. */
 const halfRemoved = '.removing';
+
+/** The copy that release_train.mjs stacks and checks what it ships in. */
+export const stagingId = '00000000';
 
 const isIdName = (name) => /^[0-9a-f]{8}$/.test(name);
 /** `copy_<the id it was made for>`, numbered when that one had a copy before. */
@@ -82,6 +85,13 @@ export class FeedbackCopies {
   folderOf(id) {
     if (!/^[0-9a-f]{8}(-|$)/.test(id)) throw new Error(`Not a feedback id: ${id}`);
     return join(this.root, id.slice(0, 8));
+  }
+
+  /** The name of the copy that `id` works in. */
+  async copyNameOf(id) {
+    const name = await this.#copyOf(basename(this.folderOf(id)));
+    if (!name || !existsSync(join(this.root, name, '.complete'))) throw new CannotLand(`There is no copy of the code for ${id}.`);
+    return name;
   }
 
   /** Every repo that is copied, by its path under the code root. */
@@ -264,7 +274,7 @@ export class FeedbackCopies {
    * paths that landed. Rejects with CannotLand, having moved no main, when a
    * step is the session's to take first.
    */
-  async land(id) {
+  async land(id, { keepsBuildOutput = false } = {}) {
     if (!existsSync(join(this.folderOf(id), '.complete'))) throw new CannotLand(`There is no copy of the code for ${id}.`);
     const unlanded = await this.#unlanded(this.folderOf(id));
     const uncommitted = unlanded.filter(({ changes }) => changes);
@@ -333,7 +343,7 @@ export class FeedbackCopies {
     for (const { path, original, main } of unlanded) {
       await gitIn(original)('merge', '--ff-only', '--quiet', revisions.get(path));
       // At once, since a later step can fail and landing again finds nothing new here.
-      await this.#recordLanded(this.folderOf(id), { repo: path, base: main, head: revisions.get(path), at: new Date().toISOString() });
+      await this.recordLanded(this.folderOf(id), { repo: path, base: main, head: revisions.get(path), at: new Date().toISOString() });
     }
     for (const { path, original } of unlanded) {
       const inOriginal = gitIn(original);
@@ -345,7 +355,7 @@ export class FeedbackCopies {
     if (allInputsKnown && Object.keys(landedInputs).length > 0) {
       await writeFile(landedInputsPath, JSON.stringify(landedInputs));
     }
-    await this.#deleteBuildOutput(this.folderOf(id));
+    if (!keepsBuildOutput) await this.deleteBuildOutput(this.folderOf(id));
     return unlanded.map(({ path }) => path);
   }
 
@@ -353,7 +363,7 @@ export class FeedbackCopies {
    * Each package's `build/`: hundreds of MB a copy that the next build makes
    * again. The rest of a copy is mostly clones of the checkout, which take no space.
    */
-  async #deleteBuildOutput(folder) {
+  async deleteBuildOutput(folder) {
     for (const path of await this.repos()) {
       const copy = join(folder, path);
       if (!existsSync(join(copy, '.git'))) continue;
@@ -367,7 +377,7 @@ export class FeedbackCopies {
     return saved === null ? [] : JSON.parse(saved);
   }
 
-  async #recordLanded(folder, landed) {
+  async recordLanded(folder, landed) {
     await writeFile(join(folder, landedCommitsFile), JSON.stringify([...await this.#landedCommits(folder), landed]));
   }
 
@@ -422,7 +432,7 @@ export class FeedbackCopies {
   /** A copy stays while any of its items does. Resolves to the names of the copies it removed. */
   async prune(idsToKeep) {
     if (!existsSync(this.root)) return [];
-    const kept = new Set(idsToKeep.map((id) => basename(this.folderOf(id))));
+    const kept = new Set([...idsToKeep, stagingId].map((id) => basename(this.folderOf(id))));
     const names = await readdir(this.root);
     for (const name of names) {
       if (name.endsWith(halfRemoved)) await this.#delete(join(this.root, name));
@@ -476,12 +486,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (verb === 'make') console.log(await copies.make(ids[0]));
     else if (verb === 'join') await copies.join(ids[0], ids[1]);
     else if (verb === 'check') await copies.check(ids[0]);
-    else if (verb === 'land') console.log(`On main: ${(await copies.land(ids[0])).join(', ') || 'nothing new'}`);
     else if (verb === 'changes') {
       const [id, since, earlier = '[]'] = ids;
       console.log(JSON.stringify(await copies.landedChanges(id, { since, earlier: JSON.parse(earlier) })));
     } else if (verb === 'prune') for (const name of await copies.prune(ids)) console.log(`Removed ${name}`);
-    else throw new Error('Usage: feedback_copy.mjs make|join|check|land|changes|prune <id>...');
+    else throw new Error('Usage: feedback_copy.mjs make|join|check|changes|prune <id>...');
   } catch (error) {
     console.error(error instanceof CannotLand ? error.message : error);
     process.exitCode = 1;

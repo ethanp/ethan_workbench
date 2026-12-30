@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { FeedbackCopies } from './feedback_copy.mjs';
+import { ReleaseTrain } from './release_train.mjs';
+import { affectedBy } from './train_checks.mjs';
+
+const first = '0a1b2c3d-0000-4000-8000-000000000000';
+const second = '1a1b2c3d-0000-4000-8000-000000000000';
+let root;
+let copies;
+let deployed;
+let checked;
+
+const git = (path, ...args) =>
+  execFileSync('git', ['-C', join(root, path), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+const write = async (path, text) => {
+  await mkdir(join(root, path, '..'), { recursive: true });
+  await writeFile(join(root, path), text);
+};
+const read = (path) => readFile(join(root, path), 'utf8');
+const commit = (path, message) => { git(path, 'add', '.'); git(path, 'commit', '-qm', message); };
+
+async function repo(path, files) {
+  await mkdir(join(root, path), { recursive: true });
+  git(path, 'init', '-q', '-b', 'main');
+  git(path, 'config', 'user.name', 'Test');
+  git(path, 'config', 'user.email', 'test@example.com');
+  for (const [file, text] of Object.entries(files)) await write(join(path, file), text);
+  commit(path, 'first');
+}
+
+/** Commits `text` to the app file in the copy of `id`. */
+async function commitInCopy(id, file, text) {
+  const folder = (await copies.make(id)).slice(root.length + 1);
+  await write(join(folder, 'Flutter/app', file), text);
+  commit(join(folder, 'Flutter/app'), file);
+}
+
+/** A train whose test check fails while any file in the app says "broken". */
+const train = (runCheck) => new ReleaseTrain(copies, {
+  runCheck: async (check, folder) => {
+    checked.push(check.kind);
+    if (runCheck) await runCheck();
+    const files = execFileSync('git', ['-C', join(folder, 'Flutter/app'), 'ls-files'], { encoding: 'utf8' }).trim().split('\n');
+    const texts = await Promise.all(files.map((file) => readFile(join(folder, 'Flutter/app', file), 'utf8')));
+    return check.kind !== 'test' || !texts.some((text) => text.includes('broken'));
+  },
+  deploy: async (id, platform) => { deployed.push(`${id} ${platform}`); },
+  holdReason: async () => null,
+  log: () => {},
+  retryMs: 20,
+});
+
+beforeEach(async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), 'release_train_')));
+  copies = new FeedbackCopies(root);
+  deployed = [];
+  checked = [];
+  await repo('Flutter/app', {
+    'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n', 'a.txt': 'one\n', 'b.txt': 'one\n',
+    'test/app_test.dart': '', 'macos/keep': '', 'ios/keep': '',
+  });
+  await repo('Flutter/shared', { 'pubspec.yaml': 'name: shared\n', 'shared.txt': 'one\n' });
+});
+afterEach(() => rm(root, { recursive: true }));
+
+test('everything queued is checked once, landed together and deployed once', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  await commitInCopy(second, 'b.txt', 'second\n');
+  const [one, two] = await Promise.all([train().ship(first), train().ship(second)]);
+  assert.equal(one.isShipped && two.isShipped, true);
+  assert.equal(await read('Flutter/app/a.txt'), 'first\n');
+  assert.equal(await read('Flutter/app/b.txt'), 'second\n');
+  await copies.check(first);
+  await copies.check(second);
+  // One or two trains, by which session got the lock first; never a rebase by hand.
+  assert.ok(checked.filter((kind) => kind === 'test').length <= 2);
+  assert.ok(deployed.includes('app macos') && deployed.includes('app ios'));
+  assert.equal((await copies.landedChanges(first, { since: '2000' })).commitCount, 1);
+});
+
+test('the item that breaks the tests goes back, and the rest ship', async () => {
+  await commitInCopy(first, 'a.txt', 'broken\n');
+  await commitInCopy(second, 'b.txt', 'fine\n');
+  const shipped = await Promise.all([train().ship(first), train().ship(second)]);
+  assert.deepEqual(shipped.map(({ isShipped }) => isShipped), [false, true]);
+  assert.match(shipped[0].message, /flutter test in Flutter\/app fails/);
+  assert.equal(await read('Flutter/app/a.txt'), 'one\n');
+  assert.equal(await read('Flutter/app/b.txt'), 'fine\n');
+});
+
+test('nothing ships past a failing main: one session is sent to fix it and the rest wait', async () => {
+  await write('Flutter/app/b.txt', 'broken\n');
+  commit('Flutter/app', 'broke main');
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const told = await train().ship(first);
+  assert.equal(told.isShipped, false);
+  assert.match(told.message, /fails on main itself/);
+
+  await commitInCopy(second, 'c.txt', 'second\n');
+  let hasAnswered = false;
+  const waiting = train().ship(second).finally(() => { hasAnswered = true; });
+  await new Promise((done) => setTimeout(done, 300));
+  assert.equal(hasAnswered, false);
+  assert.equal(existsSync(join(root, 'Flutter/app/c.txt')), false);
+
+  await commitInCopy(first, 'b.txt', 'mended\n');
+  assert.equal((await train().ship(first)).isShipped, true);
+  assert.equal((await waiting).isShipped, true);
+  assert.equal(await read('Flutter/app/c.txt'), 'second\n');
+});
+
+test('a fix for main does not let another rider break it again', async () => {
+  await write('Flutter/app/b.txt', 'broken\n');
+  commit('Flutter/app', 'broke main');
+  await commitInCopy(first, 'b.txt', 'mended\n');
+  await commitInCopy(second, 'c.txt', 'broken\n');
+  const shipped = await Promise.all([train().ship(first), train().ship(second)]);
+  assert.deepEqual(shipped.map(({ isShipped }) => isShipped), [true, false]);
+  assert.equal(existsSync(join(root, 'Flutter/app/c.txt')), false);
+});
+
+test('a check that passes when tried again records the commits that landed', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  let runs = 0;
+  const flaky = train();
+  const runCheck = flaky.runCheck;
+  flaky.runCheck = async (check, folder) => {
+    runs += 1;
+    // Long enough that a commit picked again gets another id.
+    await new Promise((done) => setTimeout(done, 1100));
+    return runs > 1 && runCheck(check, folder);
+  };
+  assert.equal((await flaky.ship(first)).isShipped, true);
+  const { commits } = await copies.landedChanges(first, { since: '2000' });
+  assert.equal(commits.at(-1).head, git('Flutter/app', 'rev-parse', 'HEAD'));
+});
+
+test('what a check writes does not ship, or hold the train', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const staging = '.feedback_copies/copy_00000000/Flutter/app';
+  const scribble = async () => {
+    await write(`${staging}/b.txt`, 'scribbled\n');
+    await write(`${staging}/stray.txt`, 'stray\n');
+  };
+  assert.equal((await train(scribble).ship(first)).isShipped, true);
+  assert.equal(await read('Flutter/app/b.txt'), 'one\n');
+  assert.equal(existsSync(join(root, 'Flutter/app/stray.txt')), false);
+});
+
+test('an item that conflicts goes back, and main moving during checks is checked again', async () => {
+  await commitInCopy(first, 'a.txt', 'mine\n');
+  await write('Flutter/app/a.txt', 'theirs\n');
+  commit('Flutter/app', 'theirs');
+  assert.match((await train().ship(first)).message, /conflicts in Flutter\/app/);
+
+  await commitInCopy(second, 'b.txt', 'second\n');
+  let hasMoved = false;
+  const shipped = await train(async () => {
+    if (hasMoved) return;
+    hasMoved = true;
+    await write('Flutter/app/other.txt', 'meanwhile\n');
+    commit('Flutter/app', 'meanwhile');
+  }).ship(second);
+  assert.equal(shipped.isShipped, true);
+  assert.equal(await read('Flutter/app/other.txt'), 'meanwhile\n');
+  assert.equal(await read('Flutter/app/b.txt'), 'second\n');
+});
+
+test('an app under a changed shared package deploys only once the Mac is idle', async () => {
+  const folder = (await copies.make(first)).slice(root.length + 1);
+  await write(join(folder, 'Flutter/shared/shared.txt'), 'two\n');
+  commit(join(folder, 'Flutter/shared'), 'shared');
+  const release = train();
+  assert.match((await release.ship(first)).message, /once the Mac is idle: app/);
+  assert.deepEqual(deployed, []);
+  await release.deployDeferred();
+  assert.deepEqual(deployed, ['app macos', 'app ios']);
+  assert.equal(existsSync(join(root, '.feedback_copies/.release_train/deferred.json')), false);
+});
+
+test('every package a change reaches is analyzed and tested', async () => {
+  const { checks } = await affectedBy(root, ['Flutter/shared/shared.txt']);
+  assert.deepEqual(checks.map(({ label }) => label), [
+    'flutter analyze in Flutter/app', 'flutter analyze in Flutter/shared', 'flutter test in Flutter/app',
+  ]);
+});
+
+test('native code and new dependencies are built before landing, on their platform', async () => {
+  const builds = async (file) => (await affectedBy(root, [file])).checks
+    .filter(({ kind }) => kind.startsWith('build-')).map(({ label }) => label);
+  assert.deepEqual(await builds('Flutter/app/macos/Runner/AppDelegate.swift'), ['flutter build macos in Flutter/app']);
+  assert.deepEqual(await builds('Flutter/shared/pubspec.yaml'), ['flutter build macos in Flutter/app', 'flutter build ios in Flutter/app']);
+  assert.deepEqual(await builds('Flutter/app/a.txt'), []);
+});
+
+/** As feedback-copy.sh runs it: nothing else catches the two files importing each other. */
+const command = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('release_train.mjs', import.meta.url)), ...args],
+  { encoding: 'utf8', env: { ...process.env, FEEDBACK_CODE_ROOT: root }, timeout: 60_000 });
+
+test('ship and deploy-deferred run from the command line', async () => {
+  await copies.make(first);
+  assert.match(command('ship', first), /On main: nothing new/);
+  assert.equal(command('deploy-deferred'), '');
+});
+
+test('documents and node scripts inside a package do not check or deploy the app', async () => {
+  await write('Flutter/app/scripts_service/service.mjs', '');
+  await write('Flutter/app/scripts_service/service.test.mjs', '');
+  const reach = async (file) => {
+    const { checks, apps } = await affectedBy(root, [file]);
+    return [checks.map(({ kind }) => kind), apps.length];
+  };
+  assert.deepEqual(await reach('Flutter/app/README.md'), [[], 0]);
+  assert.deepEqual(await reach('Flutter/app/scripts_service/service.mjs'), [['node'], 0]);
+  assert.deepEqual(await reach('Flutter/app/lib/notes.md'), [['analyze', 'test'], 1]);
+});
+
+test('two packages are checked at a time, and each step is timed', async () => {
+  const folder = (await copies.make(first)).slice(root.length + 1);
+  await write(join(folder, 'Flutter/shared/shared.txt'), 'two\n');
+  commit(join(folder, 'Flutter/shared'), 'shared');
+  let running = 0;
+  let most = 0;
+  const release = train();
+  release.runCheck = async () => {
+    running += 1;
+    most = Math.max(most, running);
+    await new Promise((done) => setTimeout(done, 50));
+    running -= 1;
+    return true;
+  };
+  assert.equal((await release.ship(first)).isShipped, true);
+  assert.equal(most, 2);
+  const steps = (await read('.feedback_copies/.release_train/timings.jsonl')).trim().split('\n').map((line) => JSON.parse(line).step);
+  for (const step of ['stack', 'flutter analyze in Flutter/app', 'land and queue deploys', 'train of 1']) assert.ok(steps.includes(step), step);
+});

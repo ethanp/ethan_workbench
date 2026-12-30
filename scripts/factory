@@ -1,0 +1,4 @@
+#!/bin/bash
+# Lists and stops what the software factory runs (see factory/factory.mjs).
+set -euo pipefail
+exec /opt/homebrew/bin/node "$(cd "$(dirname "$0")/.." && pwd)/factory/factory.mjs" "$@"

@@ -150,8 +150,9 @@ to read.
 Without more, sessions share one checkout, so only one works at a time, and a
 build that waits for your review holds up everything else: other work would mix
 with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
-copy, and items no longer wait on each other. Nothing limits how many sessions
-then work at once. It is called as
+copy, and items no longer wait on each other. At most 4 feedback sessions then
+work at once, and none starts while the factory is paused or short of disk
+(`factory/factory_hold.mjs`). It is called as
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
   The session is told that folder. An item that later gets a session of its own,
@@ -197,7 +198,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
-| `feedback-copy.sh` | Makes, lands, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Landing deletes the copy's build output |
+| `feedback-copy.sh` | Makes, ships, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Shipping deletes the copy's build output |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
 | `feedback-session-settings.json` | The sessions' own permissions, and what they go without to use fewer tokens |
 
@@ -209,6 +210,34 @@ only lists the rules, which load by themselves; what else it says is in the prom
 
 `agent-rules` is not copied: its git hooks repoint the live rules at whatever
 checkout they run in.
+
+## The release train
+
+A session commits in its copy and runs `feedback-copy.sh ship`, which waits.
+Whichever waiting session holds the train's lock ships everything queued
+(`mac/feedback_copies/release_train.mjs`); what arrives meanwhile goes next.
+
+1. Each item's commits are stacked on main in a staging copy. One that conflicts,
+   or touches a file with unfinished edits under `Active/`, goes back to its
+   session.
+2. The stack is checked once, two packages at a time: `flutter analyze` and `flutter test` in every
+   package the change reaches, after `build_runner` where one uses it, and every
+   `node --test` in a repo whose scripts changed. A change under `ios/` or
+   `macos/`, or to a `pubspec.yaml`, also builds the apps it reaches for that
+   platform. Nothing lands while a check
+   fails. The first item that breaks one goes back and the rest are checked
+   again. When main fails it without them, the first item's session is told to
+   fix main and the others wait in the queue, for up to an hour.
+3. It lands and is pushed. If main moved meanwhile, it is stacked and checked
+   again.
+   Documents and screenshots the app does not bundle, and folders of node
+   scripts with their own tests, do not check or deploy the app.
+4. Each changed app is queued to deploy once. An app that only takes a changed
+   shared package waits until no feedback session is working, unless its own item
+   named it. Workouts on the phone is left to the session, which waits for an
+   open workout.
+
+`.feedback_copies/.release_train/timings.jsonl` has what each step took.
 
 ## Sessions that handed over
 
@@ -260,7 +289,7 @@ instructions nor the two review tools.
 
 ### The diff of a resolved item
 
-`land` notes in the copy each run of commits it puts on a main. `resolve_feedback`
+Shipping notes in the copy each run of commits it puts on a main. `resolve_feedback`
 combines those landed since work on the item began with the ones kept from
 earlier rounds, and sends the diff with the resolution. It is kept as
 `<id>/changes.json` and served at `GET /feedback/<id>/changes`; the list carries

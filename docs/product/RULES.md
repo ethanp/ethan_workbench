@@ -261,6 +261,8 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 
 Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 days.
 
+A run made while the Mac was overloaded, with a load above twice its number of cores, says nothing about the tests: it counts for no file and for no suite's length. It still counts toward suites run side by side.
+
 - A test file is listed when its latest run took over 15 s. Its week figure adds up all its runs, so a fixed file leaves the list at its next run.
 - **Whole suites run side by side** is listed once whole-suite runs spent a minute or more in all beside another one.
 - Rows go by week figure. The line on top is the latest whole run of the project whose whole runs took the most time.
@@ -290,3 +292,28 @@ Xcode keeps old simulator runtimes after an update, at several GB each. The daem
 - the newest watchOS.
 
 While there is no meSim, every iOS runtime is kept. A runtime you download for anything else is gone within a day; Xcode can download it again. Each deletion is written to the daemon's log.
+
+## Unused build output
+
+Every day at 4:00, or when the Mac next wakes, each app and package loses the build output nothing has written for 3 days:
+
+- compiled Dart kernels, which test runs and builds leave one of per set of `--dart-define` values;
+- the products of an iOS or Mac build configuration, such as a Simulator or Debug build of an app you only deploy.
+
+What you keep building stays, so the next deploy is as quick as the last. A removed part is built again when next needed, which takes a few minutes. Xcode's module caches and downloaded Swift packages stay. An app with a deploy, run or test under way is left until the next day. What was removed is listed in `~/Library/Logs/workbench-build-sweep.log`, and `node factory/build_sweep.mjs --dry-run` says what would go now. `factory/mac/install-build-sweep.sh` sets up the daily job.
+
+## What the factory runs
+
+Every process has one owner: a Claude session, the deploys and local runs under the daemon, the daemon, the feedback launcher or the app, whichever's process tree it is in. A build tool running from `Active/` outside all of those is **unowned**, left by a session or job that has gone. Chrome and the Claude app are not the factory's.
+
+Stop ends background sessions, deploys, local runs, unowned processes and, for all work, booted simulators. It never ends an interactive session or the process that asked. It names anything that survives.
+
+No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 are working, and a test run while 2 are under way. The deploy queue already bounds builds.
+
+The load is high above twice the number of processor cores.
+
+## What ships together
+
+Feedback sessions do not land or deploy their own work. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and built where native code or dependencies changed. Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to its session and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
+
+Each changed app deploys once. An app that only takes a changed shared package deploys once no feedback session is working, unless the feedback came from it.

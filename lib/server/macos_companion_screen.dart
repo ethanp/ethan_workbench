@@ -13,6 +13,7 @@ import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../phone/deploy_http_client.dart';
 import '../backups/backups_screen.dart';
+import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
 import '../projects/checkout_source_repos.dart';
@@ -54,6 +55,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
+  int _factoryWarnings = 0;
 
   static const _deploysTab = 2;
   static const _feedbackTab = 3;
@@ -264,6 +266,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             onProblemCountChanged: (problems) =>
                 setState(() => _backupProblems = problems),
           ),
+          FactoryScreen(
+            trigger: _deployTrigger,
+            onWarningCountChanged: (warnings) =>
+                setState(() => _factoryWarnings = warnings),
+          ),
           _serverTab(),
         ],
       ),
@@ -296,6 +303,14 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               label: 'Backups',
               badge: ETabBadge(
                 count: _backupProblems,
+                meaning: ETabBadgeMeaning.needsAttention,
+              ),
+            ),
+            ESegment(
+              icon: Icons.factory_rounded,
+              label: 'Factory',
+              badge: ETabBadge(
+                count: _factoryWarnings,
                 meaning: ETabBadgeMeaning.needsAttention,
               ),
             ),

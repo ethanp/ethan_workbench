@@ -15,22 +15,25 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    below). Read the `AGENTS.md` of each repo you work in first, such as
    `Flutter/workbench/AGENTS.md`.
 5. Commit it in the copy with plain `git add .` and `git commit`, one repo per
-   command. Then run `bash Flutter/workbench/feedback_service/mac/feedback-copy.sh land <feedback id>` from
-   `Active/`: it puts your commits on `main` in every repo and pushes them. When
-   it says something is in the way, do what it says and run it again.
-6. Deploy what changed, from `Active/` and only after it landed: the affected app
-   through Workbench, the phone included, and `bash infra/deploy.sh --up` if the
-   server side changed. Refresh the running apps it touches.
-   Workbench may hold the deploy (`held:`) while another session has unfinished
-   changes in the app, then begins it by itself. Run it in the background, wait for
-   it, and do not use `--anyway`. If it waits for a session that needs my answer,
-   resolve the item and say which session it waits for.
+   command. Run only the tests your change touches: the release train runs the
+   whole suites once for everything it ships.
+6. Ship it. From `Active/`, run
+   `bash Flutter/workbench/feedback_service/mac/feedback-copy.sh ship <feedback id> <app>`
+   in the background and wait for it, where `<app>` is the project id of the app
+   that sent the feedback (its path under `Flutter/`). It puts your commits, with
+   whatever else is waiting, on `main`, pushes them and queues the deploys, so do
+   neither yourself. When it says `Not shipped`, do what it says and ship again.
+   Before resolving, see with the Workbench MCP's deploy_history that each
+   deploy it queued succeeded. Fix one that failed, and ship again.
+   Do what it says is left to you, and run `bash infra/deploy.sh --up` if the
+   server side changed. Refresh the running apps your change touches.
    Before Workouts goes on the phone, run
    `Flutter/workbench/scripts/workbench agents workouts --wait`, then
    `bash Flutter/workouts/scripts/wait_for_open_workout.sh` in the background and
    deploy there only once it exits 0: an install during a workout stops the Watch
-   recording. Deploy the Mac version meanwhile. If it exits 1, do not install on
-   the phone, and say so in the resolution.
+   recording. If it exits 1, do not install on the phone, and say so in the
+   resolution. A deploy that says `held:` begins by itself; say which session it
+   waits for.
 7. Resolve the item with a sentence on what was done. When the fix shows on
    screen, attach a picture of it from your checks (a test render is enough) as
    `afterScreenshotPath`, and a `beforeScreenshotPath` if the screenshot sent
@@ -70,12 +73,12 @@ Each item still has to be right by itself:
 
 - Read each with get_feedback, give each its own plan with report_plan, and
   resolve each on its own, with its own resolution, change summary and pictures.
-- `land` takes any one of the ids and lands all that is committed in the copy.
-  An item cannot be resolved while anything in the copy has not landed, so land and
-  deploy the finished ones together, and resolve them, before you begin on one
-  that turns out hard. Do not hold the others back for it.
+- `ship` takes any one of the ids and ships all that is committed in the copy.
+  An item cannot be resolved while anything in the copy has not shipped, so ship
+  the finished ones together, and resolve them, before you begin on one that
+  turns out hard. Do not hold the others back for it.
 - If you cannot finish one, leave only that one open. Commit nothing of it, and
-  take its changes out of the copy so that the others can land.
+  take its changes out of the copy so that the others can ship.
 - When you ask me something, say which item it is about.
 
 ## Your copy of the code
@@ -88,7 +91,7 @@ copy stays when you hand over a review, and the session that goes on finds it as
 you left it. It is removed after the item is resolved.
 
 - It is on no branch. Do not make one, and do not push from it.
-- Workbench runs and deploys only what is under `Active/`. Before landing, check
+- Workbench runs and deploys only what is under `Active/`. Before shipping, check
   your work with the analyzer, tests and test renders in the copy.
 - `agent-rules/`, and files under `Active/` that are in no repo (`plans/`,
   `.mcp.json`), are not in it. Change those in place, and commit and push

@@ -17,6 +17,10 @@ class DaemonLaunchAgent({
 
   /// `AbandonProcessGroup` matters: without it launchd kills every process
   /// the daemon spawned, local runs included, whenever the daemon exits.
+  ///
+  /// `WORKBENCH_DEPLOY_WORKERS` lets two different apps build at once. Two
+  /// iPhone deploys overlap only with `WORKBENCH_STAGED_DEPLOYS` as well, which
+  /// installs from a copy of the build so that installs can take turns.
   String get plistContents {
     final logDirectory = workbenchPackage.logDirectory.path;
     return '''
@@ -44,6 +48,10 @@ class DaemonLaunchAgent({
     <string>en_US.UTF-8</string>
     <key>LC_ALL</key>
     <string>en_US.UTF-8</string>
+    <key>WORKBENCH_STAGED_DEPLOYS</key>
+    <string>1</string>
+    <key>WORKBENCH_DEPLOY_WORKERS</key>
+    <string>2</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

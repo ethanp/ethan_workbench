@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
@@ -423,6 +424,18 @@ DeployTrigger sampleDeployTrigger(
   void Function(DateTime? startedBefore)? onHistoryPageRequested,
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
+  FactoryReport factoryReport = const FactoryReport(
+    isPaused: false,
+    holdReason: null,
+    warnings: [],
+    load: 1,
+    freeDiskGB: 100,
+    gpuPercent: 0,
+    gpuApps: [],
+    owners: [],
+    bootedSimulators: [],
+  ),
+  List<String?>? stoppedOwnerIds,
   bool isMacAsleep = false,
   AgentsAtWork? agentsAtWork,
   OpenAgents openAgents = const OpenAgents(agents: []),
@@ -479,6 +492,10 @@ DeployTrigger sampleDeployTrigger(
           .toList();
     },
     fetchBackupReport: () async => backupReport,
+    fetchFactoryReport: () async => factoryReport,
+    pauseFactory: () async {},
+    resumeFactory: () async {},
+    stopFactory: ({ownerId}) async => stoppedOwnerIds?.add(ownerId),
     fetchOpenAgents: () async => openAgents,
     fetchSlowChecks: () => throw UnimplementedError(),
     fetchDeployQueue: () async => deployQueue,

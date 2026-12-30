@@ -37,7 +37,7 @@
       "Bash(git commit *)",
       "Bash(git push)",
       "Bash(git push -q)",
-      "Bash(bash Flutter/workbench/feedback_service/mac/feedback-copy.sh land *)"
+      "Bash(bash Flutter/workbench/feedback_service/mac/feedback-copy.sh ship *)"
     ],
     "deny": [
       "Edit(~/code/my-code/Active/Flutter/**)",
@@ -49,7 +49,7 @@
     "allow": [
       "$defaults",
       "Running infra/deploy.sh --up from ~/code/my-code/Active, to deploy to the user's own home server including its rsync --delete and container rebuild, is authorized.",
-      "Running Flutter/workbench/feedback_service/mac/feedback-copy.sh land from ~/code/my-code/Active is authorized. It fast-forwards main in the user's own repos to the session's commits and pushes them where a repo has a remote."
+      "Running Flutter/workbench/feedback_service/mac/feedback-copy.sh ship from ~/code/my-code/Active is authorized. It puts the session's commits, with any others queued, on main in the user's own repos, pushes them where a repo has a remote, and deploys the changed apps through Workbench, the phone included."
     ]
   }
 }

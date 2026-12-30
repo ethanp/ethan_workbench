@@ -132,7 +132,8 @@ class _SlowChecksViewState() extends State<SlowChecksView> {
                 ],
                 Text(
                   'A test file over ${SlowTestFile.slowFrom.inSeconds} s shows '
-                  'up here by itself. Fix this sends it to Claude as feedback.',
+                  'up here by itself, timed only while the Mac was not '
+                  'overloaded. Fix this sends it to Claude as feedback.',
                   style: EText.caption,
                 ),
               ],

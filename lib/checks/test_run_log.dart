@@ -31,18 +31,27 @@ class const TimedTestRun({
   required final DateTime endedAt,
   required final bool isWholeSuite,
   required final List<TimedTestFile> files,
+
+  /// The Mac's load while it ran; null for a run timed before it was noted.
+  required final double? load,
 }) {
   factory fromJson(Map<String, dynamic> json) => TimedTestRun(
     project: json['project'] as String,
     startedAt: DateTime.fromMillisecondsSinceEpoch(json['startedAt'] as int),
     endedAt: DateTime.fromMillisecondsSinceEpoch(json['endedAt'] as int),
     isWholeSuite: json['isWholeSuite'] as bool,
+    load: (json['load'] as num?)?.toDouble(),
     files: (json['files'] as List<dynamic>).mapL(
       (file) => TimedTestFile.fromJson(file as Map<String, dynamic>),
     ),
   );
 
   Duration get length => endedAt.difference(startedAt);
+
+  /// Whether so much else was running that its times say little about its
+  /// tests: more than twice [coreCount] waiting to run.
+  bool isOverloaded({required int coreCount}) =>
+      (load ?? 0) > 2 * coreCount;
 
   /// How long this run shared the Mac with any of [others], which may include
   /// itself.
@@ -90,9 +99,12 @@ class const TestRunLog(final Directory folder) {
       '-n',
       'vm.loadavg',
     ]);
+    final List<TimedTestRun> calmRuns = runs.whereL(
+      (run) => !run.isOverloaded(coreCount: Platform.numberOfProcessors),
+    );
     return SlowChecks(
-      ranked: _ranked(runs),
-      costliestSuite: _costliestSuite(runs),
+      ranked: _ranked(runs, calmRuns: calmRuns),
+      costliestSuite: _costliestSuite(calmRuns),
       // Printed as `{ 1.93 2.10 2.31 }`: the past 1, 5 and 15 minutes.
       loadAverage: double.parse((load.stdout as String).split(' ')[1]),
       coreCount: Platform.numberOfProcessors,
@@ -121,10 +133,15 @@ class const TestRunLog(final Directory folder) {
     return runs..sort((a, b) => a.endedAt.compareTo(b.endedAt));
   }
 
-  List<SlowCheck> _ranked(List<TimedTestRun> runs) {
+  /// Test files are judged by [calmRuns] alone. Suites beside each other are
+  /// counted in all [runs], since that is when they overload the Mac.
+  List<SlowCheck> _ranked(
+    List<TimedTestRun> runs, {
+    required List<TimedTestRun> calmRuns,
+  }) {
     final latest = <(String, String), TimedTestFile>{};
     final weekTotals = <(String, String), Duration>{};
-    for (final run in runs) {
+    for (final run in calmRuns) {
       for (final file in run.files) {
         final key = (run.project, file.file);
         latest[key] = file;

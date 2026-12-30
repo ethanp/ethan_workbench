@@ -35,6 +35,11 @@ user_code:
     - lib/code
   Backups:
     - lib/backups
+  Factory:
+    - factory
+    - lib/factory
+    - lib/server/factory_http_routes.dart
+    - scripts/factory
   Feedback:
     - lib/feedback
     - feedback_service

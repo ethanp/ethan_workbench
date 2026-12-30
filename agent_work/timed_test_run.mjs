@@ -6,6 +6,7 @@
 //
 // Each run becomes one file in ~/.claude/test-times/, kept for 7 days:
 //   {"project": "books", "startedAt": ms, "endedAt": ms, "isWholeSuite": true,
+//    "load": 3.2,
 //    "files": [{"file": "test/shelf_test.dart", "ms": 900,
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
 // While it runs, ~/.claude/test-times/running/<pid> exists.
@@ -13,8 +14,10 @@
 // lib/checks/test_run_log.dart reads them.
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { homedir, loadavg, tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
+import { reasonToHold } from '../factory/factory_hold.mjs';
+import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
 
 const keptFor = 7 * 24 * 60 * 60 * 1000;
 const listedSlowest = 3;
@@ -59,18 +62,28 @@ async function forgetOldRuns() {
 }
 
 const testArguments = process.argv.slice(2);
+const holdReason = await reasonToHold();
+if (holdReason) {
+  console.error(holdReason);
+  process.exit(75);
+}
+// Referred to again at the end, so that node does not collect it, and free the slot, mid-run.
+const testRunSlot = await takeTestRunSlot();
 const reportPath = join(tmpdir(), `test-report-${process.pid}.jsonl`);
 const runningMarker = join(folder, 'running', String(process.pid));
 await mkdir(join(folder, 'running'), { recursive: true });
 await writeFile(runningMarker, '');
 
 const startedAt = Date.now();
+const loadAtStart = loadavg()[0];
 const exitCode = await new Promise((done) => {
   spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
     stdio: 'inherit',
   }).on('close', (code) => done(code ?? 1));
 });
 const endedAt = Date.now();
+// The busier of the two, as the one-minute load lags behind what starts.
+const load = Math.max(loadAtStart, loadavg()[0]);
 await rm(runningMarker, { force: true });
 
 const files = filesIn(await readFile(reportPath, 'utf8').catch(() => ''));
@@ -81,6 +94,7 @@ if (files.length > 0) {
     project: basename(process.cwd()),
     startedAt,
     endedAt,
+    load,
     isWholeSuite: !namesFiles && !testArguments.some((argument) => narrowing.test(argument)),
     files,
   }));
@@ -91,4 +105,5 @@ if (files.length > 0) {
 }
 console.log(`${files.length} test files in ${Math.round((endedAt - startedAt) / 1000)}s`);
 console.log(exitCode === 0 ? 'All tests passed!' : 'Some tests failed.');
+await testRunSlot.close();
 process.exitCode = exitCode;

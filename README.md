@@ -21,6 +21,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | companion | Mac UI. Client of the daemon when the daemon is already listening |
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |
+| factory | Everything that works for you on this Mac: sessions, deploys, local runs, their builds and simulators, and the services that start them |
 | held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |
@@ -53,7 +54,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | domain | What a part of the code is for, in the app's own words (`Plan retirement`, `Read Apple Health`). `line_age.yaml` names each one, across languages, and Line age colors the chart by it |
 | backup | A sync app's newest nightly database dump copied to this Mac (`~/Backups/postgres/<app>/`). **Overdue** when the newest is more than 40 hours old or there is none |
 | round | One nightly run on the home server that backs up every sync app. The Mac copies its dumps hourly |
-| slow checks | What makes agents' checks slow, ranked by what it cost in the past 7 days: a test file whose latest timed run took over 15 s, and whole test suites that ran side by side. **Slow checks** on the Agents tab lists them, and **Fix this** sends one to Claude as feedback. Only runs through `agent_work/timed_test_run.mjs` are timed |
+| slow checks | What makes agents' checks slow, ranked by what it cost in the past 7 days: a test file whose latest timed run took over 15 s, and whole test suites that ran side by side. **Slow checks** on the Agents tab lists them, and **Fix this** sends one to Claude as feedback. Only runs through `agent_work/timed_test_run.mjs` are timed, and one made while the Mac was overloaded counts for no file |
 | restore check | The home server's Sunday test: it restores each app's newest dump and compares it with the live database |
 | backup problem | Something wrong with the backups now: a stopped or failed round, an app left out of the last one, a dump that cannot be read, a failed or overdue restore check, or the Mac not reaching the home server for a day. The Backups tab leads with these and its badge counts them. One cause that affects every app counts once |
 | feedback | A message, a screenshot or both, sent from inside a synced app and kept on the home server (the service in `feedback_service/`). The Feedback tab reads it straight from there, so it works with the Mac asleep |

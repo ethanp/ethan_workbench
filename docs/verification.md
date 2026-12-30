@@ -39,6 +39,8 @@ earlier_deploys_test and changes_since_install_test cover whose changes a deploy
 
 deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaway Applications folder. It covers edits during a build, Install again, a failed copy and an interrupted swap. Separately, the source hash from `deploy.rb` matched Workbench's own for all 18 app and platform pairs in the workspace.
 
+Unused build output, December 30, 2026: `node --test factory/build_sweep.test.mjs` passes. The launchd job's first run removed 13.6 GB, left Workbench alone while it was in use, and free disk rose from 58 GB to 71 GB. The 4:00 schedule itself was not yet observed.
+
 ## Source map
 
 | Topic | Source | Behavioral check |

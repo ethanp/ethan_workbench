@@ -22,6 +22,10 @@ void main() {
 
   Future<void> pumpFleetScreen(WidgetTester tester) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    // One pixel per point. The test view's default of three makes each golden
+    // nine times the pixels to encode, which was most of this file's run.
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
     await tester.binding.setSurfaceSize(const Size(1300, 900));
     await tester.pumpWidget(
       MaterialApp(

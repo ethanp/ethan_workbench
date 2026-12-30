@@ -11,9 +11,11 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { limits, reasonToHold } from '../factory/factory_hold.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
+import { queuedSessionIds } from './mac/feedback_copies/release_train.mjs';
 import { UnreportedStarts } from './unreported_starts.mjs';
 
 const run = promisify(execFile);
@@ -139,7 +141,7 @@ async function removeSupersededSessions(all, { claudeSessionWith, removeSession 
  * `{ id, sessionId, state }`, or undefined. `resumeSession(session, prompt)`
  * continues a stopped one under the same id, and rejects if it cannot.
  */
-export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, removeSession, now = Date.now() }) {
+export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, removeSession, reasonNotToStart = async () => null, now = Date.now() }) {
   const feedbackWith = async (status) => (await (await request('GET', `/feedback?status=${status}`)).json()).feedback;
   const all = await feedbackWith('all');
   await removeSupersededSessions(all, { claudeSessionWith, removeSession });
@@ -190,6 +192,11 @@ export async function startNextSession({ request, startSession, chooseSession, s
     // A session of its own is always right, only dearer.
     console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
   }
+  const holdReason = await reasonNotToStart();
+  if (holdReason) {
+    console.log(`${new Date().toISOString()} ${next.id} waits: ${holdReason}`);
+    return null;
+  }
   const started = await startSession(next);
   await request('POST', `/feedback/${next.id}/start`, started);
   return { id: next.id, claudeSession: started?.claudeSession };
@@ -207,6 +214,16 @@ async function claudeSessions() {
 }
 
 const claudeSessionWith = async (claudeSession) => (await claudeSessions()).find(({ id }) => id === claudeSession);
+
+/** Why a session of its own cannot start now, or null. */
+async function reasonNotToStartSession() {
+  // One waiting for the release train costs the Mac nothing, so it does not count.
+  const queued = process.env.FEEDBACK_COPY_COMMAND ? await queuedSessionIds(requireEnv('FEEDBACK_SESSION_DIR')) : [];
+  const working = (await claudeSessions())
+    .filter(({ name, state, sessionId }) => name?.startsWith('Feedback ') && state === 'working' && !queued.includes(sessionId));
+  if (working.length >= limits.workingFeedbackSessions) return `${working.length} feedback sessions are already working.`;
+  return reasonToHold();
+}
 
 const stopSession = (claudeSession) =>
   run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
@@ -396,6 +413,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       stopSession,
       resumeSession,
       removeSession,
+      reasonNotToStart: reasonNotToStartSession,
     }))) {
       const { id, claudeSession, reason, isAsked } = found;
       const did = isAsked ? `asked which session takes ${id}`
@@ -403,7 +421,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(`${new Date().toISOString()} ${did}`);
       if (claudeSession) await unreportedStarts.forget([id]);
     }
-    if (process.env.FEEDBACK_COPY_COMMAND) await pruneCopies(request);
+    if (process.env.FEEDBACK_COPY_COMMAND) {
+      await pruneCopies(request);
+      const isIdle = !(await claudeSessions()).some(({ name, state }) => name?.startsWith('Feedback ') && state === 'working');
+      if (isIdle) await runCopyCommand('deploy-deferred');
+    }
   } catch (error) {
     console.error(`${new Date().toISOString()} ${error.stderr?.trim() || error.stdout?.trim() || error.message}`);
     process.exitCode = 1;

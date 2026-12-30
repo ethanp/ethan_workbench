@@ -26,6 +26,27 @@ void main() {
       expect(plist, contains('<key>KeepAlive</key>\n  <true/>'));
     });
 
+    // Without staging, two iPhone deploys never overlap.
+    test('has the daemon build two apps at once, installing from copies', () {
+      final plist = DaemonLaunchAgent(
+        workbenchPackage: workbenchPackage,
+        homeDirectory: '/home',
+      ).plistContents;
+
+      expect(
+        plist,
+        contains(
+          '<key>WORKBENCH_STAGED_DEPLOYS</key>\n    <string>1</string>',
+        ),
+      );
+      expect(
+        plist,
+        contains(
+          '<key>WORKBENCH_DEPLOY_WORKERS</key>\n    <string>2</string>',
+        ),
+      );
+    });
+
     // launchd finds no Homebrew on its own PATH.
     test('starts Flutter by its full path', () {
       final plist = DaemonLaunchAgent(

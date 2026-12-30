@@ -41,3 +41,9 @@ class const DeployJobNotFound(final String jobId) implements Exception {
   @override
   String toString() => 'Job not found: $jobId';
 }
+
+/// The factory is paused or short of disk, so no deploy starts.
+class const NewWorkHeld(final String reason) implements Exception {
+  @override
+  String toString() => reason;
+}

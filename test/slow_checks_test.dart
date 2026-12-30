@@ -18,6 +18,7 @@ void main() {
     required Duration length,
     required Map<String, Duration> files,
     bool isWholeSuite = true,
+    double? load,
   }) {
     final DateTime endedAt = startedAt.add(length);
     File(
@@ -28,6 +29,7 @@ void main() {
         'startedAt': startedAt.millisecondsSinceEpoch,
         'endedAt': endedAt.millisecondsSinceEpoch,
         'isWholeSuite': isWholeSuite,
+        'load': ?load,
         'files': [
           for (final MapEntry(key: file, value: length) in files.entries)
             {
@@ -78,6 +80,38 @@ void main() {
     expect(listed.file, 'test/shelf_test.dart');
     expect(listed.latestRun, const Duration(seconds: 30));
     expect(listed.weekTotal, const Duration(seconds: 50));
+    expect(checks.costliestSuite!.length, const Duration(minutes: 1));
+  });
+
+  test('an overloaded run says nothing about how slow a file is', () async {
+    final DateTime start = now.subtract(const Duration(hours: 3));
+    record(
+      'books',
+      startedAt: start,
+      length: const Duration(minutes: 1),
+      load: 2,
+      files: {
+        'test/shelf_test.dart': const Duration(seconds: 20),
+        'test/quick_test.dart': const Duration(seconds: 2),
+      },
+    );
+    record(
+      'books',
+      startedAt: start.add(const Duration(hours: 1)),
+      length: const Duration(minutes: 9),
+      load: 10.0 * Platform.numberOfProcessors,
+      files: {
+        'test/shelf_test.dart': const Duration(minutes: 4),
+        'test/quick_test.dart': const Duration(minutes: 3),
+      },
+    );
+
+    final SlowChecks checks = await slowChecks();
+
+    final listed = checks.ranked.single as SlowTestFile;
+    expect(listed.file, 'test/shelf_test.dart');
+    expect(listed.latestRun, const Duration(seconds: 20));
+    expect(listed.weekTotal, const Duration(seconds: 20));
     expect(checks.costliestSuite!.length, const Duration(minutes: 1));
   });
 

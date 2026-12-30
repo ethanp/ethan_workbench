@@ -47,6 +47,7 @@ class DeployPipeline {
     this._deployScriptExists,
     ChangesSinceInstall? changesSinceInstall,
     this._deployHolds,
+    this._reasonNotToStart,
     this._holdRecheckInterval = const Duration(seconds: 10),
     this.onBecameIdle,
   }) : _projectDirectory = WorkbenchProjectDirectory(
@@ -101,6 +102,9 @@ class DeployPipeline {
 
   /// Null lets every deploy begin whatever other sessions are doing.
   final DeployHolds? _deployHolds;
+
+  /// Why no deploy may start now, when something holds them all.
+  final Future<String?> Function()? _reasonNotToStart;
   final Duration _holdRecheckInterval;
   Timer? _holdRecheck;
   Future<void> _lastAdvance = Future.value();
@@ -278,6 +282,8 @@ class DeployPipeline {
     if (!scriptExists) {
       throw DeployScriptMissing(deployRbPath);
     }
+    final String? holdReason = await _reasonNotToStart?.call();
+    if (holdReason != null) throw NewWorkHeld(holdReason);
 
     if (requestingSessionId != null) {
       await _deployHolds?.noteRequest(requestingSessionId, project);

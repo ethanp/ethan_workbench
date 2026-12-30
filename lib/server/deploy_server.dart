@@ -24,6 +24,7 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
+import '../factory/factory_command.dart';
 import '../projects/checkout_source_repos.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
@@ -50,6 +51,7 @@ class DeployServer({
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
       changesSinceInstall: ChangesSinceInstall(agentsAtWork: _agentsAtWork),
       deployHolds: DeployHolds(agentsAtWork: _agentsAtWork),
+      reasonNotToStart: _factoryCommand.reasonNotToStart,
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () =>
@@ -84,12 +86,16 @@ class DeployServer({
         readOpenAgents: _agentRoutes.readOpenAgents,
       ),
       agentRoutes: _agentRoutes,
+      factoryCommand: _factoryCommand,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
 
   final ServerConfig _config = config ?? ServerConfig();
   final BuildLocks _buildLocks = BuildLocks();
+  late final _factoryCommand = FactoryCommand(
+    path.dirname(_config.deployRbPath),
+  );
   late final _backupReportReader = BackupReportReader(
     flutterRoots: _config.flutterRoots,
     macBackupsFolder: MacBackupsFolder.ofThisMac,
@@ -132,6 +138,10 @@ class DeployServer({
     },
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
+    fetchFactoryReport: _factoryCommand.report,
+    pauseFactory: _factoryCommand.pause,
+    resumeFactory: _factoryCommand.resume,
+    stopFactory: _factoryCommand.stop,
     fetchOpenAgents: _agentRoutes.readOpenAgents,
     fetchPlans: _agentRoutes.readPlans,
     fetchSlowChecks: TestRunLog.onThisMac().readSlowChecks,

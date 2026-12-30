@@ -132,6 +132,8 @@ class DeployHttpRoutes({
       return jsonError(error.toString(), status: 404);
     } on UnsupportedDeployPlatform catch (error) {
       return jsonError(error.toString(), status: 400);
+    } on NewWorkHeld catch (error) {
+      return jsonError(error.toString(), status: 409);
     } on DeployScriptMissing catch (error) {
       return jsonError(error.toString(), status: 500);
     } catch (error) {

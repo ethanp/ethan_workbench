@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../factory/factory_report.dart';
 import '../agents/agent_work.dart';
 import '../feedback/feedback_deploy_evidence.dart';
 import '../plans/implementation_plan.dart';
@@ -515,6 +516,25 @@ class DeployServerClient({
     return BackupReport.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
     );
+  }
+
+  Future<FactoryReport> fetchFactoryReport() async =>
+      FactoryReport.fromJson(await getJson('/factory'));
+
+  Future<void> pauseFactory() => _postToFactory('pause');
+
+  Future<void> resumeFactory() => _postToFactory('resume');
+
+  Future<void> stopFactory({String? ownerId}) =>
+      _postToFactory('stop', ownerId: ownerId);
+
+  Future<void> _postToFactory(String action, {String? ownerId}) async {
+    final response = await _httpClient.post(
+      Uri.parse('$_baseUrl/factory/$action'),
+      headers: _headers,
+      body: jsonEncode({'ownerId': ownerId}),
+    );
+    _throwIfFailed(response, 'Failed to $action the factory');
   }
 
   Future<List<ImplementationPlan>> fetchPlans() async {

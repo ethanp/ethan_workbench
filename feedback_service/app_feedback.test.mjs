@@ -1034,7 +1034,7 @@ test('only what a command shows to have succeeded is proven', async () => {
   progress = await after('flutter test | tail -1', '+3 -1: Some tests failed.');
   assert.equal(progress.tests.passed, false);
 
-  progress = await after('bash x/feedback-copy.sh land abc | tail -3');
+  progress = await after('bash x/feedback-copy.sh ship abc | tail -3');
   assert.equal(progress.landedAt, undefined);
   progress = await after('workbench deploy app --wait 2>&1 | tail -3');
   assert.deepEqual(progress.installs, []);
@@ -1043,7 +1043,7 @@ test('only what a command shows to have succeeded is proven', async () => {
 
   git(copy, 'commit', '-qam', 'fix');
   git(repo, 'merge', '-q', '--ff-only', git(copy, 'rev-parse', 'HEAD').toString().trim());
-  progress = await after('bash x/feedback-copy.sh land abc');
+  progress = await after('bash x/feedback-copy.sh ship abc');
   assert.ok(progress.landedAt);
   // Both in one command, one of them failing it, and a job that did not install.
   await progressHook(id, {

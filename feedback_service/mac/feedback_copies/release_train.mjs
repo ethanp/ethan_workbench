@@ -1,0 +1,433 @@
+// Ships what feedback sessions committed in their copies, everything waiting in
+// one go: stacked on main, checked once as a whole, landed, and deployed once.
+//
+// There is no service. Each session runs `ship` and waits. Whichever holds the
+// train's lock ships all that is queued, and the others find their answer when
+// the lock reaches them. What arrives during a run goes on the next one.
+//
+//   release_train.mjs ship <id> [<app>...]  queues what its copy committed and waits
+//                                            until a train has shipped it or sent it back
+//   release_train.mjs deploy-deferred        deploys what shared changes left for an idle Mac
+//
+// Nothing lands while a check fails. When main itself fails one, the first rider
+// is sent to fix it and the rest wait in the queue until it has.
+import { execFile } from 'node:child_process';
+import { constants, existsSync } from 'node:fs';
+import { appendFile, mkdir, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { reasonToHold } from '../../../factory/factory_hold.mjs';
+import { CannotLand, FeedbackCopies, gitIn, stagingId } from './feedback_copy.mjs';
+import { affectedBy, runCheckIn } from './train_checks.mjs';
+
+const run = promisify(execFile);
+
+const readJson = async (path, otherwise) => JSON.parse(await readFile(path, 'utf8').catch(() => JSON.stringify(otherwise)));
+
+/** Waits for the file's lock, which the kernel drops with the process holding it. */
+async function lockedFile(path) {
+  // Node does not name macOS's O_EXLOCK.
+  return open(path, constants.O_RDWR | constants.O_CREAT | 0x20);
+}
+
+/** How long riders wait for the one sent to fix main before another is sent. */
+const fixMayTakeMs = 60 * 60 * 1000;
+
+const queueFolder = (codeRoot) => join(codeRoot, '.feedback_copies', '.release_train', 'queue');
+
+/** The Claude Code sessions that have nothing to do until a train takes them. */
+export async function queuedSessionIds(codeRoot) {
+  const folder = queueFolder(codeRoot);
+  const files = await readdir(folder).catch(() => []);
+  const entries = await Promise.all(files.map((file) => readJson(join(folder, file), {})));
+  return entries.map(({ sessionId }) => sessionId).filter(Boolean);
+}
+
+/** Builds are left to run alone; other checks go two packages at a time. */
+const packagesAtOnce = 2;
+
+/**
+ * The first check in the list's order that `passes` turns down, or null. A
+ * package's own checks run one after another, and builds after all the rest.
+ */
+async function firstFailing(checks, passes) {
+  const isBuild = ({ kind }) => kind.startsWith('build-');
+  const byPackage = [...Map.groupBy(checks.filter((check) => !isBuild(check)), ({ folder }) => folder).values()];
+  const failed = [];
+  const work = async () => {
+    while (failed.length === 0 && byPackage.length > 0) {
+      for (const check of byPackage.shift()) {
+        if (!await passes(check)) {
+          failed.push(check);
+          break;
+        }
+      }
+    }
+  };
+  // All are waited for, so that none still runs while the staging copy is reset.
+  const ended = await Promise.allSettled(Array.from({ length: packagesAtOnce }, work));
+  const broken = ended.find(({ status }) => status === 'rejected');
+  if (broken) throw broken.reason;
+  if (failed.length > 0) return failed.sort((left, right) => checks.indexOf(left) - checks.indexOf(right))[0];
+  for (const check of checks.filter(isBuild)) {
+    if (!await passes(check)) return check;
+  }
+  return null;
+}
+
+/** By their path under the code root. */
+const changedFiles = (stacked) =>
+  stacked.flatMap(({ ranges }) => ranges.flatMap(({ repo, files }) => files.map((file) => join(repo, file))));
+
+export class ReleaseTrain {
+  /**
+   * `runCheck(check, folder)` resolves to whether the check passes on the code in
+   * `folder`. `deploy(app, platform)` puts one app in Workbench's deploy queue.
+   */
+  constructor(copies, { runCheck, deploy, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
+    Object.assign(this, { copies, runCheck, deploy, holdReason, log, retryMs });
+    this.folder = join(copies.root, '.release_train');
+  }
+
+  #queueFile = (name) => join(this.folder, 'queue', `${name}.json`);
+  #resultFile = (name) => join(this.folder, 'results', `${name}.json`);
+
+  /**
+   * Queues what the copy of `id` has committed and resolves, once a train has
+   * taken it, to `{ isShipped, message }`. `apps` are the project ids to deploy
+   * at once even if only a shared package changed under them.
+   */
+  async ship(id, apps = []) {
+    const name = await this.copies.copyNameOf(id);
+    await this.#join(name, apps);
+    while (existsSync(this.#queueFile(name))) {
+      const lock = await lockedFile(join(this.folder, 'lock'));
+      try {
+        if (existsSync(this.#queueFile(name)) && !await this.#isWaitingForFix()) await this.#runOnce();
+      } finally {
+        await lock.close();
+      }
+      if (existsSync(this.#queueFile(name))) await new Promise((done) => setTimeout(done, this.retryMs));
+    }
+    return readJson(this.#resultFile(name));
+  }
+
+  #brokenFile = () => join(this.folder, 'broken_main.json');
+
+  /** Whether main still fails a check and the one sent to fix it has not come back. */
+  async #isWaitingForFix() {
+    const broken = await readJson(this.#brokenFile(), null);
+    return broken !== null && !existsSync(this.#queueFile(broken.fixer))
+      && Date.now() - broken.at < fixMayTakeMs && broken.mains === await this.#mains();
+  }
+
+  async #mains() {
+    const heads = await Promise.all((await this.copies.repos()).map((path) => gitIn(join(this.copies.codeRoot, path))('rev-parse', 'HEAD')));
+    return heads.join(' ');
+  }
+
+  async #join(name, apps) {
+    const folder = join(this.copies.root, name);
+    const heads = {};
+    for (const path of await this.copies.repos()) {
+      if (!existsSync(join(folder, path, '.git'))) continue;
+      const git = gitIn(join(folder, path));
+      if (await git('status', '--porcelain')) throw new CannotLand(`Commit these in the copy first: ${join(folder, path)}`);
+      const main = await gitIn(join(this.copies.codeRoot, path))('rev-parse', 'HEAD');
+      const head = await git('rev-parse', 'HEAD');
+      const base = await git('merge-base', head, main);
+      if (base !== head) heads[path] = { base, head };
+    }
+    await mkdir(dirname(this.#queueFile(name)), { recursive: true });
+    await rm(this.#resultFile(name), { force: true });
+    await writeFile(this.#queueFile(name), JSON.stringify({
+      name, apps, heads, sessionId: process.env.CLAUDE_CODE_SESSION_ID, queuedAt: new Date().toISOString(),
+    }));
+  }
+
+  async #queued() {
+    const folder = dirname(this.#queueFile('any'));
+    const entries = await Promise.all((await readdir(folder)).map((file) => readJson(join(folder, file))));
+    // A fix for main goes under the others, so that they are checked on top of it.
+    const fixer = (await readJson(this.#brokenFile(), null))?.fixer;
+    const place = ({ name, queuedAt }) => `${name === fixer ? 0 : 1} ${queuedAt}`;
+    return entries.sort((left, right) => place(left).localeCompare(place(right)));
+  }
+
+  async #answer({ name }, isShipped, message) {
+    await mkdir(dirname(this.#resultFile(name)), { recursive: true });
+    await writeFile(this.#resultFile(name), JSON.stringify({ isShipped, message }));
+    await rm(this.#queueFile(name), { force: true });
+    this.log(`${name}: ${message}`);
+  }
+
+  /** Runs `step` and notes what it took in timings.jsonl, to see what is worth speeding up. */
+  async #timed(step, action) {
+    const startedAt = Date.now();
+    let outcome;
+    try {
+      outcome = await action();
+      return outcome;
+    } finally {
+      const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
+      const entry = { at: new Date(startedAt).toISOString(), step, seconds, ...(typeof outcome === 'boolean' && { passed: outcome }) };
+      await appendFile(join(this.folder, 'timings.jsonl'), `${JSON.stringify(entry)}\n`);
+      this.log(`${step}: ${seconds}s`);
+    }
+  }
+
+  #passes(check, folder) {
+    return this.#timed(check.label, () => this.runCheck(check, folder));
+  }
+
+  /** Takes what is queued now to main, dropping what cannot go. */
+  async #runOnce() {
+    for (let reason; (reason = await this.holdReason());) {
+      this.log(`Waiting: ${reason}`);
+      await new Promise((done) => setTimeout(done, 30_000));
+    }
+    const riders = await this.#queued();
+    this.log(`Shipping ${riders.map(({ name }) => name).join(', ')}`);
+    await this.#timed(`train of ${riders.length}`, () => this.#carry(riders));
+  }
+
+  async #carry(queued) {
+    let riders = queued;
+    for (;;) {
+      const train = await this.#timed('stack', () => this.#stack(riders));
+      riders = train.stacked.map(({ rider }) => rider);
+      if (riders.length === 0) return;
+      const failure = await this.#failureOf(train);
+      if (failure?.isOnMain) return this.#sendToFixMain(riders[0], failure.check);
+      if (failure) {
+        await this.#answer(failure.rider, false, `Not shipped: ${failure.check.label} fails with your commits and passes without them. ` +
+          'Run it in your copy after `git rebase` onto main, fix, commit and ship again.');
+        riders = riders.filter((rider) => rider !== failure.rider);
+        continue;
+      }
+      if (await this.#timed('land and queue deploys', () => this.#land(train))) return;
+      this.log('main moved while the checks ran. Stacking and checking again.');
+    }
+  }
+
+  /** The staging copy at each repo's main, keeping its build output warm. */
+  async #freshStaging() {
+    const folder = this.copies.folderOf(stagingId);
+    const paths = await this.copies.repos();
+    if (!paths.every((path) => existsSync(join(folder, path, '.git')))) return this.copies.make(stagingId);
+    for (const path of paths) {
+      const git = gitIn(join(folder, path));
+      // Left under way if main changed the same lines while the last checks ran.
+      await git('rebase', '--abort').catch(() => {});
+      await git('reset', '--quiet', '--hard');
+      await git('clean', '-fdq');
+      await git('checkout', '--quiet', '--detach', await gitIn(join(this.copies.codeRoot, path))('rev-parse', 'HEAD'));
+    }
+    for (const stale of ['.landed_commits.json', '.landed_inputs.json']) await rm(join(folder, stale), { force: true });
+    return folder;
+  }
+
+  /**
+   * Each rider's commits on top of main and of those queued before it. One that
+   * conflicts is answered and left off.
+   */
+  async #stack(riders) {
+    const folder = await this.#freshStaging();
+    const stacked = [];
+    for (const rider of riders) {
+      // One rider's broken copy must not stop every train after it.
+      const ranges = await this.#pick(folder, rider)
+        .catch((error) => this.#answer(rider, false, `Not shipped: ${error.message}`));
+      if (ranges) stacked.push({ rider, ranges });
+    }
+    return { folder, stacked };
+  }
+
+  async #pick(folder, rider) {
+    const ranges = [];
+    for (const [repo, { base, head }] of Object.entries(rider.heads)) {
+      const git = gitIn(join(folder, repo));
+      const before = await git('rev-parse', 'HEAD');
+      const files = (await git('diff', '--name-only', '-z', base, head)).split('\0').filter(Boolean);
+      const inTheWay = await this.#pendingAmong(repo, files);
+      let problem = inTheWay.length > 0 && `${repo} has unfinished edits by someone else in files you changed: ${inTheWay.join(', ')}. ` +
+        'Commit the pending work there, after checking it for secrets, and ship again.';
+      if (!problem) {
+        await git('cherry-pick', '--empty=drop', `${base}..${head}`).catch(async () => {
+          await git('cherry-pick', '--abort');
+          problem = `It conflicts in ${repo}. In your copy, \`git rebase\` onto that repo's main, resolve, run your checks and ship again.`;
+        });
+      }
+      if (problem) {
+        for (const done of ranges) await gitIn(join(folder, done.repo))('reset', '--quiet', '--hard', done.base);
+        await git('reset', '--quiet', '--hard', before);
+        await this.#answer(rider, false, `Not shipped: ${problem}`);
+        return null;
+      }
+      ranges.push({ repo, base: before, head: await git('rev-parse', 'HEAD'), files });
+    }
+    return ranges;
+  }
+
+  async #pendingAmong(repo, files) {
+    const pending = (await gitIn(join(this.copies.codeRoot, repo))('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'))
+      .split('\0').filter(Boolean).map((line) => line.slice(3));
+    return pending.filter((file) => files.includes(file));
+  }
+
+  async #sendToFixMain(fixer, check) {
+    await writeFile(this.#brokenFile(), JSON.stringify({ label: check.label, fixer: fixer.name, mains: await this.#mains(), at: Date.now() }));
+    await this.#answer(fixer, false, `Not shipped: ${check.label} fails on main itself, so nothing can ship until it passes. ` +
+      'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.');
+  }
+
+  /**
+   * The first check the stack fails, with the rider that breaks it or with
+   * `isOnMain` when no rider does and main fails it alone. Null when all pass.
+   */
+  async #failureOf(train) {
+    const riders = train.stacked.map(({ rider }) => rider);
+    let { checks } = await affectedBy(train.folder, changedFiles(train.stacked));
+    for (let check; (check = await firstFailing(checks, (next) => this.#passes(next, train.folder)));) {
+      const { rider, isPassing } = await this.#addOneByOne(check, riders);
+      if (rider) return { check, rider };
+      if (!isPassing) return { check, isOnMain: true };
+      // It passed this time with every rider on. Picked anew, under new commit ids.
+      train.stacked = (await this.#stack(riders)).stacked;
+      checks = checks.filter((other) => other !== check);
+    }
+    return null;
+  }
+
+  /** Stacks the riders on main one at a time, up to the one that turns `check` from passing to failing. */
+  async #addOneByOne(check, riders) {
+    const folder = await this.#freshStaging();
+    let isPassing = await this.#passes(check, folder);
+    for (const rider of riders) {
+      await this.#pick(folder, rider);
+      const passesWithIt = await this.#passes(check, folder);
+      if (isPassing && !passesWithIt) return { rider };
+      isPassing = passesWithIt;
+    }
+    return { isPassing };
+  }
+
+  /** False when main moved, so that the riders must be stacked and checked again. */
+  async #land({ folder, stacked }) {
+    // What a check wrote is not part of what ships.
+    for (const path of await this.copies.repos()) {
+      const git = gitIn(join(folder, path));
+      await git('checkout', '--quiet', '--', '.');
+      await git('clean', '-fdq');
+    }
+    let warning = '';
+    try {
+      await this.copies.land(stagingId, { keepsBuildOutput: true });
+    } catch (error) {
+      if (!(error instanceof CannotLand)) throw error;
+      if (/main (had moved on|has changed the same lines)/.test(error.message)) return false;
+      if (!error.message.includes('was not pushed')) {
+        for (const { rider } of stacked) await this.#answer(rider, false, `Not shipped: ${error.message}`);
+        return true;
+      }
+      warning = ` ${error.message}`;
+    }
+    await rm(this.#brokenFile(), { force: true });
+    const inputs = await readJson(join(folder, '.landed_inputs.json'), null);
+    const apps = await this.#deployFor(folder, changedFiles(stacked), stacked.flatMap(({ rider }) => rider.apps));
+    for (const { rider, ranges } of stacked) {
+      const unmoved = await this.#recordOn(rider, ranges, inputs)
+        .then(() => '', (error) => ` Your copy could not be moved up to main: ${error.message}`);
+      await this.#answer(rider, true, `On main: ${ranges.map(({ repo }) => repo).join(', ') || 'nothing new'}. ${apps}${warning}${unmoved}`);
+    }
+    return true;
+  }
+
+  /** What Feedback reads about the landing, and the rider's copy moved up to main. */
+  async #recordOn(rider, ranges, inputs) {
+    const folder = join(this.copies.root, rider.name);
+    for (const { repo, base, head } of ranges) {
+      await this.copies.recordLanded(folder, { repo, base, head, at: new Date().toISOString() });
+      const main = await gitIn(join(this.copies.codeRoot, repo))('rev-parse', 'HEAD');
+      // Only what was queued is replaced; anything committed since stays on top.
+      await gitIn(join(folder, repo))('rebase', '--quiet', '--autostash', '--onto', main, rider.heads[repo].head);
+    }
+    const own = changedFiles([{ ranges }]);
+    const inputsFile = join(folder, '.landed_inputs.json');
+    await rm(inputsFile, { force: true });
+    if (inputs) await writeFile(inputsFile, JSON.stringify(Object.fromEntries(Object.entries(inputs).filter(([file]) => own.includes(file)))));
+    await this.copies.deleteBuildOutput(folder);
+  }
+
+  /**
+   * Deploys the apps whose own code changed and those asked for; the rest that a
+   * shared package reaches wait for the Mac to be idle. Resolves to what to say.
+   */
+  async #deployFor(folder, changed, asked) {
+    const { apps } = await affectedBy(folder, changed);
+    const now = apps.filter((app) => app.hasOwnChange || asked.includes(app.id));
+    const later = apps.filter((app) => !now.includes(app));
+    const deferredFile = join(this.folder, 'deferred.json');
+    const deferred = new Map([...await readJson(deferredFile, []), ...later].map((app) => [app.id, app]));
+    for (const { id } of now) deferred.delete(id);
+    await writeFile(deferredFile, JSON.stringify([...deferred.values()]));
+    const said = await this.#deployEach(now);
+    if (later.length > 0) said.push(`Deploys once the Mac is idle: ${later.map(({ id }) => id).join(', ')}.`);
+    return said.join(' ');
+  }
+
+  async #deployEach(apps) {
+    const queued = [];
+    const failed = [];
+    const yours = [];
+    for (const { id, platforms } of apps) {
+      for (const platform of platforms) {
+        // An install on the phone during a workout stops the Watch recording.
+        if (id === 'workouts' && platform === 'ios') yours.push(`${id} ${platform}`);
+        else await this.deploy(id, platform).then(() => queued.push(`${id} ${platform}`), (error) => failed.push(`${id} ${platform} (${error.message})`));
+      }
+    }
+    return [
+      ...(queued.length > 0 ? [`Queued to deploy: ${queued.join(', ')}.`] : []),
+      ...(failed.length > 0 ? [`Could not queue, so deploy these yourself: ${failed.join(', ')}.`] : []),
+      ...(yours.length > 0 ? [`Deploy yourself, waiting for any open workout: ${yours.join(', ')}.`] : []),
+    ];
+  }
+
+  /** The deploys that shared changes left for later, unless a train has riders. */
+  async deployDeferred() {
+    const queue = await readdir(dirname(this.#queueFile('any'))).catch(() => []);
+    const deferredFile = join(this.folder, 'deferred.json');
+    const deferred = await readJson(deferredFile, []);
+    if (queue.length > 0 || deferred.length === 0 || await this.holdReason()) return;
+    await rm(deferredFile, { force: true });
+    for (const said of await this.#deployEach(deferred)) this.log(said);
+  }
+}
+
+/** Puts one app in Workbench's deploy queue, where an earlier waiting one covers it. */
+export const deployThroughWorkbench = (codeRoot) => async (id, platform) => {
+  const workbench = join(codeRoot, 'Flutter/workbench/scripts/workbench');
+  await run(workbench, ['deploy', id, ...(platform === 'macos' ? ['--macos'] : [])], { cwd: codeRoot, timeout: 5 * 60_000 })
+    .catch((error) => {
+      if (!/already queued/i.test(`${error.stdout}${error.stderr}`)) throw new Error((error.stderr || error.message).trim());
+    });
+};
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [verb, id, ...apps] = process.argv.slice(2);
+  const codeRoot = process.env.FEEDBACK_CODE_ROOT;
+  const train = new ReleaseTrain(new FeedbackCopies(codeRoot), { runCheck: runCheckIn(codeRoot), deploy: deployThroughWorkbench(codeRoot) });
+  try {
+    if (verb === 'deploy-deferred') await train.deployDeferred();
+    else if (verb === 'ship' && id) {
+      const { isShipped, message } = await train.ship(id, apps);
+      console.log(message);
+      if (!isShipped) process.exitCode = 1;
+    } else throw new Error('Usage: release_train.mjs ship <id> [<app>...] | deploy-deferred');
+  } catch (error) {
+    console.error(error instanceof CannotLand ? error.message : error);
+    process.exitCode = 1;
+  }
+}

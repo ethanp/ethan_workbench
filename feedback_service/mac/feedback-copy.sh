@@ -4,7 +4,9 @@
 #
 #   feedback-copy.sh make <feedback id>
 #   feedback-copy.sh join <feedback id> <id of the feedback whose copy it shares>
-#   feedback-copy.sh check|land <feedback id>
+#   feedback-copy.sh check <feedback id>
+#   feedback-copy.sh ship <feedback id> [<app project id>...]
+#   feedback-copy.sh deploy-deferred
 #   feedback-copy.sh changes <feedback id> <since> [<earlier commits, as JSON>]
 set -euo pipefail
 
@@ -12,11 +14,9 @@ MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 FEEDBACK_CODE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 export FEEDBACK_CODE_ROOT
 
-copy_command=(/opt/homebrew/bin/node "$MAC_SCRIPTS/feedback_copies/feedback_copy.mjs" "$@")
-# Sessions finish when they finish. One lands at a time, so that what it checked
-# still holds when it moves main; the next one waits here.
-if [[ "${1:-}" == land ]]; then
-  mkdir -p "$FEEDBACK_CODE_ROOT/.feedback_copies"
-  exec /usr/bin/lockf -k "$FEEDBACK_CODE_ROOT/.feedback_copies/.land.lock" "${copy_command[@]}"
+script=feedback_copy.mjs
+if [[ "${1:-}" == ship || "${1:-}" == deploy-deferred ]]; then
+  script=release_train.mjs
 fi
+copy_command=(/opt/homebrew/bin/node "$MAC_SCRIPTS/feedback_copies/$script" "$@")
 exec "${copy_command[@]}"
