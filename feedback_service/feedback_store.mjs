@@ -193,7 +193,7 @@ export class FeedbackStore {
       const answeredAt = new Date().toISOString();
       return {
         ...reviewAnswered(feedback, answer, answeredAt),
-        conversation: withExchange(feedback.conversation, { ...exchangeOf(feedback, answer), answer, at: answeredAt }),
+        conversation: withExchange(feedback.conversation, { ...exchangeOf(feedback, answer), answer, at: answeredAt, isRead: false }),
       };
     });
     return isTaken ? updated : null;
@@ -294,10 +294,13 @@ export class FeedbackStore {
     });
   }
 
-  /** A session has read it, with these follow-ups. */
+  /** A session has read it, with these follow-ups and any answer to a review it had yet to get. */
   read(id, messageIds) {
+    const pickedUpAt = new Date().toISOString();
+    const isPickedUp = ({ id: messageId, kind, isRead }) => isRead !== true
+      && (messageIds.includes(messageId) || (kind !== 'followUp' && isRead === false));
     return this.#update(id, (feedback) => ({
-      conversation: (feedback.conversation ?? []).map((message) => (messageIds.includes(message.id) ? { ...message, isRead: true } : message)),
+      conversation: (feedback.conversation ?? []).map((message) => (isPickedUp(message) ? { ...message, isRead: true, pickedUpAt } : message)),
       // A request to interrupt is for what was unread then, not for a later one.
       ...(openSession(feedback) ? withSession(feedback, { isUnread: undefined, interruptRequestedAt: undefined }) : {}),
     }));

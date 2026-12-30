@@ -32,7 +32,17 @@ class const FeedbackMessage({
 
   /// A follow-up that no session has read yet.
   final bool isUnread = false,
+
+  /// When a session got it: at once for what was said straight to one. Null
+  /// while [isAwaitingPickUp], for Claude's, and when nothing recorded it.
+  final DateTime? pickedUpAt,
+
+  /// Whether no session has it yet: a follow-up, or an answer to a review.
+  final bool isAwaitingPickUp = false,
 }) {
+  /// Whether it had to wait for a session to get it.
+  bool get wasPickedUpLater => pickedUpAt != null && pickedUpAt != at;
+
   factory fromJson(Map<String, dynamic> json) => FeedbackMessage(
     id: json['id'] as String,
     isFromUser: json['from'] == 'user',
@@ -43,5 +53,7 @@ class const FeedbackMessage({
         FeedbackMessagePicture.fromJson(picture as Map<String, dynamic>),
     ],
     isUnread: json['kind'] == 'followUp' && json['isRead'] != true,
+    pickedUpAt: DateTime.tryParse(json['pickedUpAt'] as String? ?? ''),
+    isAwaitingPickUp: json['isAwaitingPickUp'] as bool? ?? false,
   );
 }

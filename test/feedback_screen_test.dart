@@ -6,8 +6,10 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/feedback/diary_lanes.dart';
 import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
@@ -913,11 +915,192 @@ void main() {
 
       await tester.tap(find.text('WORK RECORD'));
       await tester.pumpAndSettle();
-      expect(find.text('Three ways to cut are ready for you.'), findsNothing);
+      expect(find.text('Tokens not counted'), findsNothing);
+      // The diary is not part of the record.
+      expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
       expect(
         find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
         findsOneWidget,
       );
+    });
+  }
+
+  for (final (name, screen) in [
+    ('iphone14promax', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 1700)),
+  ]) {
+    testWidgets('the diary shows when each message was picked up ($name)', (
+      tester,
+    ) async {
+      final DateTime began = ago(const Duration(minutes: 45));
+      DateTime after(int minutes) => began.add(Duration(minutes: minutes));
+      FeedbackProgress session(
+        List<(int, SessionActivity)> spans,
+        List<(int, String)> said, {
+        required int until,
+      }) => FeedbackProgress(
+        step: 'Set the countdown in the Watch digits',
+        updatedAt: after(until),
+        spans: [
+          for (final (minute, activity) in spans)
+            ActivitySpan(activity: activity, startedAt: after(minute)),
+        ],
+        diary: [
+          for (final (minute, text) in said)
+            SessionSentence(at: after(minute), text: text),
+        ],
+      );
+      FeedbackMessage message(
+        String id,
+        int sent,
+        String text, {
+        int? pickedUp,
+      }) => FeedbackMessage(
+        id: id,
+        isFromUser: true,
+        text: text,
+        at: after(sent),
+        pickedUpAt: pickedUp == null ? null : after(pickedUp),
+        isAwaitingPickUp: pickedUp == null,
+        isUnread: pickedUp == null,
+      );
+      final history = ReceivedFeedback(
+        id: 'diary',
+        app: 'workouts',
+        message: 'The rest timer should stay in view while you log a set.',
+        sentAt: after(-1),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: began,
+        designFirstStep: DesignFirstStep.build,
+        reviews: [
+          FeedbackReview(
+            id: 'designs',
+            kind: FeedbackReviewKind.design,
+            askedAt: after(6),
+            answeredAt: after(12),
+            answer: 'Combine designs 3 and 4',
+            prose: 'The timer has to stay in view.',
+            designs: [
+              for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
+                ReviewedDesign(name: design, idea: 'An idea.'),
+            ],
+            pictures: [
+              for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
+                ReviewPicture(label: design, file: design, design: design),
+            ],
+          ),
+        ],
+        conversation: [
+          message('first', 12, 'Combine designs 3 and 4', pickedUp: 13),
+          message(
+            'second',
+            17,
+            "Also show the last set's weight under the timer",
+            pickedUp: 27,
+          ),
+          message(
+            'third',
+            33,
+            'Use the bigger digits from the Watch',
+            pickedUp: 36,
+          ),
+          message('fourth', 42, 'Skip the animation, it is not worth it'),
+        ],
+        progress: session(
+          [
+            (13, SessionActivity.reading),
+            (15, SessionActivity.changing),
+            (27, SessionActivity.running),
+            (30, SessionActivity.waiting),
+            (36, SessionActivity.reading),
+            (38, SessionActivity.changing),
+            (43, SessionActivity.running),
+          ],
+          [
+            (16, 'Building 3 + 4: the timer docks above the set list.'),
+            (20, 'The dock keeps its height while the list scrolls.'),
+            (28, "Adding the last set's weight under the countdown."),
+            (37, 'Using the Watch digit style, at a fixed width.'),
+          ],
+          until: 45,
+        ),
+      );
+
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [history],
+          workRecords: {
+            history.id: [
+              PastSession(
+                startedAt: began,
+                progress: session(
+                  [
+                    (0, SessionActivity.reading),
+                    (2, SessionActivity.changing),
+                    (5, SessionActivity.running),
+                  ],
+                  [(3, 'The timer is rebuilt on every tick.')],
+                  until: 6,
+                ),
+              ),
+            ],
+          },
+        ),
+      );
+      await tester.tap(find.text(history.message).first);
+      await tester.pumpAndSettle();
+      await decodePictures(tester);
+      await tester.ensureVisible(find.byType(DiaryLanes));
+      await tester.pumpAndSettle();
+
+      final lanes = find.byType(DiaryLanes);
+      Finder inDiary(String text) =>
+          find.descendant(of: lanes, matching: find.text(text));
+      expect(inDiary('5 designs'), findsOneWidget);
+      expect(inDiary('1 picked up ${after(13).clockTime()}'), findsOneWidget);
+      expect(inDiary('2 picked up ${after(27).clockTime()}'), findsOneWidget);
+      expect(inDiary('3 picked up ${after(36).clockTime()}'), findsOneWidget);
+      expect(find.textContaining('4 is still waiting'), findsOneWidget);
+      expect(
+        find.textContaining('picked up ${after(27).clockTime()}'),
+        findsNWidgets(2),
+        reason: 'the conversation says it too',
+      );
+      // Waits on the review and on the dialog are told as one.
+      expect(find.text('Waiting for you 12m'), findsOneWidget);
+      // What Claude said on the way is folded until asked for.
+      final folded = inDiary(
+        'The dock keeps its height while the list scrolls.',
+      );
+      expect(folded, findsNothing);
+
+      // Nothing on either side of the lanes runs into what stands above it.
+      final List<Rect> entries = [
+        for (final entry in tester.widgetList<DiaryEntry>(
+          find.descendant(of: lanes, matching: find.byType(DiaryEntry)),
+        ))
+          tester.getRect(find.byKey(entry.key!)),
+      ];
+      for (final (index, entry) in entries.indexed) {
+        expect(
+          tester.getRect(lanes).expandToInclude(entry),
+          tester.getRect(lanes),
+        );
+        for (final other in entries.skip(index + 1)) {
+          expect(entry.overlaps(other), isFalse, reason: '$entry over $other');
+        }
+      }
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-diary-$name');
+
+      await tester.ensureVisible(find.text('Show 1 more Claude said'));
+      await tester.tap(find.text('Show 1 more Claude said'));
+      await tester.pumpAndSettle();
+      expect(folded, findsOneWidget);
     });
   }
 

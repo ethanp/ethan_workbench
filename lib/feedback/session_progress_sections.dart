@@ -5,10 +5,10 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inbox_style.dart';
+import 'session_activity_color.dart';
 import 'session_progress.dart';
 
-/// A session's plan, what it proved, and its diary with what it used, one above
-/// the other.
+/// A session's plan, what it proved and what it used, one above the other.
 class const SessionSections({
   super.key,
   required final FeedbackProgress progress,
@@ -35,19 +35,9 @@ class const SessionSections({
           divider,
         ],
         SessionProofSection(progress: progress, isOver: isOver),
-        if (progress.spans.isNotEmpty ||
-            progress.diary.isNotEmpty ||
-            progress.tokens != null) ...[
+        if (isOver || progress.tokens != null) ...[
           divider,
-          SessionDiarySection(
-            progress: progress,
-            isOver: isOver,
-            until: isOver
-                ? progress.updatedAt
-                : isStopped
-                ? progress.stoppedAt ?? progress.updatedAt
-                : DateTime.now(),
-          ),
+          SessionSpendSection(progress: progress, isOver: isOver),
         ],
       ],
     );
@@ -176,69 +166,34 @@ class const SessionProofSection({
   }
 }
 
-/// How the session's time went, the tokens it used, and what it said, newest
-/// first.
-class const SessionDiarySection({
+/// The tokens a session used and, once it is over, how its time went. What it
+/// said is in the diary.
+class const SessionSpendSection({
   super.key,
   required final FeedbackProgress progress,
 
-  /// Where the time ribbon ends: now, or when the session stopped.
-  required final DateTime until,
-
   /// A past session says when its tokens were not counted: they never will be.
   required final bool isOver,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<SessionDiarySection> createState() => _SessionDiarySectionState();
-}
-
-class _SessionDiarySectionState() extends State<SessionDiarySection> {
-  static const _sentencesBeforeExpanding = 3;
-
-  bool _showsEarlier = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final List<SessionSentence> newestFirst = widget.progress.diary.reversed
-        .toList();
-    final int earlierCount = newestFirst.length - _sentencesBeforeExpanding;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text('DIARY', style: InboxText.sectionLabel),
-        if (widget.progress.spans.isNotEmpty) ..._timeRibbon(),
-        if (widget.progress.tokens != null || widget.isOver) ...[
-          ELayout.vSpace.xs,
-          Text(
-            widget.progress.tokens?.caption ?? 'Tokens not counted',
-            style: InboxText.meta,
-          ),
-        ],
-        for (final (index, sentence)
-            in newestFirst.take(_showsEarlier ? newestFirst.length : 3).indexed)
-          _sentenceRow(sentence, isLatest: index == 0),
-        if (earlierCount > 0)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => setState(() => _showsEarlier = !_showsEarlier),
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.only(top: ELayout.spaceSm),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                textStyle: InboxText.meta,
-              ),
-              child: Text(
-                _showsEarlier ? 'Show less' : '$earlierCount earlier',
-              ),
-            ),
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        isOver ? 'TIME AND TOKENS' : 'TOKENS',
+        style: InboxText.sectionLabel,
+      ),
+      if (isOver && progress.spans.isNotEmpty) ..._timeRibbon(),
+      ELayout.vSpace.xs,
+      Text(
+        progress.tokens?.caption ?? 'Tokens not counted',
+        style: InboxText.meta,
+      ),
+    ],
+  );
 
   List<Widget> _timeRibbon() {
-    final List<ActivitySpan> spans = widget.progress.spans;
+    final List<ActivitySpan> spans = progress.spans;
     final List<({SessionActivity activity, Duration length})> stretches = [
       for (final (index, span) in spans.indexed)
         (
@@ -246,7 +201,7 @@ class _SessionDiarySectionState() extends State<SessionDiarySection> {
           length:
               (index + 1 < spans.length
                       ? spans[index + 1].startedAt
-                      : widget.until)
+                      : progress.updatedAt)
                   .difference(span.startedAt),
         ),
     ];
@@ -285,32 +240,12 @@ class _SessionDiarySectionState() extends State<SessionDiarySection> {
       Container(width: 8, height: 8, color: activity.color),
       ELayout.hSpace.xs,
       Text(
-        '${activity.nameAsCapitalizedWords} '
+        '${activity.legendLabel} '
         '${total.inMinutes < 1 ? '${total.inSeconds}s' : '${total.inMinutes}m'}',
         style: InboxText.meta,
       ),
     ],
   );
-
-  Widget _sentenceRow(SessionSentence sentence, {required bool isLatest}) =>
-      Padding(
-        padding: const EdgeInsets.only(top: ELayout.spaceSm),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: ELayout.typeSize(62),
-              child: Text(sentence.at.clockTime(), style: InboxText.meta),
-            ),
-            Expanded(
-              child: SelectableText(
-                sentence.text,
-                style: isLatest ? InboxText.detail : InboxText.meta,
-              ),
-            ),
-          ],
-        ),
-      );
 }
 
 class const _TimeRibbonPainter(
@@ -339,15 +274,6 @@ class const _TimeRibbonPainter(
 
   @override
   bool shouldRepaint(_TimeRibbonPainter oldDelegate) => true;
-}
-
-extension on SessionActivity {
-  Color get color => switch (this) {
-    SessionActivity.reading => EColors.pending,
-    SessionActivity.changing => EColors.accentGlow,
-    SessionActivity.running => EColors.warning,
-    SessionActivity.shipping => EColors.success,
-  };
 }
 
 enum _CheckMark({required final IconData icon, required final Color color}) {

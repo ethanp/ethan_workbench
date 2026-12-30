@@ -252,6 +252,14 @@ Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 da
 - **Whole suites run side by side** is listed once whole-suite runs spent a minute or more in all beside another one.
 - Rows go by week figure. The line on top is the latest whole run of the project whose whole runs took the most time.
 
+## The diary
+
+One diary covers every session of a piece of feedback, on two lanes: yours and Claude's. Time runs down, only roughly to scale: a long wait is kept short enough to scroll, and words never overlap.
+
+- Claude's lane is colored by what it was at. Pink on your lane is time it waited for you: on designs or a build, on a question it had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
+- A message of yours is numbered, and the conversation gives it the same number. Its arrow ends when a session picked it up. A follow-up or an answer to a review is picked up when a session first reads it; what you type or answer in the session itself, at once.
+- **still waiting** with a hollow number is a message no session has yet. **Pick-up time not recorded** is one read before the time was kept.
+- Of what Claude said, it shows the first words after it began, after each pick-up and after each answer, and the latest. **Show more** shows the rest.
 ## How code is colored
 
 Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.

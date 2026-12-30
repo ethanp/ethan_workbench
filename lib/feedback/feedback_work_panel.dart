@@ -1,9 +1,7 @@
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'feedback_reading.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 import 'session_progress.dart';
@@ -15,7 +13,10 @@ import 'session_progress_sections.dart';
 class const FeedbackWorkPanel({
   super.key,
   required final ReceivedFeedback feedback,
-  required final FeedbackService service,
+
+  /// The past sessions as fetched, or still being fetched.
+  required final AsyncSnapshot<List<PastSession>> fetch,
+  required final VoidCallback onRetried,
 }) extends StatefulWidget {
   @override
   State<FeedbackWorkPanel> createState() => _FeedbackWorkPanelState();
@@ -24,32 +25,23 @@ class const FeedbackWorkPanel({
 class _FeedbackWorkPanelState() extends State<FeedbackWorkPanel> {
   bool _isOpen = true;
 
-  /// Fetched once, though the detail rebuilds on every poll.
-  late Future<List<PastSession>> _sessions = _fetchSessions();
-
-  Future<List<PastSession>> _fetchSessions() =>
-      widget.service.fetchWorkRecord(widget.feedback.id)..ignore();
-
   @override
   Widget build(BuildContext context) => InboxPanel(
-    child: FutureBuilder(
-      future: _sessions,
-      builder: (context, fetch) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _heading(fetch.data),
-          if (_isOpen)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                ELayout.spaceMd,
-                0,
-                ELayout.spaceMd,
-                ELayout.spaceMd,
-              ),
-              child: _record(fetch),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _heading(widget.fetch.data),
+        if (_isOpen)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              ELayout.spaceMd,
+              0,
+              ELayout.spaceMd,
+              ELayout.spaceMd,
             ),
-        ],
-      ),
+            child: _record(widget.fetch),
+          ),
+      ],
     ),
   );
 
@@ -132,9 +124,7 @@ class _FeedbackWorkPanelState() extends State<FeedbackWorkPanel> {
     children: [
       Expanded(child: Text('Could not load it.', style: InboxText.meta)),
       TextButton(
-        onPressed: () => setState(() {
-          _sessions = _fetchSessions();
-        }),
+        onPressed: widget.onRetried,
         style: inboxButtonStyle(),
         child: const Text('Try again'),
       ),

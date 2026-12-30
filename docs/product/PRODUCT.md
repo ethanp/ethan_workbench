@@ -62,11 +62,19 @@ You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** wo
 
 - Missing: any other session has to be stopped in Claude.
 
+### You added something while it worked, and want to know it was taken in
+
+You send follow-ups as you think of them. Later you look at what was built and cannot tell whether your words came before or after it.
+
+- The item's **Diary** shows your messages and Claude's work side by side in time, with an arrow from each message to the moment Claude picked it up. One not picked up yet says so. [How to read it](RULES.md#the-diary)
+- The conversation numbers your messages the same way and says when each was picked up.
+- Missing: a message read before this was kept has no time, and feedback is the only work with a diary.
+
 ### A piece of feedback took too long, or cost too much
 
 A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
 
-- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the diary with time spent reading, changing, running and shipping.
+- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the time spent reading, changing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
 - Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
 - Missing: no price in money, and nothing says which plan step used the tokens.
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)

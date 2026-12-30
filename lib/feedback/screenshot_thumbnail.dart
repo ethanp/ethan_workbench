@@ -12,10 +12,15 @@ class const ScreenshotThumbnail({
   super.key,
   required final List<QuestionPictureShown> pictures,
   final int index = 0,
+
+  /// A row of them in the diary: smaller, and without the magnifier.
+  final bool isSmall = false,
 }) extends StatelessWidget {
   static const _corners = BorderRadius.all(Radius.circular(8));
 
-  static Size get _size => Size(ELayout.typeSize(58), ELayout.typeSize(66));
+  Size get _size => isSmall
+      ? Size(ELayout.typeSize(36), ELayout.typeSize(46))
+      : Size(ELayout.typeSize(58), ELayout.typeSize(66));
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -36,11 +41,12 @@ class const ScreenshotThumbnail({
             fit: StackFit.expand,
             children: [
               _picture(),
-              Positioned(
-                right: ELayout.spaceXs,
-                bottom: ELayout.spaceXs,
-                child: _magnifier(),
-              ),
+              if (!isSmall)
+                Positioned(
+                  right: ELayout.spaceXs,
+                  bottom: ELayout.spaceXs,
+                  child: _magnifier(),
+                ),
               // Above the picture, so hover and press show on it.
               Material(
                 type: MaterialType.transparency,

@@ -41,7 +41,7 @@
 //                another item it shared
 //   handedBack   it was given this while at work on something else, and did not take it
 //   stoppedByUser
-import { unreadFollowUps } from './conversation.mjs';
+import { unreadFollowUps, withPickUps } from './conversation.mjs';
 import { servedProgress } from './session_progress.mjs';
 
 export const shipIt = 'Ship it';
@@ -274,6 +274,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const superseded = supersededSessions(feedback);
   return {
     ...sent,
+    conversation: withPickUps(sent.conversation, reviews.map(({ answeredAt }) => answeredAt)),
     status: blockedOn ? 'blocked' : status,
     blockedOn,
     sharedSession: sharedSessionOf(feedback, all),

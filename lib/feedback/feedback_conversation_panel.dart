@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'feedback_message.dart';
 import 'follow_up_composer.dart';
 import 'inbox_style.dart';
+import 'message_number.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
@@ -77,6 +78,7 @@ class _FeedbackConversationPanelState()
             _FeedbackMessageBubble(
               key: ValueKey(message.id),
               message: message,
+              number: widget.feedback.messageNumbers[message.id],
               pictures: _picturesOf(message),
               // One wait for all that is unread, told under the latest.
               wait:
@@ -100,6 +102,9 @@ class _FeedbackConversationPanelState()
 class const _FeedbackMessageBubble({
   super.key,
   required final FeedbackMessage message,
+
+  /// What the diary calls it; null for Claude's.
+  required final int? number,
   required final List<QuestionPictureShown> pictures,
 
   /// What this unread follow-up is waiting for, and how to cut that short.
@@ -154,10 +159,21 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
             text: widget.message.isFromUser ? 'You' : 'Claude',
             style: InboxText.rowTitle,
             children: [
+              if (widget.number case final int number)
+                WidgetSpan(
+                  alignment: PlaceholderAlignment.middle,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: ELayout.spaceSm),
+                    child: MessageNumber(
+                      number: number,
+                      isAwaitingPickUp: widget.message.isAwaitingPickUp,
+                    ),
+                  ),
+                ),
               TextSpan(
                 text:
                     '  ${widget.message.at.relativeTimeAgo()}'
-                    '${widget.message.isUnread && widget.wait == null ? ' · Claude has not read this yet' : ''}',
+                    '${_pickUpCaption()}',
                 style: InboxText.meta,
               ),
             ],
@@ -179,6 +195,17 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
       ],
     ),
   );
+
+  String _pickUpCaption() {
+    if (widget.message.wasPickedUpLater) {
+      return ' · picked up ${widget.message.pickedUpAt!.clockTime()}';
+    }
+    // The wait under the latest unread one says it at more length.
+    if (widget.message.isAwaitingPickUp && widget.wait == null) {
+      return ' · Claude has not read this yet';
+    }
+    return '';
+  }
 
   Widget _words() => LayoutBuilder(
     builder: (context, constraints) {

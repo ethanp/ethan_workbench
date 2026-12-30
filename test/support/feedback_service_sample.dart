@@ -148,6 +148,8 @@ FeedbackService sampleFeedbackService({
                             'text': message.text,
                             'at': message.at.toUtc().toIso8601String(),
                             if (message.isUnread) 'kind': 'followUp',
+                            'pickedUpAt': ?_utcOrNull(message.pickedUpAt),
+                            'isAwaitingPickUp': message.isAwaitingPickUp,
                             'pictures': [
                               for (final picture in message.pictures)
                                 {'label': picture.label, 'file': picture.file},

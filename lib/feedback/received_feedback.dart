@@ -164,6 +164,29 @@ class const ReceivedFeedback({
   /// What was said about it since, oldest first.
   final List<FeedbackMessage> conversation = const [],
 }) {
+  /// The number each message of the user's is known by, in the conversation and
+  /// in the diary, by message id.
+  Map<String, int> get messageNumbers => {
+    for (final (index, message)
+        in conversation.where((message) => message.isFromUser).indexed)
+      message.id: index + 1,
+  };
+
+  /// What [review] handed over to look at: a build review also keeps the design
+  /// it was built from, which is left out.
+  List<ReviewPicture> picturesShownAt(FeedbackReview review) {
+    if (review.kind == FeedbackReviewKind.design) return review.pictures;
+    final Set<String> designFiles = {
+      for (final other in reviews)
+        if (other.kind == FeedbackReviewKind.design)
+          for (final picture in other.pictures) picture.file,
+    };
+    return [
+      for (final picture in review.pictures)
+        if (!designFiles.contains(picture.file)) picture,
+    ];
+  }
+
   /// [platform] without the sender's screen size, which only helps whoever
   /// fixes it.
   String get platformName => platform.replaceFirst(RegExp(r' \d+x\d+$'), '');

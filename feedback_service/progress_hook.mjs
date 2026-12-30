@@ -53,6 +53,7 @@ function activityOf(tool, input) {
     return isSessionFile(input.file_path ?? input.notebook_path) ? undefined : 'changing';
   }
   if (tool === 'mcp__workbench__deploy') return 'shipping';
+  if (tool === 'AskUserQuestion') return 'waiting';
   if (['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch'].includes(tool)) return 'reading';
   if (tool !== 'Bash') return undefined;
   const commands = commandsIn(input.command);
@@ -169,6 +170,11 @@ async function reportSaid() {
   for (const [question, text] of Object.entries(answers ?? event.tool_input.answers ?? {})) {
     if (text) await reportMessage({ from: 'user', question, text });
   }
+  // The dialog is closed: the time it was open was the user's, and no longer.
+  await Promise.all((await itsFeedback()).filter(isWorkingOn).map(({ id }) => report(id, 'progress', {
+    step: 'Reading your answer',
+    activity: 'reading',
+  })));
 }
 
 async function reportProgress() {

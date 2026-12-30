@@ -284,7 +284,14 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 - **Diary**: what it said, each sentence with its time.
 - **Tokens**: counted by `token_usage.mjs` from the session's transcripts and its
   subagents'. Each report carries the total so far.
-- **Time**: how long went on reading, changing, running and shipping.
+- **Time**: how long went on reading, changing, running, shipping, and waiting
+  on a dialog it had open.
+
+The conversation says when each message of the user's was picked up:
+`pickedUpAt`, or `isAwaitingPickUp` while no session has it. A follow-up or an
+answer to a review is picked up when a session first reads it; what was typed or
+answered in the session itself, at once. Messages read before this was kept have
+neither.
 
 All of it stays on the session's record after the session ends.
 `GET /feedback/<id>/work` serves the finished sessions of every round, which

@@ -233,11 +233,6 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
   /// The designs of a design review numbered as they were when asked; the
   /// screenshots of a build review, without the design shown beside them.
   List<QuestionPictureShown> _picturesOf(FeedbackReview review) {
-    final Set<String> designFiles = {
-      for (final other in widget.feedback.reviews)
-        if (other.kind == FeedbackReviewKind.design)
-          for (final picture in other.pictures) picture.file,
-    };
     QuestionPictureShown shown(
       ReviewPicture picture,
       String label, {
@@ -252,9 +247,8 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     );
     if (review.kind == FeedbackReviewKind.build) {
       return [
-        for (final picture in review.pictures)
-          if (!designFiles.contains(picture.file))
-            shown(picture, picture.label),
+        for (final picture in widget.feedback.picturesShownAt(review))
+          shown(picture, picture.label),
       ];
     }
     return [

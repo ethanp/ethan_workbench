@@ -439,8 +439,11 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   assert.deepEqual((await listed()).map(({ status }) => status), ['blocked', 'working']);
   await call('POST', `/feedback/${other}/resolve`, { body: { resolution: 'done' } });
 
+  const pickOf = async () => (await conversationOf(id)).find(({ from, text }) => from === 'user' && text === 'Four');
+  assert.equal((await pickOf()).isAwaitingPickUp, true, 'the session that asked is over');
   assert.equal(await nextSession(), id);
   const toBuild = await tool('get_feedback', { id });
+  assert.ok((await pickOf()).pickedUpAt);
   assert.match(toBuild.text, /picked the design "Four": Idea Four/);
   assert.deepEqual(toBuild.images.map((image) => image.endsWith('Four')), [true]);
 
@@ -1188,9 +1191,29 @@ test('a follow-up reaches the session at work, which cannot resolve before readi
   const resolve = () => call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Moved it' } });
   assert.equal((await resolve()).status, 409);
 
+  assert.equal((await conversationOf(id))[0].isAwaitingPickUp, true);
+
   await call('POST', `/feedback/${id}/read`, { body: { messageIds: [messageId] } });
+  const [{ pickedUpAt, isAwaitingPickUp }] = await conversationOf(id);
+  assert.ok(pickedUpAt);
+  assert.equal(isAwaitingPickUp, undefined);
+  await call('POST', `/feedback/${id}/read`, { body: { messageIds: [messageId] } });
+  assert.equal((await conversationOf(id))[0].pickedUpAt, pickedUpAt, 'the first time it was read');
   assert.equal((await progressHook(id, tool)).stdout, '');
   assert.equal((await resolve()).status, 200);
+});
+
+test('time with a dialog open counts as waiting for the user', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`);
+  const dialog = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+  const spans = async () => (await listed()).find((item) => item.id === id).progress.spans.map(({ activity }) => activity);
+
+  await progressHook(id, { hook_event_name: 'PreToolUse', ...dialog });
+  assert.deepEqual(await spans(), ['waiting']);
+  await progressHook(id, { hook_event_name: 'PostToolUse', ...dialog, tool_response: { answers: { 'Which one?': 'The second' } } });
+  assert.deepEqual(await spans(), ['waiting', 'reading']);
 });
 
 test('a follow-up on resolved feedback reopens it for a new session, and keeps the earlier result', async () => {

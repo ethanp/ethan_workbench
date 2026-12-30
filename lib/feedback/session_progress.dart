@@ -6,6 +6,9 @@ enum SessionActivity() {
   changing,
   running,
   shipping,
+
+  /// A dialog of its is open, for the user to answer.
+  waiting,
 }
 
 /// One step of the plan the session wrote for itself.

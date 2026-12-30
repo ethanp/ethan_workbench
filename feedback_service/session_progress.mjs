@@ -2,7 +2,8 @@
 // said and did and when, the tokens it used, and what is proven about its changes. Built up one
 // report at a time; nothing here guesses how far along the session is.
 
-export const activities = ['reading', 'changing', 'running', 'shipping'];
+/** `waiting` is for the user: a dialog it has open. */
+export const activities = ['reading', 'changing', 'running', 'shipping', 'waiting'];
 
 const maxDiaryEntries = 60;
 const maxSpans = 300;

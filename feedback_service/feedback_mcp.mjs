@@ -189,7 +189,8 @@ runStdioMcpServer({
         if (feedback.designFirst && feedback.status !== 'resolved') content.push(...(await designFirstBlocks(feedback, imageBlock)));
         content.push(...(await conversationBlocks(feedback, imageBlock)));
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);
-        if (messageIds.length > 0 || feedback.isNewToSession) await request('POST', `${path}/read`, { messageIds });
+        const hasUnheardMessage = feedback.conversation?.some(({ isAwaitingPickUp }) => isAwaitingPickUp);
+        if (messageIds.length > 0 || hasUnheardMessage || feedback.isNewToSession) await request('POST', `${path}/read`, { messageIds });
         return { content };
       },
     },

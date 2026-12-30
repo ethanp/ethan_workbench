@@ -10,6 +10,7 @@ Nothing on this page describes finished behavior.
 | --- | --- |
 | A plan is seen only for feedback sessions and project threads | Any other session shows the last thing it did, its tests, commits and installs, and no plan |
 | The diary covers feedback sessions only | What any other session said along the way is in Claude |
+| The diary does not see permission prompts or plan approvals | Time spent on them counts as whatever Claude was doing before |
 | A subagent does not show by itself | Its changes count as those of the session that started it |
 | A closed session is not listed | Changes it left uncommitted belong to no one in the list. A deploy that holds them says **A closed session**, without its title |
 | A wait to commit names no app | It reads as waiting for the other sessions, not for what |
