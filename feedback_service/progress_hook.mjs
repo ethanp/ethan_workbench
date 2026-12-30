@@ -219,14 +219,20 @@ async function reportProgress() {
   const isStop = event.hook_event_name === 'Stop';
   const reply = event.last_assistant_message?.trim();
   const said = isStop ? (reply ? { note: reply.slice(-maxNoteLength) } : {}) : await latestSaid();
-  const step = isStop ? 'Stopped without resolving it' : stepOf(event.tool_name, event.tool_input);
+  // A turn that ends with background work or a wakeup pending is resumed by it,
+  // so the session has not stopped and nothing is needed from the user.
+  const isWaitingOnItsOwnWork = isStop && [...(event.background_tasks ?? []), ...(event.session_crons ?? [])].length > 0;
+  const hasStopped = isStop && !isWaitingOnItsOwnWork;
+  const step = isStop
+    ? (hasStopped ? 'Stopped without resolving it' : 'Waiting on its background work')
+    : stepOf(event.tool_name, event.tool_input);
   const activity = isStop ? undefined : activityOf(event.tool_name, event.tool_input);
   const all = await itsFeedback();
   const reported = await Promise.all(all.filter(isWorkingOn).map(async ({ id }) => (await report(id, 'progress', {
     step: step.slice(0, maxStepLength),
     ...said,
     ...(activity ? { activity } : {}),
-    hasStopped: isStop,
+    hasStopped,
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });
   const followedUp = reported.filter((feedback) => unreadFollowUps(feedback).length > 0).map(({ id }) => id);

@@ -1350,3 +1350,15 @@ test('a shared session speaks only for what it still works on', async () => {
   assert.deepEqual(await said(first), ['claude: Moved it', 'user: Not there']);
   assert.deepEqual(await said(second), ['claude: Which one?']);
 });
+
+test('a turn that ends with background work pending does not read as stopped', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`, { body: { claudeSession: 'abcd1234' } });
+  const stop = { hook_event_name: 'Stop', session_id: 'abcd1234-0000', last_assistant_message: 'Waiting.' };
+  const status = async () => (await listed())[0].status;
+  await progressHook(id, { ...stop, background_tasks: [{ id: 'b1', type: 'shell', status: 'running' }] });
+  assert.equal(await status(), 'working');
+  await progressHook(id, { ...stop, background_tasks: [], session_crons: [] });
+  assert.equal(await status(), 'stopped');
+});
