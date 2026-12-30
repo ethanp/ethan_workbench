@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
+import 'git_process.dart';
 import 'git_user_facing_output.dart';
 import 'repo_working_tree.dart';
 import '../code/dart_contract_types.dart';
@@ -316,24 +317,18 @@ class GitWorkingTree.at(final String gitRoot) {
     onNotice(GitCommitNotice.success('Pushed $branch'));
   }
 
-  Future<FileDiff> _withImagePreview(
-    FileDiff file,
-    String base,
-  ) async {
+  Future<FileDiff> _withImagePreview(FileDiff file, String base) async {
     if (!file.isRasterImage) return file;
     final before = file.isUntracked
         ? null
         : await _bytesAt(base, file.pathAtHead ?? file.path);
     final after = _bytesOnDisk(file.path);
     if (before == null && after == null) return file;
-    return file.showingImage(
-      DiffImagePreview(before: before, after: after),
-    );
+    return file.showingImage(DiffImagePreview(before: before, after: after));
   }
 
   Future<Uint8List?> _bytesAt(String commit, String relativePath) async {
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       ['show', '$commit:$relativePath'],
       workingDirectory: gitRoot,
       stdoutEncoding: null,
@@ -437,7 +432,7 @@ class GitWorkingTree.at(final String gitRoot) {
   }
 
   Future<bool> get _hasUpstream async {
-    final process = await Process.run('git', [
+    final process = await GitProcess.run([
       'rev-parse',
       '--abbrev-ref',
       '--symbolic-full-name',
@@ -493,20 +488,14 @@ class GitWorkingTree.at(final String gitRoot) {
   }
 
   Future<String> _commitWithMessage(String message) async {
-    final process = await Process.start('git', [
-      'commit',
-      '-F',
-      '-',
-    ], workingDirectory: gitRoot);
-    final stdout = process.stdout.transform(utf8.decoder).join();
-    final stderr = process.stderr.transform(utf8.decoder).join();
-    process.stdin.write(message);
-    if (!message.endsWith('\n')) process.stdin.write('\n');
-    await process.stdin.close();
-    final exitCode = await process.exitCode;
-    final stdoutText = await stdout;
-    final stderrText = await stderr;
-    if (exitCode != 0) {
+    final process = await GitProcess.run(
+      ['commit', '-F', '-'],
+      workingDirectory: gitRoot,
+      input: message.endsWith('\n') ? message : '$message\n',
+    );
+    final stdoutText = process.stdout as String;
+    final stderrText = process.stderr as String;
+    if (process.exitCode != 0) {
       throw RepoCommitFailed(
         GitUserFacingOutput.failureMessage(
           stderrText.trim().isNotEmpty ? stderrText : stdoutText,
@@ -520,8 +509,7 @@ class GitWorkingTree.at(final String gitRoot) {
     List<String> args, {
     Map<String, String>? environment,
   }) async {
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       args,
       workingDirectory: gitRoot,
       environment: environment,

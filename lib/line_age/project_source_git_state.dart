@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
+import '../commit/git_process.dart';
 import 'project_source.dart';
 
 /// The git state line age was measured against: HEAD, plus a size/modified
@@ -60,7 +61,7 @@ class const ProjectSourceGitState({
     };
     if (analyzedHead == currentHead) return reblamePaths;
 
-    final ancestorCheck = await Process.run('git', [
+    final ancestorCheck = await GitProcess.run([
       'merge-base',
       '--is-ancestor',
       analyzedHead,
@@ -154,8 +155,7 @@ class const ProjectSourceGitState({
       .where((segment) => segment.isNotEmpty);
 
   static Future<String?> _gitStdout(String gitRoot, List<String> args) async {
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       args,
       workingDirectory: gitRoot,
       stdoutEncoding: utf8,

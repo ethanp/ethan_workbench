@@ -13,6 +13,7 @@ import 'file_diff.dart';
 /// One changed file: its name and counts, and its diff while open.
 class const FileDiffCard({
   super.key,
+
   /// Reads what [file] left out, when it is an excerpt.
   required final Future<FileDiff> Function(String filePath) readWholeFile,
   required final FileDiff file,

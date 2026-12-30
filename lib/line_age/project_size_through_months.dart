@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../commit/git_process.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_report.dart';
 import 'project_source.dart';
@@ -48,8 +48,7 @@ class ProjectSizeThroughMonths(final ProjectSource projectSource) {
   }
 
   Future<String?> _lastCommitOnOrBefore(DateTime monthEnd) async {
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       ['rev-list', '-1', '--before=${_gitTimestamp(monthEnd)}', 'HEAD'],
       workingDirectory: projectSource.gitRoot,
       stdoutEncoding: utf8,
@@ -73,8 +72,7 @@ class ProjectSizeThroughMonths(final ProjectSource projectSource) {
 
   Future<int> _projectSourceLinesAt(String commit) async {
     final emptyTree = await _emptyTree();
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       ['diff', '--numstat', emptyTree, commit],
       workingDirectory: projectSource.gitRoot,
       stdoutEncoding: utf8,
@@ -106,16 +104,13 @@ class ProjectSizeThroughMonths(final ProjectSource projectSource) {
   Future<String> _emptyTree() async {
     final cached = _emptyTreeHash;
     if (cached != null) return cached;
-    final process = await Process.start('git', [
-      'hash-object',
-      '-t',
-      'tree',
-      '--stdin',
-    ], workingDirectory: projectSource.gitRoot);
-    await process.stdin.close();
-    final hash = (await process.stdout.transform(utf8.decoder).join()).trim();
-    final exitCode = await process.exitCode;
-    if (exitCode != 0 || hash.isEmpty) {
+    final process = await GitProcess.run(
+      ['hash-object', '-t', 'tree', '--stdin'],
+      workingDirectory: projectSource.gitRoot,
+      input: '',
+    );
+    final hash = (process.stdout as String).trim();
+    if (process.exitCode != 0 || hash.isEmpty) {
       throw StateError('Could not resolve the empty git tree.');
     }
     _emptyTreeHash = hash;

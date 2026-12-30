@@ -47,6 +47,7 @@ dependencies:
   http: ^1.6.0
   path: ^1.9.1
   path_provider: ^2.1.4
+  pool: ^1.5.1
   powersync: ^1.16.2
   shared_preferences: ^2.5.5
   vm_service: ^15.0.0

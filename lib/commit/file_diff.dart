@@ -238,10 +238,7 @@ class const FileDiff({
 
   /// What is sent to the phone or shown before asking for more: at most [maxLines] diff lines, image
   /// bytes only [withImage], and nothing from a file that [mayHoldSecrets].
-  FileDiff excerpt({
-    required int maxLines,
-    required bool withImage,
-  }) {
+  FileDiff excerpt({required int maxLines, required bool withImage}) {
     final List<DiffLine> sentLines = mayHoldSecrets
         ? const []
         : lines.take(maxLines).toList();
@@ -363,21 +360,13 @@ class _FileDiffBuilder(String diffGitLine) {
     if (line.startsWith('+')) {
       _added += 1;
       lines.add(
-        DiffLine(
-          kind: DiffLineKind.insertion,
-          text: line.substring(1),
-        ),
+        DiffLine(kind: DiffLineKind.insertion, text: line.substring(1)),
       );
       return;
     }
     if (line.startsWith('-')) {
       _removed += 1;
-      lines.add(
-        DiffLine(
-          kind: DiffLineKind.deletion,
-          text: line.substring(1),
-        ),
-      );
+      lines.add(DiffLine(kind: DiffLineKind.deletion, text: line.substring(1)));
       return;
     }
     if (line.startsWith(' ') || line.isEmpty) {

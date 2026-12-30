@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
+import '../commit/git_process.dart';
 import 'line_age_analysis_cancelled.dart';
 import 'line_age_report.dart';
 import 'project_source.dart';
@@ -116,8 +117,7 @@ class LastTouchedMonths(final ProjectSource projectSource) {
   }
 
   Future<Map<String, int>> _lastTouchedCounts(String relativePath) async {
-    final process = await Process.run(
-      'git',
+    final process = await GitProcess.run(
       ['blame', '--incremental', '--', relativePath],
       workingDirectory: projectSource.gitRoot,
       stdoutEncoding: utf8,
