@@ -280,8 +280,10 @@ runStdioMcpServer({
       name: 'report_plan',
       description:
         'Show the user your own plan for this feedback: they watch it in Workbench while they wait. Call it once ' +
-        'you know what the job takes, then each time you finish a step or the plan changes, always with the whole list. ' +
-        'Its summary names the feedback in their list, so keep it accurate as you learn more.',
+        'you know what the job takes, with steps and summary, then each time you finish a step, with done alone ' +
+        'unless the plan or summary changed. Send it in the same turn as your next tool call, not on its own. ' +
+        'resolve_feedback ticks whatever is left, so make no call just to finish the plan. ' +
+        'The summary names the feedback in their list, so keep it accurate as you learn more.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -298,11 +300,12 @@ runStdioMcpServer({
             minItems: 1,
             maxItems: 12,
             items: { type: 'string', maxLength: 120 },
-            description: 'The steps of this job in order, each a few plain words, such as "Time it against a local server".',
+            description: 'The steps of this job in order, each a few plain words, such as "Time it against a local server". '
+              + 'Left out, the ones sent before stay.',
           },
           done: { type: 'integer', minimum: 0, description: 'How many are finished, counted from the first. The next is what you are on.' },
         },
-        required: ['id', 'summary', 'steps', 'done'],
+        required: ['id', 'done'],
         additionalProperties: false,
       },
       async run({ id, summary, steps, done }) {

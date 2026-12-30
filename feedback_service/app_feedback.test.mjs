@@ -201,6 +201,25 @@ test('the work record keeps each finished session, through a resolve and a reope
   assert.equal((await stands()).pastSessionCount, 2);
 });
 
+test('resolving ticks what is left of the plan, and dropping does not', async () => {
+  const planAfterResolving = async (body) => {
+    const id = randomUUID();
+    await send(id);
+    await call('POST', `/feedback/${id}/start`);
+    const plan = async (report) => (await call('POST', `/feedback/${id}/plan`, { body: report })).status;
+    assert.equal(await plan({ done: 0 }), 409);
+    assert.equal(await plan({ steps: ['Fix it', 'Resolve'], done: 0 }), 200);
+    assert.equal(await plan({ done: 3 }), 409);
+    assert.equal(await plan({ done: 1 }), 200);
+    await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done', ...body } });
+    const [{ progress }] = (await (await call('GET', `/feedback/${id}/work`)).json()).sessions;
+    return progress.plan.map(({ title, doneAt }) => [title, Boolean(doneAt)]);
+  };
+
+  assert.deepEqual(await planAfterResolving({}), [['Fix it', true], ['Resolve', true]]);
+  assert.deepEqual(await planAfterResolving({ isDropped: true }), [['Fix it', true], ['Resolve', false]]);
+});
+
 test("a plan keeps when each step was done, and shows before anything else is reported", async () => {
   const id = randomUUID();
   await send(id);

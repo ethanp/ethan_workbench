@@ -5,8 +5,10 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    It is already marked in progress for this session, so do not ask about that.
 2. Write your plan with report_plan, and the one-sentence summary that names the
    feedback in my list: the steps this job really takes, in plain
-   words. Call it again as each step is finished, and when the plan changes. I
-   watch it while I wait.
+   words. As each step is finished, send `done` alone, in the same turn as your
+   next tool call; send the steps again only when the plan changes. Resolving
+   ticks whatever is left, so make no call just to finish it. I watch it while I
+   wait.
 3. Work out which app or shared package owns the fix. The app that sent it is a
    strong hint, not a rule.
 4. Fix it and verify it under the workspace rules, in your copy of the code (see

@@ -57,7 +57,7 @@ export class FeedbackStore {
 
   async find(id) {
     const json = await readOrNull(join(this.root, id, 'feedback.json'));
-    return json && withReviewsListed(JSON.parse(json));
+    return json && withResolvedPlansTicked(withReviewsListed(JSON.parse(json)));
   }
 
   screenshotOf(id) {
@@ -332,32 +332,39 @@ export class FeedbackStore {
   /**
   /**
    * The steps the session on it means to take, and how many of them it has. One
-   * that plans it knows of it. `summary` says what the feedback is about and
+   * that plans it knows of it. `steps` left out, those it wrote before stay, and
+   * nothing changes unless `done` of them exist: it then returns null. `summary` says what the feedback is about and
    * outlasts the session; left out, the one before stays.
    */
-  plan(id, { steps, done, summary }) {
-    return this.#update(id, (feedback) => {
+  async plan(id, { steps, done, summary }) {
+    let isShort = false;
+    const updated = await this.#update(id, (feedback) => {
       const session = openSession(feedback);
       if (!session) return {};
+      const titles = steps ?? session.progress?.plan?.map(({ title }) => title) ?? [];
+      isShort = done > titles.length || titles.length === 0;
+      if (isShort) return {};
       const now = new Date().toISOString();
       const progress = session.progress ?? progressAfter(undefined, { step: 'Planning' }, now);
       return {
         ...withSession(feedback, {
           isUnread: undefined,
-          progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps, done }, now) },
+          progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps: titles, done }, now) },
         }),
         ...(summary ? { summary } : {}),
       };
     });
+    return isShort ? null : updated;
   }
 
   /**
-   * Closes it with what was done. `pictures` holds optional `before` and `after`
+   * Closes it with what was done, which ticks off what is left of the resolving
+   * session's plan unless `isDropped`. `pictures` holds optional `before` and `after`
    * PNGs of the fix. Resolving again rewrites the note, its summary and any picture
    * given, and keeps when it was first resolved. `changes` is the whole diff of
    * every round so far; left out, the one kept stays.
    */
-  async resolve(id, resolution, { changeSummary, preApprovalQuote, before, after, changes } = {}) {
+  async resolve(id, resolution, { changeSummary, isDropped, preApprovalQuote, before, after, changes } = {}) {
     const found = await this.find(id);
     if (!found) return null;
     if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
@@ -373,7 +380,7 @@ export class FeedbackStore {
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
       const { earlierResult, result = earlierResult } = currentRound(feedback);
       const resolved = withRound(feedback, {
-        sessions: sessionsEnded(feedback, 'resolved'),
+        sessions: sessionsEnded(feedback, 'resolved', isDropped ? { isDropped: true } : {}),
         earlierResult: undefined,
         // Left out, an earlier summary goes: it may no longer say what was done.
         result: {
@@ -385,7 +392,8 @@ export class FeedbackStore {
           ...kept,
         },
       });
-      return { ...resolved, ...(changes ? { changes: countsOf(changes) } : {}) };
+      // Ticked here too, so that a question reopening the session finds them ticked.
+      return { ...withResolvedPlansTicked({ ...feedback, ...resolved }), ...(changes ? { changes: countsOf(changes) } : {}) };
     });
   }
 
@@ -450,8 +458,8 @@ const withSession = (feedback, changes) => {
 };
 
 /** The current round's sessions once the one that has it, if any, is over. */
-const sessionsEnded = (feedback, end) => currentRound(feedback).sessions.map((session) => (
-  session.end ? session : { ...session, stoppedAt: undefined, endedAt: new Date().toISOString(), end }
+const sessionsEnded = (feedback, end, marks = {}) => currentRound(feedback).sessions.map((session) => (
+  session.end ? session : { ...session, ...marks, stoppedAt: undefined, endedAt: new Date().toISOString(), end }
 ));
 
 const reviewAnswered = (feedback, answer, answeredAt) => {
@@ -463,6 +471,21 @@ const reviewAnswered = (feedback, answer, answeredAt) => {
     } : round)),
   };
 };
+
+/**
+ * A session that resolved feedback has nothing left to do, whatever it last
+ * reported of its plan. So the steps left are done when it ended, and no session
+ * has to spend a report saying so.
+ */
+function withResolvedPlansTicked(feedback) {
+  const ticked = (session) => {
+    const { end, endedAt, isDropped, progress } = session;
+    if (end !== 'resolved' || isDropped || !progress?.plan?.some(({ doneAt }) => !doneAt)) return session;
+    const plan = progress.plan.map((step) => ({ ...step, doneAt: step.doneAt ?? endedAt }));
+    return { ...session, progress: { ...progress, plan } };
+  };
+  return { ...feedback, rounds: feedback.rounds.map((round) => ({ ...round, sessions: round.sessions.map(ticked) })) };
+}
 
 /**
  * Feedback saved before every review was kept has `designReview` and

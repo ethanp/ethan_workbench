@@ -556,13 +556,15 @@ export function createFeedbackServer({ store, password, questions = new Question
         throw new RequestError(400, `summary must be one sentence of at most ${maxSummaryLength} characters`);
       }
       const isStep = (title) => typeof title === 'string' && title.trim() && title.length <= maxPlanStepLength;
-      if (!Array.isArray(steps) || steps.length === 0 || steps.length > maxPlanSteps || !steps.every(isStep)) {
+      if (steps !== undefined && (!Array.isArray(steps) || steps.length === 0 || steps.length > maxPlanSteps || !steps.every(isStep))) {
         throw new RequestError(400, `steps must be 1 to ${maxPlanSteps} short titles`);
       }
-      if (!Number.isInteger(done) || done < 0 || done > steps.length) {
+      if (!Number.isInteger(done) || done < 0 || done > (steps?.length ?? maxPlanSteps)) {
         throw new RequestError(400, 'done must count the steps finished, from the first');
       }
-      await store.plan(id, { steps, done, summary: summary?.trim() });
+      if (!(await store.plan(id, { steps, done, summary: summary?.trim() }))) {
+        throw new RequestError(409, 'done counts more steps than the plan has: send steps');
+      }
     } else if (action === 'POST /stop') {
       if (!(await servedWithId(id)).canStop) throw new RequestError(409, 'No session on it can be stopped');
       await store.requestStop(id);
@@ -619,6 +621,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       }
       await store.resolve(id, resolution.trim(), {
         changeSummary: changeSummary?.trim(),
+        isDropped: isDropped === true,
         preApprovalQuote: preApprovalQuote?.trim(),
         changes,
         before: decodePng(beforeScreenshotPngBase64, 'beforeScreenshotPngBase64'),
