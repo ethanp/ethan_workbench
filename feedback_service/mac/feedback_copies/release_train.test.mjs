@@ -85,6 +85,31 @@ test('everything queued is checked once, landed together and deployed once', asy
   assert.equal((await copies.landedChanges(first, { since: '2000' })).commitCount, 1);
 });
 
+test('a later train checks against the real data exported since the last one', async () => {
+  await write('Flutter/app/.gitignore', '.real_data/\n');
+  commit('Flutter/app', 'ignore real data');
+  await write('Flutter/app/.real_data/check_ins.json', 'old shape');
+  const snapshotsChecked = [];
+  const readingSnapshot = () => new ReleaseTrain(copies, {
+    runCheck: async (check, folder) => {
+      if (check.kind === 'test') {
+        snapshotsChecked.push(await readFile(join(folder, 'Flutter/app/.real_data/check_ins.json'), 'utf8'));
+      }
+      return true;
+    },
+    deploy: async () => {},
+    holdReason: async () => null,
+    log: () => {},
+    retryMs: 20,
+  });
+  await commitInCopy(first, 'a.txt', 'first\n');
+  await readingSnapshot().ship(first);
+  await write('Flutter/app/.real_data/check_ins.json', 'migrated');
+  await commitInCopy(second, 'b.txt', 'second\n');
+  await readingSnapshot().ship(second);
+  assert.deepEqual(snapshotsChecked, ['old shape', 'migrated']);
+});
+
 test('the item that breaks the tests goes back, and the rest ship', async () => {
   await commitInCopy(first, 'a.txt', 'broken\n');
   await commitInCopy(second, 'b.txt', 'fine\n');

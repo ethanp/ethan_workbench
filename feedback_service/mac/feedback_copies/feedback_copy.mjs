@@ -158,18 +158,44 @@ export class FeedbackCopies {
       const git = gitIn(original);
       await git('worktree', 'prune');
       await git('worktree', 'add', '--detach', '--quiet', copy, 'HEAD');
-      const ignored = (await git('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory')).split('\0');
-      for (const file of ignored.filter((file) => file && isNeededThoughIgnored(file))) {
+      for (const file of await this.#neededThoughIgnored(original)) {
         // Its source may be new in the checkout and not committed.
         if (generatedSuffix.test(file) && !existsSync(join(copy, file.replace(generatedSuffix, '.dart')))) continue;
-        // A copy-on-write clone where the disk can, so it takes no space.
-        await cp(join(original, file), join(copy, file), { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
+        await this.#clone(join(original, file), join(copy, file));
         if (basename(file) === '.dart_tool') await rm(join(copy, file, 'flutter_build'), { recursive: true, force: true });
       }
       await this.#regenerate(original, copy);
     }
     if (existsSync(join(this.codeRoot, '.mcp.json'))) await cp(join(this.codeRoot, '.mcp.json'), join(folder, '.mcp.json'));
     await writeFile(join(folder, '.complete'), '');
+  }
+
+  /**
+   * Takes the checkout's `.env` files and real-data snapshots again, into a copy
+   * that is used again. They change without a commit, as when a data migration
+   * is followed by a new export.
+   */
+  async retakeSettingsAndRealData(folder) {
+    for (const path of await this.repos()) {
+      const original = join(this.codeRoot, path);
+      for (const file of await this.#neededThoughIgnored(original)) {
+        if (!/^(.*\.env|\.real_data)$/.test(basename(file))) continue;
+        // Removed first, so that a table no longer exported does not stay.
+        await rm(join(folder, path, file), { recursive: true, force: true });
+        await this.#clone(join(original, file), join(folder, path, file));
+      }
+    }
+  }
+
+  async #neededThoughIgnored(checkout) {
+    const ignored = await gitIn(checkout)('ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory');
+    return ignored.split('\0').filter((file) => file && isNeededThoughIgnored(file));
+  }
+
+  /** A copy-on-write clone where the disk can, so it takes no space. */
+  async #clone(from, to) {
+    await mkdir(dirname(to), { recursive: true });
+    await cp(from, to, { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
   }
 
   /**

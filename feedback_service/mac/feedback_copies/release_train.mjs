@@ -225,6 +225,7 @@ export class ReleaseTrain {
       await git('checkout', '--quiet', '--detach', await gitIn(join(this.copies.codeRoot, path))('rev-parse', 'HEAD'));
     }
     for (const stale of ['.landed_commits.json', '.landed_inputs.json']) await rm(join(folder, stale), { force: true });
+    await this.copies.retakeSettingsAndRealData(folder);
     return folder;
   }
 
