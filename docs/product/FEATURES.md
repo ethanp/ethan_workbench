@@ -60,7 +60,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Capability | Choices | What happens automatically |
 | --- | --- | --- |
-| Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and whose changes were new in it |
+| Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and says what was new in it |
 | See what every agent is doing and how far it is | Open a session to see its plan and files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
 | Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |

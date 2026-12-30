@@ -54,7 +54,7 @@ An agent is halfway through something and you want to know whether it is buildin
 
 An app stops opening on your phone or watch while three sessions are at work. You want to know which one installed it, and what changed.
 
-- In **Deploys**, each app in a batch names the sessions whose changes were new in it. One that was not finished at the time is amber.
+- In **Deploys**, each app in a batch says what was new in it, a sentence for each change: its commit's subject, or the session's name while nothing was committed. One whose session was not finished at the time is amber.
 - Open the deploy to see who asked for it and how many files each session changed. Its log lists the files.
 - Deploys from before December 30, 2026 do not say. [How it is told](RULES.md#whose-changes-a-deploy-held)
 

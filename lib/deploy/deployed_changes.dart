@@ -36,12 +36,19 @@ class const SessionChanges({
   /// it may have gone out half finished. Never true of the session that asked
   /// for the deploy.
   required final bool wasUnfinished,
+
+  /// The subject of each commit made since the install that holds this
+  /// session's changes, oldest first. Empty when none of them were committed.
+  final List<String> commitSubjects = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => SessionChanges(
     sessionId: json['sessionId'] as String,
     title: json['title'] as String?,
     fileCount: json['fileCount'] as int,
     wasUnfinished: json['wasUnfinished'] as bool,
+    // Deploys recorded before subjects were kept have none.
+    commitSubjects: (json['commitSubjects'] as List<dynamic>? ?? const [])
+        .cast<String>(),
   );
 
   Map<String, Object?> toJson() => {
@@ -49,10 +56,15 @@ class const SessionChanges({
     'title': title,
     'fileCount': fileCount,
     'wasUnfinished': wasUnfinished,
+    'commitSubjects': commitSubjects,
   };
 
-  String get name => title ?? 'A closed session';
+  /// A sentence for each change: its commit's subject. The session's name
+  /// stands in while nothing of it is committed.
+  List<String> get whatChanged =>
+      commitSubjects.isEmpty ? [title ?? 'A closed session'] : commitSubjects;
 
-  /// `Fix sleep chart (not finished)`.
-  String get nameAndDoubt => wasUnfinished ? '$name (not finished)' : name;
+  /// `Show sleep stages in the chart (not finished)`.
+  String get whatChangedAndDoubt =>
+      '${whatChanged.join('; ')}${wasUnfinished ? ' (not finished)' : ''}';
 }

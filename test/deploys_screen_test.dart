@@ -68,9 +68,12 @@ void main() {
 
   const sleepChart = SessionChanges(
     sessionId: 'sleep',
-    title: 'Fix sleep chart',
+    title: 'Feedback 1a2b3c4d',
     fileCount: 6,
     wasUnfinished: false,
+    commitSubjects: [
+      'Draw each night of sleep as its stages instead of one solid bar',
+    ],
   );
   const sharedCards = SessionChanges(
     sessionId: 'cards',
@@ -240,7 +243,10 @@ void main() {
       find.textContaining('and their empty states (not finished)'),
       findsNWidgets(2),
     );
-    expect(find.textContaining('Fix sleep chart'), findsOneWidget);
+    expect(
+      find.textContaining('each night of sleep as its stages'),
+      findsOneWidget,
+    );
     expect(badges.single.count, 2);
     expect(badges.single.meaning, ETabBadgeMeaning.needsAttention);
     expectNoTextCutOff(tester);
@@ -372,7 +378,14 @@ void main() {
       find.text('Asked for by Claude session “Fix sleep chart”'),
       findsOneWidget,
     );
-    expect(find.text('Fix sleep chart  6 files'), findsOneWidget);
+    expect(
+      find.text(
+        'Draw each night of sleep as its stages instead of one solid bar'
+        '  6 files',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Feedback 1a2b3c4d'), findsNothing);
     expect(find.textContaining('1 file  not finished then'), findsOneWidget);
     expect(find.text('No known session  2 files'), findsOneWidget);
     expectNoTextCutOff(tester);

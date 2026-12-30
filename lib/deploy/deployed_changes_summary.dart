@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'deployed_changes.dart';
 
-/// On one deploy: who asked for it, and whose changes are new in it.
+/// On one deploy: who asked for it, and what is new in it.
 class const DeployedChangesSummary({
   super.key,
   required final String requestedBy,
@@ -23,22 +23,26 @@ class const DeployedChangesSummary({
         if (changes != null && !changes.isEmpty) ...[
           ELayout.vSpace.xs,
           Text('New since the installed version', style: _style.muted),
-          for (final session in changes.sessions)
+          for (final session in changes.sessions) ...[
+            ELayout.vSpace.xs,
             _line(
-              session.name,
+              session.whatChanged.join('\n'),
               session.fileCount,
               doubt: session.wasUnfinished ? 'not finished then' : null,
             ),
-          if (changes.otherFileCount > 0)
+          ],
+          if (changes.otherFileCount > 0) ...[
+            ELayout.vSpace.xs,
             _line('No known session', changes.otherFileCount),
+          ],
         ],
       ],
     );
   }
 
-  Widget _line(String who, int fileCount, {String? doubt}) => Text.rich(
+  Widget _line(String what, int fileCount, {String? doubt}) => Text.rich(
     TextSpan(
-      text: who,
+      text: what,
       children: [
         TextSpan(
           text: fileCount == 1 ? '  1 file' : '  $fileCount files',
@@ -55,42 +59,42 @@ class const DeployedChangesSummary({
   );
 }
 
-/// Under an app in a batch: the sessions whose changes are new in it.
-class const DeployedSessionNames._({
-  required final List<SessionChanges> _sessions,
+/// Under an app in a batch: what is new in it.
+class const DeployedChangeSentences._({
+  /// Whether each change may have gone out half finished.
+  required final Map<String, bool> _unfinishedBySentence,
 }) extends StatelessWidget {
-  /// Null when no session is known to have changed anything. A session in the
-  /// deploys of both platforms is named once, as unfinished if it was in
+  /// Null when no session is known to have changed anything. A change in the
+  /// deploys of both platforms is listed once, as unfinished if it was in
   /// either.
-  static DeployedSessionNames? of(Iterable<DeployedChanges> changes) {
-    final sessionsById = <String, SessionChanges>{};
+  static DeployedChangeSentences? of(Iterable<DeployedChanges> changes) {
+    final unfinishedBySentence = <String, bool>{};
     for (final session in changes.expand((changes) => changes.sessions)) {
-      if (sessionsById[session.sessionId]?.wasUnfinished ?? false) continue;
-      sessionsById[session.sessionId] = session;
+      for (final sentence in session.whatChanged) {
+        unfinishedBySentence[sentence] =
+            session.wasUnfinished || (unfinishedBySentence[sentence] ?? false);
+      }
     }
-    return sessionsById.isEmpty
+    return unfinishedBySentence.isEmpty
         ? null
-        : DeployedSessionNames._(sessions: sessionsById.values.toList());
+        : DeployedChangeSentences._(unfinishedBySentence: unfinishedBySentence);
   }
 
   @override
   Widget build(BuildContext context) {
     final TextStyle style = EText.body.small.muted.copyWith(height: 1.3);
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: [
-          for (final (index, session) in _sessions.indexed) ...[
-            if (index > 0) const TextSpan(text: ' · '),
-            TextSpan(
-              text: session.nameAndDoubt,
-              style: session.wasUnfinished
-                  ? const TextStyle(color: EColors.warning)
-                  : null,
-            ),
-          ],
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final MapEntry(key: sentence, value: wasUnfinished)
+            in _unfinishedBySentence.entries)
+          Text(
+            wasUnfinished ? '$sentence (not finished)' : sentence,
+            style: wasUnfinished
+                ? style.copyWith(color: EColors.warning)
+                : style,
+          ),
+      ],
     );
   }
 }

@@ -161,7 +161,7 @@ class DeployCommands({
           if (run['changes'] case final Map<String, dynamic> changes)
             if (changes['sessions'] case final List<dynamic> sessions
                 when sessions.isNotEmpty)
-              'new from ${[for (final session in sessions) SessionChanges.fromJson(session as Map<String, dynamic>).nameAndDoubt].join(', ')}',
+              'new from ${[for (final session in sessions) SessionChanges.fromJson(session as Map<String, dynamic>).whatChangedAndDoubt].join(', ')}',
         ].join('\t'),
       );
     }

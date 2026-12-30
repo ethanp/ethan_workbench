@@ -76,7 +76,7 @@ The queue is on top while there is one, with past deploys below it. The large ti
 
 Press any deploy for its log. On the Mac the ongoing one opens on the right. Above the log is who asked for it and what was new in it, by session.
 
-<img src="../../screenshots/job-whose-changes-iphone.png" alt="A deploy on iPhone, naming the session that asked for it and those whose changes it held" width="300">
+<img src="../../screenshots/job-whose-changes-iphone.png" alt="A deploy on iPhone, naming the session that asked for it and saying what was new in it" width="300">
 
 <img src="../../screenshots/deploys-queue-iphone14promax.png" alt="Deploys with a queue on iPhone" width="300"> <img src="../../screenshots/deploys-iphone14promax.png" alt="Deploys with nothing in the queue on iPhone" width="300">
 
@@ -88,7 +88,7 @@ The phone has the same order on one page: queue, latest batch in full, then earl
 
 ![Deploys on the Mac with nothing in the queue](../../screenshots/deploys-mac.png)
 
-The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. Under an app are the sessions whose changes were new in that version, in amber if one was not finished. A batch joins the list once it holds more than the ongoing deploy.
+The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. Under an app is a sentence for each change new in that version, in amber if its session was not finished. A batch joins the list once it holds more than the ongoing deploy.
 
 Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
 

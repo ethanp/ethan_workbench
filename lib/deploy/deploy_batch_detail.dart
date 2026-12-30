@@ -125,7 +125,7 @@ class const DeployBatchDetail({
 
   Widget _appRow(String appName) {
     return _tableRow(
-      underRow: DeployedSessionNames.of(batch.changesIn(appName)),
+      underRow: DeployedChangeSentences.of(batch.changesIn(appName)),
       app: Row(
         children: [
           ProjectAppIconTile(

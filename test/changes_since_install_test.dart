@@ -123,6 +123,48 @@ void main() {
   });
   tearDown(() => workspace.deleteSync(recursive: true));
 
+  void git(List<String> arguments) {
+    final ProcessResult run = Process.runSync('git', [
+      '-c',
+      'user.name=Test',
+      '-c',
+      'user.email=test@example.com',
+      ...arguments,
+    ], workingDirectory: books.path);
+    expect(run.exitCode, 0, reason: '${run.stderr}');
+  }
+
+  test('names each committed change by its subject, once', () async {
+    openSession('shipper', status: 'busy');
+    openSession('other', status: 'idle');
+    final String shelf = write('lib/shelf.dart', ago: 30);
+    final String cover = write('lib/cover.dart', ago: 30);
+    final String shared = write('lib/shared.dart', ago: 30);
+    noteCall('shipper', ago: 30, editedFile: shelf);
+    noteCall('shipper', ago: 30, editedFile: cover);
+    noteCall('shipper', ago: 30, editedFile: shared);
+    noteCall('other', ago: 30, editedFile: shared);
+    git(['init', '-q']);
+    git(['add', 'lib']);
+    git(['commit', '-qm', 'Sort the shelf by author']);
+    final String draft = write('lib/draft.dart', ago: 10);
+    noteCall('other', ago: 10, editedFile: draft);
+
+    final DeployedChanges changes = (await read([installed(ago: 60)]))!;
+
+    expect(
+      {
+        for (final session in changes.sessions)
+          session.sessionId: session.whatChanged,
+      },
+      {
+        'shipper': ['Sort the shelf by author'],
+        'other': ['Session other'],
+      },
+    );
+    expect(logLines, contains('  Sort the shelf by author'));
+  });
+
   test(
     'names the sessions behind each file changed since the install',
     () async {
@@ -144,7 +186,7 @@ void main() {
       expect(
         {
           for (final session in changes.sessions)
-            session.nameAndDoubt: session.fileCount,
+            session.whatChangedAndDoubt: session.fileCount,
         },
         {
           'Session shipper': 2,
