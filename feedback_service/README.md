@@ -5,8 +5,8 @@ Workbench's Feedback tab shows it.
 
 - `server.mjs` receives a message, a screenshot, or both from each app and keeps
   them on disk.
-- `feedback_mcp.mjs` is an MCP server that gives Claude Code the queue: list it,
-  look at a screenshot, mark an item in progress, resolve it with a sentence on
+- `feedback_mcp.mjs` is an MCP server that gives Claude Code the queue: file
+  an item, list it, look at a screenshot, mark an item in progress, resolve it with a sentence on
   what was done, a shorter one for the app's list, and, when the fix shows on screen, screenshots from before and
   after it.
 
@@ -107,10 +107,11 @@ The question is listed by `GET /questions` under the item's own id, with
 `defaultsAt`. Unanswered by then (2 minutes), or followed up, the item gets its
 own session. It holds nothing else up meanwhile.
 
-- Only new items join: one that is design-first, has a follow-up, was reopened, or
-  that a session had before gets a session of its own.
+- Only new items join: one that is design-first or `ownSession`, has a follow-up,
+  was reopened, or that a session had before gets a session of its own.
 - A session can take an item while it is in the middle of a turn, has fewer than 4
-  open and none of them is design-first. With no such session, nothing is asked.
+  open and none of them is design-first or `ownSession`. With no such session,
+  nothing is asked.
 - If the router fails, or takes longer than 45 seconds, the item gets a new session.
 
 The item then works in that session's copy of the code. The service serves it with
@@ -377,7 +378,12 @@ Pictures the user attached to what they wrote go in `pictures`, at most 6, each
 `{ "pngBase64": "...", "markedPngBase64": "...", "markup": {...} }` as for the
 screenshot, the last two optional.
 
-Add `"designFirst": true` to pick a design before anything is built.
+Add `"designFirst": true` to pick a design before anything is built, and
+`"ownSession": true` to have it worked on apart: it joins no session at work, and
+no other item joins its own.
+
+The MCP server's `send_feedback` sends this way too, so you can ask Claude Code to
+file items. Each gets `ownSession`, and `MCP` as its platform.
 
 Make the UUID once per piece of feedback. Sending the same one again changes
 nothing, so an app can retry until it gets a 200.

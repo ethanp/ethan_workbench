@@ -413,6 +413,26 @@ async function fiveDesigns() {
   }));
 }
 
+test('feedback filed over MCP arrives as an app sends it, and asks for its own session', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'filed_'));
+  const picturePath = join(folder, 'timer.png');
+  await writeFile(picturePath, png);
+
+  const filed = await tool('send_feedback', { app: 'Workouts', message: 'Show the rest timer', picturePaths: [picturePath] });
+  await tool('send_feedback', { app: 'books', message: 'Sort by author' });
+
+  assert.equal(filed.isError, false);
+  const [first, second] = await listed();
+  assert.match(filed.text, new RegExp(`^${first.id}\\nworkouts on MCP`));
+  assert.deepEqual(
+    [first, second].map(({ app, message, ownSession, status }) => [app, message, ownSession, status]),
+    [['workouts', 'Show the rest timer', true, 'waiting'], ['books', 'Sort by author', true, 'waiting']],
+  );
+  const picture = await call('GET', `/feedback/${first.id}/pictures/${first.pictures[0].file}`);
+  assert.deepEqual(Buffer.from(await picture.arrayBuffer()), png);
+  assert.equal((await tool('send_feedback', { app: 'books', message: ' ' })).isError, true);
+});
+
 test('design-first feedback is picked, built, reviewed, changed, approved and only then resolved', async () => {
   const [id, other] = [randomUUID(), randomUUID()];
   await send(id, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
@@ -1587,11 +1607,19 @@ test('only new feedback joins, and only a session with room that is in the middl
   assert.equal(canJoin({}), true);
   assert.equal(canJoin({ designFirst: true }), false);
   assert.equal(canJoin({ hasHadSession: true }), false);
+  assert.equal(canJoin({ ownSession: true }), false);
   assert.equal(canJoin({ conversation: [{ text: 'Also this' }] }), false);
 });
 
 test('a design-first session takes nothing else', async () => {
   await send(randomUUID(), { designFirst: true });
+  await pass();
+  await send(randomUUID());
+  assert.deepEqual((await pass({ chosen: shortId })).asked, []);
+});
+
+test('a session on an item with its own session takes nothing else', async () => {
+  await send(randomUUID(), { ownSession: true });
   await pass();
   await send(randomUUID());
   assert.deepEqual((await pass({ chosen: shortId })).asked, []);

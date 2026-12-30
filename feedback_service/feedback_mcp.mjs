@@ -3,6 +3,7 @@
 // server.mjs. Runs wherever Claude Code does.
 // Takes the settings listed in feedback_client.mjs.
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { unreadFollowUps } from './conversation.mjs';
@@ -145,6 +146,7 @@ runStdioMcpServer({
   instructions:
     'Feedback the user sent from inside their own apps while using them. Call list_feedback when ' +
     'asked about feedback, then get_feedback to see the screenshot before changing anything. ' +
+    'Call send_feedback only when the user asks to file some. ' +
     'Call start_feedback when you begin on an item: it then reads as in progress, so the user and other ' +
     'sessions can see it is taken. ' +
     'The user can add a follow-up at any time, also to an item that was resolved, which reopens it. ' +
@@ -167,6 +169,43 @@ runStdioMcpServer({
         const { feedback } = await (await request('GET', `/feedback?${query}`)).json();
         if (feedback.length === 0) return { content: [textBlock('No feedback.')] };
         return { content: [textBlock(feedback.map(describe).join('\n\n'))] };
+      },
+    },
+    {
+      name: 'send_feedback',
+      description:
+        'File new feedback, as an app does, when the user asks for it. It gets a session of its own, which fixes, ' +
+        'ships and resolves it without the user. That session sees only what is sent here, so write the message ' +
+        'to stand alone. One call files one item.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          app: { type: 'string', description: 'The app it is about, by the name in the listing, such as "workouts".' },
+          message: { type: 'string', description: "What is wrong or wanted, in the user's words where they gave them." },
+          picturePaths: {
+            type: 'array',
+            maxItems: 6,
+            items: { type: 'string' },
+            description: 'PNG files to attach. Never capture an app the user forbids capturing.',
+          },
+          designFirst: { type: 'boolean', description: 'True only when the user wants to pick a design before anything is built.' },
+        },
+        required: ['app', 'message'],
+        additionalProperties: false,
+      },
+      async run({ app, message, picturePaths = [], designFirst }) {
+        const path = `/feedback/${randomUUID()}`;
+        await request('PUT', path, {
+          // Apps send their name lowercased.
+          app: app.trim().toLowerCase(),
+          message,
+          sentAt: new Date().toISOString(),
+          platform: 'MCP',
+          ownSession: true,
+          designFirst,
+          pictures: await Promise.all(picturePaths.map(async (file) => ({ pngBase64: await base64Of(file) }))),
+        });
+        return { content: [textBlock(describe(await (await request('GET', path)).json()))] };
       },
     },
     {

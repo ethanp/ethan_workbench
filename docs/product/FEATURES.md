@@ -66,6 +66,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
 | Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, then a build to approve |
+| File feedback through Claude | Ask a Claude Code session to file one or more items | Each is listed as sent from **MCP** and gets a session of its own |
 | Follow feedback | Open an item | Plan, proofs and diary refresh every 5 seconds. [Install status](RULES.md#what-feedback-says-about-an-install) per device |
 | Follow a plan | **Agents**, then **Plans** | [Readiness, handoffs and installs](WORKFLOWS.md#follow-a-plan), refreshed every 8 seconds |
 | See whether a follow-up was taken in | Open the item and read **Diary** | Each numbered message has an arrow to when Claude picked it up, or says it is still waiting |

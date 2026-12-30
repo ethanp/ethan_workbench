@@ -1,7 +1,8 @@
 // Receives feedback (a message, often with a screenshot) from apps and hands it
 // to Claude Code through feedback_mcp.mjs.
 //
-//   PUT  /feedback/<uuid>              an app sends; repeating it is harmless
+//   PUT  /feedback/<uuid>              an app, or send_feedback, sends; repeating
+//                                      it is harmless
 //   GET  /feedback?status=open&app=x   list, oldest first; open means
 //                                      not resolved, so it includes started
 //   GET  /feedback/<uuid>              one
@@ -235,7 +236,7 @@ export function createFeedbackServer({ store, password, questions = new Question
   async function receive(request, id) {
     const {
       app, message, sentAt, platform, screenshotPngBase64, markedScreenshotPngBase64, screenshotMarkup, designFirst,
-      pictures = [],
+      ownSession, pictures = [],
     } = await readJson(request);
     if (typeof app !== 'string' || !app.trim() || app.length > maxAppNameLength) {
       throw new RequestError(400, `app must be a name of at most ${maxAppNameLength} characters`);
@@ -270,6 +271,7 @@ export function createFeedbackServer({ store, password, questions = new Question
         ...(markedScreenshot ? { hasMarkedScreenshot: true } : {}),
         ...(screenshotMarkup ? { screenshotMarkup } : {}),
         ...(designFirst === true ? { designFirst } : {}),
+        ...(ownSession === true ? { ownSession } : {}),
       },
       screenshot,
       markedScreenshot,

@@ -11,10 +11,10 @@ const decidesWithinMs = 45_000;
 
 /**
  * Only feedback nobody has touched joins. What was reviewed, discussed or tried
- * before needs a session's whole attention.
+ * before needs a session's whole attention, and `ownSession` asks for one.
  */
-export const canJoin = ({ designFirst, hasHadSession, conversation = [] }) =>
-  !designFirst && !hasHadSession && conversation.length === 0;
+export const canJoin = ({ designFirst, ownSession, hasHadSession, conversation = [] }) =>
+  !designFirst && !ownSession && !hasHadSession && conversation.length === 0;
 
 /**
  * The sessions that could take one more item, as `{ claudeSession, items }`.
@@ -26,7 +26,8 @@ export async function joinableSessions(open, isAtWork) {
   const found = [];
   for (const [claudeSession, items] of bySession) {
     const hasRoom = items.length < maxOpenItems
-      && items.every(({ designFirst, stopRequestedAt, status }) => !designFirst && !stopRequestedAt && status === 'working');
+      && items.every(({ designFirst, ownSession, stopRequestedAt, status }) =>
+        !designFirst && !ownSession && !stopRequestedAt && status === 'working');
     if (hasRoom && await isAtWork(claudeSession)) found.push({ claudeSession, items });
   }
   return found;
