@@ -196,6 +196,21 @@ export class FeedbackCopies {
   }
 
   /**
+   * The repos the session changed are checked against the others, so those must
+   * be as current as the main it builds on. With nothing of its own, a repo can
+   * simply follow.
+   */
+  async #moveUntouchedReposToMain(folder, unlanded) {
+    const touched = new Set(unlanded.map(({ path }) => path));
+    for (const path of await this.repos()) {
+      const copy = join(folder, path);
+      if (touched.has(path) || !existsSync(join(copy, '.git'))) continue;
+      const main = await gitIn(join(this.codeRoot, path))('rev-parse', 'HEAD');
+      await gitIn(copy)('checkout', '--quiet', '--detach', main);
+    }
+  }
+
+  /**
    * The files the copy holds that main does not, by their path under the code
    * root, and a fingerprint of what is in them that a commit leaves unchanged.
    */
@@ -246,9 +261,14 @@ export class FeedbackCopies {
     if (uncommitted.length > 0) {
       throw new CannotLand(`Commit these in the copy first: ${uncommitted.map(({ copy }) => copy).join(', ')}`);
     }
+    const behind = [];
+    for (const repo of unlanded) {
+      if (await repo.git('merge-base', 'HEAD', repo.main) !== repo.main) behind.push(repo);
+    }
+    // Before any rebase, so that one which stops on a conflict leaves them current too.
+    if (behind.length > 0) await this.#moveUntouchedReposToMain(this.folderOf(id), unlanded);
     const rebased = [];
-    for (const { path, copy, git, main } of unlanded) {
-      if (await git('merge-base', 'HEAD', main) === main) continue;
+    for (const { path, copy, git, main } of behind) {
       try {
         await git('rebase', '--quiet', main);
       } catch {

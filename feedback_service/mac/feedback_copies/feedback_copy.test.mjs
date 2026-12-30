@@ -144,7 +144,11 @@ test('a main that moved is built on, and checked again, before anything lands', 
   commit(`${copy}/Flutter/app`, 'mine');
   await write('Flutter/app/other.txt', 'theirs\n');
   commit('Flutter/app', 'theirs');
+  await write('Flutter/shared/shared.txt', 'theirs\n');
+  commit('Flutter/shared', 'theirs');
   await assert.rejects(copies.land(id), /Run the checks again/);
+  // The checks would otherwise build the new app against the old shared code.
+  assert.equal(await read(`${copy}/Flutter/shared/shared.txt`), 'theirs\n');
   assert.equal(await read('Flutter/app/app.txt'), 'one\n');
   assert.deepEqual(await copies.land(id), ['Flutter/app']);
   assert.deepEqual([await read('Flutter/app/app.txt'), await read('Flutter/app/other.txt')], ['mine\n', 'theirs\n']);
