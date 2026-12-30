@@ -34,6 +34,9 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    `afterScreenshotPath`, and a `beforeScreenshotPath` if the screenshot sent
    with the feedback does not already show the problem. Attach none of Viant or
    Tagger.
+   Ask me whatever you have to ask before this. A question you ask afterwards
+   reopens the item: whatever I answer, do it and then resolve the item again,
+   with a resolution that covers both.
 
 For these sessions, these steps replace the rules about worktrees, about leaving
 work uncommitted and about never deploying to the phone.

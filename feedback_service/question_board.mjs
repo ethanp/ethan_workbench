@@ -35,6 +35,11 @@ export class QuestionBoard {
     };
   }
 
+  /** Whether this very question is already listed, or was answered. */
+  holds(sessionId, id) {
+    return this.#bySession.get(sessionId)?.id === id;
+  }
+
   /** False when the session has no such picture. */
   keepPicture(sessionId, index, bytes) {
     const question = this.#bySession.get(sessionId);

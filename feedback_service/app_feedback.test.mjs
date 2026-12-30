@@ -1516,3 +1516,53 @@ test('design-first feedback resolves without reviews only on words the user sent
   await call('POST', `/feedback/${id}/start`);
   assert.equal((await resolveOn('just ship')).status, 409);
 });
+
+test('a question asked after resolving reopens the item until it is resolved again', async () => {
+  const id = randomUUID();
+  const session = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`, { body: { claudeSession: session.slice(0, 8), isIsolated: true } });
+  const resolve = (body) => call('POST', `/feedback/${id}/resolve`, { body });
+  await resolve({ resolution: 'Moved the timer', afterScreenshotPngBase64: png.toString('base64') });
+  const [{ resolvedAt }] = await listed('?status=all');
+
+  // A permission prompt is about a command, so it reopens nothing.
+  const ask = (questionId, header, question) =>
+    call('PUT', `/questions/${session}`, { body: { id: questionId, title: 'Feedback', questions: [{ header, question }] } });
+  await ask('permission', 'Permission', 'Allow this in its session');
+  assert.equal((await listed('?status=all'))[0].status, 'resolved');
+
+  await ask('question', 'Question', 'Should I fix the other thing too?');
+  const [reopened] = await listed();
+  assert.equal(reopened.status, 'working');
+  assert.equal(reopened.resolvedAt, undefined);
+  assert.deepEqual(reopened.conversation.map(({ kind, text }) => [kind, text]), [['result', 'Moved the timer']]);
+
+  await call('POST', `/questions/${session}/answer`, {
+    body: { id: 'question', answers: { 'Should I fix the other thing too?': 'Yes, fix it' } },
+  });
+  assert.equal((await listed())[0].status, 'working');
+
+  assert.equal((await resolve({ resolution: 'Moved the timer and fixed the other thing' })).status, 200);
+  // The hook's last post of an answered question does not reopen it again.
+  await ask('question', 'Question', 'Should I fix the other thing too?');
+  const [resolved] = await listed('?status=all');
+  assert.equal(resolved.status, 'resolved');
+  assert.equal(resolved.resolvedAt, resolvedAt);
+  assert.equal(resolved.resolution, 'Moved the timer and fixed the other thing');
+  assert.equal(resolved.hasAfterScreenshot, true);
+});
+
+test('a session with other feedback still open asks under that, and reopens nothing', async () => {
+  const [closed, open] = [randomUUID(), randomUUID()];
+  const session = randomUUID();
+  for (const id of [closed, open]) {
+    await send(id);
+    await call('POST', `/feedback/${id}/start`, { body: { claudeSession: session.slice(0, 8), isIsolated: true } });
+  }
+  await call('POST', `/feedback/${closed}/resolve`, { body: { resolution: 'Done' } });
+
+  await call('PUT', `/questions/${session}`, { body: { id: 'question', questions: [{ question: 'Which color?' }] } });
+  const statuses = Object.fromEntries((await listed('?status=all')).map(({ id, status }) => [id, status]));
+  assert.deepEqual(statuses, { [closed]: 'resolved', [open]: 'working' });
+});

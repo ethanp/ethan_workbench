@@ -377,6 +377,9 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (typeof asked.id !== 'string' || !Array.isArray(asked.questions) || asked.questions.length === 0) {
         throw new RequestError(400, 'A question needs an id and a questions list');
       }
+      // A permission prompt is about a command, not about the feedback.
+      const isAboutItsWork = !['Permission', 'Plan'].includes(asked.questions[0].header);
+      if (isAboutItsWork && !questions.holds(sessionId, asked.id)) await store.reopenForQuestion(sessionId);
       return questions.keep(sessionId, asked);
     }
     if (request.method === 'POST' && answerPart) {
@@ -550,7 +553,9 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (preApprovalQuote !== undefined && !isInFollowUpOfThisRound(feedback, preApprovalQuote)) {
         throw new RequestError(409, 'preApprovalQuote must be words from a follow-up the user sent since it was last resolved');
       }
-      if (!isResolved && !isDropped && preApprovalQuote === undefined && ![null, 'ship'].includes(designFirstStep(feedback))) {
+      // What a question reopened was approved, or needed no approval, when first resolved.
+      const wasResolved = isResolved || Boolean(currentRound(feedback).earlierResult);
+      if (!wasResolved && !isDropped && preApprovalQuote === undefined && ![null, 'ship'].includes(designFirstStep(feedback))) {
         throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
       }
       await store.resolve(id, resolution.trim(), {

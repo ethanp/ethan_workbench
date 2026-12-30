@@ -192,6 +192,35 @@ export class FeedbackStore {
     });
   }
 
+  /**
+   * A session that resolved feedback and then asks the user something has not
+   * finished: the feedback it closed last is its own again, until it resolves it
+   * again. One that still has other feedback open asks under that.
+   */
+  async reopenForQuestion(claudeSessionId) {
+    const isOfAsker = (session) => Boolean(session?.claudeSession) && claudeSessionId.startsWith(session.claudeSession);
+    const all = await this.all();
+    if (all.some((feedback) => isOfAsker(openSession(feedback)))) return;
+    const [closedLast] = all
+      .map((feedback) => ({ id: feedback.id, resolving: currentRound(feedback).sessions.at(-1) }))
+      .filter(({ resolving }) => resolving?.end === 'resolved' && isOfAsker(resolving))
+      .sort((a, b) => b.resolving.endedAt.localeCompare(a.resolving.endedAt));
+    if (!closedLast) return;
+    await this.#update(closedLast.id, (feedback) => {
+      const { sessions, result } = currentRound(feedback);
+      if (!result) return {};
+      return {
+        ...withRound(feedback, {
+          sessions: sessions.with(-1, { ...sessions.at(-1), end: undefined, endedAt: undefined }),
+          result: undefined,
+          // Resolving again builds on it, pictures and first time included.
+          earlierResult: result,
+        }),
+        conversation: withMessage(feedback.conversation, resultAsMessage(result)),
+      };
+    });
+  }
+
   /** Writes what the user attached to `messageId`, and returns how it is listed. */
   async #keepPictures(id, messageId, pictures) {
     const kept = [];
@@ -314,9 +343,10 @@ export class FeedbackStore {
     return this.#updateRound(id, (feedback) => {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
-      const { result } = currentRound(feedback);
+      const { earlierResult, result = earlierResult } = currentRound(feedback);
       return {
         sessions: sessionsEnded(feedback, 'resolved'),
+        earlierResult: undefined,
         // Left out, an earlier summary goes: it may no longer say what was done.
         result: {
           ...result,

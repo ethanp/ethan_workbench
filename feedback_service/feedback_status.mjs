@@ -4,7 +4,11 @@
 // Feedback is worked on in rounds. The first begins when it is sent, and each
 // follow-up on a resolved item begins another. A round is what happened in it:
 //
-//   { sessions, reviews?, result? }
+//   { sessions, reviews?, result?, earlierResult? }
+//
+// A round with a result is resolved. A question its session asks afterwards
+// takes the result back, as `earlierResult`, and reopens the round until the
+// session resolves it again.
 //
 // `reviews` is every time design-first feedback was handed to the user in that
 // round, oldest first, each `{ kind: design | build, ... }` and, once answered,

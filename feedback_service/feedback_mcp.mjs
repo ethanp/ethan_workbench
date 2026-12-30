@@ -101,8 +101,13 @@ async function attachedPictureBlocks(pictures, imageBlock) {
 async function conversationBlocks({ conversation = [], status }, imageBlock) {
   if (conversation.length === 0) return [];
   const wasReopened = status !== 'resolved' && conversation.some(({ kind }) => kind === 'result');
+  const isFollowedUp = conversation.findLastIndex(({ kind }) => kind === 'followUp')
+    > conversation.findLastIndex(({ kind }) => kind === 'result');
+  const whyReopened = isFollowedUp
+    ? 'the user reopened it with a follow-up: do what that asks.'
+    : 'a question asked about it reopened it: do what the answer says, then resolve it again.';
   const blocks = [textBlock(
-    `WHAT WAS SAID SINCE, oldest first.${wasReopened ? ' It was resolved before, and the user reopened it with a follow-up: do what that asks.' : ''}`,
+    `WHAT WAS SAID SINCE, oldest first.${wasReopened ? ` It was resolved before, and ${whyReopened}` : ''}`,
   )];
   for (const { from, kind, at, text, pictures = [] } of conversation) {
     const speaker = from === 'user' ? 'The user' : kind === 'result' ? 'Claude, resolving it' : 'Claude';
@@ -340,7 +345,8 @@ runStdioMcpServer({
     },
     {
       name: 'resolve_feedback',
-      description: 'Close feedback once it is dealt with, so later sessions no longer see it as open.',
+      description: 'Close feedback once it is dealt with, so later sessions no longer see it as open. Ask the user what you have to ask '
+        + 'first: a question you ask afterwards reopens it, and you resolve it again once you have done what the answer says.',
       inputSchema: {
         type: 'object',
         properties: {

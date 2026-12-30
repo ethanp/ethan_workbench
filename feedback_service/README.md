@@ -235,6 +235,10 @@ for review. What it does depends on where the item stands:
 - Resolved: it reopens the item for a new session. The earlier result moves into
   the conversation.
 
+A session that resolved an item and then asks you something reopens it the same
+way, but keeps it: the item is in progress, with the question, until that
+session resolves it again. A permission prompt does not reopen it.
+
 Each item keeps that `conversation`: follow-ups, the questions sessions asked with
 their answers, what the user typed into the session, and the replies to it.
 

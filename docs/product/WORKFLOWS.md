@@ -168,6 +168,8 @@ Press **Follow up** on an item at any time to add words, pictures or both. Selec
 | Stopped, by you or by itself | Starts a new session, which goes on from it |
 | Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
 
+A session can also reopen one: if it asks you something after resolving an item, the item is **In progress** again until that session resolves it once more. The earlier result moves into the conversation, above the question. A permission prompt does not reopen it.
+
 A message no session has seen says **Claude has not read this yet**. Without a connection, a follow-up is kept on the device and sent later.
 
 ### Interrupt for a follow-up
