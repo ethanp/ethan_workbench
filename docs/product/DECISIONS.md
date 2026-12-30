@@ -1,5 +1,15 @@
 # Decisions
 
+## Agent work
+
+- **Seeing agents work is a core requirement, not an extra.** The owner asked for it on December 29, 2026, after asking that Workbench track agents' unfinished work. A change that lets agents do more must also show what they do. [What it must answer](PRODUCT.md#see-your-agents-work)
+- **Situations that really came up decide what is shown, not a list of facts about sessions.** The owner asked for this. Each came from the owner's own use, and what Workbench cannot do in one is recorded as a gap.
+- **Agents has its own tab.** It is about sessions, while Actions is about apps and Feedback is about what you asked for. Questions are still answered in one place, Feedback.
+- **The hook that records changes is tried, not just looked up.** Every 10 minutes at most, Workbench runs it once in an empty folder. A hook that is registered but broken would otherwise look like nobody working.
+- **A deploy names the sessions behind what is new in it, not only those with uncommitted work.** Shipping commits first, so uncommitted files alone would leave out the very change that shipped.
+- **A wait is shown only while its session keeps asking.** If its command stops, the wait leaves the list within 45 seconds, so the list never promises a deploy nobody will make.
+- **Waiting for others fails when changes are not recorded.** `workbench agents --wait` stops with an error, because "nobody is working" would be a guess.
+
 ## Attention
 
 - **One Deploys tab holds ongoing, waiting and past deploys, the same on the Mac and the phone.** The phone had separate Queue and History tabs and the Mac had a queue panel beside the project list. The owner merged them, and the project list became **Actions**.
@@ -45,7 +55,9 @@
 - **The phone never guesses how a commit went.** Only the Mac's word counts as success, and asking again cannot commit twice.
 - **Commit screens close themselves.** Submit, watch the progress, and it is gone when done.
 - **Line age counts your own code, in every language, by what it is for.** Each repo names its domains and their paths, so the count and the color cannot disagree.
-- **A commit takes everything in the repo.** The owner does not want leftover work sitting uncommitted, so another session's unfinished changes go in too. Review the diff first.
+- **A commit takes everything in the repo.** The owner does not want leftover work sitting uncommitted, so another session's unfinished changes go in too. Review the diff first. When a session is still working, or waits for an answer, the commit screens name it. They warn and do not block.
+- **Deploying does not wait for a session either.** The owner may want to try half-done work. Claude does wait when told to ship: `workbench agents <project> --wait`.
+- **A session is finished when its turn ends without a question.** Nothing better is known: it may still be told to go on.
 - **Credentials are blanked out before a diff goes to the language model.** They are recognized by shape: known token formats, private keys, passwords in URLs, and values assigned to names like `secret` or `password`. One that looks like ordinary text would still be sent.
 
 ## Layout

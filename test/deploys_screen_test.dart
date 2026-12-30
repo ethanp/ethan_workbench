@@ -14,6 +14,7 @@ import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/deploy/deployed_changes.dart';
 import 'package:workbench/deploy/job_screen.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
@@ -35,6 +36,7 @@ void main() {
     bool unchanged = false,
     String? runId,
     DeployJobStatus? status,
+    DeployedChanges? changes,
   }) {
     final DateTime startedAt = DateTime.now().subtract(startedAgo);
     return DeployRunRecord(
@@ -53,6 +55,7 @@ void main() {
       startedAt: startedAt,
       finishedAt: startedAt.add(took),
       failure: failure,
+      changes: changes,
       stageDurations: unchanged
           ? const {'checking': Duration(milliseconds: 120)}
           : const {},
@@ -61,6 +64,27 @@ void main() {
 
   const ios = DeployPlatform.ios;
   const macos = DeployPlatform.macos;
+
+  const sleepChart = SessionChanges(
+    sessionId: 'sleep',
+    title: 'Fix sleep chart',
+    fileCount: 6,
+    wasUnfinished: false,
+  );
+  const sharedCards = SessionChanges(
+    sessionId: 'cards',
+    title: 'Redesign the cards every app uses, and their empty states',
+    fileCount: 1,
+    wasUnfinished: true,
+  );
+  const changesByApp = {
+    'health': DeployedChanges(
+      sessions: [sleepChart, sharedCards],
+      otherFileCount: 2,
+    ),
+    'finances': DeployedChanges(sessions: [sharedCards], otherFileCount: 0),
+    'books': DeployedChanges(sessions: [], otherFileCount: 4),
+  };
 
   /// Ten apps deployed one after another, two of them failing, then earlier
   /// batches of every kind.
@@ -99,6 +123,7 @@ void main() {
           startedAgo: Duration(minutes: 10 + index, seconds: 5),
           took: Duration(seconds: 48 + index * 2),
           failure: failures[(projectName, platform)],
+          changes: changesByApp[projectName],
         ),
       deploy(
         'workbench',
@@ -209,6 +234,12 @@ void main() {
     );
     expect(find.text('2 of 14 deploys failed'), findsOneWidget);
     expect(find.text('No physical iPhone connected'), findsOneWidget);
+    // Named once for finances, though it went to both platforms.
+    expect(
+      find.textContaining('and their empty states (not finished)'),
+      findsNWidgets(2),
+    );
+    expect(find.textContaining('Fix sleep chart'), findsOneWidget);
     expect(badges.single.count, 2);
     expect(badges.single.meaning, ETabBadgeMeaning.needsAttention);
     expectNoTextCutOff(tester);
@@ -305,6 +336,46 @@ void main() {
     await tester.pump();
     expect(deploysStarted.single.installStep.existingBuild, isTrue);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a deploy says who asked for it and whose changes it holds', (
+    tester,
+  ) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final startedAt = DateTime.now();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ETheme.material3Dark,
+        debugShowCheckedModeBanner: false,
+        home: JobScreen(
+          trigger: sampleDeployTrigger(const []),
+          initialJob: DeployJob(
+            jobId: 'traced',
+            projectId: 'health',
+            projectName: 'health',
+            platform: ios,
+            force: false,
+            status: DeployJobStatus.succeeded,
+            log: 'Changed since the installed version:\n',
+            createdAt: startedAt,
+            finishedAt: startedAt,
+            exitCode: 0,
+            requestedBy: 'Claude session “Fix sleep chart”',
+            changes: changesByApp['health'],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      find.text('Asked for by Claude session “Fix sleep chart”'),
+      findsOneWidget,
+    );
+    expect(find.text('Fix sleep chart  6 files'), findsOneWidget);
+    expect(find.textContaining('1 file  not finished then'), findsOneWidget);
+    expect(find.text('No known session  2 files'), findsOneWidget);
+    expectNoTextCutOff(tester);
+    await updateScreenshot(tester, 'job-whose-changes-iphone');
   });
 
   testWidgets('an earlier batch opens on its own page on the phone', (
@@ -691,6 +762,7 @@ void main() {
             fetchActiveJob: queued.fetchActiveJob,
             listDeployHistory: queued.listDeployHistory,
             fetchBackupReport: queued.fetchBackupReport,
+            fetchOpenAgents: queued.fetchOpenAgents,
             fetchDeployQueue: queued.fetchDeployQueue,
             cancelQueuedDeploy: (jobId) async => calls.add('remove $jobId'),
             cancelOngoingDeploy: queued.cancelOngoingDeploy,

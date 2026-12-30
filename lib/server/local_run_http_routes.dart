@@ -5,7 +5,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
-import '../build/build_requester.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_controls.dart';
@@ -14,6 +13,7 @@ import '../run/local_run_registry.dart';
 import '../run/local_run_state.dart';
 import 'deploy_http_sse.dart';
 import 'json_http.dart';
+import 'request_origin.dart';
 
 const _log = ELogger('ServerJobEvents');
 
@@ -46,6 +46,7 @@ class const LocalRunTarget({
 class LocalRunHttpRoutes({
   required final LocalRunRegistry localRunRegistry,
   required final DeployPipeline deployPipeline,
+  required final RequestOrigin requestOrigin,
 }) {
   void mount(Router router) {
     router
@@ -160,9 +161,7 @@ class LocalRunHttpRoutes({
       await controls.start(
         project,
         device: target.device,
-        requestedBy: BuildRequester.fromHeader(
-          request.headers[BuildRequester.headerName],
-        ),
+        requestedBy: await requestOrigin.nameOf(request),
       );
       return jsonOk(controls.state.toJson());
     } on FormatException catch (error) {
@@ -185,13 +184,10 @@ class LocalRunHttpRoutes({
   }
 
   Future<Response> _rebuildLocalRun(Request request) async {
+    final String requestedBy = await requestOrigin.nameOf(request);
     return _invokeLocalRunCommand(
       request,
-      (controls) => controls.rebuild(
-        requestedBy: BuildRequester.fromHeader(
-          request.headers[BuildRequester.headerName],
-        ),
-      ),
+      (controls) => controls.rebuild(requestedBy: requestedBy),
     );
   }
 

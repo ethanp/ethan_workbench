@@ -5,6 +5,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../build/build_requester.dart';
+import '../agents/agents_at_work.dart';
+import '../agents/agents_screen.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
@@ -49,14 +51,19 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   bool _busy = false;
   int _tabIndex = 0;
   ETabBadge? _deploysBadge;
+  ETabBadge? _agentsBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
+
+  static const _deploysTab = 2;
+  static const _feedbackTab = 3;
 
   /// Replaced once the ledger is attached, so the tab loads from it afresh.
   var _deploysScreen = GlobalKey<DeploysScreenState>();
 
   late final _sourceRepos = CheckoutSourceRepos(
     flutterRoots: ServerConfig().flutterRoots,
+    agentsAtWork: AgentsAtWork.onThisMac(),
   );
 
   bool get _usingDaemon => _daemonSession != null;
@@ -158,7 +165,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   }
 
   void _showInDeploysTab(DeployJob job) {
-    setState(() => _tabIndex = 1);
+    setState(() => _tabIndex = _deploysTab);
     _deploysScreen.currentState?.showOngoingDeploy(job);
   }
 
@@ -238,6 +245,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             localRunRegistry: _localRunRegistry,
             showInDeploysTab: _showInDeploysTab,
           ),
+          AgentsScreen(
+            trigger: _deployTrigger,
+            onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
+            onAnswerSelected: () => setState(() => _tabIndex = _feedbackTab),
+          ),
           DeploysScreen(
             key: _deploysScreen,
             trigger: _deployTrigger,
@@ -264,6 +276,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           onSelected: (index) => setState(() => _tabIndex = index),
           segments: [
             const ESegment(icon: Icons.bolt_rounded, label: 'Actions'),
+            ESegment(
+              icon: Icons.smart_toy_rounded,
+              label: 'Agents',
+              badge: _agentsBadge,
+            ),
             ESegment(
               icon: Icons.rocket_launch_rounded,
               label: 'Deploys',

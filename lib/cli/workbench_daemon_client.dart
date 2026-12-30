@@ -23,6 +23,9 @@ class WorkbenchDaemonClient({
 
   /// How build lock listings name this process; see [BuildRequester].
   final String requestedBy = BuildRequester.unknownClient,
+
+  /// The Claude session this process runs in; null outside one.
+  final String? claudeSessionId,
 }) {
   static const daemonDownHint =
       'Workbench daemon is not running. Start it with:\n'
@@ -38,6 +41,7 @@ class WorkbenchDaemonClient({
     return {
       'Content-Type': 'application/json',
       BuildRequester.headerName: requestedBy,
+      BuildRequester.sessionHeaderName: ?claudeSessionId,
       if (password.isNotEmpty) 'Authorization': 'Bearer $password',
     };
   }

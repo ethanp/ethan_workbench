@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../agents/agent_work.dart';
 import '../backups/backup_report.dart';
 import '../build/build_requester.dart';
 import '../server/server_endpoint.dart';
@@ -442,6 +443,9 @@ class DeployServerClient({
       jsonDecode(response.body) as Map<String, dynamic>,
     );
   }
+
+  Future<OpenAgents> fetchOpenAgents() async =>
+      OpenAgents.fromJson(await getJson('/agents'));
 
   /// Live job snapshots from `GET /jobs/events` (SSE). Completes when the
   /// connection drops; callers should reconnect while still signed in.

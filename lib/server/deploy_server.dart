@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 
+import 'agent_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
+import '../agents/agents_at_work.dart';
+import '../agents/changes_since_install.dart';
 import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
 import '../backups/mac_backups_folder.dart';
@@ -25,12 +28,14 @@ import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
 import 'known_repos.dart';
 import 'repo_http_routes.dart';
+import 'request_origin.dart';
 import 'server_config.dart';
 
 /// Mac façade: deploy workbench + LAN HTTP server for the iOS client.
 class DeployServer({
   ServerConfig? config,
   final void Function()? onExitRequested,
+  AgentsAtWork? agentsAtWork,
 }) {
   this {
     _deployPipeline = DeployPipeline(
@@ -39,6 +44,7 @@ class DeployServer({
       persistence: DeploySessionPersistence(),
       buildLocks: _buildLocks,
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
+      changesSinceInstall: ChangesSinceInstall(agentsAtWork: _agentsAtWork),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () =>
@@ -50,6 +56,15 @@ class DeployServer({
     _restartAfterQueue = restartAfterQueue;
     _localRunRegistry = MacLocalRunRegistry(buildLocks: _buildLocks);
     _localRunRegistry.changes.listen((_) => restartAfterQueue.becameIdle());
+    final knownRepos = KnownRepos(
+      sourceRepos: _sourceRepos,
+      listProjects: listProjects,
+      workspaceFolder: path.dirname(_config.flutterRoots.first),
+    );
+    _agentRoutes = AgentHttpRoutes(
+      agentsAtWork: _agentsAtWork,
+      knownRepos: knownRepos,
+    );
     _httpServer = DeployHttpServer(
       config: _config,
       deployPipeline: _deployPipeline,
@@ -59,12 +74,10 @@ class DeployServer({
       restartAfterQueue: restartAfterQueue,
       repoRoutes: RepoHttpRoutes(
         submissions: _commitSubmissions,
-        knownRepos: KnownRepos(
-          sourceRepos: _sourceRepos,
-          listProjects: listProjects,
-          workspaceFolder: path.dirname(_config.flutterRoots.first),
-        ),
+        knownRepos: knownRepos,
       ),
+      agentRoutes: _agentRoutes,
+      requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
 
@@ -74,7 +87,9 @@ class DeployServer({
     flutterRoots: _config.flutterRoots,
     macBackupsFolder: MacBackupsFolder.ofThisMac,
   );
+  final AgentsAtWork _agentsAtWork = agentsAtWork ?? AgentsAtWork.onThisMac();
   late final _sourceRepos = CheckoutSourceRepos(
+    agentsAtWork: _agentsAtWork,
     flutterRoots: _config.flutterRoots,
   );
   late final _commitSubmissions = RepoCommitSubmissions(
@@ -82,6 +97,7 @@ class DeployServer({
   );
   DaemonRestartAfterQueue? _restartAfterQueue;
   late final DeployPipeline _deployPipeline;
+  late final AgentHttpRoutes _agentRoutes;
   late final DeployHttpServer _httpServer;
   late final MacLocalRunRegistry _localRunRegistry;
 
@@ -109,6 +125,7 @@ class DeployServer({
     },
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
+    fetchOpenAgents: _agentRoutes.readOpenAgents,
     fetchDeployQueue: fetchDeployQueue,
     cancelQueuedDeploy: cancelQueuedDeploy,
     cancelOngoingDeploy: cancelOngoingDeploy,

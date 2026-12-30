@@ -1,17 +1,72 @@
 # Workbench product guide
 
-> "Did my recent deploys succeed, and does any app need me?"
+> "Did my recent deploys succeed, does any app need me, and what are my agents doing?"
 
-Workbench runs one person's app fleet from a Mac or an iPhone. It puts new versions on devices, runs apps for debugging, commits and measures their source, watches their backups, and carries feedback to Claude Code and questions back.
+Workbench runs one person's app fleet, and shows the agents that work on it, from a Mac or an iPhone. It puts new versions on devices, runs apps for debugging, commits and measures their source, watches their backups, and carries feedback to Claude Code and questions back.
 
 It should let you:
 
 - start work on many apps and walk away
 - get one verdict when you return, with the reason and the next action beside any failure
 - see a problem that needs you without looking for it, and nothing red when there is none
+- see what every agent is doing to your apps, how far its work has got, and whether it needs you
 - do the same things from the phone
 
 It is a personal tool on a trusted network. It does not manage users, teams or app store releases.
+
+## See your agents work
+
+Most changes to the fleet are made by Claude Code sessions, several at once in the same repos. Seeing that work is a core requirement, equal to deploying. It is shaped by the situations below. Something new about agents belongs in Workbench when it helps with one of them, or with a new one that has really come up.
+
+### Ship while another agent is still changing the same app
+
+You tell a session "ship it". A deploy builds what is in the folder, so another session's half-done work would go out too.
+
+- The session asks Workbench who else is changing the app or a shared package it uses. If someone is unfinished, it waits, then deploys. You do not coordinate them.
+- You see the same thing: **Claude working** on the app's row, and the session's name and files in **Agents**.
+- The session that waits is listed in **Agents** under **Waiting to ship**, with the app and whom it waits for. If that one needs your answer, it says so, since only you can end that wait.
+
+### Commit everything when some of it is not done
+
+You press **Commit all** at the end of the day. Commit and Commit all name each unfinished session whose files would go in, and you decide. They do not block.
+
+### Come back after leaving several agents to work
+
+You want to know who is stuck on you, who is still going, and who is done, without opening each session.
+
+- **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
+- For work that began as feedback, its item also shows the plan, what is proven and what is installed.
+- Missing: for any other session you cannot see how far it is.
+
+### Something on your device broke, and an agent may have caused it
+
+An app stops opening on your phone or watch while three sessions are at work. You want to know which one installed it, and what changed.
+
+- In **Deploys**, each app in a batch names the sessions whose changes were new in it. One that was not finished at the time is amber.
+- Open the deploy to see who asked for it and how many files each session changed. Its log lists the files.
+- Deploys from before December 30, 2026 do not say. [How it is told](RULES.md#whose-changes-a-deploy-held)
+
+### A build is not moving
+
+Another session may be building the same app. The waiting build's log names the one it waits for, and `workbench builds` lists them all, by session title.
+
+### An agent is going the wrong way
+
+You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** works for sessions that Workbench started on feedback.
+
+- Missing: any other session has to be stopped in Claude.
+
+### What holds in all of them
+
+Every part of Workbench that shows agent work keeps to this:
+
+- **It shows evidence, not guesses.** State comes from what a session did: files, tests, commits, installs. What cannot be known is said to be unknown.
+- **What needs you comes first.** Work going well stays quiet, and a finished session leaves nothing to clear.
+- **It names the session**, so you can tell which one to go to.
+- **You and the agents read the same facts.** What a screen shows about a session, another session can ask for, so that they can wait for each other.
+- **It works from the phone.**
+
+[Everything still missing](BACKLOG.md#seeing-agent-work)
 
 ## Follow one decision
 

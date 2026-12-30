@@ -31,6 +31,12 @@ The Commit, Commit all and first iPhone Line age images are captures of those ru
 
 On December 28, 2026, stopping a session and looking back at design-first work were checked by `node --test` in feedback_service and by feedback_screen_test, which rerendered the design and progress images. `claude stop` was replaced by a stand-in there, so no real session has been stopped from Workbench. Reviews asked before this change that a later one had replaced were not kept and cannot be shown.
 
+On December 29, 2026, unfinished sessions were checked with the whole suite, 533 tests, and projects_screen_agents_test drew the list at iPhone width and three window widths with made-up sessions. With the hook installed, `workbench agents` listed the real open session that wrote this line from a command.
+
+The Agents tab passed with the whole suite, 540 tests, and agents_screen_test drew it at iPhone width and two window widths. In a debug Mac build against the running daemon, the project list marked the right repos and the tab counted the sessions at work.
+
+earlier_deploys_test and changes_since_install_test cover whose changes a deploy held, on real files. deploy_waits_test covers who waits to ship.
+
 deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaway Applications folder. It covers edits during a build, Install again, a failed copy and an interrupted swap. Separately, the source hash from `deploy.rb` matched Workbench's own for all 18 app and platform pairs in the workspace.
 
 ## Source map
@@ -47,6 +53,7 @@ deploy_script_test runs the real `deploy.rb` with a fake `flutter` and a throwaw
 | Build locks | lib/build | build_locks_test |
 | Debug runs | lib/run | local_run_progress_test, flutter_run_output_test, run_log_noise_filter_test |
 | Commit and Line age from the phone | lib/server/repo_http_routes.dart, lib/server/known_repos.dart, lib/phone/remote_working_tree.dart, lib/phone/remote_line_age.dart | repo_http_routes_test |
+| Who is changing what | lib/agents, agent_work, lib/server/agent_http_routes.dart, lib/cli/agent_commands.dart | agents_at_work_test, agent_commands_test, projects_screen_agents_test, commit_all_dialog_test, agents_screen_test |
 | Commits and drafts | lib/commit | commit_screen_test, commit_all_dialog_test, commit_message_writer_test, git_working_tree_test |
 | Line age | lib/line_age | user_code_test, line_age_analyzer_test, line_age_cache_test, line_age_repo_shares_test |
 | Backups | lib/backups | backup_report_test, backups_screen_test, postgres_dump_test |

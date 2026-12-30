@@ -1,74 +1,50 @@
+import 'dart:convert';
+
 import 'package:ethan_sync/powersync_upsert.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:powersync/powersync.dart';
 
+import '../build/build_requester.dart';
 import '../deploy/deploy_checklist.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_run_record.dart';
+import '../deploy/earlier_deploys.dart';
 
 /// Persists deploy runs/state into the synced PowerSync ledger.
 class DeployLedger(final PowerSyncDatabase _powerSync) {
   /// Keep synced logs bounded — Cursor should prefer the on-disk mirror.
   static const maxSyncedLogChars = 150000;
 
-  Future<void> recordRunStarted(DeployJob job) async {
-    await _powerSync.upsert('deploy_runs', {
-      'id': job.jobId,
-      'project_id': job.projectId,
-      'project_name': job.projectName,
-      'platform': job.platform.name,
-      'force': job.force ? 1 : 0,
-      'status': job.status.name,
-      'source_hash': null,
-      'started_at': job.runStartedAt.millisecondsSinceEpoch,
-      'finished_at': null,
-      'exit_code': null,
-      'log': truncatedLog(job.log),
-      'stage_durations': DeployRunRecord.stageDurationsToJson(
-        job.stageDurations,
-      ),
-    });
-  }
+  Future<void> recordRunStarted(DeployJob job) => _writeRun(job);
 
   /// Debounced mid-run upsert of status + log (avoids line-by-line sync).
-  Future<void> flushRunProgress(DeployJob job) async {
-    await _powerSync.upsert('deploy_runs', {
-      'id': job.jobId,
-      'project_id': job.projectId,
-      'project_name': job.projectName,
-      'platform': job.platform.name,
-      'force': job.force ? 1 : 0,
-      'status': job.status.name,
-      'source_hash': null,
-      'started_at': job.runStartedAt.millisecondsSinceEpoch,
-      'finished_at': job.finishedAt?.millisecondsSinceEpoch,
-      'exit_code': job.exitCode,
-      'log': truncatedLog(job.log),
-      'stage_durations': DeployRunRecord.stageDurationsToJson(
-        job.stageDurations,
-      ),
-    });
-  }
+  Future<void> flushRunProgress(DeployJob job) => _writeRun(job);
+
+  Future<void> _writeRun(
+    DeployJob job, {
+    DateTime? finishedAt,
+    String? sourceHash,
+  }) => _powerSync.upsert('deploy_runs', {
+    'id': job.jobId,
+    'project_id': job.projectId,
+    'project_name': job.projectName,
+    'platform': job.platform.name,
+    'force': job.force ? 1 : 0,
+    'status': job.status.name,
+    'source_hash': sourceHash,
+    'started_at': job.runStartedAt.millisecondsSinceEpoch,
+    'finished_at': (finishedAt ?? job.finishedAt)?.millisecondsSinceEpoch,
+    'exit_code': job.exitCode,
+    'log': truncatedLog(job.log),
+    'stage_durations': DeployRunRecord.stageDurationsToJson(job.stageDurations),
+    'requested_by': job.requestedBy,
+    'changes': job.changes == null ? null : jsonEncode(job.changes!.toJson()),
+  });
 
   Future<void> recordRunFinished(DeployJob job, {String? sourceHash}) async {
     final finishedAt = job.finishedAt ?? DateTime.now();
-    await _powerSync.upsert('deploy_runs', {
-      'id': job.jobId,
-      'project_id': job.projectId,
-      'project_name': job.projectName,
-      'platform': job.platform.name,
-      'force': job.force ? 1 : 0,
-      'status': job.status.name,
-      'source_hash': sourceHash,
-      'started_at': job.runStartedAt.millisecondsSinceEpoch,
-      'finished_at': finishedAt.millisecondsSinceEpoch,
-      'exit_code': job.exitCode,
-      'log': truncatedLog(job.log),
-      'stage_durations': DeployRunRecord.stageDurationsToJson(
-        job.stageDurations,
-      ),
-    });
+    await _writeRun(job, finishedAt: finishedAt, sourceHash: sourceHash);
 
     final stateId = '${job.projectId}:${job.platform.name}';
     final previous = await _powerSync.getOptional(
@@ -106,6 +82,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     final deployRunRows = await _powerSync.getAll(
       'SELECT id, project_id, project_name, platform, force, status, '
       'started_at, finished_at, exit_code, stage_durations, '
+      'requested_by, changes, '
       "CASE WHEN status = 'failed' "
       'THEN substr(log, -$_failedLogTailChars) END AS failed_log '
       'FROM deploy_runs '
@@ -120,7 +97,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
   Future<DeployJob?> fetchJob(String jobId) async {
     final row = await _powerSync.getOptional(
       'SELECT id, project_id, project_name, platform, force, status, '
-      'started_at, finished_at, exit_code, log '
+      'started_at, finished_at, exit_code, log, requested_by, changes '
       'FROM deploy_runs WHERE id = ?',
       [jobId],
     );
@@ -143,6 +120,26 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(finishedMillis),
       exitCode: row['exit_code'] as int?,
+      requestedBy: BuildRequester.fromHeader(row['requested_by'] as String?),
+      changes: DeployRunRecord.changesFromLedger(row['changes'] as String?),
+    );
+  }
+
+  /// Enough to reach the last install past a run of failures.
+  static const _earlierDeploysRead = 100;
+
+  /// What went to [job]'s app and platform before it.
+  Future<EarlierDeploys> deploysBefore(DeployJob job) async {
+    final deployRunRows = await _powerSync.getAll(
+      'SELECT id, project_id, project_name, platform, force, status, '
+      'started_at, finished_at, exit_code, stage_durations, '
+      'requested_by, changes, NULL AS failed_log '
+      'FROM deploy_runs WHERE project_id = ? AND platform = ? AND id != ? '
+      'ORDER BY started_at DESC LIMIT ?',
+      [job.projectId, job.platform.name, job.jobId, _earlierDeploysRead],
+    );
+    return EarlierDeploys(
+      runs: deployRunRows.mapL(DeployRunRecord.fromLedgerRow),
     );
   }
 

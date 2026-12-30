@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../agents/agent_work.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
 import '../line_age/line_age_analysis.dart';
@@ -21,6 +22,10 @@ abstract interface class SourceRepos() implements Listenable {
   /// Uncommitted lines under [project]'s own folder; null until counted.
   UncommittedChangeCounts? folderCounts(WorkbenchProject project);
 
+  /// The Mac's open Claude Code sessions and their uncommitted changes in any
+  /// repo, as of the last [refreshCounts]; those still unfinished first.
+  List<AgentWork> get agents;
+
   /// Repos of [projects] with uncommitted changes, each once, by name.
   List<String> changedReposAmong(Iterable<WorkbenchProject> projects);
 
@@ -34,8 +39,9 @@ abstract interface class SourceRepos() implements Listenable {
   /// Mac, or on the phone every repo, so the list opens already grouped.
   Future<void> loadBeforeProjects();
 
-  /// Recounts the repos of [projects]. The phone asks the Mac about every
-  /// repo it knows, whichever [projects] are given.
+  /// Recounts the repos of [projects], and asks again who is changing them. The
+  /// phone asks the Mac about every repo it knows, whichever [projects] are
+  /// given.
   Future<void> refreshCounts(Iterable<WorkbenchProject> projects);
 
   /// Brings the line age of every repo of [projects] up to date.

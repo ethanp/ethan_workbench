@@ -194,11 +194,10 @@ void main() {
         BuildRequester.forProcess(
           entryPoint: 'MCP',
           environment: {
-            'CLAUDE_CODE_HOST_SESSION_ID':
-                'local_3fcbe2aa-1111-2222-3333-444444444444',
+            'CLAUDE_CODE_SESSION_ID': '3fcbe2aa-1111-2222-3333-444444444444',
           },
         ),
-        'Claude session local_3fcbe2 (MCP)',
+        'Claude session 3fcbe2aa (MCP)',
       );
     });
 

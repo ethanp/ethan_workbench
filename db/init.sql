@@ -12,7 +12,9 @@ CREATE TABLE IF NOT EXISTS deploy_runs (
     finished_at BIGINT,
     exit_code INTEGER,
     log TEXT,
-    stage_durations TEXT
+    stage_durations TEXT,
+    requested_by TEXT,
+    changes TEXT
 );
 
 CREATE INDEX IF NOT EXISTS deploy_runs_project_platform_started_idx

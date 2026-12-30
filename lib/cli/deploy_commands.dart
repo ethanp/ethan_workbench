@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../deploy/deployed_changes.dart';
 import 'workbench_daemon_client.dart';
 
 /// A parsed `workbench deploy <projectId>... [flags]` line.
@@ -139,6 +140,12 @@ class DeployCommands({
           if (finishedAt != null)
             'took ${DateTime.parse(finishedAt).difference(startedAt).inSeconds}s',
           ?failure?['reason'],
+          if (run['requestedBy'] case final String requestedBy)
+            'by $requestedBy',
+          if (run['changes'] case final Map<String, dynamic> changes)
+            if (changes['sessions'] case final List<dynamic> sessions
+                when sessions.isNotEmpty)
+              'new from ${[for (final session in sessions) SessionChanges.fromJson(session as Map<String, dynamic>).nameAndDoubt].join(', ')}',
         ].join('\t'),
       );
     }

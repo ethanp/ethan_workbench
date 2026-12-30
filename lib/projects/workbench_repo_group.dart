@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/unfinished_agents_note.dart';
 import 'project_app_icon_tile.dart';
 import 'project_list_entry.dart';
 import 'workbench_project.dart';
@@ -21,6 +22,9 @@ class const WorkbenchRepoGroup({
   /// The repo's Commit and Line age; null when the list has no SOURCE.
   required final WorkbenchRowSourceColumn repoSource,
 
+  /// Who is still changing anything in the repo.
+  final UnfinishedAgentsNote? unfinishedAgents,
+
   /// A [ProjectWorkbenchRow] for [project], given its place on the guide.
   required final Widget Function(
     WorkbenchProject project,
@@ -38,7 +42,11 @@ class const WorkbenchRepoGroup({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WorkbenchRepoGroupHeader(repoGroup: repoGroup, source: repoSource),
+        WorkbenchRepoGroupHeader(
+          repoGroup: repoGroup,
+          source: repoSource,
+          unfinishedAgents: unfinishedAgents,
+        ),
         for (final (index, project) in projects.indexed)
           appRow(
             project,
@@ -151,6 +159,7 @@ class const _RepoGroupGuidePainter({
 class const WorkbenchRepoGroupHeader({
   required final RepoGroupEntry repoGroup,
   required final WorkbenchRowSourceColumn source,
+  final UnfinishedAgentsNote? unfinishedAgents,
 }) extends StatelessWidget {
   static TextStyle get _appCountStyle =>
       EText.label.small.copyWith(color: EColors.textMuted, height: 1.15);
@@ -185,7 +194,7 @@ class const WorkbenchRepoGroupHeader({
         iconEdge: verbColumns.iconEdge,
         row: verbColumns.row(
           icon: _folderTile(verbColumns.iconEdge),
-          identity: _repoNameAndAppCount(),
+          identity: _identity(),
           identityWidth: identityWidthNeeded(
             repoGroup,
             textScaler: MediaQuery.textScalerOf(context),
@@ -206,11 +215,17 @@ class const WorkbenchRepoGroupHeader({
       row: layout.arrange(
         icon: _folderTile(layout.cellHeight),
         iconEdge: layout.cellHeight,
-        identity: _repoNameAndAppCount(),
+        identity: _identity(),
         cells: {WorkbenchColumn.source: source.cells(layout)},
       ),
     );
   }
+
+  Widget _identity() => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [_repoNameAndAppCount(), ?unfinishedAgents],
+  );
 
   Widget _repoNameAndAppCount() {
     return Row(

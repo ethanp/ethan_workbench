@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import '../build/build_requester.dart';
+import 'agent_commands.dart';
 import 'build_lock_commands.dart';
 import 'daemon_launch_agent.dart';
 import 'daemon_lifecycle.dart';
@@ -76,6 +77,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           entryPoint: 'MCP',
           environment: Platform.environment,
         ),
+        claudeSessionId: BuildRequester.sessionIdIn(Platform.environment),
       ),
     );
   }
@@ -98,6 +100,24 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           writeLine: writeLine,
         ).listBuildLocks();
       },
+    ),
+    McpTool(
+      name: 'agents',
+      description:
+          'Every open Claude Code session: whether it is working, waiting for '
+          'an answer or finished, and the uncommitted files it changed. With '
+          'project, only sessions that changed what a deploy of it builds: '
+          'its folder and the shared packages it uses. To wait until '
+          'the others finish, run `workbench agents <project> --wait` in the '
+          'background instead.',
+      properties: {'project': _projectProperty},
+      required: [],
+      isReadOnly: true,
+      run: (arguments, writeLine) => AgentCommands(
+        daemonClient: daemonClient,
+        writeLine: writeLine,
+        ownSessionId: BuildRequester.sessionIdIn(Platform.environment),
+      ).list(projectId: arguments['project'] as String?),
     ),
     _runTool('run_status', 'Status of one local run (idle when none).', [
       'status',

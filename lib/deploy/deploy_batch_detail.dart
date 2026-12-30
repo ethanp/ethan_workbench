@@ -12,6 +12,7 @@ import 'deploy_batch.dart';
 import 'deploy_failure.dart';
 import 'deploy_platform.dart';
 import 'deploy_run_record.dart';
+import 'deployed_changes_summary.dart';
 
 /// One batch of deploys: whether it succeeded, what failed and how to do it
 /// again, then every app's result on each platform.
@@ -124,6 +125,7 @@ class const DeployBatchDetail({
 
   Widget _appRow(String appName) {
     return _tableRow(
+      underRow: DeployedSessionNames.of(batch.changesIn(appName)),
       app: Row(
         children: [
           ProjectAppIconTile(
@@ -152,22 +154,39 @@ class const DeployBatchDetail({
   Widget _tableRow({
     required Widget app,
     required Widget Function(DeployPlatform platform) cellFor,
+    Widget? underRow,
   }) {
+    final cells = Row(
+      children: [
+        Expanded(flex: 5, child: app),
+        for (final platform in const [DeployPlatform.ios, DeployPlatform.macos])
+          Expanded(flex: 3, child: cellFor(platform)),
+      ],
+    );
     return Container(
       constraints: BoxConstraints(minHeight: _tableRowHeight),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: EColors.border)),
       ),
-      child: Row(
-        children: [
-          Expanded(flex: 5, child: app),
-          for (final platform in const [
-            DeployPlatform.ios,
-            DeployPlatform.macos,
-          ])
-            Expanded(flex: 3, child: cellFor(platform)),
-        ],
-      ),
+      alignment: Alignment.centerLeft,
+      child: underRow == null
+          ? cells
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: _tableRowHeight),
+                  child: cells,
+                ),
+                Padding(
+                  padding: EdgeInsets.only(
+                    left: _tableIcon + ELayout.spaceSm,
+                    bottom: ELayout.spaceXs,
+                  ),
+                  child: underRow,
+                ),
+              ],
+            ),
     );
   }
 }

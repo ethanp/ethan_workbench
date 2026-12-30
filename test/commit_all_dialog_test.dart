@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/commit_all_dialog.dart';
 import 'package:workbench/commit/commit_message_writer.dart';
@@ -52,6 +53,32 @@ void main() {
       'Change books',
     );
     expect(_shows('Open'), isTrue);
+  });
+
+  testWidgets('says whose unfinished changes a commit would take', (
+    tester,
+  ) async {
+    final Directory books = _changedRepo(workspace, 'books');
+    final Directory infra = _changedRepo(workspace, 'infra');
+    AgentWork agent(String name, AgentState state) => AgentWork(
+      sessionId: name,
+      name: name,
+      state: state,
+      changedFiles: [path.join(books.path, 'a.dart')],
+    );
+    await _openDialog(
+      tester,
+      [books, infra],
+      agents: [
+        agent('Add shelves', AgentState.working),
+        agent('Fix covers', AgentState.finished),
+      ],
+    );
+    await _pumpUntil(tester, () => _shows('2 of 2 repos'));
+    await _savePicture(tester, 'unfinished_agent');
+
+    expect(_shows('“Add shelves” is still working: 1 file here'), isTrue);
+    expect(find.textContaining('Fix covers'), findsNothing);
   });
 
   testWidgets('an unticked repo is left alone', (tester) async {
@@ -194,6 +221,7 @@ Future<void> _openDialog(
   List<Directory> repos, {
   int statusCode = 200,
   EScreenFixture? screen,
+  List<AgentWork> agents = const [],
 }) async {
   (screen ?? EScreenFixture.macWindow(width: 900, height: 640, pixelRatio: 1))
       .apply(tester);
@@ -211,6 +239,7 @@ Future<void> _openDialog(
                   CheckoutWorkingTree(
                     gitRoot: repo.path,
                     messageWriter: _writer(statusCode),
+                    unfinishedAgents: agents.unfinishedIn(repo.path),
                   ),
               ],
             ),

@@ -4,6 +4,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../build/build_requester.dart';
 import '../phone/deploy_http_client.dart';
 import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
@@ -15,6 +16,7 @@ import 'deploy_install_retry.dart';
 import 'deploy_install_retry_notice.dart';
 import 'deploy_job.dart';
 import 'deploy_trigger.dart';
+import 'deployed_changes_summary.dart';
 
 const _log = ELogger('DeployJobDetail');
 
@@ -420,6 +422,13 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _statusSummaryRow(),
+          if (_job.requestedBy != BuildRequester.unknownClient) ...[
+            ELayout.vSpace.sm,
+            DeployedChangesSummary(
+              requestedBy: _job.requestedBy,
+              changes: _job.changes,
+            ),
+          ],
           if (_job.checklist.isNotEmpty) ...[
             const SizedBox(height: ELayout.spaceMd + 2),
             DeployProgressChecklist(items: _job.checklist),

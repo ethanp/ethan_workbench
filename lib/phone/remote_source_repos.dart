@@ -4,6 +4,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
+import '../agents/agent_work.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
 import '../line_age/line_age_analysis.dart';
@@ -25,6 +26,7 @@ class RemoteSourceRepos({required final DeployServerClient server})
   Map<String, SourceRepoSnapshot> _reposByProjectPath = const {};
   Map<String, SourceProjectSnapshot> _projectsById = const {};
   String _fleetLineAgeSubtitle = '…';
+  List<AgentWork> _agents = const [];
 
   @override
   String? gitRootOf(String projectPath) =>
@@ -58,6 +60,9 @@ class RemoteSourceRepos({required final DeployServerClient server})
       _reposByGitRoot[gitRoot]?.lineAgeSubtitle ?? '…';
 
   @override
+  List<AgentWork> get agents => _agents;
+
+  @override
   String get fleetLineAgeSubtitle => _fleetLineAgeSubtitle;
 
   @override
@@ -89,6 +94,7 @@ class RemoteSourceRepos({required final DeployServerClient server})
         for (final project in repo.projects) project.projectId: project,
     };
     _fleetLineAgeSubtitle = snapshot.fleetLineAgeSubtitle;
+    _agents = snapshot.agents;
     notifyListeners();
   }
 
@@ -106,6 +112,7 @@ class RemoteSourceRepos({required final DeployServerClient server})
     server: server,
     repoId: _reposByGitRoot[gitRoot]!.repoId,
     name: path.basename(gitRoot),
+    unfinishedAgents: agents.unfinishedIn(gitRoot),
   );
 
   @override

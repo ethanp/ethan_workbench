@@ -1,9 +1,12 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/agent_work.dart';
+import '../agents/unfinished_agents_note.dart';
 import 'git_commit_notice.dart';
 
 class const CommitComposer({
+  required final List<AgentWork> unfinishedAgents,
   required final TextEditingController messageController,
   required final List<GitCommitNotice> notices,
   required final String actionLabel,
@@ -54,6 +57,10 @@ class const CommitComposer({
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (unfinishedAgents.isNotEmpty) ...[
+          UnfinishedAgentsWarning(unfinishedAgents: unfinishedAgents),
+          ELayout.vSpace.sm,
+        ],
         if (notices.isNotEmpty) ...[_noticeLines(), ELayout.vSpace.md],
         _messageField(),
       ],

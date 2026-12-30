@@ -90,7 +90,7 @@ abstract final class DeploySourceHasher() {
     required DeployPlatform platform,
     DeploySourceHashMemo? memo,
   }) async {
-    final sourceFilePaths = await _sourceFiles(
+    final sourceFilePaths = await sourceFiles(
       projectPath: projectPath,
       platform: platform,
       memo: memo,
@@ -116,7 +116,8 @@ abstract final class DeploySourceHasher() {
     return md5.convert(bytes.toBytes()).toString();
   }
 
-  static Future<List<String>> _sourceFiles({
+  /// Absolute paths, sorted, of the files [sourceHash] covers.
+  static Future<List<String>> sourceFiles({
     required String projectPath,
     required DeployPlatform platform,
     DeploySourceHashMemo? memo,

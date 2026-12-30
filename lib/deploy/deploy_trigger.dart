@@ -1,3 +1,4 @@
+import '../agents/agent_work.dart';
 import '../backups/backup_report.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/source_repos.dart';
@@ -33,6 +34,7 @@ class const DeployTrigger({
   /// The repos to commit and read, for SOURCE, Commit all and Line age.
   required final SourceRepos sourceRepos,
   required final Future<BackupReport> Function() fetchBackupReport,
+  required final Future<OpenAgents> Function() fetchOpenAgents,
   required final Future<DeployQueue> Function() fetchDeployQueue,
   required final Future<void> Function(String jobId) cancelQueuedDeploy,
   required final Future<void> Function() cancelOngoingDeploy,

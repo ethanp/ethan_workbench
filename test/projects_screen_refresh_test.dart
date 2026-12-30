@@ -1,3 +1,4 @@
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy.dart';
@@ -23,7 +24,10 @@ void main() {
       platforms: {DeployPlatform.ios},
     );
     final trigger = DeployTrigger(
-      sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
+      sourceRepos: CheckoutSourceRepos(
+        flutterRoots: const [],
+        agentsAtWork: null,
+      ),
       listProjects: () async => const [project],
       evaluateSourceChanges:
           ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -38,6 +42,7 @@ void main() {
       fetchActiveJob: () async => null,
       listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
+      fetchOpenAgents: () async => const OpenAgents(agents: []),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},
       cancelOngoingDeploy: () async {},

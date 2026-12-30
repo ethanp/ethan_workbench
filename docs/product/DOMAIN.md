@@ -23,6 +23,8 @@ A **project** is a folder with a `pubspec.yaml`, found up to five levels below t
 
 A **repo** is the unit of committing and measuring. When two or more projects share one, the list shows a **repo group**: Commit and Line age belong to the group, and each app gets a read-only Diff of its own folder. A repo beside the Flutter folder is **source only**: no deploy, no run.
 
+An **unfinished session** is an open Claude Code session on this Mac that has uncommitted changes and is working or waiting for an answer. Workbench knows a file is its work when it edited it, or when the file was last written while one of its commands ran. It cannot tell who deleted a file, who wrote one from a command left running in the background, or what a cloud session or another tool changed.
+
 ## Deploys
 
 | Word | Meaning |

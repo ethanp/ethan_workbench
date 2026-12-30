@@ -35,6 +35,7 @@ void main() {
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 240),
                     child: CommitComposer(
+                      unfinishedAgents: const [],
                       messageController: messageController,
                       notices: [
                         for (var index = 0; index < 12; index++)

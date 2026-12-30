@@ -4,6 +4,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/agents_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../backups/backups_screen.dart';
@@ -24,10 +25,13 @@ class const PhoneHome({
 }
 
 class _PhoneHomeState() extends State<PhoneHome> {
+  static const _feedbackTab = 3;
+
   late final PhoneSession _session = widget.session ?? PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
   ETabBadge? _deploysBadge;
+  ETabBadge? _agentsBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
 
@@ -58,6 +62,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
     setState(() {
       _tabIndex = 0;
       _deploysBadge = null;
+      _agentsBadge = null;
     });
   }
 
@@ -85,6 +90,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
             trigger: trigger,
             localRunRegistry: _session.localRunRegistry,
           ),
+          AgentsScreen(
+            trigger: trigger,
+            onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
+            onAnswerSelected: () => setState(() => _tabIndex = _feedbackTab),
+          ),
           DeploysScreen(
             trigger: trigger,
             onTabBadgeChanged: (badge) => setState(() => _deploysBadge = badge),
@@ -107,6 +117,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
         onSelected: (index) => setState(() => _tabIndex = index),
         tabs: [
           const ETab(icon: Icons.bolt_rounded, label: 'Actions'),
+          ETab(
+            icon: Icons.smart_toy_rounded,
+            label: 'Agents',
+            badge: _agentsBadge,
+          ),
           ETab(
             icon: Icons.rocket_launch_rounded,
             label: 'Deploys',

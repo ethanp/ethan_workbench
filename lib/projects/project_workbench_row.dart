@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/unfinished_agents_note.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
@@ -30,6 +31,7 @@ class const ProjectWorkbenchRow({
 
   /// Null when the list has no SOURCE column.
   required final WorkbenchRowSourceColumn source,
+  final UnfinishedAgentsNote? unfinishedAgents,
 
   /// The row's stretch of its repo group's guide; null outside a group.
   /// Inside one, the name line sits indented under the group's header.
@@ -83,6 +85,7 @@ class const ProjectWorkbenchRow({
     final double indent = guide == null ? 0 : columns.groupIndent;
     final double identityWidth = WorkbenchRowIdentity.widthNeededStacked(
       project,
+      unfinishedAgents: unfinishedAgents,
       iconEdge: columns.iconEdge,
       textScaler: textScaler,
     );
@@ -117,7 +120,11 @@ class const ProjectWorkbenchRow({
         size: columns.iconEdge,
       ),
       indent: indent,
-      identity: WorkbenchRowIdentity(project: project, backupUnderName: true),
+      identity: WorkbenchRowIdentity(
+        project: project,
+        backupUnderName: true,
+        unfinishedAgents: unfinishedAgents,
+      ),
       identityWidth: identityWidth,
       cells: cells,
     );
@@ -147,7 +154,10 @@ class const ProjectWorkbenchRow({
       ),
       iconEdge: layout.appIconSize,
       indent: guide == null ? 0 : layout.groupIndent,
-      identity: WorkbenchRowIdentity(project: project),
+      identity: WorkbenchRowIdentity(
+        project: project,
+        unfinishedAgents: unfinishedAgents,
+      ),
       cells: {
         if (supported.isNotEmpty) ...{
           WorkbenchColumn.deploy: _deployColumn(supported).cells(layout),

@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/unfinished_agents_note.dart';
 import '../app_identity.dart';
 import '../commit/commit_all_dialog.dart';
 import '../commit/commit_screen.dart';
@@ -605,6 +606,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       key: ValueKey(repoGroup.gitRoot),
       repoGroup: repoGroup,
       repoSource: _repoSource(repoGroup.gitRoot),
+      unfinishedAgents: UnfinishedAgentsNote.of(
+        _sourceRepos.agents,
+        folder: repoGroup.gitRoot,
+      ),
       appRow: (project, guide) => _projectRow(
         project,
         repoGroupGuide: guide,
@@ -671,6 +676,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         );
       },
       source: source,
+      unfinishedAgents: UnfinishedAgentsNote.of(
+        _sourceRepos.agents,
+        folder: project.path,
+      ),
       ongoingDeploy: _activeDeploy.forProject(project.projectId),
       ongoingDeployRemaining: () => _activeDeploy.ongoingRemainingEstimate,
       waitingDeploys: _activeDeploy.waiting,

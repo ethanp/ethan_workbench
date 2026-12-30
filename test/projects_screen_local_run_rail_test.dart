@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/projects/checkout_source_repos.dart';
@@ -396,7 +397,10 @@ DeployTrigger _trigger(
   DeployJob? startedJob,
 }) {
   return DeployTrigger(
-    sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
+    sourceRepos: CheckoutSourceRepos(
+      flutterRoots: const [],
+      agentsAtWork: null,
+    ),
     listProjects: () async => projects,
     evaluateSourceChanges:
         ({void Function(SourceChangesProgress progress)? onProgress}) async {
@@ -415,6 +419,7 @@ DeployTrigger _trigger(
     jobUpdates: liveDeploy?.updates.stream,
     listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
     fetchBackupReport: () async => const BackupReport(apps: []),
+    fetchOpenAgents: () async => const OpenAgents(agents: []),
     fetchDeployQueue: () async => const DeployQueue(),
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

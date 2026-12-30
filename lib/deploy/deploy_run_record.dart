@@ -6,6 +6,7 @@ import 'active_deploy_completion.dart';
 import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
+import 'deployed_changes.dart';
 
 /// How a deploy ended, as the Deploys tab tells it. Unlike [DeployJobStatus] it sets
 /// apart a deploy that found nothing changed and so installed nothing.
@@ -39,6 +40,13 @@ class const DeployRunRecord({
   /// Set when the deploy failed on its own. Null for a failed deploy reported
   /// by a daemon that does not send it.
   final DeployFailure? failure,
+
+  /// Who asked for it, as `Claude session “Fix sleep chart”` or
+  /// `iPhone app`. Null for runs recorded before this was kept.
+  final String? requestedBy,
+
+  /// Null when not known, as for runs recorded before this was kept.
+  final DeployedChanges? changes,
 }) {
   /// Most runs one request for history returns.
   static const historyPageSize = 100;
@@ -105,8 +113,14 @@ class const DeployRunRecord({
       failure: failedLog == null || !status.isFailed
           ? null
           : DeployFailure.fromLog(failedLog, stageDurations: stageDurations),
+      requestedBy: row['requested_by'] as String?,
+      changes: changesFromLedger(row['changes'] as String?),
     );
   }
+
+  static DeployedChanges? changesFromLedger(String? json) => json == null
+      ? null
+      : DeployedChanges.fromJson(jsonDecode(json) as Map<String, dynamic>);
 
   /// `{"building": 41000, ...}` (milliseconds per stage id), or empty.
   static Map<String, Duration> stageDurationsFromJson(String? json) {
@@ -142,6 +156,10 @@ class const DeployRunRecord({
       failure: json['failure'] == null
           ? null
           : DeployFailure.fromJson(json['failure'] as Map<String, dynamic>),
+      requestedBy: json['requestedBy'] as String?,
+      changes: json['changes'] == null
+          ? null
+          : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
     );
   }
 
@@ -159,5 +177,7 @@ class const DeployRunRecord({
     'exitCode': exitCode,
     'stageDurations': stageDurationsToJson(stageDurations),
     'failure': ?failure?.toJson(),
+    'requestedBy': ?requestedBy,
+    'changes': ?changes?.toJson(),
   };
 }

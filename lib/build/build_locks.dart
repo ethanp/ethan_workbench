@@ -35,7 +35,7 @@ class BuildClaim._({
   /// again.
   void release() => _onRelease(this);
 
-  /// `deploy for Claude session local_3fcbe2 (MCP)`.
+  /// `deploy for Claude session “Fix sleep chart”`.
   String get description => '${purpose.label} for $requestedBy';
 
   Map<String, dynamic> toJson() => {

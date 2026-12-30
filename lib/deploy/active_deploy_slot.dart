@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
+
+import '../agents/changes_since_install.dart';
 import '../build/build_lock_key.dart';
 import '../build/build_locks.dart';
 import '../projects/workbench_project.dart';
@@ -12,7 +15,11 @@ import 'deploy_job.dart';
 import 'deploy_log_file_follow.dart';
 import 'deploy_session_persistence.dart';
 import 'deploy_wait_queue.dart';
+import 'deployed_changes.dart';
+import 'earlier_deploys.dart';
 import 'ruby_deploy_executor.dart';
+
+const _log = ELogger('ActiveDeploySlot');
 
 /// One active deploy run: start, reclaim, checkpoint.
 ///
@@ -28,7 +35,15 @@ class ActiveDeploySlot({
   required final BuildLocks _buildLocks,
   final DeploySessionPersistence? _persistence,
   final Future<bool> Function(int pid)? _isPidAlive,
+  final ChangesSinceInstall? _changesSinceInstall,
+
+  /// Null while there is no ledger to read them from.
+  required final Future<EarlierDeploys?> Function(DeployJob job) _deploysBefore,
 }) {
+  /// Reading what is new takes under a second or two; a deploy is never held
+  /// up for it longer than this.
+  static const _readingChangesLimit = Duration(seconds: 15);
+
   final _pidWatch = PidLivenessWatch();
   late final ActiveDeployCompletion _completion = ActiveDeployCompletion(
     console: _console,
@@ -87,6 +102,7 @@ class ActiveDeploySlot({
     );
     unawaited(checkpoint());
     _appendLaunchBanner(job, project);
+    await _noteWhatIsNew(job, project);
 
     final persistence = _persistence;
     final exitCodePath = persistence == null
@@ -108,6 +124,35 @@ class ActiveDeploySlot({
       exitCodePath: exitCodePath,
       logPath: logPath,
     );
+  }
+
+  /// Before the build, which may read the source any time after this. A deploy
+  /// goes on without it when it cannot be told.
+  Future<void> _noteWhatIsNew(DeployJob job, WorkbenchProject project) async {
+    final ChangesSinceInstall? changesSinceInstall = _changesSinceInstall;
+    if (changesSinceInstall == null) return;
+    try {
+      final EarlierDeploys? earlierDeploys = await _deploysBefore(job);
+      if (earlierDeploys == null) return;
+      final changeLines = <String>[];
+      final DeployedChanges? changes = await changesSinceInstall
+          .read(
+            job,
+            project: project,
+            earlierDeploys: earlierDeploys,
+            listFile: changeLines.add,
+          )
+          .timeout(_readingChangesLimit);
+      if (changeLines.isNotEmpty) {
+        _console.append('${changeLines.join('\n')}\n\n');
+      }
+      final DeployJob? running = _console.job;
+      if (changes == null || running?.jobId != job.jobId) return;
+      _console.updateStatusWithoutNewLog(running!.copyWith(changes: changes));
+    } catch (error, stackTrace) {
+      _log.warn('Could not tell what is new', error, stackTrace);
+      _console.append('Could not tell what is new in this version: $error\n\n');
+    }
   }
 
   /// Takes the project's build lock for [job], held until the deploy ends.

@@ -2,9 +2,23 @@
 
 Nothing on this page describes finished behavior.
 
+## Seeing agent work
+
+[Seeing agents work](PRODUCT.md#see-your-agents-work) is a core requirement. These are the gaps against it. None of them has been designed or scheduled.
+
+| Gap | What it means for you |
+| --- | --- |
+| Plan, proof and diary cover feedback sessions only | For any other session you see which files it changed, and not how far it is |
+| A subagent does not show by itself | Its changes count as those of the session that started it |
+| A closed session is not listed | Changes it left uncommitted belong to no one in the list. A deploy that holds them says **A closed session**, without its title |
+| A wait to commit names no app | It reads as waiting for the other sessions, not for what |
+| Cloud sessions and other tools are not seen | Their work appears only as changed files, once it reaches this Mac. Leaving cloud sessions out of Needs you was [a decision](DECISIONS.md#attention) |
+| Only feedback sessions can be stopped here | Any other has to be stopped in Claude |
+| Who holds a build lock is on the command line only | In the app a waiting build names its holder only in its log |
+
 ## Requested
 
-Nothing is waiting.
+Nothing else is waiting.
 
 ## Discrepancies and risks
 

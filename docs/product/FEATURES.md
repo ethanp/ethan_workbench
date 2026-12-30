@@ -5,6 +5,7 @@
 | Destination | Mac | iPhone |
 | --- | --- | --- |
 | Actions: the project list | Yes, with the run panel beside it | Yes, on its own |
+| Agents: every open Claude session | Yes | Yes |
 | Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
 | Feedback, Backups | Yes | Yes |
 | Server | Yes | No |
@@ -16,6 +17,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Badge | Counts |
 | --- | --- |
+| Agents | Sessions working or waiting for you. A red 1 when changes are not being recorded |
 | Deploys | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
 | Feedback | Open questions, permission prompts and plans, plus open feedback |
 | Backups | Backup problems |
@@ -48,6 +50,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | --- | --- | --- |
 | Commit a repo | Write the message, commit | Everything in the repo is staged, then pushed when it has a remote |
 | Commit all | Tick repos, edit messages, show the changes behind each | A message is drafted for each changed repo |
+| [See whether Claude](PRODUCT.md#see-your-agents-work) is still changing a project | None | **Claude working** or **Claude waiting** shows under its name. Commit and Commit all name the session |
 | See one app's changes in a shared repo | **Diff**, read only | None |
 | Line age of a repo | Pick a month, a domain or a file | Only files changed since the last look are measured again |
 | Line age of every repo | Narrow the months, compare shares | Opens from November 2024 |
@@ -56,6 +59,8 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Capability | Choices | What happens automatically |
 | --- | --- | --- |
+| Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and whose changes were new in it |
+| See what every agent is doing | Open a session to see its files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
 | Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
@@ -78,6 +83,7 @@ The command line and Claude's MCP tools reach the same queue, runs and build loc
 | Start, stop, reload, restart, rebuild a run, read its log | Yes | Yes |
 | Evaluate Dart in a running app | Yes | Yes |
 | See who holds or waits for a build lock | Yes | Yes |
+| See every open Claude session, whether it is finished, and its uncommitted changes | Yes, and can wait until the others are | Yes |
 | Start, stop, restart or install the daemon | Yes | Status only |
 | Commit, Line age, Backups, Feedback | No | No |
 

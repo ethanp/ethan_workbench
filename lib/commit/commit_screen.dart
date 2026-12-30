@@ -211,6 +211,7 @@ class _CommitScreenState() extends State<CommitScreen> {
 
   Widget _composer() {
     return CommitComposer(
+      unfinishedAgents: widget.workingTree.unfinishedAgents,
       messageController: _messageController,
       notices: _notices,
       actionLabel: _actionLabel,

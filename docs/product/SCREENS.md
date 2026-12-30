@@ -11,6 +11,7 @@ Read across a row: what is uncommitted, what is installed, what is being debugge
 - `books` was deployed 7 hours ago and is **Changed**. Pressing the cell deploys it.
 - `health` is red because its last backup is 5 days old. Its **Never** is unrelated.
 - `ethan_ui` has only source actions.
+- **Claude working** under a name means a Claude session on the Mac is still changing that project. **Claude waiting** means it stopped to ask something. On the Mac, hover to see which session and how many files. A finished session shows nothing.
 - `monorepo` commits once for its three apps. Each has its own Diff.
 - `stocks` has a red Mac cell under DEBUG RUN: the app is up and threw an exception.
 - The panel shows the chosen debug run, and folds. A deploying cell shows its time left; press it to open that deploy in the Deploys tab.
@@ -23,6 +24,23 @@ The phone shows one thing at a time: **Source**, **Deploy** or **Run**, chosen a
 - **Source** lists every project. A repo shared by several apps commits and measures from its own row.
 
 In the second picture the Mac did not answer: the rows are the last ones known and nothing can be started until it does.
+
+## Agents
+
+What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac:
+
+| Section | Who is in it | Its time |
+| --- | --- | --- |
+| Needs you | Asked a question, or waits for a permission or plan. **Answer** opens Feedback | When it asked |
+| Working | In the middle of a turn | When that began |
+| Waiting to ship | Has finished work that goes out once another session is done. It says which app and which session | When its turn began or ended |
+| Finished | Its turn is over and it asked nothing | When that ended |
+
+Each session names the apps and repos it has changed, with a count of files. Press it to see them. Committed work is no longer counted.
+
+**No uncommitted changes** means it changed nothing, or all of it is committed. **No changes recorded** means Workbench never heard from that session. It may have changed files before recording began.
+
+When recording itself is off or broken, a red card says so and why. Until it is fixed, a session without changes may still have some.
 
 ## MacBook out of reach
 
@@ -43,7 +61,9 @@ Deploy, Run and Source reach the MacBook directly, which works only on the home 
 
 The queue is on top while there is one, with past deploys below it. The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. The time beside **Up next** is for the whole queue. **Restart after queue** appears once a daemon restart has been requested.
 
-Press the ongoing deploy for its log. On the Mac it opens on the right.
+Press any deploy for its log. On the Mac the ongoing one opens on the right. Above the log is who asked for it and what was new in it, by session.
+
+<img src="../../screenshots/job-whose-changes-iphone.png" alt="A deploy on iPhone, naming the session that asked for it and those whose changes it held" width="300">
 
 <img src="../../screenshots/deploys-queue-iphone14promax.png" alt="Deploys with a queue on iPhone" width="300"> <img src="../../screenshots/deploys-iphone14promax.png" alt="Deploys with nothing in the queue on iPhone" width="300">
 
@@ -51,7 +71,7 @@ The phone has the same order on one page: queue, latest batch in full, then earl
 
 ![Deploys on the Mac with nothing in the queue](../../screenshots/deploys-mac.png)
 
-The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. A batch joins the list once it holds more than the ongoing deploy.
+The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. Under an app are the sessions whose changes were new in that version, in amber if one was not finished. A batch joins the list once it holds more than the ongoing deploy.
 
 Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
 

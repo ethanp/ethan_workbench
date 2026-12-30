@@ -19,6 +19,9 @@ user_code:
     - lib/power
   Build locks:
     - lib/build
+  Unfinished sessions:
+    - lib/agents
+    - agent_work
   Project list:
     - lib/projects
   Line age:

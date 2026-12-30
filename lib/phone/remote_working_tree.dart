@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import '../agents/agent_work.dart';
 import '../commit/git_commit_notice.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../commit/repo_working_tree.dart';
@@ -40,6 +41,7 @@ class RemoteWorkingTree({
   required super.server,
   required final String repoId,
   required super.name,
+  @override final List<AgentWork> unfinishedAgents = const [],
 
   /// Between two questions to the Mac.
   final Duration _askAgainAfter = const Duration(milliseconds: 500),

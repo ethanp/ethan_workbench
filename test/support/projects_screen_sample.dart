@@ -5,6 +5,11 @@ import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/agents/agent_change_log.dart';
+import 'package:workbench/agents/agent_work.dart';
+import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/change_hook_check.dart';
+import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
@@ -390,6 +395,20 @@ abstract final class SampleFleetActivity() {
   );
 }
 
+/// Sessions as given, whatever is open on this Mac.
+class SampleAgentsAtWork(final List<AgentWork> agents) extends AgentsAtWork {
+  this
+    : super(
+        openSessions: OpenAgentSessions(claudeFolder: ''),
+        changeLog: AgentChangeLog(folder: ''),
+        changeHookCheck: ChangeHookCheck(claudeFolder: ''),
+      );
+
+  @override
+  Future<OpenAgents> read(Iterable<String> gitRoots) async =>
+      OpenAgents(agents: agents);
+}
+
 DeployTrigger sampleDeployTrigger(
   List<WorkbenchProject> projects, {
   bool onPhone = false,
@@ -401,6 +420,8 @@ DeployTrigger sampleDeployTrigger(
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
   bool isMacAsleep = false,
+  AgentsAtWork? agentsAtWork,
+  OpenAgents openAgents = const OpenAgents(agents: []),
   Future<DeployJob> Function({
     required String projectId,
     required Deploy deploy,
@@ -408,7 +429,10 @@ DeployTrigger sampleDeployTrigger(
   startDeploy,
 }) {
   return DeployTrigger(
-    sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
+    sourceRepos: CheckoutSourceRepos(
+      flutterRoots: const [],
+      agentsAtWork: agentsAtWork,
+    ),
     showSignOut: onPhone,
     preferredPlatforms: onPhone
         ? const [DeployPlatform.ios, DeployPlatform.macos]
@@ -439,6 +463,7 @@ DeployTrigger sampleDeployTrigger(
           .toList();
     },
     fetchBackupReport: () async => backupReport,
+    fetchOpenAgents: () async => openAgents,
     fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

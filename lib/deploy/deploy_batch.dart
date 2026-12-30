@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'deploy_platform.dart';
+import 'deployed_changes.dart';
 import 'deploy_run_record.dart';
 
 /// Deploys that ran one after another, as when a whole fleet is queued at
@@ -82,6 +83,16 @@ class DeployBatch._({
       latestRuns
           .where((run) => run.appName == appName && run.platform == platform)
           .firstOrNull;
+
+  /// What was new in the app on each platform. A deploy that found nothing
+  /// changed put in nothing.
+  Iterable<DeployedChanges> changesIn(String appName) => latestRuns
+      .where(
+        (run) =>
+            run.appName == appName && run.outcome != DeployOutcome.unchanged,
+      )
+      .map((run) => run.changes)
+      .nonNulls;
 
   int countOf(DeployOutcome outcome) =>
       latestRuns.where((run) => run.outcome == outcome).length;

@@ -1,3 +1,4 @@
+import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
 import 'uncommitted_changes.dart';
 import 'uncommitted_file_diff.dart';
@@ -19,6 +20,10 @@ abstract interface class UncommittedDiff() {
 /// A repo to commit and push. Failures are [RepoCommitFailed], whose
 /// [RepoCommitFailed.kind] says what became of the commit.
 abstract interface class RepoWorkingTree() implements UncommittedDiff {
+  /// Sessions that were still changing the repo when the list last looked. A
+  /// commit takes their changes too.
+  List<AgentWork> get unfinishedAgents;
+
   /// A commit message written from the diff.
   Future<String> draftMessage();
 

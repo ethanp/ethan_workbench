@@ -1,3 +1,4 @@
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy.dart';
@@ -13,7 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
   DeployTrigger get trigger {
     return DeployTrigger(
-      sourceRepos: CheckoutSourceRepos(flutterRoots: const []),
+      sourceRepos: CheckoutSourceRepos(
+        flutterRoots: const [],
+        agentsAtWork: null,
+      ),
       listProjects: () async => suppliedProjects,
       evaluateSourceChanges: ({
         void Function(SourceChangesProgress progress)? onProgress,
@@ -26,6 +30,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       fetchActiveJob: () async => null,
       listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
+      fetchOpenAgents: () async => const OpenAgents(agents: []),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},
       cancelOngoingDeploy: () async {},

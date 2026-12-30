@@ -9,6 +9,7 @@ import '../backups/backup_report_reader.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/local_run_registry.dart';
+import 'agent_http_routes.dart';
 import 'backups_http_routes.dart';
 import 'build_lock_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
@@ -19,6 +20,7 @@ import 'local_run_http_routes.dart';
 import 'password_auth_middleware.dart';
 import 'repo_http_routes.dart';
 import 'request_logging.dart';
+import 'request_origin.dart';
 import 'server_config.dart';
 
 /// Shelf HTTP surface for the iOS client: projects, deploys, local
@@ -31,6 +33,8 @@ class DeployHttpServer({
   required final BackupReportReader backupReportReader,
   required final DaemonRestartAfterQueue restartAfterQueue,
   required final RepoHttpRoutes repoRoutes,
+  required final AgentHttpRoutes agentRoutes,
+  required final RequestOrigin requestOrigin,
 }) {
   HttpServer? _httpServer;
 
@@ -42,14 +46,17 @@ class DeployHttpServer({
     DeployHttpRoutes(
       deployPipeline: deployPipeline,
       restartAfterQueue: restartAfterQueue,
+      requestOrigin: requestOrigin,
     ).mount(router);
     LocalRunHttpRoutes(
       localRunRegistry: localRunRegistry,
       deployPipeline: deployPipeline,
+      requestOrigin: requestOrigin,
     ).mount(router);
     BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
     BackupsHttpRoutes(backupReportReader: backupReportReader).mount(router);
     repoRoutes.mount(router);
+    agentRoutes.mount(router);
 
     return Pipeline()
         .addMiddleware(quietRequestLog())

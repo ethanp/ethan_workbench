@@ -5,7 +5,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
-import '../build/build_requester.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
@@ -14,12 +13,14 @@ import '../deploy/deploy_pipeline.dart';
 import 'daemon_restart_after_queue.dart';
 import 'deploy_http_sse.dart';
 import 'json_http.dart';
+import 'request_origin.dart';
 
 const _log = ELogger('ServerJobEvents');
 
 class DeployHttpRoutes({
   required final DeployPipeline deployPipeline,
   required final DaemonRestartAfterQueue restartAfterQueue,
+  required final RequestOrigin requestOrigin,
 }) {
   void mount(Router router) {
     router
@@ -79,9 +80,8 @@ class DeployHttpRoutes({
       final job = await deployPipeline.startDeploy(
         projectId: projectId,
         deploy: deploy,
-        requestedBy: BuildRequester.fromHeader(
-          request.headers[BuildRequester.headerName],
-        ),
+        requestedBy: await requestOrigin.nameOf(request),
+        requestingSessionId: RequestOrigin.sessionIdOf(request),
       );
       return jsonOk(job.toJson());
     } on DeployAlreadyQueued catch (error) {

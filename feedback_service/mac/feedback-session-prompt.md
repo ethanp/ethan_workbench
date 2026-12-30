@@ -19,6 +19,11 @@ the way without me: assigned, fixed, committed, pushed and deployed.
 6. Deploy what changed, from `Active/` and only after it landed: the affected app
    through Workbench, the phone included, and `bash infra/deploy.sh --up` if the
    server side changed. Refresh the running apps it touches.
+   Before Workouts goes on the phone, run
+   `bash Flutter/workouts/scripts/wait_for_open_workout.sh` in the background and
+   deploy there only once it exits 0: an install during a workout stops the Watch
+   recording. Deploy the Mac version meanwhile. If it exits 1, do not install on
+   the phone, and say so in the resolution.
 7. Resolve the item with a sentence on what was done. When the fix shows on
    screen, attach a picture of it from your checks (a test render is enough) as
    `afterScreenshotPath`, and a `beforeScreenshotPath` if the screenshot sent

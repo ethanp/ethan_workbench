@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../agents/changes_since_install.dart';
 import '../build/build_locks.dart';
 import '../build/build_requester.dart';
 import '../projects/source_changes_progress.dart';
@@ -34,6 +35,7 @@ class DeployPipeline {
     BuildLocks? buildLocks,
     Future<WorkbenchProject?> Function(String projectId)? resolveProject,
     this._deployScriptExists,
+    ChangesSinceInstall? changesSinceInstall,
     this.onBecameIdle,
   }) : _projectDirectory = WorkbenchProjectDirectory(
          flutterRoots: flutterRoots,
@@ -56,6 +58,8 @@ class DeployPipeline {
       buildLocks: buildLocks ?? BuildLocks(),
       persistence: persistence,
       isPidAlive: isPidAlive,
+      changesSinceInstall: changesSinceInstall,
+      deploysBefore: (job) async => await _ledger?.deploysBefore(job),
     );
     _persistence = persistence;
     if (ledger != null) attachLedger(ledger);
@@ -172,6 +176,7 @@ class DeployPipeline {
     required String projectId,
     required Deploy deploy,
     String requestedBy = BuildRequester.workbenchApp,
+    String? requestingSessionId,
   }) async {
     final platform = deploy.platform;
     final project = await findProject(projectId);
@@ -216,6 +221,7 @@ class DeployPipeline {
         createdAt: DateTime.now(),
         checklist: deploy.plannedChecklist(),
         requestedBy: requestedBy,
+        requestingSessionId: requestingSessionId,
       );
       _waitQueue.enqueue(waitingJob);
       return waitingJob;
@@ -233,6 +239,7 @@ class DeployPipeline {
       createdAt: DateTime.now(),
       checklist: deploy.plannedChecklist(),
       requestedBy: requestedBy,
+      requestingSessionId: requestingSessionId,
     );
     _console.begin(job, projectPath: project.path);
     unawaited(_slot.start(job, project));

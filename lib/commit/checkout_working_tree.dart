@@ -1,5 +1,6 @@
 import 'package:path/path.dart' as path;
 
+import '../agents/agent_work.dart';
 import 'commit_message_writer.dart';
 import 'git_commit_notice.dart';
 import 'git_working_tree.dart';
@@ -34,6 +35,7 @@ class CheckoutFolderDiff({
 class CheckoutWorkingTree({
   required final String gitRoot,
   required final CommitMessageWriter _messageWriter,
+  @override final List<AgentWork> unfinishedAgents = const [],
 }) implements RepoWorkingTree {
   late final GitWorkingTree _gitWorkingTree = GitWorkingTree.at(gitRoot);
 

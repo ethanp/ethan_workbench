@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
+import 'agent_commands.dart';
 import 'build_lock_commands.dart';
 import '../build/build_requester.dart';
 import 'daemon_launch_agent.dart';
@@ -18,6 +19,7 @@ class WorkbenchCli({
   required final DeployCommands deployCommands,
   required final LocalRunCommands localRunCommands,
   required final BuildLockCommands buildLockCommands,
+  required final AgentCommands agentCommands,
   required final DaemonLifecycle daemonLifecycle,
 }) {
   static const usage = '''
@@ -31,6 +33,7 @@ Usage: workbench <command>
   cancel [jobId]
   runs
   builds
+  agents [projectId] [--wait]
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
@@ -47,6 +50,7 @@ Usage: workbench <command>
         entryPoint: 'CLI',
         environment: Platform.environment,
       ),
+      claudeSessionId: BuildRequester.sessionIdIn(Platform.environment),
     );
     return WorkbenchCli(
       daemonClient: daemonClient,
@@ -61,6 +65,11 @@ Usage: workbench <command>
       buildLockCommands: BuildLockCommands(
         daemonClient: daemonClient,
         writeLine: stdout.writeln,
+      ),
+      agentCommands: AgentCommands(
+        daemonClient: daemonClient,
+        writeLine: stdout.writeln,
+        ownSessionId: BuildRequester.sessionIdIn(Platform.environment),
       ),
       daemonLifecycle: DaemonLifecycle(
         daemonClient: daemonClient,
@@ -79,6 +88,9 @@ Usage: workbench <command>
     } on CommandFailure catch (failure) {
       stderr.writeln(failure.message);
       exitCode = failure.exitCode;
+    } finally {
+      // Its idle connection would keep the process alive for another 15 s.
+      daemonClient.httpClient.close();
     }
   }
 
@@ -101,6 +113,8 @@ Usage: workbench <command>
         await localRunCommands.listRuns();
       case 'builds':
         await buildLockCommands.listBuildLocks();
+      case 'agents':
+        await agentCommands.run(rest);
       case 'run':
         await localRunCommands.run(rest);
       case 'daemon':

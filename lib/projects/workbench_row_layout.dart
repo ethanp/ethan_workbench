@@ -178,7 +178,15 @@ class const WorkbenchRowLayout({
       final visible = _withoutTrailingBlanks(lines);
       if (visible.isNotEmpty) targets[column] = _cellStack(column, visible);
     }
-    final Widget nameLine = SizedBox(height: cellHeight, child: identity);
+    // Taller when the identity has a second line.
+    final Widget nameLine = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: cellHeight),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        heightFactor: 1,
+        child: identity,
+      ),
+    );
     final Widget row = composition == WorkbenchRowComposition.table
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.center,

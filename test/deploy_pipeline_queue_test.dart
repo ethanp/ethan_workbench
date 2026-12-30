@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/build/build_lock_key.dart';
 import 'package:workbench/build/build_locks.dart';
 import 'package:workbench/deploy/deploy_checklist.dart';
@@ -13,6 +14,7 @@ import 'package:workbench/deploy/ruby_deploy_executor.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/server/daemon_restart_after_queue.dart';
 import 'package:workbench/server/deploy_http_routes.dart';
+import 'package:workbench/server/request_origin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
@@ -390,6 +392,9 @@ void main() {
       restartAfterQueue: DaemonRestartAfterQueue(
         isIdle: () => false,
         restartDaemon: () {},
+      ),
+      requestOrigin: RequestOrigin(
+        openSessions: OpenAgentSessions(claudeFolder: ''),
       ),
     ).mount(router);
     Future<Response> cancel(String id) => router(

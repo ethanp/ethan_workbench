@@ -3,6 +3,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
+import '../agents/agent_work.dart';
+import '../agents/agents_at_work.dart';
 import '../app_identity.dart';
 import '../commit/checkout_working_tree.dart';
 import '../commit/commit_message_writer.dart';
@@ -26,16 +28,24 @@ class CheckoutSourceRepos({
 
   /// Defaults to one that asks the home server's LLM.
   final CommitMessageWriter? _messageWriter,
+
+  /// Null leaves [agents] empty.
+  required final AgentsAtWork? agentsAtWork,
 }) implements SourceRepos {
   late final CommitMessageWriter _writer =
       _messageWriter ??
       CommitMessageWriter(
         llmProxy: LlmProxy.fromEnv(appName: AppIdentity.syncAppName),
       );
-  final Listenable _countsAndSizes = Listenable.merge([
+  final ValueNotifier<List<AgentWork>> _agents = ValueNotifier(const []);
+  late final Listenable _countsAndSizes = Listenable.merge([
+    _agents,
     UncommittedChangesCache.instance,
     LineAgeCache.instance,
   ]);
+
+  /// A recount of one repo must not forget who is changing the others.
+  final Set<String> _gitRootsSeen = {};
 
   @override
   void addListener(VoidCallback listener) =>
@@ -77,10 +87,23 @@ class CheckoutSourceRepos({
   Future<void> loadBeforeProjects() => LineAgeCache.instance.ensureLoaded();
 
   @override
-  Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
-      UncommittedChangesCache.instance.refreshAll(
-        projects.map((project) => project.path),
-      );
+  List<AgentWork> get agents => _agents.value;
+
+  @override
+  Future<void> refreshCounts(Iterable<WorkbenchProject> projects) async {
+    final List<String> folders = projects.mapL((project) => project.path);
+    await Future.wait([
+      UncommittedChangesCache.instance.refreshAll(folders),
+      _refreshAgents(folders.map(gitRootOf).nonNulls.toSet()),
+    ]);
+  }
+
+  Future<void> _refreshAgents(Set<String> gitRoots) async {
+    final AgentsAtWork? agentsAtWork = this.agentsAtWork;
+    if (agentsAtWork == null) return;
+    _gitRootsSeen.addAll(gitRoots);
+    _agents.value = (await agentsAtWork.read(_gitRootsSeen)).agents;
+  }
 
   @override
   Future<void> measureLineAge(Iterable<WorkbenchProject> projects) async {
@@ -105,8 +128,11 @@ class CheckoutSourceRepos({
   }
 
   @override
-  RepoWorkingTree workingTreeOf(String gitRoot) =>
-      CheckoutWorkingTree(gitRoot: gitRoot, messageWriter: _writer);
+  RepoWorkingTree workingTreeOf(String gitRoot) => CheckoutWorkingTree(
+    gitRoot: gitRoot,
+    messageWriter: _writer,
+    unfinishedAgents: agents.unfinishedIn(gitRoot),
+  );
 
   @override
   UncommittedDiff folderDiffOf(WorkbenchProject project) => CheckoutFolderDiff(

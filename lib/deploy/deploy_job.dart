@@ -6,6 +6,7 @@ import '../build/build_requester.dart';
 import 'deploy.dart';
 import 'deploy_checklist.dart';
 import 'deploy_platform.dart';
+import 'deployed_changes.dart';
 import 'install.dart';
 
 enum DeployJobStatus({final String? _pillLabel}) {
@@ -73,6 +74,12 @@ class const DeployJob({
   /// Who asked for this deploy; named in build lock listings while it waits
   /// for or holds the project's build lock.
   final String requestedBy = BuildRequester.unknownClient,
+
+  /// The Claude session that asked for it; null when none did.
+  final String? requestingSessionId,
+
+  /// What is new in it. Null until it begins running, and when not known.
+  final DeployedChanges? changes,
 }) {
   /// Timestamp + short hex suffix, unique enough for local deploy runs.
   static String newId() {
@@ -114,6 +121,10 @@ class const DeployJob({
                   DeployChecklistItem.fromJson(item as Map<String, dynamic>),
             ),
       requestedBy: BuildRequester.fromHeader(json['requestedBy'] as String?),
+      requestingSessionId: json['requestingSessionId'] as String?,
+      changes: json['changes'] == null
+          ? null
+          : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
     );
   }
 
@@ -132,6 +143,8 @@ class const DeployJob({
     'exitCode': exitCode,
     'checklist': checklist.map((item) => item.toJson()).toList(),
     'requestedBy': requestedBy,
+    'requestingSessionId': ?requestingSessionId,
+    'changes': ?changes?.toJson(),
   };
 
   DeployJob copyWith({
@@ -141,6 +154,7 @@ class const DeployJob({
     DateTime? finishedAt,
     int? exitCode,
     List<DeployChecklistItem>? checklist,
+    DeployedChanges? changes,
   }) {
     return DeployJob(
       jobId: jobId,
@@ -157,6 +171,8 @@ class const DeployJob({
       exitCode: exitCode ?? this.exitCode,
       checklist: checklist ?? this.checklist,
       requestedBy: requestedBy,
+      requestingSessionId: requestingSessionId,
+      changes: changes ?? this.changes,
     );
   }
 

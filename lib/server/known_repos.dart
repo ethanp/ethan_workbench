@@ -19,6 +19,8 @@ class KnownRepos({
   Iterable<WorkbenchProject> get projects =>
       _projectsByGitRoot.values.expand((repoProjects) => repoProjects);
 
+  Iterable<String> get gitRoots => _projectsByGitRoot.keys;
+
   Future<void> refresh() async {
     final projectsByGitRoot = <String, List<WorkbenchProject>>{};
     for (final project in await listProjects()) {
@@ -74,5 +76,6 @@ class KnownRepos({
         ),
     ],
     fleetLineAgeSubtitle: sourceRepos.fleetLineAgeSubtitle,
+    agents: sourceRepos.agents,
   );
 }

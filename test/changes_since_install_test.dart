@@ -1,0 +1,194 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
+import 'package:workbench/agents/agent_change_log.dart';
+import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/change_hook_check.dart';
+import 'package:workbench/agents/changes_since_install.dart';
+import 'package:workbench/agents/open_agent_sessions.dart';
+import 'package:workbench/deploy/deploy.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deployed_changes.dart';
+import 'package:workbench/deploy/earlier_deploys.dart';
+import 'package:workbench/projects/workbench_project.dart';
+
+/// Real files, with the notes the hook keeps, in a temp folder.
+void main() {
+  late Directory workspace;
+  late String claudeFolder;
+  late WorkbenchProject books;
+  late List<String> logLines;
+  final now = DateTime.now();
+
+  DateTime minutesAgo(int minutes) => now.subtract(Duration(minutes: minutes));
+
+  String write(String relativePath, {required int ago}) {
+    final file = File(path.join(books.path, relativePath))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('// $relativePath')
+      ..setLastModifiedSync(minutesAgo(ago));
+    return file.path;
+  }
+
+  void openSession(String id, {required String status}) {
+    File(path.join(claudeFolder, 'sessions', '$id.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'pid': id.hashCode,
+          'sessionId': id,
+          'name': 'Session $id',
+          'status': status,
+        }),
+      );
+  }
+
+  void noteCall(String id, {required int ago, String? editedFile}) {
+    File(path.join(claudeFolder, 'agent-work', '$id.jsonl'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '${jsonEncode({'startedAt': minutesAgo(ago).millisecondsSinceEpoch, 'endedAt': minutesAgo(ago).millisecondsSinceEpoch, 'file': ?editedFile})}\n',
+        mode: FileMode.append,
+      );
+  }
+
+  DeployRunRecord installed({required int ago}) => DeployRunRecord(
+    runId: 'earlier',
+    projectId: 'books',
+    projectName: 'books',
+    platform: DeployPlatform.macos,
+    force: false,
+    status: DeployJobStatus.succeeded,
+    startedAt: minutesAgo(ago),
+  );
+
+  Future<DeployedChanges?> read(
+    List<DeployRunRecord> earlier, {
+    Deploy? deploy,
+  }) =>
+      ChangesSinceInstall(
+        agentsAtWork: AgentsAtWork(
+          openSessions: OpenAgentSessions(
+            claudeFolder: claudeFolder,
+            whichAreRunning: (processIds) async => processIds,
+          ),
+          changeLog: AgentChangeLog(
+            folder: path.join(claudeFolder, 'agent-work'),
+          ),
+          changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
+        ),
+      ).read(
+        DeployJob(
+          jobId: 'job',
+          projectId: 'books',
+          projectName: 'books',
+          platform: DeployPlatform.macos,
+          force: false,
+          deploy: deploy ?? Deploy.full(platform: DeployPlatform.macos),
+          status: DeployJobStatus.queued,
+          log: '',
+          createdAt: now,
+          requestingSessionId: 'shipper',
+        ),
+        project: books,
+        earlierDeploys: EarlierDeploys(runs: earlier),
+        listFile: logLines.add,
+      );
+
+  setUp(() {
+    workspace = Directory(
+      Directory.systemTemp
+          .createTempSync('changes_since_install_')
+          .resolveSymbolicLinksSync(),
+    );
+    claudeFolder = path.join(workspace.path, 'claude');
+    books = WorkbenchProject(
+      projectId: 'books',
+      name: 'books',
+      path: path.join(workspace.path, 'books'),
+      platforms: const {DeployPlatform.macos},
+    );
+    logLines = [];
+    write('pubspec.yaml', ago: 600);
+    File(path.join(books.path, 'pubspec.yaml'))
+        .writeAsStringSync('name: books\n');
+    File(path.join(books.path, 'pubspec.yaml'))
+        .setLastModifiedSync(minutesAgo(600));
+  });
+  tearDown(() => workspace.deleteSync(recursive: true));
+
+  test(
+    'names the sessions behind each file changed since the install',
+    () async {
+      openSession('shipper', status: 'busy');
+      openSession('other', status: 'busy');
+      // Before the install, so not new.
+      noteCall('other', ago: 90, editedFile: write('lib/old.dart', ago: 90));
+      noteCall('shipper', ago: 30, editedFile: write('lib/a.dart', ago: 30));
+      noteCall('shipper', ago: 29, editedFile: write('lib/b.dart', ago: 20));
+      // Another session changed the same file later, by a command.
+      noteCall('other', ago: 20);
+      noteCall('gone', ago: 10, editedFile: write('lib/c.dart', ago: 10));
+      write('lib/by_hand.dart', ago: 5);
+      // Not part of what is built.
+      noteCall('other', ago: 4, editedFile: write('test/a_test.dart', ago: 4));
+
+      final DeployedChanges changes = (await read([installed(ago: 60)]))!;
+
+      expect(
+        {
+          for (final session in changes.sessions)
+            session.nameAndDoubt: session.fileCount,
+        },
+        {
+          'Session shipper': 2,
+          'Session other (not finished)': 1,
+          'A closed session': 1,
+        },
+      );
+      expect(changes.otherFileCount, 1);
+      expect(logLines, contains('    lib/by_hand.dart'));
+      expect(logLines, isNot(contains('    lib/old.dart')));
+      expect(
+        DeployedChanges.fromJson(
+          jsonDecode(jsonEncode(changes.toJson())) as Map<String, dynamic>,
+        ).toJson(),
+        changes.toJson(),
+      );
+    },
+  );
+
+  test('is unknown for the first install', () async {
+    write('lib/a.dart', ago: 5);
+    expect(await read([]), isNull);
+  });
+
+  test('Install again holds what the build before it held', () async {
+    write('lib/edited_after_that_build.dart', ago: 5);
+    const built = DeployedChanges(sessions: [], otherFileCount: 7);
+    final DeployedChanges? changes = await read(
+      [
+        DeployRunRecord(
+          runId: 'built',
+          projectId: 'books',
+          projectName: 'books',
+          platform: DeployPlatform.macos,
+          force: false,
+          status: DeployJobStatus.failed,
+          startedAt: minutesAgo(20),
+          stageDurations: const {'building': Duration(minutes: 1)},
+          changes: built,
+        ),
+      ],
+      deploy: Deploy.retryingInstall(
+        platform: DeployPlatform.macos,
+        force: false,
+      ),
+    );
+    expect(changes?.otherFileCount, 7);
+  });
+}

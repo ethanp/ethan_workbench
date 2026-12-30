@@ -436,9 +436,7 @@ void main() {
     expect(find.text("CLAUDE'S PLAN  ·  2 OF 4 DONE"), findsOneWidget);
     // What the panels say can be selected and copied.
     expect(
-      SelectionContainer.maybeOf(
-        tester.element(find.text('4 files changed')),
-      ),
+      SelectionContainer.maybeOf(tester.element(find.text('4 files changed'))),
       isNotNull,
     );
     expect(find.text('4 files changed'), findsOneWidget);

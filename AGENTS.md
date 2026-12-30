@@ -11,6 +11,20 @@ Use the [product-spec skill](../../agent-rules/skills/product-spec/SKILL.md)
 for every behavioral change and product-doc revision. Start at the
 [Workbench guide](docs/product/PRODUCT.md). Keep examples and captures fictional.
 
+## Agent work is observable
+
+Seeing what agents do is a core requirement
+([See your agents work](docs/product/PRODUCT.md#see-your-agents-work)). For every
+change that agents take part in, or that adds something they can do:
+
+- Name the situation in that section it helps with. If the owner has run into a
+  new one, add it there first.
+- Say in the functional diff what the owner will see of it, on the Mac and the
+  phone, and what other sessions can ask about it.
+- Take a session's state from evidence. Show unknown as unknown.
+- When it closes or opens a gap, update its situation there and
+  [Backlog](docs/product/BACKLOG.md#seeing-agent-work).
+
 ## Project List Layout
 
 Group actions by verb. A compact screen (the phone, or a window that narrow)
@@ -88,6 +102,13 @@ from old commits: do not decide from file contents.
 
 When you add a feature folder to a repo, add it to the domain it belongs to in
 that repo's `line_age.yaml`, or give it a new one.
+
+## Unfinished sessions
+
+`lib/agents` decides which open Claude Code session changed which file, from
+what `agent_work/record_change_hook.mjs` notes in every session on this Mac. The
+hook is live as saved. The daemon answers `workbench agents`, so restart it after
+changing `lib/agents`.
 
 ## Feedback service
 

@@ -177,3 +177,18 @@ The gauge averages chip power over 15 seconds and is full at 20 W. **No throttli
 | Backups app selected on a wide screen | The one with the most data |
 | Resolved feedback shown | Latest 20 |
 | Drafted commit subject | Up to 72 characters |
+
+## Whose changes a deploy held
+
+When a deploy begins, Workbench takes the app's source files that changed since the installed version was built, shared packages included, committed or not.
+
+| A changed file | Counts for |
+| --- | --- |
+| A session edited it since then | That session, and each other one that did |
+| It was last written while a session's command ran | That session too |
+| Neither | **No known session**: by hand, by another tool, or before recording began |
+
+- A session is **not finished** if it was working or waiting for an answer, even if its part of this app was done. The one that asked for the deploy never is.
+- Deleted files are not counted.
+- **Install again** holds what the build it installs held.
+- An app's first known deploy says only who asked for it.

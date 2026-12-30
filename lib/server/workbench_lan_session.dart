@@ -63,6 +63,7 @@ class WorkbenchLanSession({
       fetchActiveJob: fetchActiveJob,
       listDeployHistory: listDeployHistory,
       fetchBackupReport: fetchBackupReport,
+      fetchOpenAgents: deployServerClient.fetchOpenAgents,
       fetchDeployQueue: fetchDeployQueue,
       cancelQueuedDeploy: cancelQueuedDeploy,
       cancelOngoingDeploy: cancelOngoingDeploy,

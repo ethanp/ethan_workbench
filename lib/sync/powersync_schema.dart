@@ -14,6 +14,8 @@ final Schema workbenchSchema = Schema([
     Column.integer('exit_code'),
     Column.text('log'),
     Column.text('stage_durations'),
+    Column.text('requested_by'),
+    Column.text('changes'),
   ]),
   Table('deploy_state', [
     Column.text('project_id'),

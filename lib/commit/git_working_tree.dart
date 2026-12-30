@@ -13,6 +13,7 @@ import 'uncommitted_file_diff.dart';
 /// Git checkout at [gitRoot]: uncommitted stats, diffs, commit, and push.
 class GitWorkingTree.at(final String gitRoot) {
   static const _maxImageBytes = 8 * 1024 * 1024;
+  static const _commitMark = '\x01';
 
   /// Whole working tree, or only files under [withinFolder] (relative to
   /// [gitRoot]) when given.
@@ -38,6 +39,44 @@ class GitWorkingTree.at(final String gitRoot) {
       removed: removed,
       isClean: false,
     );
+  }
+
+  /// Every changed, deleted or untracked file, relative to [gitRoot].
+  Future<List<String>> uncommittedPaths() async => [
+    for (final relativePath in [
+      ...(await _stdoutAllowFail(['diff', 'HEAD', '--name-only', '-z']))
+          .split('\x00'),
+      ...(await _stdout(['ls-files', '--others', '--exclude-standard', '-z']))
+          .split('\x00'),
+    ])
+      if (relativePath.isNotEmpty) relativePath,
+  ];
+
+  /// When each file was last committed, for files committed after [since], by
+  /// path relative to [gitRoot].
+  Future<Map<String, DateTime>> lastCommitTimes({
+    required DateTime since,
+  }) async {
+    final String history = await _stdoutAllowFail([
+      'log',
+      '--since=${since.millisecondsSinceEpoch ~/ 1000}',
+      '--name-only',
+      '-z',
+      '--format=$_commitMark%ct',
+    ]);
+    final committedAt = <String, DateTime>{};
+    for (final commit in history.split(_commitMark).skip(1)) {
+      final List<String> fields = commit.split(RegExp(r'[\x00\n]'));
+      final committed = DateTime.fromMillisecondsSinceEpoch(
+        int.parse(fields.first) * 1000,
+      );
+      for (final relativePath in fields.skip(1)) {
+        if (relativePath.isEmpty) continue;
+        // Newest first.
+        committedAt.putIfAbsent(relativePath, () => committed);
+      }
+    }
+    return committedAt;
   }
 
   /// Whole working tree, or only files under [withinFolder] (relative to

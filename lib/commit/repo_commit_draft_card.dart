@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agents/unfinished_agents_note.dart';
 import 'file_diff_card.dart';
 import 'git_commit_notice.dart';
 import 'repo_commit_draft.dart';
@@ -33,6 +34,12 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _repoAndControls(compact: EWidthClass.of(context).isCompact),
+            if (draft.workingTree.unfinishedAgents.isNotEmpty) ...[
+              ELayout.vSpace.xs,
+              UnfinishedAgentsWarning(
+                unfinishedAgents: draft.workingTree.unfinishedAgents,
+              ),
+            ],
             ELayout.vSpace.xs,
             _messageField(),
             // Once committed, these files are no longer uncommitted.

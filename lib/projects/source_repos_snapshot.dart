@@ -1,22 +1,30 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../agents/agent_work.dart';
 import '../commit/uncommitted_change_counts.dart';
 
 /// Every repo the Mac's service knows, as the phone's project list shows them.
 class const SourceReposSnapshot({
   required final List<SourceRepoSnapshot> repos,
   required final String fleetLineAgeSubtitle,
+
+  /// The open sessions, with their uncommitted changes in any of [repos].
+  required final List<AgentWork> agents,
 }) {
   factory fromJson(Map<String, dynamic> json) => SourceReposSnapshot(
     repos: (json['repos'] as List<dynamic>).mapL(
       (repo) => SourceRepoSnapshot.fromJson(repo as Map<String, dynamic>),
     ),
     fleetLineAgeSubtitle: json['fleetLineAgeSubtitle'] as String,
+    agents: (json['agents'] as List<dynamic>).mapL(
+      (agent) => AgentWork.fromJson(agent as Map<String, dynamic>),
+    ),
   );
 
   Map<String, Object?> toJson() => {
     'repos': repos.mapL((repo) => repo.toJson()),
     'fleetLineAgeSubtitle': fleetLineAgeSubtitle,
+    'agents': agents.mapL((agent) => agent.toJson()),
   };
 }
 
