@@ -545,21 +545,28 @@ end
 
 class MacosInstall
   def initialize(app_name, applications_directory: "/Applications")
+    @applications_directory = applications_directory
+    @app_name = app_name
     @destination = File.join(applications_directory, "#{app_name}.app")
     @incoming = File.join(applications_directory, ".#{app_name}.incoming")
-    @replaced = File.join(applications_directory, ".#{app_name}.replaced")
   end
 
   # Copies beside the installed app and only then swaps the two, so a copy that
   # fails leaves the installed one as it was.
+  #
+  # The bundle swapped out stays, hidden, while a process still runs from it.
+  # macOS checks an open app against its files on disk, and once they are
+  # deleted it refuses that app its system panels, the file chooser among them.
   def run
     built_app = Dir["build/macos/Build/Products/Profile/*.app"].first or raise "No .app bundle found"
     put_back_app_from_interrupted_install
-    FileUtils.rm_rf [@incoming, @replaced]
+    FileUtils.rm_rf @incoming
     FileUtils.cp_r built_app, @incoming
-    File.rename(@destination, @replaced) if File.exist?(@destination)
+    if File.exist?(@destination)
+      File.rename(@destination, File.join(@applications_directory, ".#{@app_name}.replaced-#{(Time.now.to_r * 1000).to_i}"))
+    end
     File.rename(@incoming, @destination)
-    FileUtils.rm_rf @replaced
+    remove_replaced_bundles_nothing_runs_from
   rescue StandardError
     put_back_app_from_interrupted_install
     FileUtils.rm_rf @incoming
@@ -568,8 +575,26 @@ class MacosInstall
 
   private
 
+  # Oldest first: the names end in when each was swapped out.
+  def replaced_bundles
+    Dir.glob(File.join(@applications_directory, ".#{@app_name}.replaced*"), File::FNM_DOTMATCH).sort
+  end
+
+  def remove_replaced_bundles_nothing_runs_from
+    replaced_bundles.each do |bundle|
+      executables = Dir.glob(File.join(bundle, "Contents/MacOS/*"))
+      # lsof finds a running executable under the name it has now.
+      next if executables.any? && system("/usr/sbin/lsof", "-t", "--", *executables, out: File::NULL, err: File::NULL)
+
+      FileUtils.rm_rf bundle
+    end
+  end
+
   def put_back_app_from_interrupted_install
-    File.rename(@replaced, @destination) if File.exist?(@replaced) && !File.exist?(@destination)
+    return if File.exist?(@destination)
+
+    newest = replaced_bundles.last
+    File.rename(newest, @destination) if newest
   end
 end
 

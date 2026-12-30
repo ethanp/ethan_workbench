@@ -114,7 +114,7 @@ Under it is what you and Claude have said since: your words on the right, Claude
 
 <img src="../../screenshots/follow-up-iphone.png" alt="A follow-up with a marked picture on iPhone" width="300"> <img src="../../screenshots/conversation-iphone.png" alt="The conversation on iPhone" width="300">
 
-**Follow up** takes text and up to six pictures. The line under its title says what sending will do.
+**Follow up** takes text and up to six pictures, chosen or pasted. Esc closes it, as it does the feedback form; a click outside does not. The line under its title says what sending will do.
 
 While a session works on the item, that line is its latest step, and there are two ways to send. An unread follow-up says what it waits behind.
 

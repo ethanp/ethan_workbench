@@ -17,7 +17,7 @@ The steps are Ensure app has changed, Resolve dependencies, Build app, Install, 
 
 An iPhone install that fails is tried again after 3 seconds. If that also fails, the app is cleaned, rebuilt and installed again, with one more retry, before the deploy fails. The iPhone is looked for after the build, not before. With none on the home network or a cable, nothing is installed and the job ends as **Not on iPhone**, which is a success. Its screen offers **Install on iPhone**, which installs that build without rebuilding once the phone is home. The same applies when the phone leaves while an install is failing. The job notes that a retry was needed and keeps the first error.
 
-A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running.
+A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running. The open copy keeps its file choosers until you quit it: the bundle it runs from stays in Applications, hidden, and a later install removes it.
 
 ## Deploy a changed fleet
 
@@ -162,7 +162,7 @@ Only sessions Workbench started on feedback have a Stop button.
 
 Every item keeps its **conversation**: Claude's questions and your answers, wherever you gave them, what you type into its session, and Claude's replies to that. The newest line also shows in the list.
 
-Press **Follow up** on an item at any time to add words, pictures or both. Select a picture to crop it or mark it up. What happens then depends on where the item stands:
+Press **Follow up** on an item at any time to add words, pictures or both. Choose picture files, paste one with Cmd+V, or take the one the form offers from the clipboard. Select a picture to crop it or mark it up. What happens then depends on where the item stands:
 
 | The item is | Your follow-up |
 | --- | --- |

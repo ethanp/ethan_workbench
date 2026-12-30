@@ -62,10 +62,7 @@ class _FeedbackConversationPanelState()
               if (outbox != null)
                 TextButton(
                   style: inboxButtonStyle(),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    // A stray click must not throw away what was typed.
-                    barrierDismissible: false,
+                  onPressed: () => context.showDraftDialog<void>(
                     builder: (_) => FollowUpComposer(
                       feedback: widget.feedback,
                       outbox: outbox,

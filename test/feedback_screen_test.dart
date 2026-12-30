@@ -39,6 +39,15 @@ class _InstantOutbox(final FeedbackService _service) implements FeedbackOutbox {
 
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
+  // Nothing is copied: the Runner that reads the clipboard is not in a test.
+  setUp(
+    () => TestWidgetsFlutterBinding.ensureInitialized()
+        .defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('workbench/picture_clipboard'),
+          (call) async => null,
+        ),
+  );
 
   final DateTime now = DateTime.now();
   DateTime ago(Duration duration) => now.subtract(duration);

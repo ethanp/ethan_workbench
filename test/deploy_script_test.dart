@@ -169,6 +169,42 @@ MacosDeployer.new(force: false, from_install: $fromInstall).run
     expect(applications.listSync(), hasLength(1));
   });
 
+  test('an app left open keeps its own files until it quits', () async {
+    const executable = 'Contents/MacOS/sample';
+    const addExecutable =
+        '''
+mkdir -p "\$bundle/Contents/MacOS"
+printf '#!/bin/bash\\necho open\\nread\\n' > "\$bundle/$executable"
+chmod +x "\$bundle/$executable"
+''';
+    List<String> setAsideSources() => [
+      for (final entry in applications.listSync())
+        if (path.basename(entry.path).startsWith('.sample.replaced'))
+          File(path.join(entry.path, 'source')).readAsStringSync(),
+    ];
+
+    await deploy(duringBuild: addExecutable);
+    final Process openApp = await Process.start(
+      path.join(applications.path, 'sample.app', executable),
+      [],
+    );
+    addTearDown(openApp.kill);
+    await openApp.stdout.first;
+
+    for (final source in ['two', 'three']) {
+      editSource(source);
+      expect((await deploy(duringBuild: addExecutable)).exitCode, 0);
+    }
+    expect(installedSource(), 'three');
+    expect(setAsideSources(), ['one']);
+
+    openApp.kill();
+    await openApp.exitCode;
+    editSource('four');
+    await deploy(duringBuild: addExecutable);
+    expect(setAsideSources(), isEmpty);
+  });
+
   test('an install killed mid-swap is put right by the next', () async {
     await deploy();
     Directory(path.join(applications.path, 'sample.app'))

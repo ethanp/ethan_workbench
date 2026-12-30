@@ -18,10 +18,7 @@ class const CommitAllDialog({required final List<RepoWorkingTree> workingTrees})
   static Future<void> show(
     BuildContext context, {
     required List<RepoWorkingTree> workingTrees,
-  }) => showDialog<void>(
-    context: context,
-    // A stray click outside must not throw away edited messages.
-    barrierDismissible: false,
+  }) => context.showDraftDialog<void>(
     // Filling a phone's screen includes behind its status bar; the content
     // keeps clear of it.
     useSafeArea: false,

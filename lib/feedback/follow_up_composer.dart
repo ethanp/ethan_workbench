@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cut_off_button.dart';
+import 'device_picture_clipboard.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 import 'session_progress.dart';
@@ -21,6 +22,7 @@ class const FollowUpComposer({
   /// Picture files the user chooses: from Photos on the phone, from a file
   /// dialog on the Mac. Empty when they cancel.
   final Future<List<Uint8List>> Function() pickPictures = _pickFromDevice,
+  final PictureClipboard? clipboard = const DevicePictureClipboard(),
 }) extends StatefulWidget {
   static Future<List<Uint8List>> _pickFromDevice() async {
     // Without full metadata iOS needs no permission to the photo library.
@@ -135,14 +137,27 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
   }
 
   @override
-  Widget build(BuildContext context) => _isWaitingForServer
-      ? _waitingForServerNotice()
-      : CallbackShortcuts(
-          bindings: {
-            const SingleActivator(LogicalKeyboardKey.enter, meta: true): _send,
-          },
-          child: _composer(),
-        );
+  Widget build(BuildContext context) => PopScope(
+    // Esc waits for a send to finish, as the close button does.
+    canPop: !_isSending,
+    child: _isWaitingForServer
+        ? _waitingForServerNotice()
+        : CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                  _send,
+            },
+            child: ClipboardPictureAttacher(
+              clipboard: widget.clipboard,
+              hasRoom: _pictures.length < OutgoingFeedback.maxPictures,
+              isEnabled: !_isSending,
+              onAttached: (picture) => setState(() => _pictures.add(picture)),
+              onFailureChanged: (failure) => setState(() => _failure = failure),
+              builder: (context, clipboardPictures) =>
+                  _composer(clipboardPictures),
+            ),
+          ),
+  );
 
   Widget _waitingForServerNotice() => AlertDialog(
     title: Text('Follow-up saved', style: EText.sectionTitle),
@@ -159,7 +174,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     ],
   );
 
-  Widget _composer() => Dialog(
+  Widget _composer(ClipboardPictures clipboardPictures) => Dialog(
     insetPadding: const EdgeInsets.all(ELayout.spaceLg),
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: _dialogWidth),
@@ -189,7 +204,11 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
               style: InboxText.meta,
             ),
             ELayout.vSpace.md,
-            _textField(),
+            if (clipboardPictures.offer != null) ...[
+              clipboardPictures.offer!,
+              ELayout.vSpace.md,
+            ],
+            _textField(clipboardPictures),
             if (_pictures.isNotEmpty) ...[
               ELayout.vSpace.md,
               AttachedPictureTiles(
@@ -222,7 +241,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     ),
   );
 
-  Widget _textField() {
+  Widget _textField(ClipboardPictures clipboardPictures) {
     final TextStyle written = EText.body.small.copyWith(
       color: EColors.textPrimary,
     );
@@ -242,6 +261,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       maxLines: 6,
       enabled: !_isSending,
       onChanged: (_) => setState(() {}),
+      contextMenuBuilder: clipboardPictures.contextMenuBuilder,
     );
   }
 
