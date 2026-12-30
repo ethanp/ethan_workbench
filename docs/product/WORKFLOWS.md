@@ -234,7 +234,7 @@ A screen with nothing loaded says why:
 | Message | Means |
 | --- | --- |
 | Workbench isn't running on the Mac. | The Mac answered, but nothing is listening |
-| Can't reach the Mac. | Asleep, off, or on another network |
+| Can't reach the Mac. | Asleep, off, or on another network without Tailscale |
 | The Mac dropped the connection. | The answer was cut off, as when Workbench restarts |
 | Workbench is restarting on the Mac. | Not running or cut off within 5 minutes of this device seeing Workbench being installed on the Mac |
 

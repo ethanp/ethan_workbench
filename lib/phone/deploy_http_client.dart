@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:clock/clock.dart';
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -129,6 +130,9 @@ enum ServerUnreachableCause({
 class ServerUnreachableException({
   required final ServerUnreachableCause cause,
   required final Uri address,
+
+  /// Whether the Mac's Tailscale address was tried besides its home one.
+  final bool triedTailscale = false,
 }) extends ServerRequestException {
   this : super(cause.message);
 
@@ -136,14 +140,19 @@ class ServerUnreachableException({
       address.host == 'localhost' || address.host == '127.0.0.1';
 }
 
-/// Bounds how long connecting may take, and turns an unreachable server into
+/// Long enough for Tailscale to open a path over cellular.
+const _macProbeTimeout = Duration(seconds: 3);
+
+/// Sends each request to whichever of the Mac's addresses answers: one that
+/// does not find the Mac probes [macRoute] and is sent again if that picks
+/// another address. Bounds how long connecting may take, and turns an unreachable server into
 /// [ServerUnreachableException] instead of the raw
 /// `ClientException with SocketException: Failed host lookup …`, both before
 /// the answer starts and while its body arrives. [whyMacIsUnreachable] follows
 /// what each request finds. While [isRestartExpected], a server that is not
 /// there is reported as restarting.
 class _ServerUnreachableAwareClient({
-  required final Uri address,
+  required final BackendHostResolver macRoute,
   required final bool Function() isRestartExpected,
   required final ValueNotifier<ServerUnreachableCause?> whyMacIsUnreachable,
   http.Client? inner,
@@ -154,11 +163,11 @@ class _ServerUnreachableAwareClient({
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     try {
-      final http.StreamedResponse response = await _inner.send(request);
+      final http.StreamedResponse response = await _sendOverMacRoute(request);
       whyMacIsUnreachable.value = null;
       return http.StreamedResponse(
         response.stream.handleError(
-          (Object error) => throw _unreachableOr(error),
+          (Object error) => throw _unreachableOr(error, request.url),
         ),
         response.statusCode,
         contentLength: response.contentLength,
@@ -169,12 +178,38 @@ class _ServerUnreachableAwareClient({
         reasonPhrase: response.reasonPhrase,
       );
     } on http.ClientException catch (error) {
-      throw _unreachableOr(error);
+      throw _unreachableOr(error, request.url);
     }
   }
 
+  Future<http.StreamedResponse> _sendOverMacRoute(
+    http.BaseRequest request,
+  ) async {
+    // Resending is safe for this cause alone: the request never reached a Mac.
+    // Every request this client is given is an [http.Request].
+    final http.Request original = request as http.Request;
+    final http.Request routed = _copyFor(macRoute.currentHost, original);
+    try {
+      return await _inner.send(routed);
+    } on http.ClientException catch (error) {
+      if (ServerUnreachableCause.fromClientErrorMessage(error.message) !=
+              ServerUnreachableCause.macNotFound ||
+          macRoute.candidates.length == 1) {
+        rethrow;
+      }
+      await macRoute.refineByTcpProbe();
+      if (macRoute.currentHost == routed.url.host) rethrow;
+      return _inner.send(_copyFor(macRoute.currentHost, original));
+    }
+  }
+
+  http.Request _copyFor(String host, http.Request original) =>
+      http.Request(original.method, original.url.replace(host: host))
+        ..headers.addAll(original.headers)
+        ..bodyBytes = original.bodyBytes;
+
   /// [error] itself when it is not the Mac failing to answer.
-  Object _unreachableOr(Object error) {
+  Object _unreachableOr(Object error, Uri requested) {
     if (error is! http.ClientException) return error;
     final ServerUnreachableCause? found =
         ServerUnreachableCause.fromClientErrorMessage(error.message);
@@ -185,36 +220,59 @@ class _ServerUnreachableAwareClient({
         ? ServerUnreachableCause.workbenchRestarting
         : found;
     if (cause.stripMessage != null) whyMacIsUnreachable.value = cause;
-    return ServerUnreachableException(cause: cause, address: address);
+    return ServerUnreachableException(
+      cause: cause,
+      address: Uri(
+        scheme: requested.scheme,
+        host: macRoute.currentHost,
+        port: requested.port,
+      ),
+      triedTailscale: macRoute.candidates.length > 1,
+    );
   }
 
   @override
   void close() => _inner.close();
 }
 
-/// HTTP client for the Mac LAN deploy server (projects, deploys, local runs).
+/// HTTP client for the Mac deploy server (projects, deploys, local runs), on
+/// the home network or over Tailscale.
 class DeployServerClient({
   /// How build lock listings name this app; see [BuildRequester].
   required final String requestedBy,
   String? baseUrl,
+
+  /// Where else the Mac answers. Defaults to [macTailscaleHost] when
+  /// [baseUrl] is not given.
+  String? tailscaleHost,
+  TcpProbe macProbe = const SocketTcpProbe(),
   var String? _bearerToken,
   http.Client? httpClient,
 }) {
-  final String _baseUrl = (baseUrl ?? serverBaseUrl).replaceAll(
-    RegExp(r'/+$'),
-    '',
-  );
+  final Uri _homeAddress = Uri.parse(baseUrl ?? serverBaseUrl);
+  late final BackendHostResolver _macRoute;
   final _whyMacIsUnreachable = ValueNotifier<ServerUnreachableCause?>(null);
   late final http.Client _httpClient;
 
   this {
+    final String awayHost =
+        tailscaleHost ?? (baseUrl == null ? macTailscaleHost : '');
+    _macRoute = BackendHostResolver(
+      candidates: [_homeAddress.host, if (awayHost.isNotEmpty) awayHost],
+      probePort: _homeAddress.port,
+      probeTimeout: _macProbeTimeout,
+      probe: macProbe,
+    );
     _httpClient = _ServerUnreachableAwareClient(
       inner: httpClient,
-      address: Uri.parse(_baseUrl),
+      macRoute: _macRoute,
       whyMacIsUnreachable: _whyMacIsUnreachable,
       isRestartExpected: _isRestartExpected,
     );
   }
+
+  /// The Mac at the address that last answered.
+  String get _baseUrl => 'http://${_macRoute.currentHost}:${_homeAddress.port}';
 
   DateTime? _restartExpectedUntil;
   http.Client? _jobEventsClient;
@@ -246,7 +304,7 @@ class DeployServerClient({
   /// A stream gets a connection of its own, so closing it aborts only that
   /// stream.
   http.Client _newStreamClient() => _ServerUnreachableAwareClient(
-    address: Uri.parse(_baseUrl),
+    macRoute: _macRoute,
     whyMacIsUnreachable: _whyMacIsUnreachable,
     isRestartExpected: _isRestartExpected,
   );

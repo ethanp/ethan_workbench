@@ -120,6 +120,7 @@ Edit `.env`:
 |---|---|
 | `SERVER_HOST` | Mac Bonjour / local hostname, e.g. `MacBook-Pro.local` |
 | `SERVER_PORT` | Deploy server port (default `8787`) |
+| `MAC_HOST_TAILSCALE` | Optional. The Mac's Tailscale name, tried when `SERVER_HOST` does not answer, so the phone works away from home |
 | `SERVER_PASSWORD` | Shared password for the iOS client (required) |
 | `FLUTTER_ROOT` | Absolute path to the folder that contains your Flutter apps |
 | `DEPLOY_RB` | Optional. Defaults to `$FLUTTER_ROOT/workbench/deploy.rb` |

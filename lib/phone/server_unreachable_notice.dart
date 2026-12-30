@@ -68,6 +68,10 @@ class const ServerUnreachableNotice({
       ServerUnreachableCause.macNotFound =>
         unreachable.isOnThisMac
             ? 'Nothing answered at ${address.authority}.'
+            : unreachable.triedTailscale
+            ? "The Mac didn't answer at home or over Tailscale. It is "
+                  'probably asleep or off, or Tailscale is off on this phone '
+                  'or on the Mac.'
             : "${address.host} didn't answer. It is probably asleep or off, "
                   'or this phone is on a different Wi-Fi network. Wake the '
                   'Mac and open Workbench, then try again.',

@@ -5,6 +5,9 @@ import 'package:ethan_utils/ethan_utils.dart';
 /// LAN deploy server address + shared password from `.env` (see `.env.example`).
 String get serverHost => envStringOr('SERVER_HOST', 'localhost');
 
+/// The Mac's Tailscale name, for reaching it away from home. Empty when unset.
+String get macTailscaleHost => envStringOr('MAC_HOST_TAILSCALE', '');
+
 int get serverPort => envIntOr('SERVER_PORT', 8787);
 
 /// Shared password the iOS client sends as `Authorization: Bearer …`.
