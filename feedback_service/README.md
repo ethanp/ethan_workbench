@@ -189,6 +189,18 @@ next pass, which the request wakes. Until it has, the item stays `working` with 
 `stopRequestedAt`. Other items that shared the session go to a new one. Only a
 session the starter began can be stopped.
 
+## Interrupt a session for a follow-up
+
+A follow-up reaches a working session at its next step, which after a long command
+can be minutes. `interrupt: true` on the follow-up, or `POST
+/feedback/<id>/interrupt` once it is sent, has it read now: `start_sessions.mjs`
+runs `claude stop` and then `claude --bg --resume`, which cuts off the running
+command and continues the same session, with what it knew. An item says
+`canInterrupt` while that may be done: a session the starter began is working, has
+read the item and is not shipping. A request made before a push or install waits
+for it to end, and is dropped once the session reads the follow-up by itself. A
+session that cannot be continued reads as stopped, and a new one takes over.
+
 ## Pick a design before anything is built
 
 Feedback sent with `"designFirst": true` goes through two reviews. A session
@@ -217,7 +229,8 @@ for review. What it does depends on where the item stands:
 
 - Waiting: the session that starts on it reads it.
 - In progress: `progress_hook.mjs` tells the session at its next tool call, or
-  wakes it when it stops. If the session has ended, a new one starts.
+  wakes it when it stops. It can be [interrupted](#interrupt-a-session-for-a-follow-up)
+  to read it at once. If the session has ended, a new one starts.
 - In review: it is the answer.
 - Resolved: it reopens the item for a new session. The earlier result moves into
   the conversation.

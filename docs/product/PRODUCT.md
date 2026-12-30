@@ -57,6 +57,8 @@ Another session may be building the same app. The waiting build's log names the 
 
 You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** works for sessions that Workbench started on feedback.
 
+- A follow-up says what the session is doing before it gets to read it. **Stop and send**, or **Interrupt now** once sent, cuts that off so it reads at once. [How](WORKFLOWS.md#interrupt-for-a-follow-up)
+
 - Missing: any other session has to be stopped in Claude.
 
 ### What holds in all of them

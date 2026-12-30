@@ -19,6 +19,7 @@ FeedbackService sampleFeedbackService({
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request stop)? onStopPosted,
+  void Function(http.Request interrupt)? onInterruptPosted,
 
   /// What a picture kept with a review or message is, by its file name.
   List<int> Function(String file)? keptPicture,
@@ -34,6 +35,8 @@ FeedbackService sampleFeedbackService({
         ? _takeFollowUp(request, onFollowUpSent)
         : request.url.path.endsWith('/stop')
         ? _takeStop(request, onStopPosted)
+        : request.url.path.endsWith('/interrupt')
+        ? _takeInterrupt(request, onInterruptPosted)
         : request.url.path.contains('/pictures/') && keptPicture != null
         ? http.Response.bytes(keptPicture(request.url.pathSegments.last), 200)
         : request.url.path.endsWith('screenshot') ||
@@ -59,6 +62,10 @@ FeedbackService sampleFeedbackService({
                       'hasScreenshot': feedback.hasScreenshot,
                       'designFirstStep': ?feedback.designFirstStep?.name,
                       'canStop': feedback.canStop,
+                      'canInterrupt': feedback.canInterrupt,
+                      'interruptRequestedAt': ?_utcOrNull(
+                        feedback.interruptRequestedAt,
+                      ),
                       'stopRequestedAt': ?feedback.stopRequestedAt
                           ?.toUtc()
                           .toIso8601String(),
@@ -209,6 +216,14 @@ http.Response _takeStop(
   void Function(http.Request stop)? onStopPosted,
 ) {
   onStopPosted?.call(request);
+  return http.Response('{}', 200);
+}
+
+http.Response _takeInterrupt(
+  http.Request request,
+  void Function(http.Request interrupt)? onInterruptPosted,
+) {
+  onInterruptPosted?.call(request);
   return http.Response('{}', 200);
 }
 

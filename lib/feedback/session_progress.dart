@@ -80,6 +80,9 @@ class const FeedbackProgress({
   final bool needsServerDeploy = false,
   final bool needsPhoneInstall = false,
 }) {
+  /// Whether what it last did was commit, push or install.
+  bool get isShipping => spans.lastOrNull?.activity == SessionActivity.shipping;
+
   /// The step it is on: the first of [plan] not done. Null without a plan, and
   /// once every step is done.
   PlanStep? get currentPlanStep =>

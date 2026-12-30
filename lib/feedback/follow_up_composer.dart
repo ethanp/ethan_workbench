@@ -1,11 +1,14 @@
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'cut_off_button.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
+import 'session_progress.dart';
 
 /// Dialog that adds words and marked-up pictures to feedback already sent.
 /// Closes itself once the service has them; says so when they have to wait on
@@ -32,7 +35,7 @@ class const FollowUpComposer({
 }
 
 class _FollowUpComposerState() extends State<FollowUpComposer> {
-  static const _dialogWidth = 460.0;
+  static const _dialogWidth = 520.0;
 
   final _text = TextEditingController();
   final List<AttachedPicture> _pictures = [];
@@ -51,12 +54,23 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       'This answers what Claude asked, and a session goes on from it.',
     FeedbackStatus.resolved =>
       'This reopens it, and a Claude session goes on from here.',
-    FeedbackStatus.working => 'Claude is told while it works on it.',
+    FeedbackStatus.working when widget.feedback.canInterrupt =>
+      _whatClaudeIsDoing,
+    FeedbackStatus.working when widget.feedback.progress?.isShipping ?? false =>
+      'Claude is shipping, which is not cut off. It reads this once that ends.',
+    FeedbackStatus.working => 'Claude reads this at its next step.',
     FeedbackStatus.stopped =>
       'A Claude session goes on from this within a few minutes.',
     FeedbackStatus.waiting ||
     FeedbackStatus.blocked => 'Claude reads this when it starts on it.',
   };
+
+  String get _whatClaudeIsDoing {
+    final FeedbackProgress? progress = widget.feedback.progress;
+    if (progress == null) return 'Claude is working on it.';
+    return 'Claude’s latest step, ${progress.updatedAt.relativeTimeAgo()}: '
+        '${progress.step}';
+  }
 
   bool get _canSend =>
       !_isSending && (_text.text.trim().isNotEmpty || _pictures.isNotEmpty);
@@ -83,7 +97,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     if (mounted && failure != null) setState(() => _failure = failure);
   }
 
-  Future<void> _send() async {
+  Future<void> _send({bool isInterrupting = false}) async {
     if (!_canSend) return;
     setState(() {
       _isSending = true;
@@ -96,6 +110,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
         FeedbackFollowUp.now(
           followUpTo: widget.feedback.id,
           text: _text.text.trim(),
+          isInterrupting: isInterrupting,
           pictures: [
             for (final picture in _pictures)
               await picture.markup.applyTo(picture.screenshot),
@@ -154,8 +169,25 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Follow up', style: EText.sectionTitle),
-            Text(_whatHappensNext, style: InboxText.meta),
+            Row(
+              children: [
+                Expanded(child: Text('Follow up', style: EText.sectionTitle)),
+                IconButton(
+                  tooltip: 'Cancel',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _isSending
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  icon: Icon(Icons.close, size: ELayout.typeSize(18)),
+                ),
+              ],
+            ),
+            Text(
+              _whatHappensNext,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: InboxText.meta,
+            ),
             ELayout.vSpace.md,
             _textField(),
             if (_pictures.isNotEmpty) ...[
@@ -176,6 +208,14 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
             ],
             ELayout.vSpace.md,
             _actions(),
+            if (widget.feedback.canInterrupt) ...[
+              ELayout.vSpace.sm,
+              Text(
+                'Stop and send cuts off what is running, and Claude reads this '
+                'at once. Otherwise it reads this at its next step.',
+                style: InboxText.meta,
+              ),
+            ],
           ],
         ),
       ),
@@ -205,7 +245,12 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     );
   }
 
-  Widget _actions() => Row(
+  /// Where the screen is too narrow for one line, the sending buttons take the
+  /// line below.
+  Widget _actions() => OverflowBar(
+    alignment: MainAxisAlignment.spaceBetween,
+    overflowAlignment: OverflowBarAlignment.start,
+    overflowSpacing: ELayout.spaceSm,
     children: [
       TextButton(
         style: inboxButtonStyle(),
@@ -215,19 +260,30 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
             : _attachPictures,
         child: const Text('Add pictures'),
       ),
-      const Spacer(),
-      TextButton(
-        style: inboxButtonStyle().copyWith(
-          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-        ),
-        onPressed: _isSending ? null : () => Navigator.of(context).pop(),
-        child: const Text('Cancel'),
-      ),
-      ELayout.hSpace.xs,
-      TextButton(
-        style: inboxButtonStyle(isPrimary: true),
-        onPressed: _canSend ? _send : null,
-        child: Text(_isSending ? 'Sending' : 'Send'),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (widget.feedback.canInterrupt) ...[
+            CutOffButton(
+              icon: Icons.bolt_rounded,
+
+              label: 'Stop and send',
+              onPressed: _canSend ? () => _send(isInterrupting: true) : null,
+            ),
+            ELayout.hSpace.sm,
+          ],
+          TextButton(
+            style: inboxButtonStyle(isPrimary: true),
+            onPressed: _canSend ? _send : null,
+            child: Text(
+              _isSending
+                  ? 'Sending'
+                  : widget.feedback.canInterrupt
+                  ? 'Send after this step'
+                  : 'Send',
+            ),
+          ),
+        ],
       ),
     ],
   );

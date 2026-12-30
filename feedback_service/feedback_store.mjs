@@ -97,6 +97,27 @@ export class FeedbackStore {
     }));
   }
 
+  /** The user wants the session on it to read their follow-up now. */
+  requestInterrupt(id) {
+    return this.#update(id, (feedback) => withSession(feedback, { interruptRequestedAt: new Date().toISOString() }));
+  }
+
+  /**
+   * The Mac has interrupted the session on `id`, which answers what was asked on
+   * every item that session has.
+   */
+  async interrupted(id) {
+    const found = await this.find(id);
+    const claudeSession = found && openSession(found)?.claudeSession;
+    if (!claudeSession) return;
+    const sharing = (await this.all()).filter((feedback) => openSession(feedback)?.claudeSession === claudeSession);
+    for (const { id: sharingId } of sharing) {
+      await this.#update(sharingId, (feedback) => (openSession(feedback)?.interruptRequestedAt
+        ? withSession(feedback, { interruptRequestedAt: undefined })
+        : {}));
+    }
+  }
+
   /**
    * The Mac has stopped the session on `id`, as the user asked. Other items it
    * shared were not to be stopped, and go to another session.
@@ -192,9 +213,10 @@ export class FeedbackStore {
    * Adds what the user has to say since, with `pictures` of
    * `{ bytes, markedBytes?, markup? }`. Repeating a `messageId` changes nothing.
    * It answers an open review, and begins another round of resolved feedback,
-   * whose result then becomes part of the conversation.
+   * whose result then becomes part of the conversation. With `interrupt`, a
+   * session at work on it is to be interrupted for it.
    */
-  async followUp(id, messageId, { at, text, pictures }) {
+  async followUp(id, messageId, { at, text, pictures, interrupt }) {
     const kept = await this.#keepPictures(id, messageId, pictures);
     const message = { id: messageId, at, from: 'user', kind: 'followUp', text: text || picturesOnly, ...(kept.length ? { pictures: kept } : {}) };
     return this.#update(id, (feedback) => {
@@ -213,7 +235,11 @@ export class FeedbackStore {
           rounds: [...feedback.rounds, { sessions: [] }],
         };
       }
-      return { conversation: withMessage(conversation, message) };
+      const session = openSession(feedback);
+      return {
+        ...(interrupt && session?.claudeSession ? withSession(feedback, { interruptRequestedAt: new Date().toISOString() }) : {}),
+        conversation: withMessage(conversation, message),
+      };
     });
   }
 
@@ -221,7 +247,8 @@ export class FeedbackStore {
   read(id, messageIds) {
     return this.#update(id, (feedback) => ({
       conversation: (feedback.conversation ?? []).map((message) => (messageIds.includes(message.id) ? { ...message, isRead: true } : message)),
-      ...(openSession(feedback)?.isUnread ? withSession(feedback, { isUnread: undefined }) : {}),
+      // A request to interrupt is for what was unread then, not for a later one.
+      ...(openSession(feedback) ? withSession(feedback, { isUnread: undefined, interruptRequestedAt: undefined }) : {}),
     }));
   }
 

@@ -19,7 +19,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, outputOf, testRunOf } from '../agent_work/command_evidence.mjs';
-import { unreadFollowUps } from './conversation.mjs';
+import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 
@@ -154,7 +154,7 @@ function typedByUser(prompt) {
   const typed = prompt.replace(/<!--[\s\S]*?-->/g, '').trim();
   const isFromMachine = /^(<[a-z]|Another Claude session sent|\/\w+$)/.test(typed)
     || typed.includes(`Feedback id: ${startedFor}`) || typed.includes('The user answered from Workbench.')
-    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback);
+    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback) || typed.includes(tellOfInterrupt);
   return typed && !isFromMachine ? typed : null;
 }
 

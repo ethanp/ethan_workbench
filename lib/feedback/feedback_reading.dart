@@ -41,6 +41,11 @@ extension FeedbackReading on FeedbackService {
   Future<void> stopSession(String feedbackId) =>
       request('POST', '/feedback/$feedbackId/stop');
 
+  /// Asks for what the session on it runs to be cut off, so that it reads the
+  /// unread follow-up now. Refused when that cannot be done.
+  Future<void> interruptSession(String feedbackId) =>
+      request('POST', '/feedback/$feedbackId/interrupt');
+
   Future<Uint8List> fetchQuestionPicture(
     OpenQuestion question,
     QuestionPicture picture,

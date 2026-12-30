@@ -138,6 +138,12 @@ class const ReceivedFeedback({
   /// Set while the Mac has yet to stop its session, as the user asked.
   final DateTime? stopRequestedAt,
 
+  /// Whether what the session on it runs may be cut off for a follow-up.
+  final bool canInterrupt = false,
+
+  /// Set while the Mac has yet to interrupt its session, as the user asked.
+  final DateTime? interruptRequestedAt,
+
   /// Set while it stands stopped because the user stopped it.
   final DateTime? stoppedByUserAt,
 
@@ -191,6 +197,10 @@ class const ReceivedFeedback({
     canStop: json['canStop'] as bool? ?? false,
     stopRequestedAt: DateTime.tryParse(
       json['stopRequestedAt'] as String? ?? '',
+    ),
+    canInterrupt: json['canInterrupt'] as bool? ?? false,
+    interruptRequestedAt: DateTime.tryParse(
+      json['interruptRequestedAt'] as String? ?? '',
     ),
     stoppedByUserAt: DateTime.tryParse(
       json['stoppedByUserAt'] as String? ?? '',

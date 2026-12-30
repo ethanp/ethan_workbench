@@ -70,6 +70,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Stop a session | **Stop** on an item in progress | Its work is kept, and the item reads Stopped until a follow-up |
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
+| Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
 | Mac power | None | Watts and cooling limits update live |
 
 ## Outside the app

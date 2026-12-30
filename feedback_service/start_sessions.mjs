@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Finds a Claude Code session for each piece of feedback that waits for one: a
 // session already at work that it fits (see session_router.mjs), or a new one.
-// First stops those the user asked to have stopped. One pass over all that can
+// First stops those the user asked to have stopped, and interrupts those asked
+// to read a follow-up now. One pass over all that can
 // start now; see the README for when to run it and for its settings.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -10,6 +11,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
 
@@ -82,6 +84,30 @@ async function stopAsAsked({ id, claudeSession }, { request, stopSession, claude
 }
 
 /**
+ * Cuts off what the session on `feedback` runs and continues that session, so it
+ * reads the follow-up at once and keeps everything it knows. A session that
+ * cannot be continued reads as stopped, and a new one then takes the items.
+ */
+async function interruptForFollowUp(feedback, sharing, { request, stopSession, resumeSession, claudeSessionWith }) {
+  const { id, claudeSession } = feedback;
+  await stopSession(claudeSession).catch((error) => console.error(`Could not stop ${claudeSession}: ${error.message}`));
+  const session = await claudeSessionWith(claudeSession);
+  // Still going: tried again on the next pass.
+  if (session && !isOverIn(session)) return;
+  const unread = sharing.filter((item) => unreadFollowUps(item).length > 0).map((item) => item.id);
+  try {
+    if (!session) throw new Error('Claude Code no longer lists it');
+    await resumeSession(session, `${tellOfInterrupt} It is on: ${unread.join(', ')}`);
+  } catch (error) {
+    console.error(`Could not continue ${claudeSession}: ${error.message}`);
+    for (const item of sharing) {
+      await request('POST', `/feedback/${item.id}/progress`, { step: 'Interrupted, and its session could not be continued', hasStopped: true });
+    }
+  }
+  await request('POST', `/feedback/${id}/interrupted`);
+}
+
+/**
  * Finds a session for what comes next, and resolves to `{ id, claudeSession,
  * reason? }`, with the reason when that session was already at work. Resolves to
  * null when nothing can start.
@@ -92,13 +118,22 @@ async function stopAsAsked({ id, claudeSession }, { request, stopSession, claude
  * `chooseSession(feedback, sessions)` resolves to `{ session, reason }`, the one of
  * them to give it to or null. `shareCopy(feedback, other)` lets it into the copy
  * that `other` has. `claudeSessionWith(id)` resolves to that session's
- * `{ id, state }`, or undefined.
+ * `{ id, sessionId, state }`, or undefined. `resumeSession(session, prompt)`
+ * continues a stopped one under the same id, and rejects if it cannot.
  */
-export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, now = Date.now() }) {
+export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, now = Date.now() }) {
   const openFeedback = async () => (await (await request('GET', '/feedback?status=open')).json()).feedback;
-  for (const feedback of await openFeedback()) {
+  const open = await openFeedback();
+  // Items that share a session are interrupted by one stop and continue.
+  const interrupted = new Set();
+  for (const feedback of open) {
     if (feedback.stopRequestedAt) await stopAsAsked(feedback, { request, stopSession, claudeSessionWith });
-    else await reportSilentSession(feedback, { request, claudeSessionWith, now });
+    else if (interrupted.has(feedback.claudeSession)) continue;
+    else if (feedback.isInterruptDue) {
+      interrupted.add(feedback.claudeSession);
+      const sharing = open.filter(({ claudeSession }) => claudeSession === feedback.claudeSession);
+      await interruptForFollowUp(feedback, sharing, { request, stopSession, resumeSession, claudeSessionWith });
+    } else await reportSilentSession(feedback, { request, claudeSessionWith, now });
   }
   const { feedback: next } = await (await request('GET', '/next')).json();
   if (!next) return null;
@@ -136,6 +171,20 @@ async function claudeSessionWith(claudeSession) {
 
 const stopSession = (claudeSession) =>
   run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
+
+/**
+ * Continues a stopped background session under its id. It keeps its own saved
+ * options; passing any would start a copy of it instead.
+ */
+async function resumeSession({ id, sessionId }, prompt) {
+  const claude = process.env.CLAUDE_BIN || 'claude';
+  const { stdout } = await run(claude, ['--bg', '--resume', sessionId, prompt], { cwd: requireEnv('FEEDBACK_SESSION_DIR'), timeout: 60_000 });
+  console.log(stdout.trim());
+  const [continued] = stdout.match(/\b[0-9a-f]{8}\b/) ?? [];
+  if (continued === id) return;
+  if (continued) await run(claude, ['stop', continued], { timeout: 30_000 });
+  throw new Error(`Claude Code started ${continued ?? 'nothing'} instead`);
+}
 
 const readJsonFile = async (path) => JSON.parse(await readFile(path, 'utf8').catch(() => '{}'));
 
@@ -263,6 +312,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       shareCopy: (feedback, other) => runCopyCommand('join', feedback.id, other.id),
       claudeSessionWith,
       stopSession,
+      resumeSession,
     }))) {
       const { id, claudeSession, reason } = found;
       console.log(`${new Date().toISOString()} ${reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`}`);

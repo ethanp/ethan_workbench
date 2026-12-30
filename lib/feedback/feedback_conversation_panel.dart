@@ -9,6 +9,7 @@ import 'inbox_style.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
+import 'unread_follow_up_wait.dart';
 
 /// What the user and Claude said about feedback since it was sent, and where
 /// the user adds to it.
@@ -42,6 +43,9 @@ class _FeedbackConversationPanelState()
     final FeedbackOutbox? outbox = SendFeedbackAnywhere.outboxOf(context);
     final List<FeedbackMessage> conversation = widget.feedback.conversation;
     if (conversation.isEmpty && outbox == null) return const SizedBox.shrink();
+    final FeedbackMessage? latestUnread = conversation
+        .where((message) => message.isUnread)
+        .lastOrNull;
     return InboxPanel(
       padding: const EdgeInsets.all(ELayout.spaceMd),
       child: Column(
@@ -77,6 +81,15 @@ class _FeedbackConversationPanelState()
               key: ValueKey(message.id),
               message: message,
               pictures: _picturesOf(message),
+              // One wait for all that is unread, told under the latest.
+              wait:
+                  widget.feedback.status == FeedbackStatus.working &&
+                      message.id == latestUnread?.id
+                  ? UnreadFollowUpWait(
+                      feedback: widget.feedback,
+                      service: widget.service,
+                    )
+                  : null,
             ),
           ],
         ],
@@ -91,6 +104,9 @@ class const _FeedbackMessageBubble({
   super.key,
   required final FeedbackMessage message,
   required final List<QuestionPictureShown> pictures,
+
+  /// What this unread follow-up is waiting for, and how to cut that short.
+  final Widget? wait,
 }) extends StatefulWidget {
   @override
   State<_FeedbackMessageBubble> createState() => _FeedbackMessageBubbleState();
@@ -129,6 +145,9 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
           ? EColors.accentSoft
           : EColors.surfaceRaised,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
+      border: widget.wait == null
+          ? null
+          : Border.all(color: EColors.warning.withValues(alpha: 0.6)),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,7 +160,7 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
               TextSpan(
                 text:
                     '  ${widget.message.at.relativeTimeAgo()}'
-                    '${widget.message.isUnread ? ' · Claude has not read this yet' : ''}',
+                    '${widget.message.isUnread && widget.wait == null ? ' · Claude has not read this yet' : ''}',
                 style: InboxText.meta,
               ),
             ],
@@ -159,6 +178,7 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
             ],
           ),
         ],
+        if (widget.wait case final Widget wait) ...[ELayout.vSpace.sm, wait],
       ],
     ),
   );

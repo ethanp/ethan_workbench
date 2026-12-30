@@ -163,12 +163,20 @@ Press **Follow up** on an item at any time to add words, pictures or both. Selec
 | The item is | Your follow-up |
 | --- | --- |
 | Waiting | Is read with the item when a session starts |
-| In progress | Reaches the session as it works. It cannot resolve the item before reading it |
+| In progress | Reaches the session at its next step, or at once if you [interrupt](#interrupt-for-a-follow-up). It cannot resolve the item before reading it |
 | Waiting for your pick or review | Counts as your answer |
 | Stopped, by you or by itself | Starts a new session, which goes on from it |
 | Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
 
 A message no session has seen says **Claude has not read this yet**. Without a connection, a follow-up is kept on the device and sent later.
+
+### Interrupt for a follow-up
+
+After a long command, the next step can be minutes away. While a session works on the item, send with **Stop and send**, or press **Interrupt now** on a follow-up it has not read. **Send after this step**, also ⌘Enter, leaves it running.
+
+Interrupting cuts off the running command. The same session then goes on, knowing what it knew, reads your follow-up and checks what the command left behind. It reads **Interrupting** until your Mac has done it, which takes a Mac that is awake and reaches the home server. If the session cannot be continued, a new one takes the item over within a few minutes.
+
+It is not offered while the session commits, pushes or installs, for a session Workbench did not start, or before a busy session has read the item at all.
 
 ## Pick a design before anything is built
 

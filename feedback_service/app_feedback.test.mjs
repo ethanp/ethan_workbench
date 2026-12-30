@@ -545,6 +545,77 @@ test('a session the user stops is stopped by the Mac, and only a follow-up start
   assert.equal((await item(id)).status, 'waiting');
 });
 
+test('a follow-up can interrupt the session, which the Mac stops and continues, though never while it ships', async () => {
+  const [id, sharing] = [randomUUID(), randomUUID()];
+  await send(id, { sentAt: '2026-12-24T18:00:00Z' });
+  await send(sharing, { sentAt: '2026-12-24T18:01:00Z' });
+  const item = async (held) => (await listed()).find((feedback) => feedback.id === held);
+  for (const held of [id, sharing]) await call('POST', `/feedback/${held}/start`, { body: { claudeSession: 'abcd1234', isIsolated: true } });
+  const report = (activity) => call('POST', `/feedback/${id}/progress`, { body: { step: 'Working', activity } });
+  const followUp = (held, interrupt) => call('PUT', `/feedback/${held}/follow-ups/${randomUUID()}`,
+    { body: { text: 'Wrong screen', sentAt: new Date().toISOString(), interrupt } });
+  const read = async (held) => call('POST', `/feedback/${held}/read`,
+    { body: { messageIds: (await item(held)).conversation.map((message) => message.id) } });
+  await report('running');
+  assert.equal((await item(id)).canInterrupt, true);
+  // Nothing unread to interrupt for.
+  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 409);
+
+  // Sent to wait: it asks for no interrupt until the user does.
+  await followUp(id, false);
+  assert.equal((await item(id)).interruptRequestedAt, undefined);
+  await report('shipping');
+  assert.equal((await item(id)).canInterrupt, undefined);
+  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 409);
+  await report('running');
+  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 200);
+  assert.equal((await item(id)).isInterruptDue, true);
+  // A push that begins before the Mac gets there is left to finish.
+  await report('shipping');
+  assert.ok((await item(id)).interruptRequestedAt);
+  assert.equal((await item(id)).isInterruptDue, undefined);
+  // Reading it first leaves nothing to cut off, for this message or the next.
+  await read(id);
+  await report('running');
+  await followUp(id, false);
+  assert.equal((await item(id)).interruptRequestedAt, undefined);
+
+  await followUp(id, true);
+  await followUp(sharing, true);
+  const request = feedbackClient({ urls: baseUrl, password });
+  const stops = [];
+  const resumed = [];
+  let state = 'working';
+  const pass = (resumeSession = async (session, prompt) => resumed.push({ session: session.id, prompt })) => startNextSession({
+    request,
+    startSession: async () => ({ isIsolated: true }),
+    stopSession: async (claudeSession) => stops.push(claudeSession),
+    claudeSessionWith: async (claudeSession) => ({ id: claudeSession, sessionId: `${claudeSession}-0000`, state }),
+    resumeSession,
+  });
+  // Would not stop: tried again, and not continued beside itself.
+  await pass();
+  assert.deepEqual(resumed, []);
+  state = 'stopped';
+  await pass();
+  assert.deepEqual(stops, ['abcd1234', 'abcd1234']);
+  assert.equal(resumed.length, 1);
+  assert.ok(resumed[0].prompt.includes(id) && resumed[0].prompt.includes(sharing));
+  for (const held of [id, sharing]) {
+    assert.equal((await item(held)).interruptRequestedAt, undefined);
+    assert.equal((await item(held)).claudeSession, 'abcd1234');
+    assert.equal((await item(held)).status, 'working');
+  }
+
+  // One that cannot be continued stops, so that a new session takes its items.
+  await followUp(id, true);
+  await pass(async () => { throw new Error('gone'); });
+  assert.equal((await item(id)).status, 'stopped');
+  clock = () => Date.now() + 3 * 60 * 1000;
+  assert.equal((await item(id)).status, 'waiting');
+  clock = Date.now;
+});
+
 test('a written answer about the designs lists them numbered, as the user sees them', async () => {
   const id = randomUUID();
   await send(id, { designFirst: true });

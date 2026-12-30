@@ -1664,6 +1664,116 @@ void main() {
     },
   );
 
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1204, height: 1054)),
+  ]) {
+    testWidgets('an urgent follow-up can stop what runs, when sent or after '
+        '($name)', (tester) async {
+      screen.apply(tester);
+      final SampleCheckouts checkouts = (await tester.runAsync(
+        SampleCheckouts.create,
+      ))!;
+      addTearDown(checkouts.delete);
+      addTearDown(() => tester.pumpWidget(const SizedBox()));
+      final followUps = <Map<String, dynamic>>[];
+      final interrupts = <String>[];
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final running = ReceivedFeedback(
+        id: 'running-tests',
+        app: 'books',
+        message: 'Show reading time left on each book',
+        sentAt: ago(const Duration(minutes: 12)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 11)),
+        canStop: true,
+        canInterrupt: true,
+        progress: FeedbackProgress(
+          step: 'Run the Books tests',
+          updatedAt: ago(const Duration(minutes: 2)),
+        ),
+        conversation: [
+          FeedbackMessage(
+            id: 'wrong-screen',
+            at: ago(const Duration(seconds: 20)),
+            isFromUser: true,
+            isUnread: true,
+            text: 'Wrong screen. Put the time on the book page, not the shelf.',
+          ),
+        ],
+      );
+      final FeedbackService service = sampleFeedbackService(
+        received: [running],
+        onFollowUpSent: (request) =>
+            followUps.add(jsonDecode(request.body) as Map<String, dynamic>),
+        onInterruptPosted: (request) => interrupts.add(request.url.path),
+      );
+      await tester.pumpWidget(
+        EApp(
+          displayName: 'Workbench',
+          navigatorKey: navigatorKey,
+          theme: ETheme.material3Dark,
+          aroundRoutes: (routes) => SendFeedbackAnywhere(
+            appName: 'Workbench',
+            outbox: _InstantOutbox(service),
+            navigatorKey: navigatorKey,
+            routes: routes,
+          ),
+          home: FeedbackScreen(
+            service: service,
+            trigger: sampleDeployTrigger(checkouts.projects),
+            rememberedSyncApps: RememberedSyncApps(
+              directory: () async => checkouts.flutterRoot,
+            ),
+          ),
+        ),
+      );
+      Future<void> settle() async {
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      await settle();
+      if (name == 'iphone') {
+        await tester.tap(find.text(running.message));
+        await settle();
+      }
+      await tester.ensureVisible(find.text('Interrupt now'));
+      await settle();
+      expect(find.textContaining('Run the Books tests (begun'), findsOneWidget);
+      await updateScreenshot(tester, 'unread-follow-up-$name');
+
+      await tester.ensureVisible(find.text('Follow up'));
+      await tester.tap(find.text('Follow up'));
+      await settle();
+      await tester.enterText(
+        find.byType(TextField),
+        'Stop, this is the wrong screen.',
+      );
+      await settle();
+      await updateScreenshot(tester, 'urgent-follow-up-$name');
+      expect(tester.takeException(), isNull);
+      expect(find.text('Send after this step'), findsOneWidget);
+      await tester.runAsync(() => tester.tap(find.text('Stop and send')));
+      await settle();
+      expect(followUps.single['interrupt'], isTrue);
+      expect(find.byType(FollowUpComposer), findsNothing);
+
+      await tester.ensureVisible(find.text('Interrupt now'));
+      await tester.runAsync(() => tester.tap(find.text('Interrupt now')));
+      await settle();
+      expect(interrupts.single, '/feedback/running-tests/interrupt');
+      expect(find.textContaining('Interrupting.'), findsOneWidget);
+      expect(find.text('Interrupt now'), findsNothing);
+    });
+  }
+
   testWidgets('a server that stops answering keeps the queue and says so', (
     tester,
   ) async {

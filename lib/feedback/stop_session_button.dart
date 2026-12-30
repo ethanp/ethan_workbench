@@ -2,8 +2,8 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'cut_off_button.dart';
 import 'feedback_reading.dart';
-import 'inbox_style.dart';
 import 'received_feedback.dart';
 
 /// Stops the session on feedback. The Mac does the stopping, so it reads
@@ -55,23 +55,10 @@ class _StopSessionButtonState() extends State<StopSessionButton> {
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
-        OutlinedButton.icon(
+        CutOffButton(
+          icon: Icons.stop_rounded,
+          label: isStopping ? 'Stopping' : _stopLabel,
           onPressed: isStopping ? null : _stop,
-          style: inboxButtonStyle().copyWith(
-            backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-            foregroundColor: WidgetStatePropertyAll(
-              isStopping ? EColors.textMuted : EColors.danger,
-            ),
-            side: WidgetStatePropertyAll(
-              BorderSide(
-                color: isStopping
-                    ? EColors.border
-                    : EColors.danger.withValues(alpha: 0.5),
-              ),
-            ),
-          ),
-          icon: Icon(Icons.stop_rounded, size: ELayout.typeSize(16)),
-          label: Text(isStopping ? 'Stopping' : _stopLabel),
         ),
         if (_failure != null) Text(_failure!, style: EText.error),
       ],

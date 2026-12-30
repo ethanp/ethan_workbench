@@ -29,6 +29,9 @@
 //                                      and what the feedback is about, for lists
 //   POST /feedback/<uuid>/stop         the user wants the session on it stopped
 //   POST /feedback/<uuid>/stopped      the Mac has stopped it
+//   POST /feedback/<uuid>/interrupt    cut off what the session runs, so it reads
+//                                      the user's follow-up now
+//   POST /feedback/<uuid>/interrupted  the Mac has done so
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      preApprovalQuote?: the user's own words
 //                                      from a follow-up, which stand in for the
@@ -92,7 +95,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -254,17 +257,18 @@ export function createFeedbackServer({ store, password, questions = new Question
   }
 
   async function receiveFollowUp(request, id, messageId) {
-    const { text, sentAt, pictures = [] } = await readJson(request);
+    const { text, sentAt, pictures = [], interrupt = false } = await readJson(request);
     if (typeof text !== 'string' || text.length > maxMessageLength) {
       throw new RequestError(400, `text must be text of at most ${maxMessageLength} characters`);
     }
     if (typeof sentAt !== 'string' || Number.isNaN(Date.parse(sentAt))) {
       throw new RequestError(400, 'sentAt must be an ISO 8601 time');
     }
+    if (typeof interrupt !== 'boolean') throw new RequestError(400, 'interrupt must be true or false');
     const attached = decodePictures(pictures);
     if (!text.trim() && attached.length === 0) throw new RequestError(400, 'Send text, pictures, or both');
     if (!(await store.find(id))) throw new RequestError(404, `No feedback ${id}`);
-    await store.followUp(id, messageId, { at: new Date(sentAt).toISOString(), text: text.trim(), pictures: attached });
+    await store.followUp(id, messageId, { at: new Date(sentAt).toISOString(), text: text.trim(), pictures: attached, interrupt });
     arrivals.note();
     return { ok: true };
   }
@@ -441,7 +445,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -494,6 +498,14 @@ export function createFeedbackServer({ store, password, questions = new Question
       arrivals.note();
     } else if (action === 'POST /stopped') {
       await store.stopped(id);
+    } else if (action === 'POST /interrupt') {
+      if (!(await servedWithId(id)).canInterrupt || unreadFollowUps(feedback).length === 0) {
+        throw new RequestError(409, 'There is nothing to interrupt for');
+      }
+      await store.requestInterrupt(id);
+      arrivals.note();
+    } else if (action === 'POST /interrupted') {
+      await store.interrupted(id);
     } else if (action === 'POST /read') {
       const { messageIds } = await readJson(request);
       if (!Array.isArray(messageIds)) throw new RequestError(400, 'messageIds must be a list');

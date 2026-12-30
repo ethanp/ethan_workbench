@@ -112,6 +112,10 @@ Under it is what you and Claude have said since: your words on the right, Claude
 
 **Follow up** takes text and up to six pictures. The line under its title says what sending will do.
 
+While a session works on the item, that line is its latest step, and there are two ways to send. An unread follow-up says what it waits behind.
+
+<img src="../../screenshots/urgent-follow-up-iphone.png" alt="Stop and send, or send after this step, on iPhone" width="300"> <img src="../../screenshots/unread-follow-up-iphone.png" alt="An unread follow-up with Interrupt now on iPhone" width="300">
+
 ![A question with pictures to choose from](../../screenshots/feedback-pictures-mac.png)
 
 A question shows what you originally asked and the options side by side. **Choose** sends that answer at once. Type in **Something else** if none fits.

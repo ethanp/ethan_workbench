@@ -14,7 +14,7 @@
 // and a session, which is one attempt by one Claude Code session:
 //
 //   { startedAt, claudeSession?, isIsolated?, hasJoined?, isUnread?, progress?,
-//     stoppedAt?, stopRequestedAt?, endedAt?, end? }
+//     stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
 //
 // `claudeSession` is its short id in `claude agents`; only sessions that the
 // starter began have one. `isIsolated` says it works in a copy of the code of
@@ -22,7 +22,9 @@
 // the session was at work on something else when it was given this, and `isUnread`
 // that it has yet to read it. `stoppedAt` is when its turn ended with the feedback still open; it
 // may go on from there. `stopRequestedAt` is when the user asked to have it
-// stopped, which the Mac then does. `end` is why it never will:
+// stopped, which the Mac then does. `interruptRequestedAt` is when the user asked
+// to have what it runs cut off so it reads their follow-up now; the Mac stops it
+// and continues the same session. `end` is why it never will:
 //   resolved     it closed the feedback
 //   handedOver   it asked the user for a review
 //   neverBegan   it ended, or was given up on, before it did anything
@@ -117,6 +119,17 @@ export function statusOf(feedback, now) {
   return isIdle && unreadFollowUps(feedback).length > 0 ? 'waiting' : 'stopped';
 }
 
+/**
+ * Whether what the session on it runs may be cut off for a follow-up. Not while
+ * it ships, which would leave a push or an install half done, and not before it
+ * has read this item, when what runs is for another one.
+ */
+export function canInterrupt(feedback, now) {
+  const session = openSession(feedback);
+  return statusOf(feedback, now) === 'working' && Boolean(session.claudeSession) && !session.isUnread
+    && !session.stopRequestedAt && session.progress?.spans?.at(-1)?.activity !== 'shipping';
+}
+
 const isAwaitingBuildReview = (feedback) => designFirstStep(feedback) === 'review' && !currentRound(feedback).result;
 
 /**
@@ -190,6 +203,11 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const session = openSession(feedback);
   const stoppedByUser = status === 'stopped' && sessions.at(-1).end === 'stoppedByUser' ? sessions.at(-1) : undefined;
   const reviews = allReviews(feedback);
+  const interruptible = canInterrupt(feedback, now);
+  // Moot once the session has read the follow-up, or has stopped by itself.
+  const interruptRequestedAt = status === 'working' && unreadFollowUps(feedback).length > 0
+    ? session.interruptRequestedAt
+    : undefined;
   return {
     ...sent,
     status: blockedOn ? 'blocked' : status,
@@ -208,6 +226,10 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     // Only a session the starter began has an id to stop it by.
     canStop: status === 'working' && Boolean(session.claudeSession) && !session.stopRequestedAt ? true : undefined,
     stopRequestedAt: session?.stopRequestedAt,
+    canInterrupt: interruptible ? true : undefined,
+    interruptRequestedAt,
+    // For the Mac: asked for, and nothing is shipping right now.
+    isInterruptDue: interruptRequestedAt && interruptible ? true : undefined,
     stoppedByUserAt: stoppedByUser?.endedAt,
     resolvedAt: result?.at,
     resolution: result?.resolution,
