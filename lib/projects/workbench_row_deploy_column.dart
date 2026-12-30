@@ -102,10 +102,14 @@ class const WorkbenchRowDeployColumn({
     for (final DeployJobStatus jobStatus in DeployJobStatus.values)
       if (!jobStatus.isTerminal) jobStatus.pillLabel,
     _queuedWord,
+    _heldWord,
   ];
 
   /// A deploy of this project waiting behind another, by any job status.
   static const _queuedWord = 'Queued';
+
+  /// One that waits for other sessions to finish.
+  static const _heldWord = 'Held';
 
   List<Widget> cells(WorkbenchRowLayout layout) => platforms.mapL(
     (platform) => cellFor(
@@ -144,16 +148,19 @@ class const WorkbenchRowDeployColumn({
         project.lastDeployedAt[platform]?.relativeTimeAgo() ?? 'Never';
     final DeployJob? waitingDeploy = _waitingDeployTo(platform);
     final DeploySourceStatus sourceStatus = project.sourceStatusFor(platform);
-    final String? statusWord = waitingDeploy != null
-        ? _queuedWord
-        : sourceStatus.chipLabel;
+    final String? waitingWord = switch (waitingDeploy?.isHeld) {
+      null => null,
+      true => _heldWord,
+      false => _queuedWord,
+    };
+    final String? statusWord = waitingWord ?? sourceStatus.chipLabel;
     final EStatusTone? statusTone =
         waitingDeploy?.status.statusTone ?? sourceStatus.chipTone;
     final bool showsStatus = details.shows(
       WorkbenchRowDetail.deployStatusWords,
     );
-    final String? caption = waitingDeploy != null && !showsStatus
-        ? _queuedWord
+    final String? caption = waitingWord != null && !showsStatus
+        ? waitingWord
         : details.shows(WorkbenchRowDetail.deployAges)
         ? age
         : sourceStatus == DeploySourceStatus.changed
@@ -167,7 +174,7 @@ class const WorkbenchRowDeployColumn({
       tooltip: [
         'Deploy to ${platform.deployTargetLabel}',
         age,
-        ?statusWord,
+        ?waitingDeploy?.hold?.caption ?? statusWord,
       ].join(' · '),
       value: caption == null ? null : TextSpan(text: caption),
       statusWord: showsStatus ? statusWord : null,

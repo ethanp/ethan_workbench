@@ -32,6 +32,7 @@ class DeployHttpRoutes({
       ..get('/deploy/queue', _listDeployQueue)
       ..delete('/deploy/queue/<jobId>', _cancelQueuedDeploy)
       ..patch('/deploy/queue/<jobId>', _reorderQueuedDeploy)
+      ..post('/deploy/queue/<jobId>/start-anyway', _startHeldDeploy)
       ..get('/jobs/history', _listHistory)
       ..get('/jobs/active', _activeJob)
       ..delete('/jobs/active', _cancelOngoingDeploy)
@@ -82,6 +83,7 @@ class DeployHttpRoutes({
         deploy: deploy,
         requestedBy: await requestOrigin.nameOf(request),
         requestingSessionId: RequestOrigin.sessionIdOf(request),
+        startsAnyway: body['anyway'] as bool? ?? false,
       );
       return jsonOk(job.toJson());
     } on DeployAlreadyQueued catch (error) {
@@ -160,6 +162,15 @@ class DeployHttpRoutes({
       return jsonError('toIndex is out of range', status: 400);
     }
     return jsonOk({'ok': true});
+  }
+
+  Future<Response> _startHeldDeploy(Request request, String jobId) async {
+    try {
+      final job = await deployPipeline.startHeldAnyway(jobId);
+      return jsonOk(job.toJson());
+    } on DeployJobNotFound {
+      return jsonError('Queued job not found', status: 404);
+    }
   }
 
   Future<Response> _cancelOngoingDeploy(Request request) async {

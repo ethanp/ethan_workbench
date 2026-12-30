@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/deploy_requests.dart';
 import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/changes_since_install.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
@@ -80,6 +81,7 @@ void main() {
             folder: path.join(claudeFolder, 'agent-work'),
           ),
           changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
+          deployRequests: DeployRequests(),
         ),
       ).read(
         DeployJob(

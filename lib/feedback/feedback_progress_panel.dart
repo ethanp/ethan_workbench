@@ -61,7 +61,11 @@ class const FeedbackProgressPanel({
     const divider = Divider(height: ELayout.spaceXl, color: EColors.border);
     return [
       if (progress.plan.isNotEmpty) ...[
-        SessionPlanSection(progress: progress, isStopped: isStopped),
+        SessionPlanSection(
+          plan: progress.plan,
+          beganAt: progress.spans.firstOrNull?.startedAt,
+          isStopped: isStopped,
+        ),
         divider,
       ],
       SessionProofSection(progress: progress),

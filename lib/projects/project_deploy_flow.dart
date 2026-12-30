@@ -90,13 +90,11 @@ class ProjectDeployFlow({
           activeDeploy.ongoing?.platform == changedDeploy.platform) {
         continue;
       }
-      if (activeDeploy.waitingFor(
-            projectId: changedDeploy.project.projectId,
-            platformName: changedDeploy.platform.name,
-          ) !=
-          null) {
-        continue;
-      }
+      final DeployJob? alreadyWaiting = activeDeploy.waitingFor(
+        projectId: changedDeploy.project.projectId,
+        platformName: changedDeploy.platform.name,
+      );
+      if (alreadyWaiting != null && !alreadyWaiting.isHeld) continue;
       try {
         final job = await trigger.startDeploy(
           projectId: changedDeploy.project.projectId,
@@ -156,7 +154,8 @@ class ProjectDeployFlow({
       projectId: project.projectId,
       platformName: platform.name,
     );
-    if (alreadyWaiting != null) {
+    // One held for other sessions begins when a person asks for it.
+    if (alreadyWaiting != null && !alreadyWaiting.isHeld) {
       if (!context.mounted) return;
       context.textSnackBar(
         'Already queued: ${project.name} (${platform.label})',

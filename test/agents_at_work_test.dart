@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/agents/agent_change_log.dart';
+import 'package:workbench/agents/agent_progress.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/deploy_requests.dart';
 import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
 
@@ -16,6 +18,7 @@ void main() {
   late String repo;
   late String claudeFolder;
   late AgentsAtWork agentsAtWork;
+  late DeployRequests deployRequests;
   final now = DateTime.now();
 
   void git(List<String> arguments) {
@@ -87,6 +90,7 @@ void main() {
     writeFile('lib/committed.dart', ago: const Duration(days: 1));
     git(['add', '.']);
     git(['commit', '-qm', 'Initial']);
+    deployRequests = DeployRequests();
     agentsAtWork = AgentsAtWork(
       openSessions: OpenAgentSessions(
         claudeFolder: claudeFolder,
@@ -95,6 +99,7 @@ void main() {
       ),
       changeLog: AgentChangeLog(folder: path.join(claudeFolder, 'agent-work')),
       changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
+      deployRequests: deployRequests,
     );
   });
   tearDown(() => workspace.deleteSync(recursive: true));
@@ -118,6 +123,68 @@ void main() {
     expect(await filesBySession(), {
       'a': ['lib/name with é.dart'],
       'b': ['lib/name with é.dart'],
+    });
+  });
+
+  group('a session that asked to deploy', () {
+    late String ownFile;
+    late String othersFile;
+    Future<String?> waitOf(String sessionId) async =>
+        (await agentsAtWork.read([repo])).agents
+            .waitOf(sessionId, builtFolders: [repo])
+            ?.caption;
+    void edit(String sessionId, String file, {required Duration ago}) =>
+        noteToolCall(
+          sessionId,
+          startedAgo: ago,
+          endedAgo: ago,
+          editedFile: file,
+        );
+    DeployRequests asking(Duration ago) =>
+        DeployRequests(now: () => now.subtract(ago));
+
+    setUp(() {
+      openSession('a', 1);
+      openSession('b', 2);
+      ownFile = writeFile('lib/a.dart', ago: const Duration(minutes: 9));
+      othersFile = writeFile('lib/b.dart', ago: const Duration(minutes: 9));
+      edit('a', ownFile, ago: const Duration(minutes: 9));
+      edit('b', othersFile, ago: const Duration(minutes: 9));
+    });
+
+    void useRequests(DeployRequests requests) => agentsAtWork = AgentsAtWork(
+      openSessions: agentsAtWork.openSessions,
+      changeLog: agentsAtWork.changeLog,
+      changeHookCheck: agentsAtWork.changeHookCheck,
+      deployRequests: requests,
+    );
+
+    test('is not waited for, though its turn goes on', () async {
+      expect(await waitOf('a'), 'Waits for “Session b”');
+      expect(await waitOf('b'), 'Waits for “Session a”');
+      await deployRequests.note('b', builtFolders: [repo]);
+      expect(await waitOf('a'), isNull);
+      expect(await waitOf('b'), 'Waits for “Session a”');
+    });
+
+    test('is waited for again once it changes the app further', () async {
+      useRequests(asking(const Duration(minutes: 5)));
+      await agentsAtWork.deployRequests.note('b', builtFolders: [repo]);
+      expect(await waitOf('a'), isNull);
+      edit('b', othersFile, ago: const Duration(minutes: 1));
+      expect(await waitOf('a'), 'Waits for “Session b”');
+    });
+
+    test('is still waited for in what that deploy does not build', () async {
+      await deployRequests.note('b', builtFolders: ['$repo/other_app']);
+      expect(await waitOf('a'), 'Waits for “Session b”');
+    });
+
+    test('is remembered after a restart', () async {
+      final file = File(path.join(workspace.path, 'deploy_requests.json'));
+      await DeployRequests(file: () async => file).note('b');
+      useRequests(DeployRequests(file: () async => file));
+      expect(await waitOf('a'), isNull);
     });
   });
 
@@ -301,18 +368,18 @@ void main() {
     expect(await problemWith(hooksRunning(working)), isNull);
   }, skip: !File('/opt/homebrew/bin/node').existsSync());
 
-  test('the hook notes edits and commands, and no command text', () async {
-    Future<void> hookHears(Map<String, Object?> event) async {
-      final Process hook = await Process.start(
-        '/opt/homebrew/bin/node',
-        ['agent_work/record_change_hook.mjs'],
-        environment: {'HOME': workspace.path},
-      );
-      hook.stdin.write(jsonEncode({'session_id': 'a', 'cwd': repo, ...event}));
-      await hook.stdin.close();
-      expect(await hook.exitCode, 0);
-    }
+  Future<void> hookHears(Map<String, Object?> event) async {
+    final Process hook = await Process.start(
+      '/opt/homebrew/bin/node',
+      ['agent_work/record_change_hook.mjs'],
+      environment: {'HOME': workspace.path},
+    );
+    hook.stdin.write(jsonEncode({'session_id': 'a', 'cwd': repo, ...event}));
+    await hook.stdin.close();
+    expect(await hook.exitCode, 0);
+  }
 
+  test('the hook notes edits and commands, and no command text', () async {
     await hookHears({
       'tool_name': 'Edit',
       'tool_input': {'file_path': '$repo/lib/a.dart'},
@@ -325,9 +392,9 @@ void main() {
     });
 
     final String logFolder = path.join(workspace.path, '.claude', 'agent-work');
-    final List<AgentToolCall> toolCalls = await AgentChangeLog(
+    final List<AgentToolCall> toolCalls = (await AgentChangeLog(
       folder: logFolder,
-    ).toolCallsOf('a');
+    ).notesOf('a')).toolCalls;
     expect(toolCalls.map((toolCall) => toolCall.editedFile), [
       '$repo/lib/a.dart',
       null,
@@ -338,4 +405,156 @@ void main() {
       isNot(contains('secret-word')),
     );
   }, skip: !File('/opt/homebrew/bin/node').existsSync());
+
+  group('how far a session is', () {
+    late AgentChangeLog hookLog;
+    Future<void> ran(
+      String command, {
+      String output = '',
+      String? description,
+      bool hasFailed = false,
+    }) => hookHears({
+      'hook_event_name': hasFailed ? 'PostToolUseFailure' : 'PostToolUse',
+      'tool_name': 'Bash',
+      'tool_input': {'command': command, 'description': ?description},
+      if (hasFailed) 'error': output else 'tool_response': {'stdout': output},
+    });
+    Future<void> showedChecklist(String steps, {String? subagent}) =>
+        hookHears({
+          'hook_event_name': 'PostToolUse',
+          'tool_name': 'mcp__hearthbot__update_progress_checklist',
+          'tool_input': {'text': steps},
+          'agent_id': ?subagent,
+        });
+    Future<AgentProgress> progress({DateTime? lastChangeBeganAt}) async =>
+        (await hookLog.notesOf('a'))
+            .progress(lastChangeBeganAt: lastChangeBeganAt);
+
+    setUp(
+      () => hookLog = AgentChangeLog(
+        folder: path.join(workspace.path, '.claude', 'agent-work'),
+      ),
+    );
+
+    test('is what its commands proved, and only that', () async {
+      await ran(
+        'cd books && flutter test',
+        description: 'Run every test',
+        output: '00:01 +2: All tests passed!\n00:09 +41: All tests passed!',
+      );
+      final DateTime afterTests = DateTime.now();
+      AgentProgress shown = await progress();
+      expect(shown.lastStep, 'Run every test');
+      expect(shown.testRun?.caption, '41 tests passed');
+      expect(
+        (await progress(lastChangeBeganAt: afterTests)).testRun?.caption,
+        'Tests passed before the last change',
+      );
+      expect(shown.committedAt, isNull);
+
+      // None of these shows that it worked.
+      await ran('echo "git commit"');
+      await ran('git commit -m Done | tail -1');
+      await ran('git commit -m Done', hasFailed: true);
+      await ran('workbench deploy books', output: 'j1\tbooks\tmacos\tqueued');
+      await ran('flutter test | head -3', output: '00:01 +1: loading');
+      shown = await progress();
+      expect(shown.committedAt, isNull);
+      expect(shown.installs, isEmpty);
+      expect(shown.testRun?.passed, isTrue);
+
+      await ran('git add . && git commit -m "Add shelves" && git push');
+      await ran(
+        'workbench deploy books --macos --wait',
+        output: 'j1\tbooks\tmacos\tqueued\nj1\tbuilding\nj1\tsucceeded',
+      );
+      await ran(
+        'flutter test',
+        output: '00:09 +40 -1: Some tests failed.',
+        hasFailed: true,
+      );
+      shown = AgentProgress.fromJson(
+        jsonDecode(jsonEncode((await progress()).toJson()))
+            as Map<String, dynamic>,
+      );
+      expect(shown.proven.map((fact) => fact.caption), [
+        'Tests failed',
+        'Committed',
+        'books installed on the Mac',
+      ]);
+      expect(
+        File(path.join(hookLog.folder, 'a.jsonl')).readAsStringSync(),
+        isNot(contains('Add shelves')),
+      );
+    });
+
+    test('follows the checklist it shows', () async {
+      await showedChecklist('Add shelves\n\n✓ Read it\n✱ Build it\n○ Test it');
+      final DateTime? readAt = (await progress()).plan.first.doneAt;
+      expect(readAt, isNotNull);
+      await showedChecklist('Look around\n\n✱ Its own step', subagent: 'b');
+      await showedChecklist('Add shelves\n\n✓ Read it\n✓ Build it\n✱ Test it');
+      final AgentProgress shown = await progress();
+      expect(
+        shown.planCaption(isFinished: false),
+        '2 of 3 done · Now: Test it',
+      );
+      expect(shown.plan.first.doneAt, readAt);
+      expect(shown.planBeganAt, readAt);
+      // A plan changes no file, so it must not be credited with one.
+      expect((await hookLog.notesOf('a')).toolCalls, isEmpty);
+
+      await showedChecklist('Next job\n\n○ Plan it');
+      expect((await progress()).planBeganAt!.isAfter(readAt!), isTrue);
+    });
+
+    test('follows the plan of a feedback session', () async {
+      await hookHears({
+        'hook_event_name': 'PostToolUse',
+        'tool_name': 'mcp__feedback__report_plan',
+        'tool_input': {
+          'steps': ['Read it', 'Fix it'],
+          'done': 1,
+        },
+      });
+      expect(
+        (await progress()).planCaption(isFinished: true),
+        '1 of 2 done · Next: Fix it',
+      );
+    });
+  }, skip: !File('/opt/homebrew/bin/node').existsSync());
+
+  test('an edit after the tests makes them old, also once committed', () async {
+    openSession('a', 1);
+    final String file = writeFile(
+      'lib/a.dart',
+      ago: const Duration(minutes: 1),
+    );
+    Future<bool> testsAreCurrent() async =>
+        (await agentsAtWork.read([repo]))
+            .agents
+            .single
+            .progress
+            .testRun!
+            .isSinceLastChange;
+    File(path.join(claudeFolder, 'agent-work', 'a.jsonl'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '${jsonEncode({
+          'at': now.subtract(const Duration(minutes: 4)).millisecondsSinceEpoch,
+          'tests': {'passed': true, 'beganAt': now.subtract(const Duration(minutes: 5)).millisecondsSinceEpoch},
+        })}\n',
+      );
+    expect(await testsAreCurrent(), isTrue);
+    noteToolCall(
+      'a',
+      startedAgo: const Duration(minutes: 1),
+      endedAgo: const Duration(minutes: 1),
+      editedFile: file,
+    );
+    expect(await testsAreCurrent(), isFalse);
+    git(['add', '.']);
+    git(['commit', '-qm', 'Done']);
+    expect(await testsAreCurrent(), isFalse);
+  });
 }

@@ -60,6 +60,16 @@ class AgentCommands({
         '${agent.name}$own: ${agent.state.label}, ${agent.changesCaption} '
         '[${agent.sessionId}]',
       );
+      if (agent.progress.planCaption(
+            isFinished: agent.state == AgentState.finished,
+          )
+          case final caption?) {
+        writeLine('  $caption');
+      }
+      for (final fact in agent.progress.proven) {
+        final String toTheMinute = '${fact.at.toLocal()}'.substring(0, 16);
+        writeLine('  ${fact.captionAt('at $toTheMinute')}');
+      }
       for (final wait in agent.waits) {
         writeLine('  ${wait.caption}');
       }

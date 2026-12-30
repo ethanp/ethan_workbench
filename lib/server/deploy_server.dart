@@ -7,6 +7,7 @@ import 'agent_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
 import '../agents/changes_since_install.dart';
+import '../agents/deploy_holds.dart';
 import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
 import '../backups/mac_backups_folder.dart';
@@ -45,6 +46,7 @@ class DeployServer({
       buildLocks: _buildLocks,
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
       changesSinceInstall: ChangesSinceInstall(agentsAtWork: _agentsAtWork),
+      deployHolds: DeployHolds(agentsAtWork: _agentsAtWork),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () =>
@@ -64,6 +66,7 @@ class DeployServer({
     _agentRoutes = AgentHttpRoutes(
       agentsAtWork: _agentsAtWork,
       knownRepos: knownRepos,
+      waitingDeploys: () => _deployPipeline.waitingQueue,
     );
     _httpServer = DeployHttpServer(
       config: _config,
@@ -130,6 +133,7 @@ class DeployServer({
     cancelQueuedDeploy: cancelQueuedDeploy,
     cancelOngoingDeploy: cancelOngoingDeploy,
     reorderQueuedDeploy: reorderQueuedDeploy,
+    startHeldDeploy: startHeldDeploy,
     jobUpdates: jobUpdates,
     queueUpdates: queueUpdates,
   );
@@ -182,6 +186,9 @@ class DeployServer({
       throw DeployJobNotFound(jobId);
     }
   }
+
+  Future<void> startHeldDeploy(String jobId) =>
+      _deployPipeline.startHeldAnyway(jobId);
 
   void attachLedger(DeployLedger ledger) {
     _deployPipeline.attachLedger(ledger);

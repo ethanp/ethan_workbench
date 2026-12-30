@@ -35,6 +35,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       cancelQueuedDeploy: (jobId) async {},
       cancelOngoingDeploy: () async {},
       reorderQueuedDeploy: ({required jobId, required toIndex}) async {},
+      startHeldDeploy: (_) async {},
     );
   }
 }

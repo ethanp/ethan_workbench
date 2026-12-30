@@ -192,3 +192,38 @@ When a deploy begins, Workbench takes the app's source files that changed since 
 - Deleted files are not counted.
 - **Install again** holds what the build it installs held.
 - An app's first known deploy says only who asked for it.
+
+## When a deploy is held
+
+A deploy a Claude session asks for is held while another session is **unfinished in what it builds**: the app's folder and the shared packages it uses.
+
+| The other session | Held for it? |
+| --- | --- |
+| Is working, with uncommitted changes there | Yes |
+| Waits for your answer, with uncommitted changes there | Yes, until you answer and it finishes |
+| Has finished its turn, or committed its changes there | No |
+| Has itself asked to deploy or ship them, and not changed them since | No. Otherwise two that both want to deploy would wait for each other for good |
+
+- Checked when the deploy is asked for, about every 10 seconds while it is held, and again right before it begins.
+- Never held: a deploy you start from Workbench or a terminal, one you let go with **Deploy anyway**, and an install of an existing build.
+- Deploying an app that has a held deploy starts that one.
+- A session may skip the hold with `--anyway`, meant for when you told it to.
+- If Workbench is not told what sessions change, it cannot know, so the deploy goes ahead and its log says so.
+- Held deploys do not keep the daemon from restarting, and are still held after it.
+
+## How far a session is
+
+Nothing here is a guess. What a session has not shown is left out.
+
+| Shown | Based on |
+| --- | --- |
+| Plan | The checklist a project thread keeps, or the plan a feedback session reports. Other sessions have none that Workbench can see |
+| Last | The session's own few words for its last command. Shown while it works, when no step of a plan says more |
+| Tests | The verdict in the output of its last test run. The number is the largest suite in that command |
+| Before the last change | It began changing a file in one of your repos after that run began |
+| Committed | A commit command of its own that succeeded |
+| Installed | A deploy whose output it saw succeed. One it did not wait for is in Deploys only |
+
+- Output that was cut short proves nothing, so a run can be missing here.
+- A subagent's tests and commits count as its session's. Its plan does not.
+- Kept on the Mac for 14 days after the session's last note: the plan and these facts, never a command, its output or a file's contents.

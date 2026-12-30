@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/deploy_requests.dart';
 import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/backups/backup_report.dart';
@@ -402,6 +403,7 @@ class SampleAgentsAtWork(final List<AgentWork> agents) extends AgentsAtWork {
         openSessions: OpenAgentSessions(claudeFolder: ''),
         changeLog: AgentChangeLog(folder: ''),
         changeHookCheck: ChangeHookCheck(claudeFolder: ''),
+        deployRequests: DeployRequests(),
       );
 
   @override
@@ -468,6 +470,7 @@ DeployTrigger sampleDeployTrigger(
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},
     reorderQueuedDeploy: ({required jobId, required toIndex}) async {},
+    startHeldDeploy: (_) async {},
   );
 }
 

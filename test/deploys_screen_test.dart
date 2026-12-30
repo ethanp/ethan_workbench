@@ -3,6 +3,7 @@ import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_batch_apps.dart';
 import 'package:workbench/deploy/deploy_batch_list.dart';
@@ -592,13 +593,21 @@ void main() {
     expect(badges, isEmpty);
   });
 
-  DeployJob queuedJob(String projectName, DeployPlatform platform) => DeployJob(
+  DeployJob queuedJob(
+    String projectName,
+    DeployPlatform platform, {
+    AgentWait? hold,
+  }) => DeployJob(
     jobId: '$projectName-${platform.name}-waiting',
     projectId: projectName,
     projectName: projectName,
     platform: platform,
     force: projectName == 'a_project_with_a_very_long_name',
     status: DeployJobStatus.waiting,
+    hold: hold,
+    requestedBy: hold == null
+        ? 'Workbench app'
+        : 'Claude session “Fix sleep chart”',
     log: '',
     createdAt: DateTime.now(),
   );
@@ -693,6 +702,62 @@ void main() {
     });
   }
 
+  for (final (deviceName, screen) in [
+    ('iphone14promax', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgets('held deploys follow those up next on $deviceName', (
+      tester,
+    ) async {
+      final DeployJob ongoing = ongoingBuild();
+      await openDeploys(
+        tester,
+        screen: screen,
+        history: historyWithOngoing(ongoing),
+        ongoing: ongoing,
+        queue: DeployQueue(
+          waiting: [
+            queuedJob(
+              'health',
+              ios,
+              hold: const AgentWait(
+                projectName: null,
+                blockers: [
+                  WaitBlocker(
+                    name:
+                        'Redesign the cards every app uses, and their empty '
+                        'states',
+                    state: AgentState.waitingForAnswer,
+                  ),
+                ],
+              ),
+            ),
+            queuedJob('finances', macos),
+            queuedJob(
+              'a_project_with_a_very_long_name',
+              ios,
+              hold: const AgentWait(
+                projectName: null,
+                blockers: [
+                  WaitBlocker(name: 'Add shelves', state: AgentState.working),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      expect(find.text('Deploy anyway'), findsNWidgets(2));
+      expect(find.byType(ReorderableDragStartListener), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Up next')).dy,
+        lessThan(tester.getTopLeft(find.text('Held')).dy),
+      );
+      expect(find.text('Waits for “Add shelves”'), findsOneWidget);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'deploys-held-$deviceName');
+    });
+  }
+
   testWidgets('a batch under way shows its results so far below the queue', (
     tester,
   ) async {
@@ -744,6 +809,16 @@ void main() {
       deployQueue: DeployQueue(
         waiting: [
           queuedJob('finances', macos),
+          queuedJob(
+            'health',
+            macos,
+            hold: const AgentWait(
+              projectName: null,
+              blockers: [
+                WaitBlocker(name: 'Add shelves', state: AgentState.working),
+              ],
+            ),
+          ),
           queuedJob('books', ios),
           queuedJob('stocks', ios),
         ],
@@ -768,6 +843,7 @@ void main() {
             cancelOngoingDeploy: queued.cancelOngoingDeploy,
             reorderQueuedDeploy: ({required jobId, required toIndex}) async =>
                 calls.add('move $jobId to $toIndex'),
+            startHeldDeploy: (jobId) async => calls.add('start $jobId'),
           ),
         ),
       ),
@@ -785,7 +861,11 @@ void main() {
     }
     await drag.up();
     await tester.pumpAndSettle(const Duration(milliseconds: 50));
-    expect(calls, ['move finances-macos-waiting to 2']);
+    // Behind stocks, which is fourth when the held one is counted.
+    expect(calls, ['move finances-macos-waiting to 3']);
+    await tester.tap(find.text('Deploy anyway'));
+    await tester.pump();
+    expect(calls.last, 'start health-macos-waiting');
     await tester.tap(find.byTooltip('Remove from queue').first);
     await tester.pump();
     expect(calls.last, startsWith('remove '));

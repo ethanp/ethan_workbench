@@ -31,6 +31,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Deploy one app | Mac or iPhone | A second request waits its turn. Unchanged source ends as **No change**, and an iPhone that is not home as **Not on iPhone** |
 | Deploy everything changed | One button | Queues each changed target in list order |
 | Manage the queue | Drag to reorder, remove a waiting deploy, cancel the ongoing one | The next waiting deploy starts |
+| Start a held deploy | **Deploy anyway**, or deploy the app yourself | Begins without waiting for the sessions it was held for |
 | Watch a deploy | Open its checklist and log | Time left comes from past runs |
 | Look back through past deploys | Scroll | Older deploys load as the end nears, back to the first |
 | Retry | Install only, or in full | A failed iPhone install is retried once before it counts |
@@ -60,7 +61,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Capability | Choices | What happens automatically |
 | --- | --- | --- |
 | Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and whose changes were new in it |
-| See what every agent is doing | Open a session to see its files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
+| See what every agent is doing and how far it is | Open a session to see its plan and files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
 | Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
@@ -83,7 +84,7 @@ The command line and Claude's MCP tools reach the same queue, runs and build loc
 | Start, stop, reload, restart, rebuild a run, read its log | Yes | Yes |
 | Evaluate Dart in a running app | Yes | Yes |
 | See who holds or waits for a build lock | Yes | Yes |
-| See every open Claude session, whether it is finished, and its uncommitted changes | Yes, and can wait until the others are | Yes |
+| See every open Claude session, whether it is finished, how far it is, and its uncommitted changes | Yes, and can wait until the others are | Yes |
 | Start, stop, restart or install the daemon | Yes | Status only |
 | Commit, Line age, Backups, Feedback | No | No |
 

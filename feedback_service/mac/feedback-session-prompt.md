@@ -19,7 +19,12 @@ the way without me: assigned, fixed, committed, pushed and deployed.
 6. Deploy what changed, from `Active/` and only after it landed: the affected app
    through Workbench, the phone included, and `bash infra/deploy.sh --up` if the
    server side changed. Refresh the running apps it touches.
+   Workbench may hold the deploy (`held:`) while another session has unfinished
+   changes in the app, then begins it by itself. Run it in the background, wait for
+   it, and do not use `--anyway`. If it waits for a session that needs my answer,
+   resolve the item and say which session it waits for.
    Before Workouts goes on the phone, run
+   `Flutter/workbench/scripts/workbench agents workouts --wait`, then
    `bash Flutter/workouts/scripts/wait_for_open_workout.sh` in the background and
    deploy there only once it exits 0: an install during a workout stops the Watch
    recording. Deploy the Mac version meanwhile. If it exits 1, do not install on

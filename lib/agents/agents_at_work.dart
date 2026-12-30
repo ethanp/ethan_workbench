@@ -7,6 +7,7 @@ import '../commit/git_working_tree.dart';
 import 'agent_change_log.dart';
 import 'agent_work.dart';
 import 'change_hook_check.dart';
+import 'deploy_requests.dart';
 import 'open_agent_sessions.dart';
 
 const _log = ELogger('AgentsAtWork');
@@ -20,6 +21,7 @@ class AgentsAtWork({
   required final OpenAgentSessions openSessions,
   required final AgentChangeLog changeLog,
   required final ChangeHookCheck changeHookCheck,
+  required final DeployRequests deployRequests,
 }) {
   factory onThisMac() {
     final String claudeFolder = path.join(
@@ -30,6 +32,7 @@ class AgentsAtWork({
       openSessions: OpenAgentSessions(claudeFolder: claudeFolder),
       changeLog: AgentChangeLog(folder: path.join(claudeFolder, 'agent-work')),
       changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
+      deployRequests: DeployRequests(file: DeployRequests.fileOnThisMac),
     );
   }
 
@@ -51,7 +54,7 @@ class AgentsAtWork({
   }) async {
     final callsBySession = <String, List<AgentToolCall>>{
       for (final sessionId in await changeLog.sessionIds())
-        sessionId: (await changeLog.toolCallsOf(sessionId))
+        sessionId: (await changeLog.notesOf(sessionId)).toolCalls
             .whereL((toolCall) => toolCall.endedAt.isAfter(since)),
     };
     final filesBySession = <String, Set<String>>{};
@@ -65,11 +68,11 @@ class AgentsAtWork({
       }
     }
     for (final MapEntry(key: file, value: writtenAt) in modifiedAt.entries) {
-      final String? writer = _lastWriter(
+      final String? writer = _lastWrite(
         file,
         writtenAt: writtenAt,
         callsBySession: callsBySession,
-      );
+      )?.session;
       if (writer != null) {
         filesBySession.putIfAbsent(writer, () => {}).add(file);
       }
@@ -80,11 +83,15 @@ class AgentsAtWork({
   Future<List<AgentWork>> _agentsChanging(Iterable<String> gitRoots) async {
     await changeLog.deleteUntouchedSince(DateTime.now().subtract(_logsKeptFor));
     final List<OpenAgentSession> sessions = await openSessions.read();
-    final callsBySession = <OpenAgentSession, List<AgentToolCall>>{
+    final notesBySession = <OpenAgentSession, AgentNotes>{
       for (final session in sessions)
-        session: await changeLog.toolCallsOf(session.sessionId),
+        session: await changeLog.notesOf(session.sessionId),
     };
-    final changedFiles = <OpenAgentSession, Set<String>>{
+    final Map<OpenAgentSession, List<AgentToolCall>> callsBySession =
+        notesBySession.map(
+          (session, notes) => MapEntry(session, notes.toolCalls),
+        );
+    final changedFiles = <OpenAgentSession, Map<String, DateTime>>{
       for (final session in sessions) session: {},
     };
     await Future.wait(
@@ -97,14 +104,29 @@ class AgentsAtWork({
       }),
     );
     return [
-      for (final MapEntry(key: session, value: files) in changedFiles.entries)
+      for (final MapEntry(key: session, value: changeBeganAt)
+          in changedFiles.entries)
         AgentWork(
           sessionId: session.sessionId,
           name: session.name,
           state: session.state,
           stateSince: session.stateSince,
           isRecorded: callsBySession[session]!.isNotEmpty,
-          changedFiles: files.toList()..sort(),
+          changedFiles: changeBeganAt.keys.toList()..sort(),
+          readyFiles: await deployRequests.readyFiles(
+            session.sessionId,
+            changeBeganAt,
+          ),
+          progress: notesBySession[session]!.progress(
+            lastChangeBeganAt: _latest([
+              ...changeBeganAt.values,
+              // Committed since, or in a file that others changed after it.
+              for (final toolCall in callsBySession[session]!)
+                if (toolCall.editedFile case final file?
+                    when gitRoots.any((root) => path.isWithin(root, file)))
+                  toolCall.startedAt,
+            ]),
+          ),
         ),
     ]..sort((left, right) {
       final int byState = left.state.index.compareTo(right.state.index);
@@ -112,10 +134,15 @@ class AgentsAtWork({
     });
   }
 
+  static DateTime? _latest(List<DateTime> moments) =>
+      moments.isEmpty ? null : moments.reduce((a, b) => a.isAfter(b) ? a : b);
+
+  /// Adds to [changedFiles] when each session began its last change of each
+  /// file.
   Future<void> _addChangesIn(
     String gitRoot,
     Map<OpenAgentSession, List<AgentToolCall>> callsBySession,
-    Map<OpenAgentSession, Set<String>> changedFiles,
+    Map<OpenAgentSession, Map<String, DateTime>> changedFiles,
   ) async {
     final workingTree = GitWorkingTree.at(gitRoot);
     final Set<String> uncommitted = {
@@ -149,43 +176,62 @@ class AgentsAtWork({
         final DateTime? committed =
             committedAt[path.relative(file, from: gitRoot)];
         if (committed != null && edit.endedAt.isBefore(committed)) continue;
-        changedFiles[session]!.add(file);
+        _noteChange(changedFiles[session]!, file, edit);
       }
     }
 
     for (final file in uncommitted) {
       final FileStat stat = await FileStat.stat(file);
       if (stat.type == FileSystemEntityType.notFound) continue;
-      final OpenAgentSession? writer = _lastWriter(
+      final _FileWrite<OpenAgentSession>? lastWrite = _lastWrite(
         file,
         writtenAt: stat.modified,
         callsBySession: callsBySession,
       );
-      if (writer != null) changedFiles[writer]!.add(file);
+      if (lastWrite == null) continue;
+      _noteChange(changedFiles[lastWrite.session]!, file, lastWrite.toolCall);
     }
+  }
+
+  /// Keeps the latest: a command may have written a file that was edited since.
+  static void _noteChange(
+    Map<String, DateTime> changeBeganAt,
+    String file,
+    AgentToolCall toolCall,
+  ) {
+    final DateTime? noted = changeBeganAt[file];
+    if (noted != null && noted.isAfter(toolCall.startedAt)) return;
+    changeBeganAt[file] = toolCall.startedAt;
   }
 
   /// Sessions run commands at the same time, so several can cover the moment.
   /// An edit of this very file settles it; otherwise the shortest command is
   /// the likeliest, a long one being a build or a test run.
-  Session? _lastWriter<Session>(
+  _FileWrite<Session>? _lastWrite<Session>(
     String file, {
     required DateTime writtenAt,
     required Map<Session, List<AgentToolCall>> callsBySession,
   }) {
-    Session? writer;
-    Duration? shortest;
+    _FileWrite<Session>? lastWrite;
     for (final MapEntry(key: session, value: toolCalls)
         in callsBySession.entries) {
       for (final toolCall in toolCalls) {
         if (!toolCall.wasRunningAt(writtenAt)) continue;
-        if (toolCall.editedFile == file) return session;
+        if (toolCall.editedFile == file) {
+          return _FileWrite(session: session, toolCall: toolCall);
+        }
         if (toolCall.editedFile != null) continue;
-        if (shortest != null && toolCall.length >= shortest) continue;
-        writer = session;
-        shortest = toolCall.length;
+        if (lastWrite != null && toolCall.length >= lastWrite.toolCall.length) {
+          continue;
+        }
+        lastWrite = _FileWrite(session: session, toolCall: toolCall);
       }
     }
-    return writer;
+    return lastWrite;
   }
 }
+
+class const _FileWrite<Session>({
+  required final Session session,
+  required final AgentToolCall toolCall,
+});

@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../agents/agent_work.dart';
 import '../app_identity.dart';
 import '../build/build_requester.dart';
 import 'deploy.dart';
@@ -79,6 +80,13 @@ class const DeployJob({
   /// The Claude session that asked for it; null when none did.
   final String? requestingSessionId,
 
+  /// The unfinished sessions it waits for before it may begin; null when it
+  /// may. Only while [status] is waiting.
+  final AgentWait? hold,
+
+  /// A person let it begin whatever other sessions have not finished.
+  final bool startsAnyway = false,
+
   /// What is new in it. Null until it begins running, and when not known.
   final DeployedChanges? changes,
 }) {
@@ -123,11 +131,24 @@ class const DeployJob({
             ),
       requestedBy: BuildRequester.fromHeader(json['requestedBy'] as String?),
       requestingSessionId: json['requestingSessionId'] as String?,
+      hold: json['hold'] == null
+          ? null
+          : AgentWait.fromJson(json['hold'] as Map<String, dynamic>),
+      startsAnyway: json['startsAnyway'] as bool? ?? false,
       changes: json['changes'] == null
           ? null
           : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
     );
   }
+
+  bool get isHeld => hold != null;
+
+  /// Whether it waits for other sessions. A person's own deploy never does,
+  /// nor does one that installs an existing build, which takes no source.
+  bool get waitsForOtherSessions =>
+      requestingSessionId != null &&
+      !startsAnyway &&
+      !asDeploy.installStep.existingBuild;
 
   /// The deploy that replaces Workbench on the Mac, so its server restarts.
   bool get isWorkbenchMacInstall =>
@@ -149,6 +170,8 @@ class const DeployJob({
     'checklist': checklist.map((item) => item.toJson()).toList(),
     'requestedBy': requestedBy,
     'requestingSessionId': ?requestingSessionId,
+    'hold': ?hold?.toJson(),
+    'startsAnyway': startsAnyway,
     'changes': ?changes?.toJson(),
   };
 
@@ -160,6 +183,8 @@ class const DeployJob({
     int? exitCode,
     List<DeployChecklistItem>? checklist,
     DeployedChanges? changes,
+    AgentWait? Function()? hold,
+    bool? startsAnyway,
   }) {
     return DeployJob(
       jobId: jobId,
@@ -177,6 +202,8 @@ class const DeployJob({
       checklist: checklist ?? this.checklist,
       requestedBy: requestedBy,
       requestingSessionId: requestingSessionId,
+      hold: hold == null ? this.hold : hold(),
+      startsAnyway: startsAnyway ?? this.startsAnyway,
       changes: changes ?? this.changes,
     );
   }

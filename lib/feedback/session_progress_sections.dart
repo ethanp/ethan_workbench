@@ -10,24 +10,29 @@ import 'session_progress.dart';
 /// The session's own plan, its done steps ticked with how long each took.
 class const SessionPlanSection({
   super.key,
-  required final FeedbackProgress progress,
+  required final List<PlanStep> plan,
+
+  /// When work on the first step began, if known.
+  required final DateTime? beganAt,
   required final bool isStopped,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final PlanStep? currentStep = progress.currentPlanStep;
-    final int doneCount = progress.plan
+    final PlanStep? currentStep = plan
+        .where((planStep) => planStep.doneAt == null)
+        .firstOrNull;
+    final int doneCount = plan
         .where((planStep) => planStep.doneAt != null)
         .length;
-    DateTime? stepBegan = progress.spans.firstOrNull?.startedAt;
+    DateTime? stepBegan = beganAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          "CLAUDE'S PLAN  ·  $doneCount OF ${progress.plan.length} DONE",
+          "CLAUDE'S PLAN  ·  $doneCount OF ${plan.length} DONE",
           style: InboxText.sectionLabel,
         ),
-        for (final planStep in progress.plan)
+        for (final planStep in plan)
           if (planStep.doneAt case final DateTime doneAt)
             _CheckRow(
               mark: _CheckMark.done,
@@ -110,13 +115,7 @@ class const SessionProofSection({
           : testRun.isSinceLastChange
           ? _CheckMark.done
           : _CheckMark.pending,
-      label: !testRun.passed
-          ? 'Tests failed'
-          : testRun.isSinceLastChange
-          ? testRun.count == null
-                ? 'Tests passed'
-                : '${testRun.count} tests passed'
-          : 'Tests passed before the last change',
+      label: testRun.caption,
       trailing: testRun.at.clockTime(),
     );
   }

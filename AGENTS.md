@@ -105,10 +105,14 @@ that repo's `line_age.yaml`, or give it a new one.
 
 ## Unfinished sessions
 
-`lib/agents` decides which open Claude Code session changed which file, from
-what `agent_work/record_change_hook.mjs` notes in every session on this Mac. The
-hook is live as saved. The daemon answers `workbench agents`, so restart it after
-changing `lib/agents`.
+`lib/agents` decides which open Claude Code session changed which file, and how
+far it is, from what `agent_work/record_change_hook.mjs` notes in every session on
+this Mac. The hook is live as saved, so teach `agent_change_log.dart` a new kind of
+note and restart the daemon before the hook writes it. The daemon answers
+`workbench agents`: restart it after changing `lib/agents`.
+
+`agent_work/command_evidence.mjs` alone reads test verdicts, commits and installs
+out of commands. The feedback service's `progress_hook.mjs` uses it too.
 
 ## Feedback service
 

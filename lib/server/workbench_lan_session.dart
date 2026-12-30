@@ -68,6 +68,7 @@ class WorkbenchLanSession({
       cancelQueuedDeploy: cancelQueuedDeploy,
       cancelOngoingDeploy: cancelOngoingDeploy,
       reorderQueuedDeploy: reorderQueuedDeploy,
+      startHeldDeploy: deployServerClient.startHeldDeploy,
       jobUpdates: jobUpdates,
       onUnauthorized: onUnauthorized,
       onSignOut: onSignOut,

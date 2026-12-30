@@ -22,7 +22,8 @@ Most changes to the fleet are made by Claude Code sessions, several at once in t
 
 You tell a session "ship it". A deploy builds what is in the folder, so another session's half-done work would go out too.
 
-- The session asks Workbench who else is changing the app or a shared package it uses. If someone is unfinished, it waits, then deploys. You do not coordinate them.
+- Workbench holds any deploy a session asks for while another unfinished session has uncommitted changes in the app or a shared package it uses. It begins by itself once they are done, even if the session that asked has ended. You do not coordinate them. [When it is held](RULES.md#when-a-deploy-is-held)
+- **Deploys** lists it under **Held**, with who asked and whom it waits for. **Deploy anyway** starts it. A deploy you start yourself is never held.
 - You see the same thing: **Claude working** on the app's row, and the session's name and files in **Agents**.
 - The session that waits is listed in **Agents** under **Waiting to ship**, with the app and whom it waits for. If that one needs your answer, it says so, since only you can end that wait.
 
@@ -36,7 +37,8 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 
 - **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
 - For work that began as feedback, its item also shows the plan, what is proven and what is installed.
-- Missing: for any other session you cannot see how far it is.
+- Each session shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)
+- Missing: a session that writes no plan where Workbench can see it shows only the last thing it did. What a session said along the way is shown for feedback only.
 
 ### Something on your device broke, and an agent may have caused it
 

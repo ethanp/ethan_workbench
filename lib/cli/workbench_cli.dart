@@ -27,7 +27,7 @@ Usage: workbench <command>
 
   health
   projects
-  deploy <projectId> [projectId ...] [--ios|--macos] [--force] [--wait]
+  deploy <projectId> [projectId ...] [--ios|--macos] [--force] [--anyway] [--wait]
   job [jobId]
   history [projectId]
   cancel [jobId]

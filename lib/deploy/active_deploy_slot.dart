@@ -14,7 +14,6 @@ import 'deploy_console.dart';
 import 'deploy_job.dart';
 import 'deploy_log_file_follow.dart';
 import 'deploy_session_persistence.dart';
-import 'deploy_wait_queue.dart';
 import 'deployed_changes.dart';
 import 'earlier_deploys.dart';
 import 'ruby_deploy_executor.dart';
@@ -29,7 +28,6 @@ class ActiveDeploySlot({
   required final String deployRbPath,
   required final DeployScriptRunner _scriptRunner,
   required final DeployConsole _console,
-  required final DeployWaitQueue _waitQueue,
   required final void Function(DeployJob job) onJobUpdated,
   required final Future<void> Function() onPromoteNext,
   required final BuildLocks _buildLocks,
@@ -313,7 +311,6 @@ class ActiveDeploySlot({
         exitCodePath: exitCodePath,
         logPath: _logPath,
         pid: _pid,
-        waiting: _waitQueue.jobs,
       ),
     );
   }

@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
 import '../feedback/inbox_style.dart';
+import '../feedback/session_progress_sections.dart';
 import '../projects/project_app_icon_tile.dart';
 import '../projects/workbench_project.dart';
+import 'agent_progress.dart';
 import 'agent_work.dart';
 
 enum _Section({required final String heading}) {
@@ -28,7 +30,7 @@ enum _Section({required final String heading}) {
 }
 
 /// Open sessions by what they are doing, each with the apps it is changing.
-/// Selecting one shows or hides its files.
+/// Selecting one shows or hides its plan and files.
 class const AgentWorkList({
   super.key,
   required final List<AgentWork> agents,
@@ -83,7 +85,7 @@ class const AgentWorkList({
 
   Widget _row(AgentWork agent) {
     return InkWell(
-      onTap: agent.changedFiles.isEmpty
+      onTap: agent.changedFiles.isEmpty && agent.progress.plan.isEmpty
           ? null
           : () => onSessionSelected(agent.sessionId),
       child: Container(
@@ -134,6 +136,7 @@ class const AgentWorkList({
             wait.caption,
             style: InboxText.detail.copyWith(color: EColors.accentGlow),
           ),
+        ..._howFar(agent, isExpanded: isExpanded),
         if (agent.changedFiles.isEmpty)
           Text(agent.changesCaption.capitalize, style: InboxText.meta)
         else
@@ -149,6 +152,50 @@ class const AgentWorkList({
           ],
       ],
     );
+  }
+
+  List<Widget> _howFar(AgentWork agent, {required bool isExpanded}) {
+    final AgentProgress progress = agent.progress;
+    final bool isFinished = agent.state == AgentState.finished;
+    return [
+      if (progress.planCaption(isFinished: isFinished) case final caption?)
+        if (isExpanded)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: ELayout.spaceSm),
+            child: SessionPlanSection(
+              plan: progress.plan,
+              beganAt: progress.planBeganAt,
+              isStopped: isFinished,
+            ),
+          )
+        else
+          Text(caption, style: InboxText.detail),
+      // A step of the plan says more.
+      if (progress.lastStep case final lastStep?
+          when agent.state == AgentState.working &&
+              progress.currentStep == null)
+        Text(
+          'Last: $lastStep · ${progress.lastStepAt!.relativeTimeAgo()}',
+          style: InboxText.detail,
+        ),
+      if (progress.proven.isNotEmpty)
+        Text.rich(
+          TextSpan(
+            children: [
+              for (final (index, fact) in progress.proven.indexed) ...[
+                if (index > 0) const TextSpan(text: ' · '),
+                TextSpan(
+                  text: fact.captionAt(fact.at.relativeTimeAgo()),
+                  style: fact.isFailure
+                      ? const TextStyle(color: EColors.danger)
+                      : null,
+                ),
+              ],
+            ],
+          ),
+          style: InboxText.meta,
+        ),
+    ];
   }
 
   Widget _projectLine(_ProjectChange change) => Row(

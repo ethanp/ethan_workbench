@@ -424,6 +424,7 @@ DeployTrigger _trigger(
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},
     reorderQueuedDeploy: ({required jobId, required toIndex}) async {},
+    startHeldDeploy: (_) async {},
   );
 }
 

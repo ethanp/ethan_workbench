@@ -36,7 +36,17 @@ class const ProvenTestRun({
 
   /// False once a file differs from what was tested.
   required final bool isSinceLastChange,
-});
+}) {
+  String get caption {
+    if (!passed) return 'Tests failed';
+    if (!isSinceLastChange) return 'Tests passed before the last change';
+    return switch (count) {
+      null => 'Tests passed',
+      1 => '1 test passed',
+      final count => '$count tests passed',
+    };
+  }
+}
 
 /// What a session working on feedback has shown so far. Nothing here is a guess
 /// at how far along it is: the plan is the session's own, and the rest is what

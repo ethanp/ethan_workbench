@@ -1,5 +1,7 @@
 import 'package:path/path.dart' as path;
 
+import 'agent_progress.dart';
+
 /// What a Claude Code session is doing now.
 enum AgentState({required final String label}) {
   working(label: 'working'),
@@ -46,6 +48,10 @@ class const AgentWork({
   /// Absolute paths on the Mac, sorted.
   required final List<String> changedFiles,
 
+  /// Those of [changedFiles] it has asked to deploy and not touched since. It
+  /// is done with them, whatever its [state].
+  final List<String> readyFiles = const [],
+
   /// When it began working, asked, or finished; null when Claude Code does not
   /// say.
   final DateTime? stateSince,
@@ -56,18 +62,24 @@ class const AgentWork({
 
   /// What its finished work waits for before it can be deployed.
   final List<AgentWait> waits = const [],
+  final AgentProgress progress = const AgentProgress(),
 }) {
   factory fromJson(Map<String, dynamic> json) => AgentWork(
     sessionId: json['sessionId'] as String,
     name: json['name'] as String,
     state: AgentState.values.byName(json['state'] as String),
     changedFiles: (json['changedFiles'] as List<dynamic>).cast<String>(),
+    readyFiles: (json['readyFiles'] as List<dynamic>? ?? const [])
+        .cast<String>(),
     stateSince: DateTime.tryParse(json['stateSince'] as String? ?? ''),
     isRecorded: json['isRecorded'] as bool,
     waits: [
       for (final wait in json['waits'] as List<dynamic>? ?? const [])
         AgentWait.fromJson(wait as Map<String, dynamic>),
     ],
+    progress: AgentProgress.fromJson(
+      json['progress'] as Map<String, dynamic>? ?? const {},
+    ),
   );
 
   Map<String, Object?> toJson() => {
@@ -75,9 +87,11 @@ class const AgentWork({
     'name': name,
     'state': state.name,
     'changedFiles': changedFiles,
+    'readyFiles': readyFiles,
     'stateSince': stateSince?.toUtc().toIso8601String(),
     'isRecorded': isRecorded,
     'waits': [for (final wait in waits) wait.toJson()],
+    'progress': progress.toJson(),
   };
 
   String get fileCountCaption =>
@@ -94,7 +108,7 @@ class const AgentWork({
   /// both changed.
   bool blocks(String sessionId) =>
       state.isUnfinished &&
-      changedFiles.isNotEmpty &&
+      changedFiles.any((file) => !readyFiles.contains(file)) &&
       this.sessionId != sessionId;
 
   bool get isWaitingToShip => waits.isNotEmpty;
@@ -104,9 +118,11 @@ class const AgentWork({
     name: name,
     state: state,
     changedFiles: changedFiles,
+    readyFiles: readyFiles,
     stateSince: stateSince,
     isRecorded: isRecorded,
     waits: waits,
+    progress: progress,
   );
 
   /// Its work inside [folders] only; null when it changed nothing there.
@@ -121,16 +137,22 @@ class const AgentWork({
       name: name,
       state: state,
       changedFiles: filesInside,
+      readyFiles: [
+        for (final file in filesInside)
+          if (readyFiles.contains(file)) file,
+      ],
       stateSince: stateSince,
       isRecorded: isRecorded,
       waits: waits,
+      progress: progress,
     );
   }
 }
 
 /// Finished work that goes out once others are done with the same source.
 class const AgentWait({
-  /// Null when it waits for every session, whatever they change.
+  /// Null when it waits for every session, whatever they change, and where the
+  /// project is plain already.
   required final String? projectName,
 
   /// Never empty.
@@ -148,6 +170,9 @@ class const AgentWait({
     'projectName': projectName,
     'blockers': [for (final blocker in blockers) blocker.toJson()],
   };
+
+  AgentWait of(String projectName) =>
+      AgentWait(projectName: projectName, blockers: blockers);
 
   /// `workouts waits for “Fix sleep chart”, which needs your answer`.
   String get caption {
@@ -177,6 +202,25 @@ class const WaitBlocker({
 }
 
 extension UnfinishedAgentWork on Iterable<AgentWork> {
+  /// Whom [sessionId] has to wait for before it ships what is in
+  /// [builtFolders], or with null, anything at all. Null when for nobody.
+  AgentWait? waitOf(
+    String sessionId, {
+    required List<String>? builtFolders,
+    String? projectName,
+  }) {
+    final List<WaitBlocker> blockers = [
+      for (final agent in this)
+        if ((builtFolders == null ? agent : agent.within(builtFolders))?.blocks(
+              sessionId,
+            ) ??
+            false)
+          WaitBlocker(name: agent.name, state: agent.state),
+    ];
+    if (blockers.isEmpty) return null;
+    return AgentWait(projectName: projectName, blockers: blockers);
+  }
+
   /// The unfinished sessions with changes inside [folder], and only those
   /// changes.
   List<AgentWork> unfinishedIn(String folder) => [

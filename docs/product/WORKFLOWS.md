@@ -10,6 +10,7 @@ Press a DEPLOY cell (on the phone, a cell under **Deploy**). There is no confirm
 | Another app deploying | Joins the end of the queue |
 | Already deploying | Opens the ongoing deploy, on the Mac in the Deploys tab |
 | Already waiting | Refused: a deploy is already queued |
+| Held for unfinished sessions | Starts without waiting for them |
 | Current | Runs the change check, then ends as **No change** without installing |
 
 The steps are Ensure app has changed, Resolve dependencies, Build app, Install, Save deploy hash. A forced deploy leaves out the first. The app offers no force button, so use the command line or Claude. Retrying a forced deploy keeps the force.
@@ -61,7 +62,7 @@ A running deploy and any debug runs continue without the daemon. When it returns
 | Deploys waiting | Still waiting, in order |
 | App up in a debug run | Reattached. If that does not work, only Stop and Rebuild do |
 
-**Restart after queue** makes the daemon restart once no deploy is ongoing or waiting and no debug run is still starting. Either one added meanwhile postpones it. A debug run whose app is up does not, since it can be reattached.
+**Restart after queue** makes the daemon restart once no deploy is ongoing or up next and no debug run is still starting. Either one added meanwhile postpones it. A debug run whose app is up does not, since it can be reattached.
 
 If the daemon is not running, the Mac app does its job itself for as long as it is open.
 

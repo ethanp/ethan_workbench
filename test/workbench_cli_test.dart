@@ -185,6 +185,50 @@ void main() {
       expect(lines.single, startsWith('job-1\tweather'));
     });
 
+    test('says whom a held deploy waits for, once', () async {
+      final lines = <String>[];
+      var polls = 0;
+      Map<String, Object?> job(String status, {bool held = false}) => {
+        'jobId': 'j1',
+        'projectId': 'books',
+        'platform': 'macos',
+        'status': status,
+        if (held)
+          'hold': {
+            'projectName': null,
+            'blockers': [
+              {'name': 'Add shelves', 'state': 'working'},
+            ],
+          },
+      };
+      final deployCommands = DeployCommands(
+        daemonClient: WorkbenchDaemonClient(
+          workbenchPackage: WorkbenchPackage(Directory('/checkout')),
+          httpClient: MockClient((request) async {
+            if (request.method == 'POST') {
+              expect((jsonDecode(request.body) as Map)['anyway'], isFalse);
+              return http.Response(jsonEncode(job('waiting')), 200);
+            }
+            polls++;
+            return http.Response(
+              jsonEncode(
+                polls < 2 ? job('waiting', held: true) : job('succeeded'),
+              ),
+              200,
+            );
+          }),
+        ),
+        writeLine: lines.add,
+      );
+      await deployCommands.deploy(['books', '--macos', '--wait']);
+      expect(lines, [
+        'j1\tbooks\tmacos\twaiting',
+        'j1\twaiting',
+        '  held: Waits for “Add shelves”. It deploys by itself after that.',
+        'j1\tsucceeded',
+      ]);
+    });
+
     test('cancel with no id stops the active deploy', () async {
       final requests = <String>[];
       final deployCommands = DeployCommands(

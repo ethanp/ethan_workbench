@@ -32,6 +32,7 @@ An **unfinished session** is an open Claude Code session on this Mac that has un
 | Deploy | One project on one platform, including installing it |
 | Job | The queue's record of one deploy |
 | Deploy queue | The ongoing deploy and the ones waiting, in order |
+| Held deploy | A waiting deploy that a Claude session asked for and that other sessions' unfinished changes keep from beginning. Those after it go past |
 | Batch | Deploys that ran one after another, judged together |
 | Ledger | The synced record of past deploys in the Deploys tab |
 

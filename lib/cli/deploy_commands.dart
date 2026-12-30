@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import '../agents/agent_work.dart';
 import '../deploy/deployed_changes.dart';
 import 'workbench_daemon_client.dart';
 
@@ -10,16 +11,20 @@ class DeployRequest({
   required final String platform,
   required final bool force,
   required final bool wait,
+
+  /// Do not wait for other sessions' unfinished changes.
+  required final bool anyway,
 }) {
   static const usage =
       'Usage: workbench deploy <projectId> [projectId ...] '
-      '[--ios|--macos] [--force] [--wait]';
+      '[--ios|--macos] [--force] [--anyway] [--wait]';
 
   /// Throws [CliUsageException].
   factory parse(List<String> arguments) {
     var platform = 'ios';
     var force = false;
     var wait = false;
+    var anyway = false;
     final projectIds = <String>[];
     for (final argument in arguments) {
       switch (argument) {
@@ -31,6 +36,8 @@ class DeployRequest({
           force = true;
         case '--wait':
           wait = true;
+        case '--anyway':
+          anyway = true;
         case final flag when flag.startsWith('-'):
           throw CommandFailure('Unknown flag: $flag');
         case final projectId:
@@ -43,6 +50,7 @@ class DeployRequest({
       platform: platform,
       force: force,
       wait: wait,
+      anyway: anyway,
     );
   }
 }
@@ -94,6 +102,7 @@ class DeployCommands({
         'projectId': projectId,
         'platform': request.platform,
         'force': request.force,
+        'anyway': request.anyway,
       },
       conflictOk: true,
     );
@@ -176,17 +185,27 @@ class DeployCommands({
     writeLine(
       '${job['jobId']}\t${job['projectId']}\t${job['platform']}\t${job['status']}',
     );
+    if (_holdLine(job) case final holdLine?) writeLine(holdLine);
     final checklist = (job['checklist'] as List<dynamic>? ?? const [])
         .cast<Map<String, dynamic>>();
     final activeStep = checklist.where((step) => step['status'] == 'active');
     if (activeStep.isNotEmpty) writeLine(activeStep.first['label']);
   }
 
-  /// Prints each status change; returns 0 for a succeeded job, otherwise
+  /// Null for a job that is not held.
+  static String? _holdLine(Map<String, dynamic> job) {
+    final hold = job['hold'] as Map<String, dynamic>?;
+    if (hold == null) return null;
+    return '  held: ${AgentWait.fromJson(hold).caption}. '
+        'It deploys by itself after that.';
+  }
+
+  /// Prints each status change, and whom a held job waits for; returns 0 for a succeeded job, otherwise
   /// the job's own exit code (or 1). Throws for a job removed from the queue
   /// before it ran.
   Future<int> _waitForJob(String jobId) async {
     String? lastStatus;
+    String? lastHoldLine;
     while (true) {
       final response = await daemonClient.getPolling(
         '/jobs/$jobId',
@@ -200,6 +219,9 @@ class DeployCommands({
       final status = job['status'] as String;
       if (status != lastStatus) writeLine('$jobId\t$status');
       lastStatus = status;
+      final String? holdLine = _holdLine(job);
+      if (holdLine != null && holdLine != lastHoldLine) writeLine(holdLine);
+      lastHoldLine = holdLine;
       if (status == 'succeeded') return 0;
       if (status == 'notOnPhone') {
         writeLine(

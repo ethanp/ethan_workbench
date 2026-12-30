@@ -9,14 +9,14 @@ import 'package:path/path.dart' as path;
 import '../cursor/workbench_cursor_dirs.dart';
 import 'deploy_job.dart';
 
-/// On-disk snapshot of the active deploy + wait queue for Mac hot restart.
+/// On-disk snapshot of the active deploy, by which a restarted daemon reclaims
+/// it.
 class const DeploySessionRecord({
   required final DeployJob activeJob,
   required final String projectPath,
   required final String exitCodePath,
   final String? logPath,
   final int? pid,
-  final List<DeployJob> waiting = const [],
 }) {
   Map<String, Object?> toJson() => {
     'activeJob': activeJob.toJson(),
@@ -24,23 +24,20 @@ class const DeploySessionRecord({
     'exitCodePath': exitCodePath,
     if (logPath != null) 'logPath': logPath,
     if (pid != null) 'pid': pid,
-    'waiting': waiting.mapL((job) => job.toJson()),
   };
 
   factory fromJson(Map<String, dynamic> json) {
-    final waitingJson = json['waiting'] as List<dynamic>? ?? const [];
     return DeploySessionRecord(
       activeJob: DeployJob.fromJson(json['activeJob'] as Map<String, dynamic>),
       projectPath: json['projectPath'] as String,
       exitCodePath: json['exitCodePath'] as String,
       logPath: json['logPath'] as String?,
       pid: json['pid'] as int?,
-      waiting: waitingJson.mapL(
-        (item) => DeployJob.fromJson(item as Map<String, dynamic>),
-      ),
     );
   }
 }
+
+const _log = ELogger('DeploySessionPersistence');
 
 class DeploySessionPersistence() {
   Future<Directory> _supportDirectory() =>
@@ -71,6 +68,32 @@ class DeploySessionPersistence() {
     } catch (_) {
       return null;
     }
+  }
+
+  Future<File> _waitQueueFile() async {
+    final supportDirectory = await _supportDirectory();
+    return File(path.join(supportDirectory.path, 'waiting_deploys.json'));
+  }
+
+  /// The deploys waiting to begin, kept apart from the active one: held
+  /// deploys wait while nothing is active.
+  Future<List<DeployJob>> readWaitQueue() async {
+    final file = await _waitQueueFile();
+    if (!await file.exists()) return const [];
+    try {
+      return (jsonDecode(await file.readAsString()) as List<dynamic>).mapL(
+        (job) => DeployJob.fromJson(job as Map<String, dynamic>),
+      );
+    } catch (error, stackTrace) {
+      _log.warn('Could not read the waiting deploys', error, stackTrace);
+      return const [];
+    }
+  }
+
+  Future<void> writeWaitQueue(List<DeployJob> waiting) async {
+    final file = await _waitQueueFile();
+    await file.parent.create(recursive: true);
+    await file.writeAsString(jsonEncode(waiting.mapL((job) => job.toJson())));
   }
 
   Future<void> write(DeploySessionRecord record) async {

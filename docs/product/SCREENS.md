@@ -36,7 +36,9 @@ What are my agents doing? It leads with how many need you, or how many are worki
 | Waiting to ship | Has finished work that goes out once another session is done. It says which app and which session | When its turn began or ended |
 | Finished | Its turn is over and it asked nothing | When that ended |
 
-Each session names the apps and repos it has changed, with a count of files. Press it to see them. Committed work is no longer counted.
+Under a session's name is how far it is: how many steps of its plan are done and which it is on, or without a plan, the last thing it did. Then come its last tests, commit and installs. Failed tests are red. [What each is based on](RULES.md#how-far-a-session-is)
+
+Each session names the apps and repos it has changed, with a count of files. Press it to see them and the whole plan. Committed work is no longer counted.
 
 **No uncommitted changes** means it changed nothing, or all of it is committed. **No changes recorded** means Workbench never heard from that session. It may have changed files before recording began.
 
@@ -60,13 +62,17 @@ Deploy, Run and Source reach the MacBook directly, which works only on the home 
 
 ![Deploys on the Mac with a queue](../../screenshots/deploys-queue-mac.png)
 
-The queue is on top while there is one, with past deploys below it. The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. The time beside **Up next** is for the whole queue. **Restart after queue** appears once a daemon restart has been requested.
+The queue is on top while there is one, with past deploys below it. The large time is how long the deploy has run, not time left. Time left joins it when past runs allow an estimate. The bar has one part per step. Drag a waiting deploy by its handle, or remove it with the cross. The time beside **Up next** leaves out held deploys. **Restart after queue** appears once a daemon restart has been requested.
 
 Press any deploy for its log. On the Mac the ongoing one opens on the right. Above the log is who asked for it and what was new in it, by session.
 
 <img src="../../screenshots/job-whose-changes-iphone.png" alt="A deploy on iPhone, naming the session that asked for it and those whose changes it held" width="300">
 
 <img src="../../screenshots/deploys-queue-iphone14promax.png" alt="Deploys with a queue on iPhone" width="300"> <img src="../../screenshots/deploys-iphone14promax.png" alt="Deploys with nothing in the queue on iPhone" width="300">
+
+**Held** lists the deploys that wait for other sessions to finish, with whom each waits for. The others go past them. On the app's row in Actions such a deploy reads **Held**.
+
+<img src="../../screenshots/deploys-held-iphone14promax.png" alt="Held deploys below the one up next on iPhone" width="300">
 
 The phone has the same order on one page: queue, latest batch in full, then earlier ones.
 

@@ -448,6 +448,14 @@ class DeployServerClient({
     _throwIfFailed(response, 'Failed to reorder queued deploy');
   }
 
+  Future<void> startHeldDeploy(String jobId) async {
+    final response = await _httpClient.post(
+      Uri.parse('$_baseUrl/deploy/queue/$jobId/start-anyway'),
+      headers: _headers,
+    );
+    _throwIfFailed(response, 'Failed to start the held deploy');
+  }
+
   Future<List<DeployRunRecord>> listDeployHistory({
     DateTime? startedBefore,
   }) async {

@@ -21,6 +21,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | companion | Mac UI. Client of the daemon when the daemon is already listening |
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |
+| held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |
 | batch | Deploys that ran one after another, each starting within 10 minutes of the previous one finishing. The Deploys tab gives one verdict per batch; a deploy done again within it counts by its last try |
@@ -31,7 +32,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | local run | One `flutter run` the daemon owns for a project on a device (`macos`, `meSim`, `iphone`) |
 | reload / restart / rebuild | The three ways to apply a code change to a local run, lightest first. **Reload** hot-reloads changed code (`r`); **restart** hot-restarts the app and resets its state (`R`); **rebuild** stops and runs `flutter run` again for native, `pubspec.yaml`, and pod changes. CLI: `workbench run reload|restart|rebuild` |
 | build lock | One per project and platform (`workouts` macOS; the iPhone and the Simulator share iOS), because their builds write the same `build/` folder. A deploy holds it for the whole deploy and a local run from start until the app is up. A build that finds it held waits its turn, first come, first served, and says who holds it. `workbench builds` lists each lock's holder and waiters, named by Claude session title, `Workbench app`, `iPhone app`, or `workbench CLI` |
-| unfinished session | A Claude Code session on the Mac with uncommitted changes that is still working or waiting for an answer. The project list marks its projects **Claude working** or **Claude waiting**. `workbench agents [project] [--wait]` lists every open session with its uncommitted changes, or waits until the others are finished. The **Agents** tab shows the same list. A project's list covers the shared packages it uses. Needs the hook `agent_work/install-record-change-hook.sh` registers |
+| unfinished session | A Claude Code session on the Mac with uncommitted changes that is still working or waiting for an answer. The project list marks its projects **Claude working** or **Claude waiting**. `workbench agents [project] [--wait]` lists every open session with how far it is and its uncommitted changes, or waits until the others are finished. The **Agents** tab shows the same list. A project's list covers the shared packages it uses. Needs the hook `agent_work/install-record-change-hook.sh` registers |
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
 | restart after queue | Daemon exits once no deploy is left and no debug run is starting; LaunchAgent brings it back |

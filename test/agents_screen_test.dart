@@ -7,8 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/agents/agent_progress.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_screen.dart';
+import 'package:workbench/feedback/session_progress.dart';
 
 import 'support/projects_screen_sample.dart';
 
@@ -29,6 +31,7 @@ void main() {
     List<String> files = const [],
     bool isRecorded = true,
     List<AgentWait> waits = const [],
+    AgentProgress progress = const AgentProgress(),
   }) => AgentWork(
     sessionId: name,
     name: name,
@@ -36,6 +39,7 @@ void main() {
     stateSince: DateTime.now().subtract(ago),
     isRecorded: isRecorded,
     waits: waits,
+    progress: progress,
     changedFiles: [
       for (final file in files) path.join(checkouts.flutterRoot.path, file),
     ],
@@ -158,6 +162,131 @@ void main() {
       expect(answersOpened, 1);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final double? windowWidth in [null, 1400]) {
+    final String window = windowWidth == null
+        ? 'iPhone'
+        : '${windowWidth.round()} wide window';
+    testWidgets('says how far each session is · $window', (tester) async {
+      DateTime ago(int minutes) =>
+          DateTime.now().subtract(Duration(minutes: minutes));
+      await openAgentsScreen(
+        tester,
+        windowWidth: windowWidth,
+        read: () => OpenAgents(
+          agents: [
+            agent(
+              'Redesign accounts',
+              AgentState.working,
+              const Duration(minutes: 40),
+              files: ['finances/lib/accounts/account_list.dart'],
+              progress: AgentProgress(
+                planBeganAt: ago(40),
+                plan: [
+                  PlanStep(title: 'Read the accounts page', doneAt: ago(31)),
+                  PlanStep(title: 'Group accounts by bank', doneAt: ago(9)),
+                  const PlanStep(
+                    title:
+                        'Show the balance of each bank beside its name, on '
+                        'the phone and the Mac',
+                  ),
+                  const PlanStep(title: 'Test it with real accounts'),
+                ],
+                lastStep: 'Run the account tests',
+                lastStepAt: ago(1),
+                testRun: ProvenTestRun(
+                  passed: true,
+                  count: 214,
+                  at: ago(11),
+                  isSinceLastChange: false,
+                ),
+              ),
+            ),
+            agent(
+              'Fix sleep chart',
+              AgentState.working,
+              const Duration(minutes: 12),
+              files: ['health/lib/sleep/sleep_chart.dart'],
+              progress: AgentProgress(
+                lastStep: 'Run the sleep chart tests',
+                lastStepAt: ago(2),
+                testRun: ProvenTestRun(
+                  passed: false,
+                  at: ago(2),
+                  isSinceLastChange: true,
+                ),
+                committedAt: ago(90),
+              ),
+            ),
+            agent(
+              'Add shelves',
+              AgentState.finished,
+              const Duration(hours: 3),
+              progress: AgentProgress(
+                planBeganAt: ago(300),
+                plan: [
+                  PlanStep(title: 'Add the shelf', doneAt: ago(200)),
+                  PlanStep(title: 'Install it', doneAt: ago(180)),
+                ],
+                lastStep: 'Look at the install',
+                lastStepAt: ago(180),
+                testRun: ProvenTestRun(
+                  passed: true,
+                  count: 88,
+                  at: ago(190),
+                  isSinceLastChange: true,
+                ),
+                committedAt: ago(185),
+                installs: [
+                  AgentInstall(
+                    projectName: 'books',
+                    onPhone: false,
+                    at: ago(180),
+                  ),
+                  AgentInstall(
+                    projectName: 'books',
+                    onPhone: true,
+                    at: ago(180),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+      expect(
+        find.textContaining('2 of 4 done · Now: Show the balance'),
+        findsOneWidget,
+      );
+      // The plan says more than the last command does.
+      expect(find.textContaining('Run the account tests'), findsNothing);
+      expect(
+        find.textContaining('Tests passed 11m ago, before the last change'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Last: Run the sleep chart tests'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Tests failed'), findsOneWidget);
+      expect(find.text('2 of 2 done'), findsOneWidget);
+      expect(find.textContaining('books installed on the Mac'), findsOneWidget);
+      // Nothing is going on in a finished one.
+      expect(find.textContaining('Look at the install'), findsNothing);
+      await _savePicture(tester, 'agents_progress_$window');
+
+      await tester.tap(find.text('Redesign accounts'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Test it with real accounts'), findsOneWidget);
+      expect(find.text('22 min'), findsOneWidget);
+      // Without changed files left, it still opens for its plan.
+      await tester.tap(find.text('Add shelves'));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Install it'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _savePicture(tester, 'agents_progress_open_$window');
     });
   }
 

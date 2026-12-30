@@ -204,7 +204,9 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       description:
           'Queue deploys, one per project. Returns immediately unless wait is '
           'set; then it returns once every one has finished, and is an error '
-          'if any failed or was cancelled.',
+          'if any failed or was cancelled. A deploy is held while another '
+          'session has unfinished changes in what it builds, then begins by '
+          'itself; the answer names whom it waits for.',
       properties: {
         'projects': {
           'type': 'array',
@@ -223,6 +225,12 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           'type': 'boolean',
           'description': 'Return only when the deploys have finished.',
         },
+        'anyway': {
+          'type': 'boolean',
+          'description':
+              'Do not hold it for other sessions. Only when the user said to '
+              'deploy without waiting for them.',
+        },
       },
       required: ['projects'],
       run: (arguments, writeLine) => _deployCommands(writeLine).deploy([
@@ -230,6 +238,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         '--${arguments['platform'] ?? 'ios'}',
         if (arguments['force'] == true) '--force',
         if (arguments['wait'] == true) '--wait',
+        if (arguments['anyway'] == true) '--anyway',
       ]),
     ),
     McpTool(

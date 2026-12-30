@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
 import '../ui/workbench_domain_appearance.dart';
-import 'deploy_checklist.dart';
 import 'deploy_job.dart';
+import 'queued_deploy_title.dart';
 
 /// A deploy waiting in the queue: place in line, app, target, a handle to drag
 /// it to another place in line, and a button to remove it.
@@ -37,7 +37,12 @@ class const WaitingDeployRow({
           ELayout.hSpace.md,
           ProjectAppIconTile(iconPngBytes: iconPngBytes, size: 40),
           ELayout.hSpace.md,
-          Expanded(child: _nameAndTarget()),
+          Expanded(
+            child: QueuedDeployTitle(
+              job: job,
+              typicalDuration: typicalDuration,
+            ),
+          ),
           _dragHandle(),
           _removeButton(),
         ],
@@ -62,36 +67,6 @@ class const WaitingDeployRow({
           fontSize: ELayout.typeSize(12),
         ),
       ),
-    );
-  }
-
-  Widget _nameAndTarget() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(job.projectName, style: EText.projectName, maxLines: 1),
-        ),
-        const SizedBox(height: 2),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(job.platform.icon, color: job.platform.accent, size: 13),
-            ELayout.hSpace.sm,
-            Text(
-              [
-                job.platform.label,
-                if (job.force) 'force',
-                if (typicalDuration != null)
-                  '~${DeployChecklist.formatElapsed(typicalDuration!)}',
-              ].join(' · '),
-              style: EText.caption,
-            ),
-          ],
-        ),
-      ],
     );
   }
 

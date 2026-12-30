@@ -12,7 +12,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _MemoryPersistence() extends DeploySessionPersistence {
   DeploySessionRecord? record;
+  List<DeployJob> waitQueue = const [];
   final deletedExitPaths = <String>[];
+
+  @override
+  Future<List<DeployJob>> readWaitQueue() async => waitQueue;
+
+  @override
+  Future<void> writeWaitQueue(List<DeployJob> waiting) async {
+    waitQueue = waiting;
+  }
 
   @override
   Future<String> exitCodePathFor(String jobId) async =>
@@ -130,7 +139,6 @@ void main() {
       projectPath: '/tmp/a',
       exitCodePath: exitFile.path,
       pid: 77,
-      waiting: const [],
     );
 
     var alive = true;
@@ -212,8 +220,8 @@ void main() {
         projectPath: '/tmp/a',
         exitCodePath: exitFile.path,
         pid: 88,
-        waiting: [waiting],
-      );
+      )
+      ..waitQueue = [waiting];
 
     final scriptRunner = _ControllableScriptRunner();
     final pipeline = DeployPipeline(

@@ -19,6 +19,8 @@ class ActiveDeployWatch({
   final void Function(DeployJob job)? onDeployFinished,
 }) {
   DeployJob? ongoing;
+
+  /// Every deploy that has not begun, held ones included, in queue order.
   List<DeployJob> waiting = const [];
   bool restartAfterQueue = false;
 
@@ -33,7 +35,13 @@ class ActiveDeployWatch({
   StreamSubscription<List<DeployJob>>? _queueSubscription;
   String? _finishedJobId;
 
-  /// The ongoing deploy plus those waiting behind it.
+  /// Those that begin once their turn comes.
+  List<DeployJob> get upNext => waiting.whereL((job) => !job.isHeld);
+
+  /// Those that wait for other sessions to finish first.
+  List<DeployJob> get held => waiting.whereL((job) => job.isHeld);
+
+  /// The ongoing deploy plus those waiting, held ones included.
   int get jobsInQueue => (ongoing == null ? 0 : 1) + waiting.length;
 
   bool get hasQueueContent =>
@@ -87,16 +95,16 @@ class ActiveDeployWatch({
     );
   }
 
-  /// Typical run time of each waiting job by job id; jobs with no baseline
+  /// Typical run time of each job up next by job id; jobs with no baseline
   /// are absent.
   Map<String, Duration> get waitingTypicalDurations => {
-    for (final job in waiting)
+    for (final job in upNext)
       if (_wholeRunSpreadOf(job) != null)
         job.jobId: _wholeRunSpreadOf(job)!.typical,
   };
 
-  /// Time left until the whole queue is done: the ongoing job's remaining
-  /// time plus each waiting job's typical time. Null when nothing queued has
+  /// Time left until all but the held deploys are done: the ongoing job's
+  /// remaining time plus the typical time of each one up next. Null when nothing queued has
   /// an estimate.
   DeployQueueEstimate? get queueEstimate {
     var total = Duration.zero;
@@ -113,7 +121,7 @@ class ActiveDeployWatch({
     if (jobsEstimated == 0) return null;
     return DeployQueueEstimate(
       remaining: total,
-      isPartial: jobsEstimated < jobsInQueue,
+      isPartial: jobsEstimated < (ongoing == null ? 0 : 1) + upNext.length,
     );
   }
 
@@ -257,16 +265,22 @@ class ActiveDeployWatch({
     await refresh();
   }
 
+  Future<void> startHeldDeploy(String jobId) async {
+    await trigger.startHeldDeploy(jobId);
+    await refresh();
+  }
+
   Future<void> cancelOngoing() async {
     await trigger.cancelOngoingDeploy();
     await refresh();
   }
 
-  Future<void> reorderWaiting({
-    required String jobId,
-    required int toIndex,
-  }) async {
-    await trigger.reorderQueuedDeploy(jobId: jobId, toIndex: toIndex);
+  /// Puts [job] where [target] is among the ones up next.
+  Future<void> moveUpNext(DeployJob job, {required DeployJob target}) async {
+    await trigger.reorderQueuedDeploy(
+      jobId: job.jobId,
+      toIndex: waiting.indexWhere((other) => other.jobId == target.jobId),
+    );
     await refresh();
   }
 
@@ -280,6 +294,7 @@ class ActiveDeployWatch({
     for (var index = 0; index < left.length; index++) {
       if (left[index].jobId != right[index].jobId) return false;
       if (left[index].status != right[index].status) return false;
+      if (left[index].hold?.caption != right[index].hold?.caption) return false;
     }
     return true;
   }

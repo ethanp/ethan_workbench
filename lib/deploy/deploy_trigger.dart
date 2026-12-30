@@ -44,6 +44,9 @@ class const DeployTrigger({
   })
   reorderQueuedDeploy,
 
+  /// Lets a held deploy begin without waiting for other sessions.
+  required final Future<void> Function(String jobId) startHeldDeploy,
+
   /// Live job updates when available (Mac in-process, phone via SSE).
   /// Otherwise the UI polls [fetchActiveJob] / [fetchJob].
   final Stream<DeployJob>? jobUpdates,

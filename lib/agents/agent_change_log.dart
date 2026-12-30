@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
+
+import '../feedback/session_progress.dart';
+import 'agent_progress.dart';
 
 /// One tool call that may have changed files: an edit of [editedFile], or a
 /// command, for which that is null.
@@ -27,6 +31,125 @@ class const AgentToolCall({
       !moment.isAfter(endedAt.add(_clockSlack));
 }
 
+/// What one tool call showed of how far its session is. Null for what it did
+/// not show.
+class const AgentEvidence({
+  required final DateTime at,
+
+  /// The session's own words for the command.
+  required final String? step,
+  required final AgentTestRun? testRun,
+  required final bool hasCommitted,
+  required final List<AgentInstall> installs,
+
+  /// The whole plan as the session wrote it then.
+  required final List<AgentPlanStep>? plan,
+}) {
+  factory fromJson(Map<String, dynamic> json) {
+    final at = DateTime.fromMillisecondsSinceEpoch(json['at'] as int);
+    final tests = json['tests'] as Map<String, dynamic>?;
+    return AgentEvidence(
+      at: at,
+      step: json['step'] as String?,
+      testRun: tests == null
+          ? null
+          : AgentTestRun(
+              passed: tests['passed'] as bool,
+              count: tests['count'] as int?,
+              beganAt: DateTime.fromMillisecondsSinceEpoch(
+                tests['beganAt'] as int,
+              ),
+            ),
+      hasCommitted: json['hasCommitted'] as bool? ?? false,
+      installs: [
+        for (final install in json['installs'] as List<dynamic>? ?? const [])
+          AgentInstall(
+            projectName: (install as Map<String, dynamic>)['apps'] as String,
+            onPhone: install['onPhone'] as bool,
+            at: at,
+          ),
+      ],
+      plan: (json['plan'] as List<dynamic>?)?.mapL(
+        (step) => AgentPlanStep(
+          title: (step as Map<String, dynamic>)['title'] as String,
+          isDone: step['isDone'] as bool,
+        ),
+      ),
+    );
+  }
+}
+
+class const AgentTestRun({
+  required final bool passed,
+  required final int? count,
+  required final DateTime beganAt,
+});
+
+class const AgentPlanStep({
+  required final String title,
+  required final bool isDone,
+});
+
+/// Everything noted of one session, oldest first.
+class const AgentNotes({
+  required final List<AgentToolCall> toolCalls,
+  required final List<AgentEvidence> evidence,
+}) {
+  /// What the session has shown so far. A test run counts for its changes until
+  /// one that began after it, at [lastChangeBeganAt].
+  AgentProgress progress({required DateTime? lastChangeBeganAt}) {
+    var plan = const <PlanStep>[];
+    DateTime? planBeganAt;
+    AgentEvidence? lastStep;
+    AgentEvidence? lastTests;
+    DateTime? committedAt;
+    final lastInstalls = <(String, bool), AgentInstall>{};
+    for (final shown in evidence) {
+      if (shown.step != null) lastStep = shown;
+      if (shown.testRun != null) lastTests = shown;
+      if (shown.hasCommitted) committedAt = shown.at;
+      for (final install in shown.installs) {
+        lastInstalls[(install.projectName, install.onPhone)] = install;
+      }
+      if (shown.plan case final steps?) {
+        final Map<String, DateTime?> doneAt = {
+          for (final step in plan) step.title: step.doneAt,
+        };
+        // One that shares no step with the plan before it is for other work.
+        if (!steps.any((step) => doneAt.containsKey(step.title))) {
+          planBeganAt = shown.at;
+        }
+        plan = [
+          for (final step in steps)
+            PlanStep(
+              title: step.title,
+              doneAt: step.isDone ? doneAt[step.title] ?? shown.at : null,
+            ),
+        ];
+      }
+    }
+    final AgentTestRun? testRun = lastTests?.testRun;
+    return AgentProgress(
+      plan: plan,
+      planBeganAt: planBeganAt,
+      lastStep: lastStep?.step,
+      lastStepAt: lastStep?.at,
+      testRun: testRun == null
+          ? null
+          : ProvenTestRun(
+              passed: testRun.passed,
+              count: testRun.count,
+              at: lastTests!.at,
+              isSinceLastChange:
+                  lastChangeBeganAt == null ||
+                  !lastChangeBeganAt.isAfter(testRun.beganAt),
+            ),
+      committedAt: committedAt,
+      installs: lastInstalls.values.toList(),
+    );
+  }
+}
+
 /// What agent_work/record_change_hook.mjs noted of each session's tool calls.
 class AgentChangeLog({
   /// `~/.claude/agent-work`.
@@ -44,19 +167,28 @@ class AgentChangeLog({
   }
 
   /// Empty for a session that began before the hook was installed.
-  Future<List<AgentToolCall>> toolCallsOf(String sessionId) async {
+  Future<AgentNotes> notesOf(String sessionId) async {
     final file = File(path.join(folder, '$sessionId.jsonl'));
-    if (!await file.exists()) return const [];
-    return [
-      for (final line in LineSplitter.split(await file.readAsString()))
-        ?_toolCallIn(line),
-    ];
+    final toolCalls = <AgentToolCall>[];
+    final evidence = <AgentEvidence>[];
+    if (await file.exists()) {
+      for (final line in LineSplitter.split(await file.readAsString())) {
+        final Map<String, dynamic>? note = _noteIn(line);
+        if (note == null) continue;
+        if (note.containsKey('startedAt')) {
+          toolCalls.add(AgentToolCall.fromJson(note));
+        } else {
+          evidence.add(AgentEvidence.fromJson(note));
+        }
+      }
+    }
+    return AgentNotes(toolCalls: toolCalls, evidence: evidence);
   }
 
   /// Null for a line the hook is still writing.
-  AgentToolCall? _toolCallIn(String line) {
+  Map<String, dynamic>? _noteIn(String line) {
     try {
-      return AgentToolCall.fromJson(jsonDecode(line) as Map<String, dynamic>);
+      return jsonDecode(line) as Map<String, dynamic>;
     } on FormatException {
       return null;
     }

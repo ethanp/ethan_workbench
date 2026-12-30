@@ -3,8 +3,9 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../agents/agent_work.dart';
 import '../agents/agents_at_work.dart';
+import '../agents/deploy_holds.dart';
 import '../agents/deploy_waits.dart';
-import '../projects/local_path_dependency_closure.dart';
+import '../deploy/deploy_job.dart';
 import '../projects/workbench_project.dart';
 import 'json_http.dart';
 import 'known_repos.dart';
@@ -15,6 +16,7 @@ import 'request_origin.dart';
 class AgentHttpRoutes({
   required final AgentsAtWork agentsAtWork,
   required final KnownRepos knownRepos,
+  required final List<DeployJob> Function() waitingDeploys,
 }) {
   final DeployWaits _deployWaits = DeployWaits();
 
@@ -26,7 +28,10 @@ class AgentHttpRoutes({
     await knownRepos.refresh();
     final OpenAgents openAgents = await agentsAtWork.read(knownRepos.gitRoots);
     return OpenAgents(
-      agents: _deployWaits.addTo(openAgents.agents),
+      agents: _deployWaits.addTo(
+        openAgents.agents,
+        waitingDeploys: waitingDeploys(),
+      ),
       recordingProblem: openAgents.recordingProblem,
     );
   }
@@ -44,23 +49,26 @@ class AgentHttpRoutes({
     if (projectId != null && project == null) {
       return jsonError('No such project in a repo: $projectId', status: 404);
     }
-    final List<String> builtFolders = [
-      if (project != null) ...[
-        project.path,
-        ...await LocalPathDependencyClosure(project.path).resolve(),
-      ],
-    ];
+    final List<String>? builtFolders = project == null
+        ? null
+        : await DeployHolds.builtFolders(project);
     final String? sessionId = RequestOrigin.sessionIdOf(request);
     if (sessionId != null &&
         request.url.queryParameters.containsKey('waiting')) {
-      _deployWaits.stillWaiting(
+      final bool begins = _deployWaits.stillWaiting(
         sessionId,
         project: project,
         builtFolders: builtFolders,
       );
+      if (begins) {
+        await agentsAtWork.deployRequests.note(
+          sessionId,
+          builtFolders: builtFolders,
+        );
+      }
     }
     final OpenAgents openAgents = await readOpenAgents();
-    if (project == null) return jsonOk(openAgents.toJson());
+    if (builtFolders == null) return jsonOk(openAgents.toJson());
     return jsonOk(
       OpenAgents(
         agents: [
