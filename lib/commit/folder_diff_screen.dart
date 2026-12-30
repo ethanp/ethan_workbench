@@ -10,7 +10,7 @@ import 'repo_working_tree.dart';
 import 'uncommitted_changes.dart';
 
 /// Uncommitted diff of one app's folder inside a shared repo, or of one
-/// session's changes. Read only: the repo group's Commit commits the whole repo.
+/// session's changes, which may have been committed since they were listed. Read only: the repo group's Commit commits the whole repo.
 class const FolderDiffScreen({
   required final UncommittedDiff folderDiff,
 
@@ -97,7 +97,14 @@ class _FolderDiffScreenState() extends State<FolderDiffScreen> {
     }
     final UncommittedChanges? changes = _changes;
     if (changes == null) {
-      return const ELoadingState(message: 'Reading uncommitted changes…');
+      return const ELoadingState(message: 'Reading changes…');
+    }
+    if (changes.files.isEmpty) {
+      return const EEmptyState(
+        icon: Icons.check_circle_outline_rounded,
+        title: 'Nothing left uncommitted',
+        message: 'Changes listed here earlier have since been committed.',
+      );
     }
     return CommitDiffPane(
       diff: widget.folderDiff,

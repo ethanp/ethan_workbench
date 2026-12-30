@@ -159,7 +159,7 @@ class const AgentBoardList({
             wait.caption,
             style: InboxText.detail.copyWith(color: EColors.accentGlow),
           ),
-        SessionDiffCaption(agent: agent),
+        SessionDiffCaption(agent: agent, ask: session.ask),
         // A step of the plan says more, and the bar names it.
         if (progress.lastStep case final lastStep?
             when agent.state == AgentState.working &&

@@ -2,14 +2,18 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 import 'package:shelf_router/shelf_router.dart';
 
 import '../agents/agent_work.dart';
+import '../code/dart_contract_types.dart';
 import '../commit/git_commit_notice.dart';
 import '../commit/git_working_tree.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../commit/repo_working_tree.dart';
+import '../commit/uncommitted_change_counts.dart';
+import '../commit/uncommitted_changes.dart';
 import '../commit/file_diff.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_analysis_cancelled.dart';
@@ -68,13 +72,9 @@ class RepoHttpRoutes({
   Future<Response> _readWholeFile(Request request) => _answering(() async {
     final Map<String, String> query = request.url.queryParameters;
     final UncommittedDiff diff = await _diffNamedIn(query);
-    final FileDiff file = await diff.readWholeFile(
-      _required(query, 'path'),
-    );
+    final FileDiff file = await diff.readWholeFile(_required(query, 'path'));
     return jsonOk(
-      file
-          .excerpt(maxLines: _maxWholeFileLines, withImage: true)
-          .toJson(),
+      file.excerpt(maxLines: _maxWholeFileLines, withImage: true).toJson(),
     );
   });
 
@@ -247,8 +247,10 @@ class RepoHttpRoutes({
           return knownRepos.sourceRepos.sessionDiffOf(agent, repoDiff);
         }
       }
+      // Committed since the phone listed it.
+      return _CommittedSessionDiff(name: path.basename(gitRoot));
     }
-    throw const _Refused('That session has no changes there now', status: 404);
+    throw const _Refused('That session has closed', status: 404);
   }
 
   Future<String> _repoNamedIn(Map<String, dynamic> fields) async {
@@ -288,3 +290,21 @@ class RepoHttpRoutes({
 
 class const _Refused(final String message, {required final int status})
     implements Exception;
+
+/// What an open session has left to read in a repo once it has all been
+/// committed.
+class const _CommittedSessionDiff({@override required final String name})
+    implements UncommittedDiff {
+  @override
+  Future<UncommittedChanges> readChanges() async => const UncommittedChanges(
+    files: [],
+    counts: UncommittedChangeCounts(added: 0, removed: 0, isClean: true),
+    hasPushRemote: false,
+    fingerprint: null,
+    contractTypes: DartContractTypes(),
+  );
+
+  @override
+  Future<FileDiff> readWholeFile(String filePath) async =>
+      throw const _Refused('That file has been committed', status: 404);
+}

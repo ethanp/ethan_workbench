@@ -46,7 +46,7 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 
 An agent is halfway through something and you want to know whether it is building it the way you mean: which files, which folders, under which names.
 
-- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. [What Agents shows](SCREENS.md#agents)
+- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. Once its feedback is resolved, the session shows the **Result** and the **Changes** that were committed instead. A diff opened after its changes were committed says nothing is left uncommitted. [What Agents shows](SCREENS.md#agents)
 - You steer from the same place, with a follow-up.
 - Missing: a file a command deleted in a session without a copy of its own.
 

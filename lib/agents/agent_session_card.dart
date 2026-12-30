@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../feedback/feedback_conversation_panel.dart';
 import '../feedback/feedback_progress_panel.dart';
+import '../feedback/feedback_result_panel.dart';
 import '../feedback/feedback_status_appearance.dart';
 import '../feedback/inbox_style.dart';
 import '../feedback/question_picture.dart';
@@ -156,6 +157,20 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       if (ask == null) {
         return _stacked([?_plan(session), changes]);
       }
+      // Once resolved, its work is on main: show that, and what the session
+      // has changed only while some of it is still uncommitted.
+      final bool isResolved = ask.status == FeedbackStatus.resolved;
+      final bool hasProgress =
+          !isResolved || ask.progress != null || ask.designFirstStep != null;
+      final List<Widget> work = [
+        if (isResolved)
+          FeedbackResultPanel(
+            key: ValueKey((ask.id, ask.resolvedAt)),
+            feedback: ask,
+            service: widget.feedbackService,
+          ),
+        if (!isResolved || session.agent.repoDiffs.isNotEmpty) changes,
+      ];
       final Widget progress = FeedbackProgressPanel(
         key: ValueKey(('progress', ask.id)),
         feedback: ask,
@@ -174,14 +189,26 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       // Design reviews lay their pictures out across the whole width.
       if (constraints.maxWidth < _sideBySideWidth ||
           ask.designFirstStep != null) {
-        return _stacked([progress, changes, _asked(ask), conversation]);
+        return _stacked([
+          if (!isResolved) progress,
+          ...work,
+          if (isResolved && hasProgress) progress,
+          _asked(ask),
+          conversation,
+        ]);
       }
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: _stacked([_asked(ask), conversation])),
           ELayout.hSpace.md,
-          Expanded(child: _stacked([progress, changes])),
+          Expanded(
+            child: _stacked([
+              if (!isResolved) progress,
+              ...work,
+              if (isResolved && hasProgress) progress,
+            ]),
+          ),
         ],
       );
     },

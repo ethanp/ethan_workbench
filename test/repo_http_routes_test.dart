@@ -7,6 +7,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart' as shelf;
+import 'package:workbench/agents/agent_change_log.dart';
+import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/change_hook_check.dart';
+import 'package:workbench/agents/deploy_requests.dart';
+import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/commit/repo_working_tree.dart';
 import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
@@ -85,6 +90,52 @@ void main() {
     askAgainAfter: const Duration(milliseconds: 20),
     retryAfter: const Duration(milliseconds: 20),
   );
+
+  test('a session whose changes were committed since they were listed has '
+      'nothing left to read', () async {
+    final String claudeFolder = path.join(workspace.path, 'claude');
+    File(path.join(claudeFolder, 'sessions', '1.json'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        jsonEncode({
+          'pid': 1,
+          'sessionId': 'resolved',
+          'name': 'Feedback',
+          'status': 'idle',
+        }),
+      );
+    await server.dispose();
+    server = DeployServer(
+      config: ServerConfig(
+        port: 18793,
+        flutterRoots: [path.join(workspace.path, 'Flutter')],
+        deployRbPath: '',
+      ),
+      agentsAtWork: AgentsAtWork(
+        openSessions: OpenAgentSessions(
+          claudeFolder: claudeFolder,
+          whichAreRunning: (processIds) async => processIds.toSet(),
+        ),
+        changeLog: AgentChangeLog(
+          folder: path.join(claudeFolder, 'agent-work'),
+        ),
+        changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
+        deployRequests: DeployRequests(),
+      ),
+    );
+    service = server.buildHandler();
+    RemoteDiff sessionDiff(String sessionId) => RemoteDiff(
+      server: clientOver(reachService),
+      query: {'sessionId': sessionId, 'gitRoot': books.path},
+      name: 'books',
+    );
+
+    final UncommittedChanges changes = await sessionDiff('resolved')
+        .readChanges();
+
+    expect(changes.files, isEmpty);
+    await expectLater(sessionDiff('closed').readChanges(), throwsA(anything));
+  });
 
   group('refuses', () {
     for (final (String method, String target) in [

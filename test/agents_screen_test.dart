@@ -13,6 +13,7 @@ import 'package:workbench/agents/agents_screen.dart';
 import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/folder_diff_screen.dart';
 import 'package:workbench/commit/git_working_tree.dart';
+import 'package:workbench/feedback/feedback_changes.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 
@@ -496,6 +497,70 @@ void main() {
       expect(find.textContaining('I lose the timer up here.'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _savePicture(tester, 'card_$window');
+    });
+  }
+
+  for (final double? windowWidth in [null, 1100]) {
+    final String window = windowWidth == null
+        ? 'iPhone'
+        : '${windowWidth.round()} wide window';
+    testWidgets('a resolved session shows what was committed · $window', (
+      tester,
+    ) async {
+      DateTime ago(int minutes) =>
+          DateTime.now().subtract(Duration(minutes: minutes));
+      const asked = 'Finished books should show the date';
+      await openAgentsScreen(
+        tester,
+        windowWidth: windowWidth,
+        feedback: [
+          ReceivedFeedback(
+            id: '5a0f11c2-1',
+            app: 'books',
+            message: 'When did I finish it?',
+            changeSummary: asked,
+            sentAt: ago(90),
+            startedAt: ago(80),
+            resolvedAt: ago(12),
+            platform: 'iOS 430x932',
+            status: FeedbackStatus.resolved,
+            hasScreenshot: false,
+            resolution: 'Finished books now show the date they were finished.',
+            changeCounts: const FeedbackChangeCounts(
+              commitCount: 1,
+              repoCount: 1,
+              added: 41,
+              removed: 3,
+            ),
+          ),
+        ],
+        read: () => OpenAgents(
+          agents: [
+            agent(
+              'Feedback 5a0f11c2',
+              AgentState.finished,
+              const Duration(minutes: 12),
+              progress: AgentProgress(
+                planBeganAt: ago(70),
+                plan: [PlanStep(title: 'Add the date', doneAt: ago(30))],
+              ),
+            ),
+          ],
+        ),
+      );
+      expect(find.textContaining('+41 −3 committed'), findsOneWidget);
+      expect(find.text('No uncommitted changes'), findsNothing);
+
+      await tester.tap(find.text(asked));
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('RESULT'), findsOneWidget);
+      expect(find.text('Changes'), findsOneWidget);
+      expect(find.text('CHANGES SO FAR'), findsNothing);
+      expect(find.textContaining('Waiting for your Mac'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _savePicture(tester, 'card_resolved_$window');
     });
   }
 
