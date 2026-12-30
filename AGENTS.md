@@ -5,31 +5,17 @@ These notes cover only what is specific to Workbench.
 
 The product's words are in the README (Ubiquitous language).
 
-## Product guide
-
-Use the [product-spec skill](../../agent-rules/skills/product-spec/SKILL.md)
-for every behavioral change and product-doc revision. Start at the
-[Workbench guide](docs/product/PRODUCT.md). Keep examples and captures fictional.
-
 ## Agent work is observable
 
-Seeing what agents do is a core requirement
-([See your agents work](docs/product/PRODUCT.md#see-your-agents-work)). For every
-change that agents take part in, or that adds something they can do:
-
-- Name the situation in that section it helps with. If the owner has run into a
-  new one, add it there first.
-- Say in the functional diff what the owner will see of it, on the Mac and the
-  phone, and what other sessions can ask about it.
-- Take a session's state from evidence. Show unknown as unknown.
-- When it closes or opens a gap, update its situation there and
-  [Backlog](docs/product/BACKLOG.md#seeing-agent-work).
+See [See your agents work](docs/product/PRODUCT.md#see-your-agents-work) and
+[Seeing agent work in the backlog](docs/product/BACKLOG.md#seeing-agent-work).
+Cover what the owner sees on the Mac and phone and what other sessions can
+ask about the work.
 
 ## Project List Layout
 
 Group actions by verb. A compact screen (the phone, or a window that narrow)
-lists one verb at a time; a wider one shows all three as a table. Text is the
-app's standard size on both, and controls are dense: no 48pt minimum.
+lists one verb at a time; a wider one shows all three as a table.
 
 ### Compact: one verb at a time
 
@@ -99,9 +85,6 @@ DEPLOY, RUN or SOURCE column.
 repo's `line_age.yaml` (format in the README). The blame, the month-end sizes
 and the chart's colors all ask it, by path, so it must also answer for paths
 from old commits: do not decide from file contents.
-
-When you add a feature folder to a repo, add it to the domain it belongs to in
-that repo's `line_age.yaml`, or give it a new one.
 
 ## Unfinished sessions
 
