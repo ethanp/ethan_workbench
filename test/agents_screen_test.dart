@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
@@ -98,11 +97,6 @@ void main() {
             trigger: sampleDeployTrigger(
               checkouts.projects,
               openAgents: read(),
-            ),
-            feedbackService: FeedbackService(
-              app: 'workbench',
-              password: '',
-              resolveBaseUrl: () async => null,
             ),
             onTabBadgeChanged: badges.add,
             onAnswerSelected: () => answersOpened++,
