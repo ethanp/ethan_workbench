@@ -19,6 +19,8 @@ user_code:
     - lib/power
   Build locks:
     - lib/build
+  Slow checks:
+    - lib/checks
   Unfinished sessions:
     - lib/agents
     - agent_work

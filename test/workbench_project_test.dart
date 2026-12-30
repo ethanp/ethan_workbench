@@ -31,6 +31,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
       fetchOpenAgents: () async => const OpenAgents(agents: []),
+      fetchSlowChecks: () => throw UnimplementedError(),
       fetchDeployQueue: () async => const DeployQueue(),
       cancelQueuedDeploy: (jobId) async {},
       cancelOngoingDeploy: () async {},

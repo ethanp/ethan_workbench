@@ -466,6 +466,7 @@ DeployTrigger sampleDeployTrigger(
     },
     fetchBackupReport: () async => backupReport,
     fetchOpenAgents: () async => openAgents,
+    fetchSlowChecks: () => throw UnimplementedError(),
     fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

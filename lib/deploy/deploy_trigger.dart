@@ -1,5 +1,6 @@
 import '../agents/agent_work.dart';
 import '../backups/backup_report.dart';
+import '../checks/slow_checks.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
@@ -35,6 +36,7 @@ class const DeployTrigger({
   required final SourceRepos sourceRepos,
   required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<OpenAgents> Function() fetchOpenAgents,
+  required final Future<SlowChecks> Function() fetchSlowChecks,
   required final Future<DeployQueue> Function() fetchDeployQueue,
   required final Future<void> Function(String jobId) cancelQueuedDeploy,
   required final Future<void> Function() cancelOngoingDeploy,

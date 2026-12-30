@@ -69,6 +69,8 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 - Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the diary with time spent reading, changing, running and shipping.
 - Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
 - Missing: no price in money, and nothing says which plan step used the tokens.
+- **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
+- Missing: tests run without the timing script are not counted, nor are Node tests.
 
 ### What holds in all of them
 

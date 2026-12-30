@@ -1,3 +1,4 @@
+import '../checks/test_run_log.dart';
 import 'dart:async';
 
 import 'package:path/path.dart' as path;
@@ -129,6 +130,7 @@ class DeployServer({
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
     fetchOpenAgents: _agentRoutes.readOpenAgents,
+    fetchSlowChecks: TestRunLog.onThisMac().readSlowChecks,
     fetchDeployQueue: fetchDeployQueue,
     cancelQueuedDeploy: cancelQueuedDeploy,
     cancelOngoingDeploy: cancelOngoingDeploy,

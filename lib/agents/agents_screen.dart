@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../checks/slow_checks_view.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
@@ -18,6 +20,9 @@ import 'agent_work_list.dart';
 class const AgentsScreen({
   super.key,
   required final DeployTrigger trigger,
+
+  /// Where Fix this on a slow check sends its request.
+  required final FeedbackService feedbackService,
 
   /// Called when the count on the Agents tab changes.
   final ValueChanged<ETabBadge?>? onTabBadgeChanged,
@@ -38,6 +43,7 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   Timer? _poll;
   ETabBadge? _badge;
   final Set<String> _expandedSessionIds = {};
+  bool _showsSlowChecks = false;
 
   @override
   void initState() {
@@ -104,12 +110,29 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   @override
   Widget build(BuildContext context) {
     return EScaffoldShell(
-      contentMaxWidth: ELayout.feedContentMaxWidth,
-      appBar: const EAppHeader(
+      contentMaxWidth: _showsSlowChecks
+          ? ELayout.sheetMaxWidth
+          : ELayout.feedContentMaxWidth,
+      appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
-        title: 'Agents',
+        title: _showsSlowChecks ? 'Slow checks' : 'Agents',
+        actions: [
+          EIconLabelButton(
+            icon: _showsSlowChecks
+                ? Icons.smart_toy_rounded
+                : Icons.timer_outlined,
+            label: _showsSlowChecks ? 'Agents' : 'Slow checks',
+            onPressed: () =>
+                setState(() => _showsSlowChecks = !_showsSlowChecks),
+          ),
+        ],
       ),
-      body: _body(),
+      body: _showsSlowChecks
+          ? SlowChecksView(
+              fetchSlowChecks: widget.trigger.fetchSlowChecks,
+              feedbackService: widget.feedbackService,
+            )
+          : _body(),
     );
   }
 

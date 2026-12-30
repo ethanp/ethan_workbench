@@ -27,6 +27,8 @@ In the second picture the Mac did not answer: the rows are the last ones known a
 
 ## Agents
 
+**Slow checks**, at the top, swaps the list for what makes agents' checks slow. It leads with how long the costliest whole test suite takes and how loaded the Mac is, then one row each, costliest first, with **Fix this**. A row already sent says **Claude is on it** until that feedback is resolved. [What it lists](RULES.md#what-slow-checks-lists)
+
 What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac:
 
 | Section | Who is in it | Its time |

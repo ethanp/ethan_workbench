@@ -244,6 +244,14 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 - A session on several items counts its tokens on each: all of them on the one it was started for, and on one given to it later, those used from then on. Adding items together counts some twice.
 - A session with no count says **Tokens not counted**, as all from before they were counted do. The heading then says how many sessions its total is from.
 
+## What slow checks lists
+
+Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 days.
+
+- A test file is listed when its latest run took over 15 s. Its week figure adds up all its runs, so a fixed file leaves the list at its next run.
+- **Whole suites run side by side** is listed once whole-suite runs spent a minute or more in all beside another one.
+- Rows go by week figure. The line on top is the latest whole run of the project whose whole runs took the most time.
+
 ## How code is colored
 
 Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.

@@ -838,6 +838,7 @@ void main() {
             listDeployHistory: queued.listDeployHistory,
             fetchBackupReport: queued.fetchBackupReport,
             fetchOpenAgents: queued.fetchOpenAgents,
+            fetchSlowChecks: queued.fetchSlowChecks,
             fetchDeployQueue: queued.fetchDeployQueue,
             cancelQueuedDeploy: (jobId) async => calls.add('remove $jobId'),
             cancelOngoingDeploy: queued.cancelOngoingDeploy,

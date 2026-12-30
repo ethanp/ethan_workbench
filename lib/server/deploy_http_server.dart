@@ -1,3 +1,5 @@
+import '../checks/test_run_log.dart';
+import 'checks_http_routes.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -55,6 +57,7 @@ class DeployHttpServer({
     ).mount(router);
     BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
     BackupsHttpRoutes(backupReportReader: backupReportReader).mount(router);
+    ChecksHttpRoutes(testRunLog: TestRunLog.onThisMac()).mount(router);
     repoRoutes.mount(router);
     agentRoutes.mount(router);
 

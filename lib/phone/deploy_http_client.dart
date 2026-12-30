@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import '../agents/agent_work.dart';
+import '../checks/slow_checks.dart';
 import '../backups/backup_report.dart';
 import '../build/build_requester.dart';
 import '../server/server_endpoint.dart';
@@ -488,6 +489,9 @@ class DeployServerClient({
 
   Future<OpenAgents> fetchOpenAgents() async =>
       OpenAgents.fromJson(await getJson('/agents'));
+
+  Future<SlowChecks> fetchSlowChecks() async =>
+      SlowChecks.fromJson(await getJson('/checks'));
 
   /// Live job snapshots from `GET /jobs/events` (SSE). Completes when the
   /// connection drops; callers should reconnect while still signed in.
