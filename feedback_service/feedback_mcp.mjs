@@ -4,7 +4,9 @@
 // Takes the settings listed in feedback_client.mjs.
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { unreadFollowUps } from './conversation.mjs';
 import { designCount } from './design_first.mjs';
@@ -78,6 +80,38 @@ async function landedChanges(id) {
 }
 
 const base64Of = async (file) => file && (await readFile(file)).toString('base64');
+
+/**
+ * Claude Code drops the server's connection, and with it every tool, when one
+ * reply passes 16 MB. This is how much of a reply may be pictures, in base64.
+ */
+const inlinePictureLimit = 12 * 1024 * 1024;
+
+/**
+ * Keeps the screenshot and then the newest pictures in the reply, as many as fit,
+ * and saves each of the others to a file the reply names in its place.
+ */
+async function savePicturesOverTheLimit(content, feedbackId) {
+  const pictures = content.filter(({ type }) => type === 'image');
+  const isScreenshot = ({ route }) => route.endsWith('screenshot');
+  let room = inlinePictureLimit;
+  const kept = new Set();
+  for (const picture of [...pictures.filter(isScreenshot), ...pictures.filter((each) => !isScreenshot(each)).reverse()]) {
+    if (picture.data.length > room) continue;
+    room -= picture.data.length;
+    kept.add(picture);
+  }
+  return Promise.all(content.map(async (block) => {
+    if (block.type !== 'image') return block;
+    const { route, ...picture } = block;
+    if (kept.has(block)) return picture;
+    const folder = join(tmpdir(), 'feedback_pictures', basename(feedbackId));
+    const file = join(folder, `${basename(route)}.${picture.mimeType.split('/')[1]}`);
+    await mkdir(folder, { recursive: true });
+    await writeFile(file, Buffer.from(picture.data, 'base64'));
+    return textBlock(`(Picture too large to send with the rest. Read it: ${file})`);
+  }));
+}
 
 /** What the user asked to see first, what they answered, and what to do now. */
 async function designFirstBlocks(feedback, imageBlock) {
@@ -226,6 +260,7 @@ runStdioMcpServer({
             type: 'image',
             data: Buffer.from(await picture.arrayBuffer()).toString('base64'),
             mimeType: picture.headers.get('content-type'),
+            route,
           };
         };
         if (feedback.screenshotMarkup) {
@@ -246,7 +281,7 @@ runStdioMcpServer({
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);
         const hasUnheardMessage = feedback.conversation?.some(({ isAwaitingPickUp }) => isAwaitingPickUp);
         if (messageIds.length > 0 || hasUnheardMessage || feedback.isNewToSession) await request('POST', `${path}/read`, { messageIds });
-        return { content };
+        return { content: await savePicturesOverTheLimit(content, id) };
       },
     },
     {

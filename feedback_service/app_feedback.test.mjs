@@ -452,6 +452,28 @@ test('feedback filed over MCP arrives as an app sends it, and asks for its own s
   assert.equal((await tool('send_feedback', { app: 'books', message: ' ' })).isError, true);
 });
 
+test('pictures too large to send in one reply are saved to files it names', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'large_'));
+  const names = ['One', 'Two', 'Three', 'Four'];
+  const picturePaths = await Promise.all(names.map(async (name) => {
+    const picturePath = join(folder, `${name}.png`);
+    await writeFile(picturePath, Buffer.concat([png, Buffer.alloc(4 * 1024 * 1024), Buffer.from(name)]));
+    return picturePath;
+  }));
+  await tool('send_feedback', { app: 'books', message: 'Too cramped', picturePaths });
+  const [{ id }] = await listed();
+
+  const reply = await tool('get_feedback', { id });
+
+  // The newest two fit under Claude Code's 16 MB limit for one message.
+  assert.deepEqual(reply.images.map((image) => names.find((name) => image.endsWith(name))), ['Three', 'Four']);
+  const saved = [...reply.text.matchAll(/Read it: (.*)\)/g)].map(([, file]) => file);
+  assert.equal(saved.length, 2);
+  for (const [index, file] of saved.entries()) {
+    assert.deepEqual(await readFile(file), await readFile(picturePaths[index]));
+  }
+});
+
 test('design-first feedback is picked, built, reviewed, changed, approved and only then resolved', async () => {
   const [id, other] = [randomUUID(), randomUUID()];
   await send(id, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
