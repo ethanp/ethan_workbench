@@ -51,7 +51,8 @@ When this iPhone gets no answer from the MacBook, an amber strip appears under t
 | Strip | Means |
 | --- | --- |
 | Can't reach the MacBook · retrying | Nothing answered. The MacBook is asleep or off, or the iPhone is away from the home network |
-| Workbench isn't running · retrying | The MacBook answered, but Workbench did not, as while it restarts |
+| Workbench isn't running · retrying | The MacBook answered, but Workbench did not |
+| Workbench installed · restarting | Workbench did not answer within 5 minutes of the iPhone seeing it being installed on the MacBook |
 
 Deploy, Run and Source reach the MacBook directly, which works only on the home network. Feedback comes through the home server, so Claude's progress there can keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
 

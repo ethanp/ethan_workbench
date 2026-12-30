@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -28,6 +29,11 @@ const _statusPollTimeout = Duration(seconds: 8);
 /// A Mac that is off or off-network never answers the TCP handshake; without
 /// a bound the OS waits over a minute before failing.
 const _connectTimeout = Duration(seconds: 6);
+
+/// How long after a Workbench Mac install was last seen under way or finished
+/// that a silent server still counts as restarting for it. A build and a
+/// restart fit well inside it; past it, Workbench did not come back.
+const _restartAfterMacInstallWindow = Duration(minutes: 5);
 
 class const ServerRequestException(
   final String message, {
@@ -91,6 +97,15 @@ enum ServerUnreachableCause({
       'Software caused connection abort',
     ],
     stripMessage: null,
+  ),
+
+  /// Either of [workbenchNotRunning] or [connectionDropped] soon after this
+  /// device saw Workbench being installed on the Mac, which restarts it. No
+  /// OS error says so; the client does.
+  workbenchRestarting(
+    message: 'Workbench is restarting on the Mac.',
+    osErrorSigns: [],
+    stripMessage: 'Workbench installed · restarting',
   );
 
   /// `package:http` flattens the underlying `SocketException` into the
@@ -121,9 +136,11 @@ class ServerUnreachableException({
 /// [ServerUnreachableException] instead of the raw
 /// `ClientException with SocketException: Failed host lookup …`, both before
 /// the answer starts and while its body arrives. [whyMacIsUnreachable] follows
-/// what each request finds.
+/// what each request finds. While [isRestartExpected], a server that is not
+/// there is reported as restarting.
 class _ServerUnreachableAwareClient({
   required final Uri address,
+  required final bool Function() isRestartExpected,
   required final ValueNotifier<ServerUnreachableCause?> whyMacIsUnreachable,
   http.Client? inner,
 }) extends http.BaseClient {
@@ -155,9 +172,14 @@ class _ServerUnreachableAwareClient({
   /// [error] itself when it is not the Mac failing to answer.
   Object _unreachableOr(Object error) {
     if (error is! http.ClientException) return error;
-    final ServerUnreachableCause? cause =
+    final ServerUnreachableCause? found =
         ServerUnreachableCause.fromClientErrorMessage(error.message);
-    if (cause == null) return error;
+    if (found == null) return error;
+    // A Mac that is not found at all says nothing about Workbench.
+    final ServerUnreachableCause cause =
+        found != ServerUnreachableCause.macNotFound && isRestartExpected()
+        ? ServerUnreachableCause.workbenchRestarting
+        : found;
     if (cause.stripMessage != null) whyMacIsUnreachable.value = cause;
     return ServerUnreachableException(cause: cause, address: address);
   }
@@ -186,8 +208,11 @@ class DeployServerClient({
       inner: httpClient,
       address: Uri.parse(_baseUrl),
       whyMacIsUnreachable: _whyMacIsUnreachable,
+      isRestartExpected: _isRestartExpected,
     );
   }
+
+  DateTime? _restartExpectedUntil;
   http.Client? _jobEventsClient;
   http.Client? _runEventsClient;
 
@@ -219,7 +244,22 @@ class DeployServerClient({
   http.Client _newStreamClient() => _ServerUnreachableAwareClient(
     address: Uri.parse(_baseUrl),
     whyMacIsUnreachable: _whyMacIsUnreachable,
+    isRestartExpected: _isRestartExpected,
   );
+
+  bool _isRestartExpected() =>
+      _restartExpectedUntil?.isAfter(clock.now()) ?? false;
+
+  /// Every job the Mac reports passes through here: once Workbench stops
+  /// answering it is too late to ask why.
+  DeployJob _jobFromAnswer(Map<String, dynamic> jobJson) {
+    final job = DeployJob.fromJson(jobJson);
+    if (!job.isWorkbenchMacInstall || job.status.isWaiting) return job;
+    _restartExpectedUntil = job.status.endedWithoutDeploying
+        ? null
+        : (job.finishedAt ?? clock.now()).add(_restartAfterMacInstallWindow);
+    return job;
+  }
 
   Map<String, String> get _headers {
     final headers = <String, String>{
@@ -307,9 +347,7 @@ class DeployServerClient({
       if (conflict != null) throw conflict;
     }
     _throwIfFailed(response, 'Failed to start deploy');
-    return DeployJob.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   DeployAlreadyQueued? _deployAlreadyQueuedFromConflict(
@@ -348,18 +386,14 @@ class DeployServerClient({
   Future<DeployJob> fetchJob(String jobId) async {
     final response = await _pollStatus('$_baseUrl/jobs/$jobId');
     _throwIfFailed(response, 'Failed to load job');
-    return DeployJob.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<DeployJob?> fetchActiveJob() async {
     final response = await _pollStatus('$_baseUrl/jobs/active');
     if (response.statusCode == 404) return null;
     _throwIfFailed(response, 'Failed to load active job');
-    return DeployJob.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<DeployQueue> fetchDeployQueue() async {
@@ -463,7 +497,7 @@ class DeployServerClient({
         parse: (payload) {
           final map = payload as Map<String, dynamic>;
           if (map['type'] == 'queue') return null;
-          return DeployJob.fromJson(map);
+          return _jobFromAnswer(map);
         },
         failureMessage: 'Failed to open job events stream',
         onOpened: (statusCode) {

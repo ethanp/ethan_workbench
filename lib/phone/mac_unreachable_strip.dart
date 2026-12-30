@@ -18,7 +18,12 @@ class const MacUnreachableStrip({
       notice: ValueListenableBuilder<ServerUnreachableCause?>(
         valueListenable: whyMacIsUnreachable,
         builder: (context, cause, _) => switch (cause?.stripMessage) {
-          final String message => _strip(message),
+          final String message => _strip(
+            message,
+            cause == ServerUnreachableCause.workbenchRestarting
+                ? Icons.restart_alt_rounded
+                : Icons.wifi_off_rounded,
+          ),
           null => const SizedBox.shrink(),
         },
       ),
@@ -26,7 +31,7 @@ class const MacUnreachableStrip({
     );
   }
 
-  Widget _strip(String message) {
+  Widget _strip(String message, IconData icon) {
     return ColoredBox(
       color: EColors.warning,
       child: Padding(
@@ -39,13 +44,9 @@ class const MacUnreachableStrip({
         child: Text.rich(
           TextSpan(
             children: [
-              const WidgetSpan(
+              WidgetSpan(
                 alignment: PlaceholderAlignment.middle,
-                child: Icon(
-                  Icons.wifi_off_rounded,
-                  size: 16,
-                  color: Colors.black,
-                ),
+                child: Icon(icon, size: 16, color: Colors.black),
               ),
               WidgetSpan(child: ELayout.hSpace.sm),
               TextSpan(text: message),

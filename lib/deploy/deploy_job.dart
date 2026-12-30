@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../app_identity.dart';
 import '../build/build_requester.dart';
 import 'deploy.dart';
 import 'deploy_checklist.dart';
@@ -127,6 +128,10 @@ class const DeployJob({
           : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
     );
   }
+
+  /// The deploy that replaces Workbench on the Mac, so its server restarts.
+  bool get isWorkbenchMacInstall =>
+      projectId == AppIdentity.syncAppName && platform == DeployPlatform.macos;
 
   Map<String, dynamic> toJson() => {
     'jobId': jobId,

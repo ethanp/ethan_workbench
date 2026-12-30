@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/job_screen.dart';
 import 'package:workbench/line_age/line_age_analysis.dart';
@@ -46,6 +47,33 @@ DeployServerClient _clientFailingWith(String clientErrorMessage) {
     httpClient: MockClient(
       (request) async => throw http.ClientException(clientErrorMessage),
     ),
+  );
+}
+
+DeployJob _deployJob({
+  String projectId = 'workbench',
+  DeployPlatform platform = DeployPlatform.macos,
+  DeployJobStatus status = DeployJobStatus.running,
+  int? finishedMinutesAgo,
+}) {
+  final DateTime startedAt = DateTime.now().subtract(
+    const Duration(seconds: 95),
+  );
+  return DeployJob(
+    jobId: 'install',
+    projectId: projectId,
+    projectName: projectId,
+    platform: platform,
+    force: false,
+    status: finishedMinutesAgo != null && status == DeployJobStatus.running
+        ? DeployJobStatus.succeeded
+        : status,
+    log: '',
+    createdAt: startedAt,
+    startedAt: startedAt,
+    finishedAt: finishedMinutesAgo == null
+        ? null
+        : DateTime.now().subtract(Duration(minutes: finishedMinutesAgo)),
   );
 }
 
@@ -257,6 +285,93 @@ void main() {
       expect(client.whyMacIsUnreachable.value, isNull);
     });
 
+    for (final (situation, job, cause) in [
+      (
+        'Workbench being installed on the Mac',
+        _deployJob(),
+        ServerUnreachableCause.workbenchRestarting,
+      ),
+      (
+        'Workbench installed on the Mac a minute ago',
+        _deployJob(finishedMinutesAgo: 1),
+        ServerUnreachableCause.workbenchRestarting,
+      ),
+      (
+        'Workbench installed on the Mac an hour ago',
+        _deployJob(finishedMinutesAgo: 60),
+        ServerUnreachableCause.workbenchNotRunning,
+      ),
+      (
+        'a Workbench install still waiting its turn',
+        _deployJob(status: DeployJobStatus.waiting),
+        ServerUnreachableCause.workbenchNotRunning,
+      ),
+      (
+        'a Workbench install that failed',
+        _deployJob(status: DeployJobStatus.failed, finishedMinutesAgo: 1),
+        ServerUnreachableCause.workbenchNotRunning,
+      ),
+      (
+        'Workbench being installed on the iPhone',
+        _deployJob(platform: DeployPlatform.ios),
+        ServerUnreachableCause.workbenchNotRunning,
+      ),
+      (
+        'another app being installed on the Mac',
+        _deployJob(projectId: 'books'),
+        ServerUnreachableCause.workbenchNotRunning,
+      ),
+    ]) {
+      test('a refused connection after $situation is ${cause.name}', () async {
+        var macAnswers = true;
+        final client = DeployServerClient(
+          requestedBy: BuildRequester.iphoneApp,
+          baseUrl: 'http://macbook-air-2.local:8787',
+          httpClient: MockClient((request) async {
+            if (!macAnswers) throw http.ClientException(_connectionRefused);
+            return http.Response(jsonEncode(job.toJson()), 200);
+          }),
+        );
+        await client.fetchJob(job.jobId);
+        macAnswers = false;
+
+        await expectLater(
+          client.checkHealth(),
+          throwsA(
+            isA<ServerUnreachableException>().having(
+              (error) => error.cause,
+              'cause',
+              cause,
+            ),
+          ),
+        );
+        expect(client.whyMacIsUnreachable.value, cause);
+      });
+    }
+
+    test('a Mac that is not found is not called restarting', () async {
+      var macAnswers = true;
+      final client = DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        baseUrl: 'http://macbook-air-2.local:8787',
+        httpClient: MockClient((request) async {
+          if (!macAnswers) throw http.ClientException(_hostLookupFailure);
+          return http.Response(jsonEncode(_deployJob().toJson()), 200);
+        }),
+      );
+      await client.fetchJob('install');
+      macAnswers = false;
+
+      await expectLater(
+        client.checkHealth(),
+        throwsA(isA<ServerUnreachableException>()),
+      );
+      expect(
+        client.whyMacIsUnreachable.value,
+        ServerUnreachableCause.macNotFound,
+      );
+    });
+
     testWidgets('a Mac that stops answering at all is not found', (
       tester,
     ) async {
@@ -278,9 +393,34 @@ void main() {
     });
   });
 
-  for (final (size, width) in [('iphone', null), ('narrow', 320.0)]) {
-    testWidgets('a job being watched says Workbench is not running '
-        'while it restarts ($size)', (tester) async {
+  for (final (picture, width, job, cause) in [
+    (
+      'unreachable-iphone',
+      null,
+      SampleFleetActivity.ongoingDeploy(),
+      ServerUnreachableCause.workbenchNotRunning,
+    ),
+    (
+      'unreachable-narrow',
+      320.0,
+      SampleFleetActivity.ongoingDeploy(),
+      ServerUnreachableCause.workbenchNotRunning,
+    ),
+    (
+      'restarting-iphone',
+      null,
+      _deployJob(),
+      ServerUnreachableCause.workbenchRestarting,
+    ),
+    (
+      'restarting-narrow',
+      320.0,
+      _deployJob(),
+      ServerUnreachableCause.workbenchRestarting,
+    ),
+  ]) {
+    testWidgets('a job being watched says why Workbench stopped answering '
+        '($picture)', (tester) async {
       EScreenFixture.ethansIphone.apply(tester);
       tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
       if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
@@ -290,7 +430,6 @@ void main() {
       final HttpOverrides? testSockets = HttpOverrides.current;
       HttpOverrides.global = _UnansweredStreams();
       addTearDown(() => HttpOverrides.global = testSockets);
-      final DeployJob job = SampleFleetActivity.ongoingDeploy();
       var macAnswers = true;
       final session = PhoneSession(
         serverClient: DeployServerClient(
@@ -349,23 +488,13 @@ void main() {
       await tester.tap(find.text(job.projectName).first);
       await settleFrames();
       expect(find.byType(JobScreen), findsOneWidget);
-      expect(
-        find.textContaining(
-          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
-        ),
-        findsNothing,
-      );
+      expect(find.textContaining(cause.stripMessage!), findsNothing);
 
       macAnswers = false;
       await tester.pump(const Duration(seconds: 2));
       await settleFrames();
 
-      expect(
-        find.textContaining(
-          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining(cause.stripMessage!), findsOneWidget);
       expect(find.textContaining("Can't reach"), findsNothing);
       expect(find.textContaining('Exception'), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
@@ -375,26 +504,21 @@ void main() {
       if (autoUpdateGoldenFiles) {
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/job-mac-unreachable-$size.png'),
+          matchesGoldenFile('../screenshots/job-mac-$picture.png'),
         );
         await tester.pageBack();
         await settleFrames();
         await settleFrames();
         await expectLater(
           find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/deploys-mac-unreachable-$size.png'),
+          matchesGoldenFile('../screenshots/deploys-mac-$picture.png'),
         );
       }
 
       macAnswers = true;
       await tester.pump(const Duration(seconds: 2));
       await settleFrames();
-      expect(
-        find.textContaining(
-          ServerUnreachableCause.workbenchNotRunning.stripMessage!,
-        ),
-        findsNothing,
-      );
+      expect(find.textContaining(cause.stripMessage!), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 10));

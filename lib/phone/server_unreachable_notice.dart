@@ -52,6 +52,7 @@ class const ServerUnreachableNotice({
     ServerUnreachableCause.workbenchNotRunning => Icons.power_off_rounded,
     ServerUnreachableCause.macNotFound ||
     ServerUnreachableCause.connectionDropped => Icons.laptop_mac_rounded,
+    ServerUnreachableCause.workbenchRestarting => Icons.restart_alt_rounded,
   };
 
   String get _whatToDo {
@@ -72,6 +73,9 @@ class const ServerUnreachableNotice({
                   'Mac and open Workbench, then try again.',
       ServerUnreachableCause.connectionDropped =>
         'Workbench on the Mac may have restarted. Try again.',
+      ServerUnreachableCause.workbenchRestarting =>
+        'It was just installed there and should be back within a minute or '
+            'so. Then try again.',
     };
   }
 }
