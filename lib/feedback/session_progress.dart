@@ -48,6 +48,23 @@ class const ProvenTestRun({
   }
 }
 
+/// A session on feedback that is no longer on screen as at work, with what it
+/// had shown by its last report.
+class const PastSession({
+  required final DateTime startedAt,
+  required final FeedbackProgress progress,
+}) {
+  /// From its start to its last report, waits for the user included.
+  Duration get length => progress.updatedAt.difference(startedAt);
+
+  factory fromJson(Map<String, dynamic> json) => PastSession(
+    startedAt: DateTime.parse(json['startedAt'] as String),
+    progress: FeedbackProgress.fromJson(
+      json['progress'] as Map<String, dynamic>,
+    ),
+  );
+}
+
 /// What a session working on feedback has shown so far. Nothing here is a guess
 /// at how far along it is: the plan is the session's own, and the rest is what
 /// its changes and commands prove.

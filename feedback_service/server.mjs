@@ -5,6 +5,9 @@
 //   GET  /feedback?status=open&app=x   list, oldest first; open means
 //                                      not resolved, so it includes started
 //   GET  /feedback/<uuid>              one
+//   GET  /feedback/<uuid>/work         { sessions: [{ startedAt, progress }] } what
+//                                      earlier sessions on it planned, did and said,
+//                                      oldest first
 //   GET  /feedback/<uuid>/screenshot   PNG, cropped as the user cropped it
 //   GET  /feedback/<uuid>/marked-screenshot
 //                                      the same with the user's marks drawn on
@@ -77,10 +80,10 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { isInFollowUpOfThisRound, spokenQuestion, unreadFollowUps } from './conversation.mjs';
 import { designCount, questionOfReview } from './design_first.mjs';
-import { currentRound, designFirstStep, designReviewOf, openReview, openSession, queueOf, served, shipIt } from './feedback_status.mjs';
+import { currentRound, designFirstStep, designReviewOf, openReview, openSession, pastSessions, queueOf, served, shipIt, statusOf } from './feedback_status.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
-import { activities } from './session_progress.mjs';
+import { activities, servedProgress } from './session_progress.mjs';
 
 // Marked-up pictures arrive twice, clean and marked, and one request can have several.
 const maxBodyBytes = 100 * 1024 * 1024;
@@ -95,7 +98,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -445,7 +448,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -465,6 +468,15 @@ export function createFeedbackServer({ store, password, questions = new Question
     const feedback = await store.find(id);
     if (!feedback) throw new RequestError(404, `No feedback ${id}`);
     const isResolved = Boolean(currentRound(feedback).result);
+    // Asked for one item at a time: the diaries of everything ever resolved would
+    // swell the list the apps poll.
+    if (action === 'GET /work') {
+      return sendJson(response, 200, {
+        sessions: pastSessions(feedback, statusOf(feedback, now())).map(({ startedAt, progress }) => (
+          { startedAt, progress: servedProgress(progress) }
+        )),
+      });
+    }
     if (action === 'POST /start') {
       const { claudeSession, isIsolated, hasJoined } = await readJson(request);
       if (claudeSession !== undefined && typeof claudeSession !== 'string') throw new RequestError(400, 'claudeSession must be text');

@@ -262,6 +262,12 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 - **Diary**: what it said, each sentence with its time.
 - **Time**: how long went on reading, changing, running and shipping.
 
+All of it stays on the session's record after the session ends.
+`GET /feedback/<id>/work` serves the finished sessions of every round, which
+Workbench shows as the item's work record. The session whose progress is served
+with the item is left out. The list of feedback carries only their count, since
+it is polled and the diaries would swell it.
+
 `question_hook.mjs` is a Claude Code hook. While a session waits on an
 `AskUserQuestion` dialog, or ends a reply with a question, the question is also
 listed at `GET /questions`, and an answer posted there reaches the session. The

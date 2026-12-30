@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
@@ -782,6 +783,106 @@ void main() {
     expect(find.text('✓ 2 · Balance first'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1100, height: 1500)),
+  ]) {
+    testWidgets('a resolved item keeps its work record above the '
+        'conversation ($name)', (tester) async {
+      PastSession past(Duration began, List<String> steps, String said) {
+        final DateTime startedAt = ago(began);
+        DateTime after(int minutes) =>
+            startedAt.add(Duration(minutes: minutes));
+        return PastSession(
+          startedAt: startedAt,
+          progress: FeedbackProgress(
+            step: 'Done',
+            updatedAt: after(12),
+            plan: [
+              for (final (index, step) in steps.indexed)
+                PlanStep(
+                  title: step,
+                  doneAt: index < steps.length - 1
+                      ? after(4 * index + 4)
+                      : null,
+                ),
+            ],
+            diary: [SessionSentence(at: after(11), text: said)],
+            spans: [
+              ActivitySpan(
+                activity: SessionActivity.reading,
+                startedAt: startedAt,
+              ),
+              ActivitySpan(
+                activity: SessionActivity.changing,
+                startedAt: after(5),
+              ),
+              ActivitySpan(
+                activity: SessionActivity.running,
+                startedAt: after(9),
+              ),
+            ],
+            changedFileCount: 3,
+            landedAt: after(11),
+          ),
+        );
+      }
+
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [resolvedThisWeek],
+          workRecords: {
+            resolvedThisWeek.id: [
+              past(const Duration(hours: 8), [
+                'Find where time is cut',
+                'Draw the sheet',
+                'Ask which design',
+              ], 'Three ways to cut are ready for you.'),
+              past(const Duration(hours: 7, minutes: 30), [
+                'Build the sheet',
+                'Test it',
+                'Ship it',
+              ], 'The sheet is built and tested.'),
+            ],
+          },
+        ),
+      );
+      await tester.tap(
+        find.text(
+          resolvedThisWeek.changeSummary ??
+              resolvedThisWeek.summary ??
+              resolvedThisWeek.message,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await decodePictures(tester);
+
+      expect(find.text('2 sessions · 24 min'), findsOneWidget);
+      expect(find.text("CLAUDE'S PLAN  ·  2 OF 3 DONE"), findsNWidgets(2));
+      expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
+      // Nothing in a past session still reads as going on.
+      expect(find.text('now'), findsNothing);
+      expect(find.text('PROVEN SO FAR'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('WORK RECORD')).dy,
+        greaterThan(tester.getTopLeft(find.text('RESULT')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
+        greaterThan(tester.getTopLeft(find.text('WORK RECORD')).dy),
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-work-record-$name');
+
+      await tester.tap(find.text('WORK RECORD'));
+      await tester.pumpAndSettle();
+      expect(find.text('Three ways to cut are ready for you.'), findsNothing);
+      expect(find.text('2 sessions · 24 min'), findsOneWidget);
+    });
+  }
 
   testWidgets('a session the user stopped says so', (tester) async {
     await openFeedback(

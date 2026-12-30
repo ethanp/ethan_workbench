@@ -191,6 +191,28 @@ function sharedSessionOf(feedback, all) {
 /** Shown until the session that was given it while at work begins on it. */
 const notReadYet = ({ startedAt }) => ({ step: 'Given to a session already at work, which reads it next', updatedAt: startedAt });
 
+/** The session whose progress is served with the item, when one's is. */
+function sessionShownLive(feedback, status) {
+  const session = openSession(feedback);
+  if (session?.isUnread || status === 'working') return session;
+  if (status !== 'stopped') return undefined;
+  const last = currentRound(feedback).sessions.at(-1);
+  return session ?? (last?.end === 'stoppedByUser' ? last : undefined);
+}
+
+/**
+ * The sessions of every round that wrote a plan, said something or did something,
+ * oldest first, but for the one whose progress is served with the item. Together
+ * with that one they are the item's work record.
+ */
+export function pastSessions(feedback, status) {
+  const shownLive = sessionShownLive(feedback, status);
+  return feedback.rounds.flatMap(({ sessions }) => sessions).filter((session) => {
+    const { plan = [], diary = [], spans = [] } = session.progress ?? {};
+    return session !== shownLive && plan.length + diary.length + spans.length > 0;
+  });
+}
+
 /**
  * Feedback as it is served: what was sent and said, and where the current round
  * stands. `status` is that of statusOf, or `blocked` for what waits behind another item.
@@ -202,6 +224,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const status = statusOf(feedback, now);
   const session = openSession(feedback);
   const stoppedByUser = status === 'stopped' && sessions.at(-1).end === 'stoppedByUser' ? sessions.at(-1) : undefined;
+  const shownLive = sessionShownLive(feedback, status);
   const reviews = allReviews(feedback);
   const interruptible = canInterrupt(feedback, now);
   // Moot once the session has read the follow-up, or has stopped by itself.
@@ -222,7 +245,8 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
     sessionStartedAt: session?.startedAt,
-    progress: session?.isUnread ? servedProgress(notReadYet(session)) : ['working', 'stopped'].includes(status) ? servedProgress((session ?? stoppedByUser)?.progress, session?.stoppedAt ?? stoppedByUser?.endedAt) : undefined,
+    progress: session?.isUnread ? servedProgress(notReadYet(session)) : servedProgress(shownLive?.progress, shownLive?.stoppedAt ?? shownLive?.endedAt),
+    pastSessionCount: pastSessions(feedback, status).length || undefined,
     // Only a session the starter began has an id to stop it by.
     canStop: status === 'working' && Boolean(session.claudeSession) && !session.stopRequestedAt ? true : undefined,
     stopRequestedAt: session?.stopRequestedAt,

@@ -166,6 +166,7 @@ class const AgentWorkList({
               plan: progress.plan,
               beganAt: progress.planBeganAt,
               isStopped: isFinished,
+              isOver: false,
             ),
           )
         else

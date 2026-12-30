@@ -173,6 +173,33 @@ test('progress keeps what it is not told again, refuses what it does not know, a
   assert.equal((await (await call('GET', `/feedback/${id}`)).json()).status, 'resolved');
 });
 
+test('the work record keeps each finished session, through a resolve and a reopening', async () => {
+  const id = randomUUID();
+  await send(id);
+  const stands = async () => (await (await call('GET', `/feedback/${id}`)).json());
+  const work = async () => (await (await call('GET', `/feedback/${id}/work`)).json()).sessions;
+  const session = async (step) => {
+    await call('POST', `/feedback/${id}/start`);
+    await call('POST', `/feedback/${id}/plan`, { body: { steps: [step], done: 0 } });
+    await call('POST', `/feedback/${id}/progress`, { body: { step, note: step, activity: 'reading' } });
+  };
+
+  await session('First');
+  // The session at work is on screen already, as `progress`.
+  assert.deepEqual([(await stands()).pastSessionCount, await work()], [undefined, []]);
+  await session('Second');
+  assert.equal((await stands()).pastSessionCount, 1);
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } });
+
+  const resolved = await stands();
+  assert.deepEqual([resolved.progress, resolved.pastSessionCount], [undefined, 2]);
+  assert.deepEqual((await work()).map(({ progress }) => [progress.plan[0].title, progress.diary[0].text, progress.spans.length]),
+    [['First', 'First', 1], ['Second', 'Second', 1]]);
+
+  await call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, { body: { text: 'again' } });
+  assert.equal((await stands()).pastSessionCount, 2);
+});
+
 test("a plan keeps when each step was done, and shows before anything else is reported", async () => {
   const id = randomUUID();
   await send(id);

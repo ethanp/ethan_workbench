@@ -5,6 +5,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 
 import 'open_question.dart';
 import 'received_feedback.dart';
+import 'session_progress.dart';
 
 /// What the feedback service gives Workbench: everything the apps sent, and what
 /// Claude Code sessions ask. Each call throws [FeedbackServiceUnreachable] or
@@ -14,6 +15,15 @@ extension FeedbackReading on FeedbackService {
   Future<List<ReceivedFeedback>> fetchReceived() async => [
     for (final feedback in await _fetchList('/feedback?status=all', 'feedback'))
       ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
+  ];
+
+  /// The sessions its work record holds, oldest first.
+  Future<List<PastSession>> fetchWorkRecord(String feedbackId) async => [
+    for (final session in await _fetchList(
+      '/feedback/$feedbackId/work',
+      'sessions',
+    ))
+      PastSession.fromJson(session as Map<String, dynamic>),
   ];
 
   /// The PNG sent with it.

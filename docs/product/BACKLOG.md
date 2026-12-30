@@ -9,6 +9,7 @@ Nothing on this page describes finished behavior.
 | Gap | What it means for you |
 | --- | --- |
 | A plan is seen only for feedback sessions and project threads | Any other session shows the last thing it did, its tests, commits and installs, and no plan |
+| Tokens are not counted | A work record shows where a session's time went, not what it cost |
 | The diary covers feedback sessions only | What any other session said along the way is in Claude |
 | A subagent does not show by itself | Its changes count as those of the session that started it |
 | A closed session is not listed | Changes it left uncommitted belong to no one in the list. A deploy that holds them says **A closed session**, without its title |

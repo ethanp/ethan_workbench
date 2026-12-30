@@ -110,6 +110,9 @@ class const ReceivedFeedback({
   /// Null unless a session is on it, or stopped, and has reported.
   final FeedbackProgress? progress,
 
+  /// How many sessions the work record holds, [progress]'s not among them.
+  final int pastSessionCount = 0,
+
   /// What it is about in one sentence, as the last session on it put it. Null
   /// until a session has said.
   final String? summary,
@@ -220,5 +223,6 @@ class const ReceivedFeedback({
     progress: json['progress'] == null
         ? null
         : FeedbackProgress.fromJson(json['progress'] as Map<String, dynamic>),
+    pastSessionCount: json['pastSessionCount'] as int? ?? 0,
   );
 }

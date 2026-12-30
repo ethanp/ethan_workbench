@@ -5,6 +5,7 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/feedback/session_progress.dart';
 
 /// The nucbox's feedback service answering with [received], in its own JSON.
 FeedbackService sampleFeedbackService({
@@ -16,6 +17,9 @@ FeedbackService sampleFeedbackService({
 
   /// What `GET /questions` lists, in the service's JSON.
   List<Map<String, Object?>> questions = const [],
+
+  /// What `GET /feedback/<id>/work` lists, by feedback id.
+  Map<String, List<PastSession>> workRecords = const {},
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request stop)? onStopPosted,
@@ -31,6 +35,8 @@ FeedbackService sampleFeedbackService({
   httpClient: MockClient(
     (request) async => request.url.path.startsWith('/questions')
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
+        : request.url.path.endsWith('/work')
+        ? _listWork(workRecords[request.url.pathSegments[1]] ?? const [])
         : request.url.path.contains('/follow-ups/')
         ? _takeFollowUp(request, onFollowUpSent)
         : request.url.path.endsWith('/stop')
@@ -56,6 +62,7 @@ FeedbackService sampleFeedbackService({
                       'message': feedback.message,
                       'sentAt': feedback.sentAt.toUtc().toIso8601String(),
                       'platform': feedback.platform,
+                      'pastSessionCount': ?workRecords[feedback.id]?.length,
                       'status': isNewerThanApp?.call() ?? false
                           ? 'addedLater'
                           : feedback.status.name,
@@ -149,55 +156,7 @@ FeedbackService sampleFeedbackService({
                       'hasBeforeScreenshot': feedback.hasBeforeScreenshot,
                       'hasAfterScreenshot': feedback.hasAfterScreenshot,
                       if (feedback.progress case final progress?)
-                        'progress': {
-                          'step': progress.step,
-                          'updatedAt': _utc(progress.updatedAt),
-                          'stoppedAt': ?_utcOrNull(progress.stoppedAt),
-                          'plan': [
-                            for (final planStep in progress.plan)
-                              {
-                                'title': planStep.title,
-                                'doneAt': ?_utcOrNull(planStep.doneAt),
-                              },
-                          ],
-                          'diary': [
-                            for (final sentence in progress.diary)
-                              {'at': _utc(sentence.at), 'text': sentence.text},
-                          ],
-                          'spans': [
-                            for (final span in progress.spans)
-                              {
-                                'at': _utc(span.startedAt),
-                                'activity': span.activity.name,
-                              },
-                          ],
-                          'files': List.filled(
-                            progress.changedFileCount,
-                            'lib/a.dart',
-                          ),
-                          'filesChangedAt': ?_utcOrNull(
-                            progress.filesChangedAt,
-                          ),
-                          if (progress.testRun case final testRun?)
-                            'tests': {
-                              'passed': testRun.passed,
-                              'at': _utc(testRun.at),
-                              'count': testRun.count,
-                              'isSinceLastChange': testRun.isSinceLastChange,
-                            },
-                          'landedAt': ?_utcOrNull(progress.landedAt),
-                          'serverDeployedAt': ?_utcOrNull(
-                            progress.serverDeployedAt,
-                          ),
-                          'installs': [
-                            if (progress.macInstalledAt case final at?)
-                              {'at': _utc(at), 'onPhone': false},
-                            if (progress.phoneInstalledAt case final at?)
-                              {'at': _utc(at), 'onPhone': true},
-                          ],
-                          'needsServerDeploy': progress.needsServerDeploy,
-                          'needsPhoneInstall': progress.needsPhoneInstall,
-                        },
+                        'progress': _progressJson(progress),
                     },
                 ],
               }),
@@ -252,3 +211,55 @@ http.Response _answerAboutQuestions(
     200,
   );
 }
+
+http.Response _listWork(List<PastSession> sessions) => http.Response.bytes(
+  utf8.encode(
+    jsonEncode({
+      'sessions': [
+        for (final session in sessions)
+          {
+            'startedAt': _utc(session.startedAt),
+            'progress': _progressJson(session.progress),
+          },
+      ],
+    }),
+  ),
+  200,
+);
+
+Map<String, Object?> _progressJson(FeedbackProgress progress) => {
+  'step': progress.step,
+  'updatedAt': _utc(progress.updatedAt),
+  'stoppedAt': ?_utcOrNull(progress.stoppedAt),
+  'plan': [
+    for (final planStep in progress.plan)
+      {'title': planStep.title, 'doneAt': ?_utcOrNull(planStep.doneAt)},
+  ],
+  'diary': [
+    for (final sentence in progress.diary)
+      {'at': _utc(sentence.at), 'text': sentence.text},
+  ],
+  'spans': [
+    for (final span in progress.spans)
+      {'at': _utc(span.startedAt), 'activity': span.activity.name},
+  ],
+  'files': List.filled(progress.changedFileCount, 'lib/a.dart'),
+  'filesChangedAt': ?_utcOrNull(progress.filesChangedAt),
+  if (progress.testRun case final testRun?)
+    'tests': {
+      'passed': testRun.passed,
+      'at': _utc(testRun.at),
+      'count': testRun.count,
+      'isSinceLastChange': testRun.isSinceLastChange,
+    },
+  'landedAt': ?_utcOrNull(progress.landedAt),
+  'serverDeployedAt': ?_utcOrNull(progress.serverDeployedAt),
+  'installs': [
+    if (progress.macInstalledAt case final at?)
+      {'at': _utc(at), 'onPhone': false},
+    if (progress.phoneInstalledAt case final at?)
+      {'at': _utc(at), 'onPhone': true},
+  ],
+  'needsServerDeploy': progress.needsServerDeploy,
+  'needsPhoneInstall': progress.needsPhoneInstall,
+};

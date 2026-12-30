@@ -61,6 +61,13 @@ You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** wo
 
 - Missing: any other session has to be stopped in Claude.
 
+### A piece of feedback took too long, or cost too much
+
+A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
+
+- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the diary with time spent reading, changing, running and shipping. [What it holds](RULES.md#the-work-record)
+- Missing: tokens are not counted, so cost can only be judged from time and from what the diary says.
+
 ### What holds in all of them
 
 Every part of Workbench that shows agent work keeps to this:

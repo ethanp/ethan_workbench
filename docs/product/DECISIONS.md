@@ -8,6 +8,7 @@
 - **The hook that records changes is tried, not just looked up.** Every 10 minutes at most, Workbench runs it once in an empty folder. A hook that is registered but broken would otherwise look like nobody working.
 - **A deploy names the sessions behind what is new in it, not only those with uncommitted work.** Shipping commits first, so uncommitted files alone would leave out the very change that shipped.
 - **How far a session is comes from its own plan and what its commands proved.** No percentage and no estimate, for the reason feedback sessions have none.
+- **Feedback keeps its work record after it is resolved.** The owner asked for this, because feedback sessions are too slow and token-heavy, and improving them starts from seeing what they did.
 - **A wait is shown only while its session keeps asking.** If its command stops, the wait leaves the list within 45 seconds, so the list never promises a deploy nobody will make.
 - **Waiting for others fails when changes are not recorded.** `workbench agents --wait` stops with an error, because "nobody is working" would be a guess.
 

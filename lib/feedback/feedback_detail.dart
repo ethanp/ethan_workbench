@@ -8,6 +8,7 @@ import 'feedback_conversation_panel.dart';
 import 'feedback_progress_panel.dart';
 import 'feedback_result_panel.dart';
 import 'feedback_status_appearance.dart';
+import 'feedback_work_panel.dart';
 import 'inbox_style.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
@@ -66,6 +67,15 @@ class const FeedbackDetail({
           ELayout.vSpace.md,
           FeedbackResultPanel(
             key: ValueKey((feedback.id, feedback.resolvedAt)),
+            feedback: feedback,
+            service: service,
+          ),
+        ],
+        if (feedback.pastSessionCount > 0) ...[
+          ELayout.vSpace.md,
+          FeedbackWorkPanel(
+            // A session that has ended since adds to the record.
+            key: ValueKey(('work', feedback.id, feedback.pastSessionCount)),
             feedback: feedback,
             service: service,
           ),

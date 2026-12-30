@@ -78,3 +78,5 @@ DECISIONS.md draws on the owner's statements, README.md, AGENTS.md, comments bes
 - Commit from a physical iPhone, and a connection lost during a commit on a real network, were not tried. Tests cover the second with a simulated loss.
 - The power reading was not exercised.
 - Recording the built source and the swap into /Applications were not run in a live deploy.
+
+On December 30, 2026, the work record was checked with the whole suite, 598 tests, and `node --test` in feedback_service, 77 tests. feedback_screen_test drew it at iPhone and Mac widths with made-up sessions (the two feedback-work-record images). It was not viewed with real sessions on the deployed server.

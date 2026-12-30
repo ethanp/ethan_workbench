@@ -228,6 +228,16 @@ Nothing here is a guess. What a session has not shown is left out.
 - A subagent's tests and commits count as its session's. Its plan does not.
 - Kept on the Mac for 14 days after the session's last note: the plan and these facts, never a command, its output or a file's contents.
 
+## The work record
+
+Every session that was on a piece of feedback adds to its work record, if it wrote a plan, said something or did something. That covers the design and build sessions of design-first work, and the sessions from before a follow-up reopened the item. Sessions already on record when this shipped are included.
+
+- A session still shown as at work, or as stopped, is not repeated in the record.
+- A session's time runs from its start to its last report, so a wait for you inside it counts. A session that never reported anything is left out.
+- The total is the sum of the sessions, not the time between **Sent** and **Resolved**.
+- A step that was not reported done stays unticked, even on a resolved item.
+- A session handed several items reports to the item it was started for, so the others may have less on record.
+
 ## How code is colored
 
 Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.

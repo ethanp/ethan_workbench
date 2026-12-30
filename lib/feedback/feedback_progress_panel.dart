@@ -42,12 +42,14 @@ class const FeedbackProgressPanel({
         status: feedback.status == FeedbackStatus.resolved
             ? null
             : _statusBand(),
-        sessionSoFar: progress == null ? null : _panel(_sessionSoFar(progress)),
+        sessionSoFar: progress == null
+            ? null
+            : _panel([_sessionSoFar(progress)]),
       );
     }
     return _panel([
       _statusBand(),
-      if (progress != null) ...[ELayout.vSpace.md, ..._sessionSoFar(progress)],
+      if (progress != null) ...[ELayout.vSpace.md, _sessionSoFar(progress)],
     ]);
   }
 
@@ -59,31 +61,11 @@ class const FeedbackProgressPanel({
     ),
   );
 
-  List<Widget> _sessionSoFar(FeedbackProgress progress) {
-    final bool isStopped = feedback.status == FeedbackStatus.stopped;
-    const divider = Divider(height: ELayout.spaceXl, color: EColors.border);
-    return [
-      if (progress.plan.isNotEmpty) ...[
-        SessionPlanSection(
-          plan: progress.plan,
-          beganAt: progress.spans.firstOrNull?.startedAt,
-          isStopped: isStopped,
-        ),
-        divider,
-      ],
-      SessionProofSection(progress: progress),
-      if (progress.spans.isNotEmpty || progress.diary.isNotEmpty) ...[
-        divider,
-        SessionDiarySection(
-          key: ValueKey(('diary', feedback.id)),
-          progress: progress,
-          until: isStopped
-              ? progress.stoppedAt ?? progress.updatedAt
-              : DateTime.now(),
-        ),
-      ],
-    ];
-  }
+  Widget _sessionSoFar(FeedbackProgress progress) => SessionSections(
+    key: ValueKey(('sections', feedback.id)),
+    progress: progress,
+    isStopped: feedback.status == FeedbackStatus.stopped,
+  );
 
   Widget _statusBand() => Container(
     padding: const EdgeInsets.all(ELayout.spaceMd),

@@ -7,6 +7,49 @@ import 'package:material_ui/material_ui.dart';
 import 'inbox_style.dart';
 import 'session_progress.dart';
 
+/// A session's plan, what it proved and its diary, one above the other.
+class const SessionSections({
+  super.key,
+  required final FeedbackProgress progress,
+
+  /// When it ended its turn without finishing.
+  final bool isStopped = false,
+
+  /// A past session: nothing in it is still to happen.
+  final bool isOver = false,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    const divider = Divider(height: ELayout.spaceXl, color: EColors.border);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (progress.plan.isNotEmpty) ...[
+          SessionPlanSection(
+            plan: progress.plan,
+            beganAt: progress.spans.firstOrNull?.startedAt,
+            isStopped: isStopped,
+            isOver: isOver,
+          ),
+          divider,
+        ],
+        SessionProofSection(progress: progress, isOver: isOver),
+        if (progress.spans.isNotEmpty || progress.diary.isNotEmpty) ...[
+          divider,
+          SessionDiarySection(
+            progress: progress,
+            until: isOver
+                ? progress.updatedAt
+                : isStopped
+                ? progress.stoppedAt ?? progress.updatedAt
+                : DateTime.now(),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// The session's own plan, its done steps ticked with how long each took.
 class const SessionPlanSection({
   super.key,
@@ -15,6 +58,7 @@ class const SessionPlanSection({
   /// When work on the first step began, if known.
   required final DateTime? beganAt,
   required final bool isStopped,
+  required final bool isOver,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -41,7 +85,7 @@ class const SessionPlanSection({
                   ? null
                   : _minutesBetween(stepBegan, stepBegan = doneAt),
             )
-          else if (planStep == currentStep)
+          else if (planStep == currentStep && !isOver)
             _CheckRow(
               mark: _CheckMark.current,
               label: planStep.title,
@@ -64,6 +108,7 @@ class const SessionPlanSection({
 class const SessionProofSection({
   super.key,
   required final FeedbackProgress progress,
+  required final bool isOver,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -79,16 +124,19 @@ class const SessionProofSection({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('PROVEN SO FAR', style: InboxText.sectionLabel),
+        Text(
+          isOver ? 'PROVEN' : 'PROVEN SO FAR',
+          style: InboxText.sectionLabel,
+        ),
         if (fileCount > 0)
           _proven(
             fileCount == 1 ? '1 file changed' : '$fileCount files changed',
             progress.filesChangedAt,
           )
         else
-          const _CheckRow(
+          _CheckRow(
             mark: _CheckMark.pending,
-            label: 'Nothing changed yet',
+            label: isOver ? 'No file change seen' : 'Nothing changed yet',
           ),
         if (testRun != null) _testRunRow(testRun),
         if (progress.landedAt case final DateTime landedAt)
@@ -100,7 +148,10 @@ class const SessionProofSection({
         if (progress.phoneInstalledAt case final DateTime installedAt)
           _proven('Installed on your iPhone', installedAt),
         if (fileCount > 0 && stillMissing.isNotEmpty)
-          _CheckRow(mark: _CheckMark.pending, label: 'Not yet: $stillMissing'),
+          _CheckRow(
+            mark: _CheckMark.pending,
+            label: '${isOver ? 'Not seen' : 'Not yet'}: $stillMissing',
+          ),
       ],
     );
   }
