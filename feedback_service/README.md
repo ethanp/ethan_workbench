@@ -63,7 +63,8 @@ That script takes both settings from `ethan_sync/home_server.env`, so on a Mac
 set up as this one, `claude mcp add feedback -- <script>` is enough.
 
 `FEEDBACK_URLS` can hold several addresses separated by spaces. The first that
-answers is used, so a laptop can move between a LAN and a VPN.
+answers is used, so a laptop can move between a LAN and a VPN. When none
+does, the error says what failed at each.
 
 Then ask Claude Code to look at the feedback. New feedback does not start a
 session by itself.

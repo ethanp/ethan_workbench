@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -44,19 +45,25 @@ class FeedbackServiceClient({
   static const _routeTimeout = Duration(seconds: 2);
   static const _requestTimeout = Duration(seconds: 30);
 
+  /// Throws with what went wrong at each address when none answers.
   Future<String> _reachableUrl() async {
+    final failures = <String>[];
     for (final url in urls) {
       try {
         final response = await httpClient
             .get(Uri.parse('$url/health'))
             .timeout(_routeTimeout);
         if (response.statusCode == 200) return url;
-      } on Exception {
-        continue;
+        failures.add('$url answered ${response.statusCode}');
+      } on TimeoutException {
+        failures.add('$url gave no answer in ${_routeTimeout.inSeconds} s');
+      } on Exception catch (error) {
+        failures.add('$url failed: $error');
       }
     }
-    throw const FeedbackServiceFailure(
-      'The feedback service did not answer at any of its addresses.',
+    throw FeedbackServiceFailure(
+      'The feedback service did not answer at any of its addresses.\n'
+      '${failures.join('\n')}',
     );
   }
 
