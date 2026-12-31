@@ -6,6 +6,7 @@ import 'package:workbench/factory/change_forecast.dart';
 import 'package:workbench/finishing/server_step_times.dart';
 import 'package:workbench/projects/deploy_source_hasher.dart';
 import 'package:workbench/release_train/change_forecast_reader.dart';
+import 'package:workbench/release_train/mac_load.dart';
 
 import '../support/git_workspace.dart';
 
@@ -57,8 +58,10 @@ void main() {
   });
   tearDown(() => workspace.delete());
 
-  Future<List<ChangeForecast>> read() =>
-      ChangeForecastReader(workspace.root).read({itemId: 'app'});
+  Future<List<ChangeForecast>> read() => ChangeForecastReader(
+    workspace.root,
+    macLoad: () => const MacLoad(oneMinute: 2, cores: 8, memoryPressure: 1),
+  ).read({itemId: 'app'});
 
   test('a copy holding nothing main lacks has no forecast', () async {
     expect(await read(), isEmpty);

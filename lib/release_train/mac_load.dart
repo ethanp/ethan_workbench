@@ -54,6 +54,10 @@ class const MacLoad({
   /// A test that fails now may have failed for want of memory or CPU.
   bool get isOverloaded => isMemoryShort || oneMinute > _farOverCores * cores;
 
+  /// Packages the release train checks side by side, which its time estimates
+  /// count as its lanes.
+  int get packagesAtOnce => isMemoryShort ? 1 : 2;
+
   int get testRunsAtOnce => isMemoryShort ? 1 : FactoryHold.testRunsAtOnce;
 
   /// Test files one `flutter test` runs side by side, or null for its own

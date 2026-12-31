@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workbench/release_train/mac_load.dart';
 import 'package:workbench/release_train/release_train_state.dart';
 import 'package:workbench/release_train/train_check.dart';
 import 'package:workbench/release_train/train_progress.dart';
@@ -16,7 +17,11 @@ const queuedAt = '2026-01-02T10:00:00.000Z';
 
 late GitWorkspace workspace;
 
-Map<String, Object?> state() => releaseTrainState(workspace.root);
+Map<String, Object?> state({int memoryPressure = 1}) => releaseTrainState(
+  workspace.root,
+  macLoad: () =>
+      MacLoad(oneMinute: 2, cores: 8, memoryPressure: memoryPressure),
+);
 
 void queue(String name, {List<Map<String, String>>? checks, String? at}) =>
     workspace.write(
@@ -143,6 +148,21 @@ void main() {
     expect(served['nextUsualSeconds'], 2 + 100 + 8);
     expect(served['usualSeconds'], 500);
 
+    // Memory now short: both are timed one package after another.
+    final short = state(memoryPressure: 2);
+    expect(short['runningUsualSeconds'], 2 + 480 + 200 + 8);
+    expect(short['nextUsualSeconds'], 2 + 150 + 8);
+
+    // The running train keeps the two it chose while memory was plenty.
+    final noted = jsonDecode(
+      workspace.read('$train/running.json'),
+    ) as Map<String, dynamic>;
+    workspace.write(
+      '$train/running.json',
+      jsonEncode({...noted, 'packagesAtOnce': 2}),
+    );
+    expect(state(memoryPressure: 2)['runningUsualSeconds'], 2 + 330 + 200 + 8);
+
     // A rider queued by a train that did not note its checks.
     queue('copy_cccc3333');
     expect(state()['nextUsualSeconds'], isNull);
@@ -206,7 +226,8 @@ void main() {
               },
               {'at': '2026-01-01', 'step': 'train of 1', 'seconds': seconds},
             ],
-          ], packagesAtOnce: 2),
+          ]),
+          packagesAtOnce: 2,
           progress: TrainProgressFolder(workspace.at('progress')),
           load: load,
           timesFolder: workspace.at('times'),

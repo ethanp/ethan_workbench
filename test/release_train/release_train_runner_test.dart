@@ -15,6 +15,7 @@ import 'package:workbench/release_train/feedback_copies.dart';
 import 'package:workbench/release_train/flaky_tests.dart';
 import 'package:workbench/release_train/mac_train_steps.dart';
 import 'package:workbench/release_train/release_train_runner.dart';
+import 'package:workbench/release_train/train_queue.dart';
 import 'package:workbench/release_train/train_check.dart';
 
 import '../support/git_workspace.dart';
@@ -1126,9 +1127,11 @@ void main() {
     workspace.commit(inCopy(first, 'Flutter/shared'), 'shared');
     int running = 0;
     int most = 0;
+    final List<int?> notedAtOnce = [];
     final outcome = await runner(
       macLoad: () => const MacLoad(oneMinute: 2, cores: 8, memoryPressure: 2),
       runCheck: (check, folder) async {
+        notedAtOnce.add(TrainQueue(copies.root).running()!.packagesAtOnce);
         running += 1;
         if (running > most) most = running;
         await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -1138,6 +1141,8 @@ void main() {
     ).ship(first);
     expect(outcome.isLanded, isTrue);
     expect(most, 1);
+    // What the time estimate counts as the train's lanes.
+    expect(notedAtOnce, everyElement(1));
   });
 
   test('two packages are checked at a time, and each step is timed', () async {

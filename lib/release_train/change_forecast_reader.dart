@@ -11,7 +11,7 @@ import '../projects/workbench_project.dart';
 import 'affected_checks.dart';
 import 'feedback_copies.dart';
 import 'json_lines.dart';
-import 'release_train_runner.dart';
+import 'mac_load.dart';
 import 'train_queue.dart';
 import 'train_timings.dart';
 
@@ -21,8 +21,9 @@ import 'train_timings.dart';
 /// reaches the home server.
 class const ChangeForecastReader(
   /// `Active/`.
-  final String codeRoot,
-) {
+  final String codeRoot, {
+  final MacLoad Function() macLoad = MacLoad.now,
+}) {
   /// [appOfItem] is each open item's app, by its id. Items whose copy holds
   /// nothing main lacks have no forecast.
   Future<List<ChangeForecast>> read(Map<String, String> appOfItem) async {
@@ -38,8 +39,8 @@ class const ChangeForecastReader(
     final String trainFolder = TrainQueue(copies.root).folder;
     final TrainTimings timings = TrainTimings(
       JsonLines(path.join(trainFolder, 'timings.jsonl')).read(),
-      packagesAtOnce: packagesAtOnce,
     );
+    final int packagesAtOnce = macLoad().packagesAtOnce;
     final ServerStepTimes serverTimes = ServerStepTimes(trainFolder);
     final List<ChangeForecast> forecasts = [];
     // Copies share most of what goes into the apps.
@@ -59,7 +60,10 @@ class const ChangeForecastReader(
           files,
           asked: asked,
         );
-        final int? trainSeconds = timings.secondsFor(affected.checks);
+        final int? trainSeconds = timings.secondsFor(
+          affected.checks,
+          packagesAtOnce: packagesAtOnce,
+        );
         forecasts.add(
           ChangeForecast(
             feedbackIds: ids,

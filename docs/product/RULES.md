@@ -390,8 +390,9 @@ The usual time of any train is the median of the last 20 trains that ran checks 
 A running or waiting train is timed by what it checks, so one that changes a shared package reads longer than one that changes a single app:
 
 - Each check takes the average of its last 5 passed runs. A check never run takes the usual one of its sort.
-- Each package's checks run one after another, two packages side by side, and builds after all of them. Stacking and landing add their usual times.
+- Each package's checks run one after another, two packages side by side (one while [memory is short](#an-overloaded-mac)), and builds after all of them. Stacking and landing add their usual times.
 - A check that a recent pass stands for is not counted.
+- The running train is timed by how many packages it chose to check at once; one not yet started by what memory allows now.
 - A waiting train checks what its riders need between them. Its builds are judged without resolving dependencies, so the running train may add or drop some.
 
 These headline times do not adjust for how busy the Mac is. The time until the running train lands, and each test file's range, come from past runs at a load like now's. Scaling every estimate by the load was replayed on Dec 31, 2026 knowing only the load before each started, and did no better: median error 34% against 35% on 39 checks, 44% against 37% on 14 whole trains, and 48% against 49% on 8,570 test file runs. Each step records the load at its start (`loadAtStart`) as well as the higher of start and end (`load`), so a later replay need not guess it.

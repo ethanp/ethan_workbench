@@ -23,7 +23,6 @@ import 'train_progress_folder.dart';
 import 'train_queue.dart';
 
 /// Builds are left to run alone; other checks go two packages at a time.
-const packagesAtOnce = 2;
 
 /// A rider on the train and the commits it has on the staging copy.
 class const _Stacked({
@@ -666,23 +665,28 @@ class ReleaseTrainRunner(
         train.folder,
       );
       progress.clear();
-      queue.noteRunning(
-        RunningTrain(
-          pid: pid,
-          startedAt: startedAt,
-          riders: [for (final rider in riders) rider.queuing],
-          checks: [
-            for (final check in toRun)
-              check.withFiles(
-                AffectedChecks.testFilesOf(
-                  check,
-                  path.join(train.folder, check.folder),
-                ),
-              ),
-          ],
+      final List<TrainCheck> checksWithFiles = [
+        for (final check in toRun)
+          check.withFiles(
+            AffectedChecks.testFilesOf(
+              check,
+              path.join(train.folder, check.folder),
+            ),
+          ),
+      ];
+      final _Failure? failure = await _failureOf(
+        train,
+        checks,
+        noteRunning: (packagesAtOnce) => queue.noteRunning(
+          RunningTrain(
+            pid: pid,
+            startedAt: startedAt,
+            riders: [for (final rider in riders) rider.queuing],
+            checks: checksWithFiles,
+            packagesAtOnce: packagesAtOnce,
+          ),
         ),
       );
-      final _Failure? failure = await _failureOf(train, checks);
       if (failure != null) {
         final QueuedRider? rider = failure.rider;
         if (rider == null) {
@@ -964,10 +968,13 @@ class ReleaseTrainRunner(
 
   /// The first check in the list's order that the stack fails, or null. A
   /// package's own checks run one after another, and builds after all the rest.
+  /// [noteRunning] is told how many packages are checked side by side, before
+  /// any check starts.
   Future<TrainCheck?> _firstFailing(
     List<TrainCheck> checks,
-    String folder,
-  ) async {
+    String folder, {
+    required void Function(int packagesAtOnce) noteRunning,
+  }) async {
     Future<bool> passes(TrainCheck check) =>
         _passesOn(check, folder, isShown: true);
     final Map<String, List<TrainCheck>> byPackage = {};
@@ -989,7 +996,8 @@ class ReleaseTrainRunner(
       }
     }
 
-    final int lanes = macLoad().isMemoryShort ? 1 : packagesAtOnce;
+    final int lanes = macLoad().packagesAtOnce;
+    noteRunning(lanes);
     // All are waited for, so that none still runs while the staging copy is
     // reset.
     await Future.wait([for (var lane = 0; lane < lanes; lane++) work()]);
@@ -1007,12 +1015,20 @@ class ReleaseTrainRunner(
 
   /// The first check the stack fails, with the rider that breaks it, or with
   /// none when no rider does and main fails it alone. Null when all pass.
-  Future<_Failure?> _failureOf(_Train train, List<TrainCheck> checks) async {
+  Future<_Failure?> _failureOf(
+    _Train train,
+    List<TrainCheck> checks, {
+    required void Function(int packagesAtOnce) noteRunning,
+  }) async {
     final List<QueuedRider> riders = [
       for (final each in train.stacked) each.rider,
     ];
     for (;;) {
-      final TrainCheck? check = await _firstFailing(checks, train.folder);
+      final TrainCheck? check = await _firstFailing(
+        checks,
+        train.folder,
+        noteRunning: noteRunning,
+      );
       if (check == null) return null;
       final (QueuedRider? rider, bool isPassing) = await _addOneByOne(
         check,

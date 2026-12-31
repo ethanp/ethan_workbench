@@ -76,6 +76,10 @@ class const RunningTrain({
   /// Those it set out to run, without the ones a recent pass stands for, each
   /// with the test files it takes.
   final List<TrainCheck>? checks,
+
+  /// Packages it checks side by side. Null from a train started by a build
+  /// that did not note it.
+  final int? packagesAtOnce,
 }) {
   bool carries(QueuedRider rider) => riders.contains(rider.queuing);
 }
@@ -128,6 +132,7 @@ class const TrainQueue(
       'startedAt': train.startedAt,
       'riders': train.riders,
       'checks': train.checks?.map((check) => check.toJson()).toList(),
+      'packagesAtOnce': train.packagesAtOnce,
     }),
   );
 
@@ -154,6 +159,7 @@ class const TrainQueue(
               for (final check in train['checks'] as List<dynamic>)
                 TrainCheck.fromJson(check as Map<String, dynamic>),
             ],
+      packagesAtOnce: train['packagesAtOnce'] as int?,
     );
   }
 }

@@ -53,6 +53,9 @@ class const _Test({
 /// 90th for the high one, as a busy Mac slows them all together.
 class TrainProgressReading({
   required final TrainTimings timings,
+
+  /// Packages the train checks side by side.
+  required final int packagesAtOnce,
   required final TrainProgressFolder progress,
   required final double load,
   final String? timesFolder,
@@ -254,7 +257,7 @@ class TrainProgressReading({
       for (var index = 0; index < checks.length; index++)
         checks[index].label:
             (steps[index].left!.at(isHigh: isHigh) * 10).round() / 10,
-    }).round();
+    }, packagesAtOnce: packagesAtOnce).round();
     return {
       'steps': [for (final step in steps) step.json],
       'left': steps.every((step) => step.left != null)

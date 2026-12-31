@@ -19,8 +19,6 @@ class TrainTimings {
   static const _stackStep = 'stack';
   static const _landStep = 'land and queue deploys';
 
-  final int packagesAtOnce;
-
   /// Seconds of each train that ran checks and landed, oldest first.
   final List<double> _landed = [];
 
@@ -30,10 +28,7 @@ class TrainTimings {
   final List<double> _stackSeconds = [];
   final List<double> _landSeconds = [];
 
-  TrainTimings(
-    List<Map<String, dynamic>> records, {
-    required this.packagesAtOnce,
-  }) {
+  TrainTimings(List<Map<String, dynamic>> records) {
     for (final train in RecordedTrain.finishedIn(records)) {
       _noteTrain(train.length.inMilliseconds / 1000, train.steps);
     }
@@ -84,7 +79,7 @@ class TrainTimings {
 
   /// A whole train running [checks]. Null when the checks are unknown or one is
   /// of a sort never run.
-  int? secondsFor(List<TrainCheck>? checks) {
+  int? secondsFor(List<TrainCheck>? checks, {required int packagesAtOnce}) {
     if (checks == null) return null;
     final Map<String, double> lengths = {};
     for (final check in checks) {
@@ -92,14 +87,19 @@ class TrainTimings {
       if (usual == null) return null;
       lengths[check.label] = usual;
     }
-    return ((_median(_stackSeconds) ?? 0) + secondsAlong(checks, lengths))
+    return ((_median(_stackSeconds) ?? 0) +
+            secondsAlong(checks, lengths, packagesAtOnce: packagesAtOnce))
         .round();
   }
 
   /// [checks] of the [lengths] given by label, laid out as the train runs them:
   /// each package's one after another, [packagesAtOnce] packages side by side,
   /// then the builds, then landing.
-  double secondsAlong(List<TrainCheck> checks, Map<String, double> lengths) {
+  double secondsAlong(
+    List<TrainCheck> checks,
+    Map<String, double> lengths, {
+    required int packagesAtOnce,
+  }) {
     final List<double> lanes = List.filled(packagesAtOnce, 0);
     final Map<String, List<TrainCheck>> byPackage = {};
     for (final check in checks) {

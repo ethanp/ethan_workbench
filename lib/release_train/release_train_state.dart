@@ -3,7 +3,6 @@ import 'package:path/path.dart' as path;
 import 'feedback_copies.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
-import 'release_train_runner.dart';
 import 'train_check.dart';
 import 'train_progress.dart';
 import 'train_progress_folder.dart';
@@ -23,6 +22,7 @@ Map<String, Object?> releaseTrainState(
   /// `Active/`.
   String codeRoot, {
   String? testTimes,
+  MacLoad Function() macLoad = MacLoad.now,
 }) {
   final FeedbackCopies copies = FeedbackCopies(codeRoot);
   final TrainQueue queue = TrainQueue(copies.root);
@@ -31,8 +31,11 @@ Map<String, Object?> releaseTrainState(
     ..sort((left, right) => left.queuedAt.compareTo(right.queuedAt));
   final TrainTimings timings = TrainTimings(
     JsonLines(path.join(queue.folder, 'timings.jsonl')).read(),
-    packagesAtOnce: packagesAtOnce,
   );
+  // A train not yet started takes what the Mac allows now. The one under way
+  // has chosen, and memory may have changed since.
+  final int nextPackagesAtOnce = macLoad().packagesAtOnce;
+  final int runningPackagesAtOnce = train?.packagesAtOnce ?? nextPackagesAtOnce;
   final List<QueuedRider> waiting = [
     for (final rider in riders)
       if (!(train?.carries(rider) ?? false)) rider,
@@ -59,13 +62,20 @@ Map<String, Object?> releaseTrainState(
         },
     ],
     'usualSeconds': timings.usualSeconds,
-    'runningUsualSeconds': timings.secondsFor(train?.checks),
-    'nextUsualSeconds': timings.secondsFor(nextChecks),
+    'runningUsualSeconds': timings.secondsFor(
+      train?.checks,
+      packagesAtOnce: runningPackagesAtOnce,
+    ),
+    'nextUsualSeconds': timings.secondsFor(
+      nextChecks,
+      packagesAtOnce: nextPackagesAtOnce,
+    ),
     // A train started before its checks were recorded has no lanes to draw.
     'progress': train?.checks == null
         ? null
         : TrainProgressReading(
             timings: timings,
+            packagesAtOnce: runningPackagesAtOnce,
             progress: TrainProgressFolder(queue.folder),
             load: oneMinuteLoad(),
             timesFolder: testTimes,
