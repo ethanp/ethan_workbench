@@ -16,7 +16,7 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    `Flutter/workbench/AGENTS.md`.
 5. Commit it in the copy with plain `git add .` and `git commit`, one repo per
    command. Run only the tests your change touches: the release train runs the
-   whole suites once for everything it ships.
+   whole suites of what changed, and of the app named to `ship`, once.
 6. Ship it. From `Active/`, run
    `bash Flutter/workbench/feedback_service/mac/feedback-copy.sh ship <feedback id> <app>`
    in the background and wait for it, where `<app>` is the project id of the app

@@ -93,10 +93,12 @@ function nativelyChanged(changed, platform) {
 /**
  * `checks` to run on the code at `root`, and the `apps` under Flutter/ to deploy:
  * those changed themselves (`hasOwnChange`) and those that take a changed
- * package. Each package reached is analyzed and tested. An app is also built for
+ * package. Each package reached is analyzed. Only those changed themselves are
+ * tested, and the apps `asked` for (project ids): running the tests of every app
+ * under a shared package holds a ship for many minutes. An app is also built for
  * a platform whose native code or dependencies changed.
  */
-export async function affectedBy(root, changed) {
+export async function affectedBy(root, changed, asked = []) {
   const packages = await dartPackages(root);
   const own = await changedPackages(root, packages, changed);
   const takes = await pathDependencies(root, packages);
@@ -107,9 +109,10 @@ export async function affectedBy(root, changed) {
       if (takes.get(folder).some((taken) => reached.has(taken))) grew = Boolean(reached.add(folder));
     }
   }
+  const tested = new Set([...own, ...asked.map((id) => `Flutter/${id}`)]);
   const checks = [
     ...[...reached].sort().map((folder) => ({ kind: 'analyze', folder, label: `flutter analyze in ${folder}` })),
-    ...[...reached].sort().filter((folder) => existsSync(join(root, folder, 'test')))
+    ...[...reached].sort().filter((folder) => tested.has(folder) && existsSync(join(root, folder, 'test')))
       .map((folder) => ({ kind: 'test', folder, label: `flutter test in ${folder}` })),
     ...(await nodeTestFolders(root, changed)).map((folder) => ({ kind: 'node', folder, label: `node --test in ${folder}` })),
   ];

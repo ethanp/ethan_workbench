@@ -221,8 +221,11 @@ Whichever waiting session holds the train's lock ships everything queued
    `.env` files and real-data snapshots from `Active/` again. One that conflicts,
    or touches a file with unfinished edits under `Active/`, goes back to its
    session.
-2. The stack is checked once, two packages at a time: `flutter analyze` and `flutter test` in every
-   package the change reaches, after `build_runner` where one uses it, and every
+2. The stack is checked once, two packages at a time: `flutter analyze` in every
+   package the change reaches, after `build_runner` where one uses it,
+   `flutter test` in the packages that changed and the apps the items named (an
+   app that only takes a changed shared package is tested at its own next ship),
+   and every
    `node --test` in a repo whose scripts changed. A change under `ios/` or
    `macos/`, or to a `pubspec.yaml`, also builds the apps it reaches for that
    platform. Nothing lands while a check

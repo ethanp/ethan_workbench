@@ -310,7 +310,7 @@ export class ReleaseTrain {
    */
   async #failureOf(train) {
     const riders = train.stacked.map(({ rider }) => rider);
-    const { checks } = await affectedBy(train.folder, changedFiles(train.stacked));
+    const { checks } = await affectedBy(train.folder, changedFiles(train.stacked), riders.flatMap(({ apps }) => apps));
     const passed = new Set();
     const passesOnStack = async (check) => {
       const isPassing = await this.#passes(check, train.folder);

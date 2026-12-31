@@ -262,11 +262,11 @@ test('shipping again queues the app asked for, though nothing is left to land', 
   assert.deepEqual(deployed, ['app macos', 'app ios']);
 });
 
-test('every package a change reaches is analyzed and tested', async () => {
-  const { checks } = await affectedBy(root, ['Flutter/shared/shared.txt']);
-  assert.deepEqual(checks.map(({ label }) => label), [
-    'flutter analyze in Flutter/app', 'flutter analyze in Flutter/shared', 'flutter test in Flutter/app',
-  ]);
+test('every package a change reaches is analyzed, and tested if it changed or its app is asked for', async () => {
+  const labels = async (asked) => (await affectedBy(root, ['Flutter/shared/shared.txt'], asked)).checks.map(({ label }) => label);
+  const analyses = ['flutter analyze in Flutter/app', 'flutter analyze in Flutter/shared'];
+  assert.deepEqual(await labels(), analyses);
+  assert.deepEqual(await labels(['app']), [...analyses, 'flutter test in Flutter/app']);
 });
 
 test('native code and new dependencies are built before landing, on their platform', async () => {
