@@ -223,14 +223,50 @@ class const _ChangeCard({required final PipelineCard card})
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
-          Text(
-            card.detail,
-            style: FactoryText.note.copyWith(
-              color: card.isSlow ? EColors.danger : null,
+          if (card.detail.isNotEmpty)
+            Text(
+              card.detail,
+              style: FactoryText.note.copyWith(
+                color: card.isSlow ? EColors.danger : null,
+              ),
             ),
-          ),
+          if (card.claudeAction case final claudeAction?)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: ClaudeActionLine(
+                action: claudeAction,
+                style: FactoryText.note.copyWith(color: EColors.textSecondary),
+              ),
+            ),
         ],
       ),
+    );
+  }
+}
+
+/// The step, cut short when it is long, with its duration always in view.
+class const ClaudeActionLine({
+  super.key,
+  required final ClaudeAction action,
+  required final TextStyle style,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: ELayout.spaceSm,
+      children: [
+        Expanded(
+          child: Text(
+            action.step,
+            style: style,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        Text(action.duration, style: style),
+      ],
     );
   }
 }

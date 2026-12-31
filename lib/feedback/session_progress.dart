@@ -87,6 +87,9 @@ class const FeedbackProgress({
   required final String step,
   required final DateTime updatedAt,
 
+  /// When it began [step]; null for a report older than this record.
+  final DateTime? stepStartedAt,
+
   /// When it ended its turn without finishing.
   final DateTime? stoppedAt,
   final List<PlanStep> plan = const [],
@@ -124,6 +127,7 @@ class const FeedbackProgress({
       step: json['step'] as String,
       isTesting: json['isTesting'] as bool? ?? false,
       updatedAt: DateTime.parse(json['updatedAt'] as String),
+      stepStartedAt: timeOf('stepStartedAt'),
       stoppedAt: timeOf('stoppedAt'),
       plan: [
         for (final planStep in listOf('plan'))

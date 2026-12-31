@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
 
+import '../agents/agent_progress.dart';
 import '../agents/agent_work.dart';
 import '../deploy/deploy_duration_estimate.dart';
 import '../deploy/deploy_job.dart';
@@ -32,6 +33,15 @@ enum MergeTrain({required final String heading}) {
   next(heading: 'Next train'),
 }
 
+/// What Claude is doing on a change, and for how long it has been.
+class const ClaudeAction({
+  /// Such as `Running workbench tests`.
+  required final String step,
+
+  /// Such as `for 2m`.
+  required final String duration,
+});
+
 /// One change, or one app's deploy, as it stands in a [stage].
 class const PipelineCard({
   required final PipelineStage stage,
@@ -43,6 +53,9 @@ class const PipelineCard({
   /// [detail] in the few words the one-line pipeline has room for; empty when
   /// there is nothing to add to the stage itself.
   required final String brief,
+
+  /// Null where no session is at work on it.
+  final ClaudeAction? claudeAction,
 
   /// Nothing moves it until the user does something.
   final bool needsUser = false,
@@ -330,15 +343,20 @@ class _PipelineReading({
         : _later(firstEstimate ?? shippedNow, shippedNow);
     final bool isTesting = item.progress?.isTesting ?? false;
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
+    final progress = item.progress;
     return _PlacedItem(
       item: item,
       card: PipelineCard(
         stage: isTesting ? PipelineStage.testing : PipelineStage.working,
         titles: [title],
-        detail: _sessionDetail(item, isTesting: isTesting),
-        brief: startedAt == null
-            ? ''
-            : _briefLength(now.difference(startedAt), isSlow: isSlow),
+        detail: _sessionDetail(item, isTesting: isTesting, isSlow: isSlow),
+        brief: isSlow ? _runningLong : '',
+        claudeAction: progress == null
+            ? null
+            : _actionSince(
+                progress.step,
+                progress.stepStartedAt ?? progress.updatedAt,
+              ),
         isSlow: isSlow,
         isUntimed: installedBy == null,
       ),
@@ -388,19 +406,25 @@ class _PipelineReading({
     return rider.isOnTrain ? runningDone : runningDone.add(usualTrain);
   }
 
-  static String _briefLength(Duration length, {required bool isSlow}) =>
-      '${FactoryPipeline.lengthCaption(length)}${isSlow ? ', long' : ''}';
+  /// The item is past the time its first estimate gave it.
+  static const String _runningLong = 'running long';
 
-  String _sessionDetail(ReceivedFeedback item, {required bool isTesting}) {
-    final DateTime? startedAt = item.startedAt;
+  ClaudeAction _actionSince(String step, DateTime startedAt) => ClaudeAction(
+    step: step,
+    duration: 'for ${FactoryPipeline.lengthCaption(now.difference(startedAt))}',
+  );
+
+  String _sessionDetail(
+    ReceivedFeedback item, {
+    required bool isTesting,
+    required bool isSlow,
+  }) {
     final plan = item.progress?.plan ?? const [];
     final int doneCount = plan.where((step) => step.doneAt != null).length;
     return [
-      if (isTesting) 'running tests',
       if (!isTesting && plan.isNotEmpty)
         'step ${min(doneCount + 1, plan.length)} of ${plan.length}',
-      if (startedAt != null)
-        FactoryPipeline.lengthCaption(now.difference(startedAt)),
+      if (isSlow) _runningLong,
     ].join(' · ');
   }
 
@@ -543,6 +567,12 @@ class _PipelineReading({
             brief: agent.state == AgentState.waitingForAnswer
                 ? 'needs you'
                 : 'your session',
+            claudeAction: switch (agent.progress) {
+              AgentProgress(:final lastStep?, :final lastStepAt?)
+                  when agent.state == AgentState.working =>
+                _actionSince(lastStep, lastStepAt),
+              _ => null,
+            },
             needsUser: agent.state == AgentState.waitingForAnswer,
             isUntimed: true,
           ),

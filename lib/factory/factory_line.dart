@@ -207,7 +207,7 @@ class const FactoryLine({
   }
 
   Widget _titleAndBrief(String title, PipelineCard? card) {
-    return Row(
+    final Widget titleRow = Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
       spacing: ELayout.spaceSm,
@@ -232,6 +232,15 @@ class const FactoryLine({
                   : null,
             ),
           ),
+      ],
+    );
+    final ClaudeAction? claudeAction = card?.claudeAction;
+    if (claudeAction == null) return titleRow;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        titleRow,
+        ClaudeActionLine(action: claudeAction, style: FactoryText.lineBrief),
       ],
     );
   }

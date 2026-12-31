@@ -389,6 +389,8 @@ id of the feedback the session was started for.
 
 Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 
+- **Current action**: what it is doing and when it began that, which the
+  Factory shows on the change.
 - **Plan**: the steps the session wrote itself with `report_plan`. Resolving
   the item, unless it is dropped, or handing it over for a review ticks what is
   left, in that session's plan and in those of the sessions before it.

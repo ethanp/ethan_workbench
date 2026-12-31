@@ -62,9 +62,12 @@ void main() {
     DateTime? landedAt,
     int done = 2,
     int steps = 5,
+    String step = 'Reading',
+    int stepMinutesAgo = 0,
   }) => FeedbackProgress(
-    step: 'Reading',
+    step: step,
     updatedAt: now,
+    stepStartedAt: ago(stepMinutesAgo),
     isTesting: isTesting,
     landedAt: landedAt,
     plan: [
@@ -106,7 +109,11 @@ void main() {
       'finances',
       'FIRE age chart',
       startedMinutesAgo: 31,
-      progress: progress(isTesting: true),
+      progress: progress(
+        isTesting: true,
+        step: 'Running the finances chart tests',
+        stepMinutesAgo: 4,
+      ),
     ),
     item(
       'pick0001',
@@ -120,7 +127,7 @@ void main() {
       'workbench',
       'Deploy log search',
       startedMinutesAgo: 11,
-      progress: progress(),
+      progress: progress(step: 'Reading deploys_screen.dart'),
     ),
     item(
       'land0001',
@@ -134,7 +141,12 @@ void main() {
       'books',
       'Series grouping',
       startedMinutesAgo: 22,
-      progress: progress(done: 1, steps: 6),
+      progress: progress(
+        done: 1,
+        steps: 6,
+        step: 'Editing series_shelf.dart',
+        stepMinutesAgo: 2,
+      ),
     ),
   ];
 
@@ -311,6 +323,33 @@ void main() {
     expect(find.text(title), findsOneWidget);
   });
 
+  testWidgets('a change at work says what Claude is doing and for how long', (
+    tester,
+  ) async {
+    for (final screen in [
+      EScreenFixture.ethansIphone,
+      EScreenFixture.macWindow(width: 1066, height: 1021),
+    ]) {
+      await openFactory(tester, screen: screen);
+
+      for (final (step, duration) in [
+        ('Running the finances chart tests', 'for 4m'),
+        ('Editing series_shelf.dart', 'for 2m'),
+        ('Reading deploys_screen.dart', 'for <1m'),
+      ]) {
+        expect(find.text(step), findsOneWidget, reason: screen.name);
+        expect(find.text(duration), findsOneWidget, reason: screen.name);
+      }
+      expect(
+        find.textContaining('11m'),
+        findsNothing,
+        reason: 'when an item started is not shown, ${screen.name}',
+      );
+      // The next screen starts its own polls.
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('each change stands in the column of its stage', (tester) async {
     await openFactory(
       tester,
@@ -370,7 +409,7 @@ void main() {
     expect(find.text('Merging is backed up'), findsOneWidget);
     expect(find.textContaining('Everything else moves.'), findsOneWidget);
     expect(find.text('train is slow'), findsOneWidget);
-    expect(find.text('31m, long'), findsOneWidget);
+    expect(find.text('running long'), findsOneWidget);
     expect(find.text('your pick'), findsOneWidget);
     expect(find.text('iPhone, ~3m'), findsOneWidget);
     expect(find.text('Pause'), findsNothing);

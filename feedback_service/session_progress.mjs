@@ -17,6 +17,9 @@ const maxSpans = 300;
 export function progressAfter(progress, report, now) {
   const { step, note, saidAt = now, activity, files, fingerprint, hasLanded, landedInputs, tokens, isTesting } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
+  // A command reports when it begins and again when it ends, under the same
+  // step, so the step's start outlasts the reports about it.
+  if (step !== progress?.step) next.stepStartedAt = now;
 
   // Each report counts from the start, so the latest replaces the one before.
   if (tokens) next.tokens = tokens;

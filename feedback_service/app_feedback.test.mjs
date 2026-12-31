@@ -12,6 +12,7 @@ import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
+import { progressAfter } from './session_progress.mjs';
 import { canJoin, maxOpenItems, routeFrom, routingQuestion } from './session_router.mjs';
 import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, takesASlot, unapprovedMcpServers } from './start_sessions.mjs';
 
@@ -68,6 +69,13 @@ const send = (id, body = {}, authorization) =>
   });
 
 const listed = async (query = '') => (await (await call('GET', `/feedback${query}`)).json()).feedback;
+
+test('a step keeps the time it began while the reports about it go on', () => {
+  const began = progressAfter(undefined, { step: 'Running tests' }, '2026-01-01T10:00:00Z');
+  const ended = progressAfter(began, { step: 'Running tests' }, '2026-01-01T10:04:00Z');
+  assert.equal(ended.stepStartedAt, '2026-01-01T10:00:00Z');
+  assert.equal(progressAfter(ended, { step: 'Editing a.dart' }, '2026-01-01T10:05:00Z').stepStartedAt, '2026-01-01T10:05:00Z');
+});
 
 test('feedback reads back under the app that sent it, screenshot intact', async () => {
   const id = randomUUID();

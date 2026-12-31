@@ -258,6 +258,7 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
   'isTesting': progress.isTesting,
   'step': progress.step,
   'updatedAt': _utc(progress.updatedAt),
+  'stepStartedAt': ?_utcOrNull(progress.stepStartedAt),
   'stoppedAt': ?_utcOrNull(progress.stoppedAt),
   'plan': [
     for (final planStep in progress.plan)
