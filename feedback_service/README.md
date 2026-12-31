@@ -91,7 +91,7 @@ what each item's `status` is, so nothing else has to work it out:
 | `blocked` | Ready for a session, but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
 | `working` | A session is on it |
 | `review` | Waits for you to pick a design or approve a build |
-| `stopped` | The user stopped its session, or it ended without resolving it, or three in a row never began. A follow-up starts a new one |
+| `stopped` | The user stopped its session or took the item back, or it ended without resolving it, or three in a row never began. A follow-up starts a new one |
 | `resolved` | Done |
 
 On disk an item is a list of `rounds`, a new one each time it is reopened, each
@@ -263,6 +263,11 @@ service cannot reach it, so `start_sessions.mjs` does, with `claude stop`, on it
 next pass, which the request wakes. Until it has, the item stays `working` with a
 `stopRequestedAt`. Other items that shared the session go to a new one. Only a
 session the starter began can be stopped.
+
+An item given to a session at work, which has yet to read it (`sharedSession.isUnread`),
+is taken back instead. The service does that at once, without the Mac: the session
+goes on with its other items, and the item reads `stopped`, with `takenBackAt`, until a
+follow-up gives it a session of its own.
 
 ## Interrupt a session for a follow-up
 

@@ -83,7 +83,7 @@ class const FeedbackProgressPanel({
               Row(
                 children: [
                   Expanded(
-                    child: feedback.sharedSession?.isUnread ?? false
+                    child: feedback.isUnreadBySession
                         ? _givenToSessionAtWork()
                         : _currentAction(),
                   ),
@@ -110,12 +110,15 @@ class const FeedbackProgressPanel({
     final FeedbackProgress? progress = feedback.progress;
     final bool isStopped = feedback.status == FeedbackStatus.stopped;
     final DateTime? stoppedByUserAt = feedback.stoppedByUserAt;
+    final DateTime? takenBackAt = feedback.takenBackAt;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           stoppedByUserAt != null
               ? 'You stopped it'
+              : takenBackAt != null
+              ? 'You took it back'
               : progress?.step ?? _whatItWaitsFor,
           style: isStopped
               ? InboxText.rowTitle.copyWith(
@@ -127,6 +130,12 @@ class const FeedbackProgressPanel({
           Text(
             '${stoppedByUserAt.relativeTimeAgo().capitalize}. '
             'Its work is kept.',
+            style: InboxText.meta,
+          )
+        else if (takenBackAt != null)
+          Text(
+            '${takenBackAt.relativeTimeAgo().capitalize}. '
+            'No session has it until you start one.',
             style: InboxText.meta,
           )
         else if (progress != null)
@@ -162,7 +171,6 @@ class const FeedbackProgressPanel({
         'Given ${feedback.progress!.updatedAt.relativeTimeAgo()}.',
         style: InboxText.meta,
       ),
-      if (feedback.stopRequestedAt != null) _stopIsOnItsWay(),
     ],
   );
 

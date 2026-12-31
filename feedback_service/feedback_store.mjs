@@ -106,18 +106,32 @@ export class FeedbackStore {
     return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'neverBegan') }));
   }
 
-  /** The session it was given to while at work on something else does not take it. */
+  /**
+   * The session it was given to while at work on something else does not take it.
+   * One the user no longer wanted there waits for them, not for another session.
+   */
   handBack(id) {
-    return this.#updateRound(id, (feedback) => ({ sessions: sessionsEnded(feedback, 'handedBack') }));
+    return this.#updateRound(id, (feedback) => ({
+      sessions: sessionsEnded(feedback, openSession(feedback)?.stopRequestedAt ? 'takenBack' : 'handedBack'),
+    }));
   }
 
-  /** The user wants the session on it stopped, which the Mac has yet to do. */
+  /**
+   * The user wants the session on it stopped, which the Mac has yet to do. A
+   * session that has yet to read it is at work on something else: the item is
+   * taken back from it at once, and it is not stopped.
+   */
   requestStop(id) {
     const at = new Date().toISOString();
-    return this.#update(id, (feedback) => ({
-      ...withSession(feedback, { stopRequestedAt: at }),
-      conversation: withMessage(feedback.conversation, { from: 'user', text: 'Stop the session.', at }),
-    }));
+    return this.#update(id, (feedback) => {
+      const isTakenBack = openSession(feedback)?.isUnread === true;
+      return {
+        ...(isTakenBack
+          ? withRound(feedback, { sessions: sessionsEnded(feedback, 'takenBack', { stopRequestedAt: at }) })
+          : withSession(feedback, { stopRequestedAt: at })),
+        conversation: withMessage(feedback.conversation, { from: 'user', text: isTakenBack ? 'Take it back.' : 'Stop the session.', at }),
+      };
+    });
   }
 
   /** The user wants the session on it to read their follow-up now. */

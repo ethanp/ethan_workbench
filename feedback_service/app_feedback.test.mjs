@@ -702,6 +702,46 @@ test('a session the user stops is stopped by the Mac, and only a follow-up start
   assert.equal((await item(id)).status, 'waiting');
 });
 
+test('stopping an item its session has yet to read takes it back, and that session goes on', async () => {
+  const [first, second] = [randomUUID(), randomUUID()];
+  await send(first);
+  await pass();
+  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Building' } });
+  await send(second);
+  await pass({ chosen: shortId });
+  assert.equal((await call('POST', `/feedback/${second}/stop`)).status, 200);
+
+  // At once: it does not wait for the Mac.
+  const takenBack = await itemOf(second);
+  assert.ok(takenBack.takenBackAt);
+  assert.deepEqual(
+    [takenBack.status, takenBack.claudeSession, takenBack.sharedSession, takenBack.stopRequestedAt, takenBack.startedAt, takenBack.stoppedByUserAt],
+    ['stopped', undefined, undefined, undefined, undefined, undefined],
+  );
+  assert.equal((await progressHook(first, toolCall)).stdout, '', 'the session is not told of it');
+  const later = await pass({ chosen: shortId, stopSession: async () => assert.fail('it is on something else') });
+  assert.deepEqual(later.started, [], 'it waits for the user');
+  assert.deepEqual([(await itemOf(first)).status, (await itemOf(first)).claudeSession], ['working', shortId]);
+
+  await followUp(second, 'Start.');
+  const started = await pass({ chosen: shortId });
+  assert.deepEqual([started.started, started.asked], [[second], []], 'it gets a session of its own');
+  assert.equal((await itemOf(second)).takenBackAt, undefined);
+});
+
+test('a stop still pending on an item its session has not read never stops that session', async () => {
+  const requests = [];
+  const unread = { id: 'x', status: 'working', claudeSession: shortId, isNewToSession: true, stopRequestedAt: new Date().toISOString() };
+  await startNextSession({
+    request: async (method, path) => {
+      requests.push(`${method} ${path}`);
+      return { json: async () => (path === '/next' ? { feedback: null } : { feedback: [unread] }) };
+    },
+    stopSession: async () => assert.fail('it is on something else'),
+  });
+  assert.ok(requests.includes('POST /feedback/x/hand-back'));
+});
+
 test('a follow-up can interrupt the session, which the Mac stops and continues, though never while it ships', async () => {
   const [id, sharing] = [randomUUID(), randomUUID()];
   await send(id, { sentAt: '2026-12-24T18:00:00Z' });

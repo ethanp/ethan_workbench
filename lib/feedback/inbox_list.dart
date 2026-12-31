@@ -106,7 +106,9 @@ class const InboxEntry({
               '${blocker?.headline ?? 'other feedback'}'
         : feedback.stoppedByUserAt != null
         ? 'You stopped it'
-        : feedback.sharedSession?.isUnread ?? false
+        : feedback.takenBackAt != null
+        ? 'You took it back'
+        : feedback.isUnreadBySession
         ? 'Given to the session on: '
               '${sessionmate?.headline ?? 'other feedback'}'
         : feedback.progress == null

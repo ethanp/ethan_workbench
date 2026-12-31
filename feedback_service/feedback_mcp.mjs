@@ -23,12 +23,12 @@ const textBlock = (text) => ({ type: 'text', text });
 
 const localTime = (time) => new Date(time).toLocaleString();
 
-function statusLine({ status, startedAt, blockedOn, resolvedAt, resolution }) {
+function statusLine({ status, startedAt, blockedOn, takenBackAt, resolvedAt, resolution }) {
   switch (status) {
     case 'waiting': return 'Waiting for a session';
     case 'blocked': return `Waiting behind ${blockedOn.id}`;
     case 'working': return `In progress since ${localTime(startedAt)}`;
-    case 'stopped': return 'Its session stopped without finishing it';
+    case 'stopped': return takenBackAt ? 'The user took it back before a session read it' : 'Its session stopped without finishing it';
     case 'review': return 'Waiting for the user to answer a review';
     case 'resolved': return `Resolved ${localTime(resolvedAt)}: ${resolution}`;
   }
@@ -254,6 +254,10 @@ runStdioMcpServer({
         const path = `/feedback/${encodeURIComponent(id)}`;
         const feedback = await (await request('GET', path)).json();
         const content = [textBlock(describe(feedback))];
+        if (feedback.takenBackAt) {
+          // A session may have been told of it just before the user took it back.
+          content.push(textBlock('If you were given this while at work on something else, it is no longer yours: do nothing for it, and go on with the rest.'));
+        }
         const imageBlock = async (route) => {
           const picture = await request('GET', `${path}/${route}`);
           return {

@@ -72,6 +72,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | See whether a follow-up was taken in | Open the item and read **Diary** | Each numbered message has an arrow to when Claude picked it up, or says it is still waiting |
 | Review how feedback was worked on | Open an item and read **Work record** | Each earlier session's plan, proofs, time and tokens. It stays after the item is resolved |
 | Stop a session | **Stop** on an item in progress | Its work is kept, and the item reads Stopped until a follow-up |
+| Take an item back | **Take back** on an item its session has not read | That session goes on without it, and the item waits until you press **Start** |
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |

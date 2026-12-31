@@ -37,7 +37,8 @@
 //   POST /feedback/<uuid>/plan         { steps: [title], done, summary? } the
 //                                      plan the session wrote, how many are done,
 //                                      and what the feedback is about, for lists
-//   POST /feedback/<uuid>/stop         the user wants the session on it stopped
+//   POST /feedback/<uuid>/stop         the user wants the session on it stopped. One
+//                                      that has yet to read it goes on without it
 //   POST /feedback/<uuid>/stopped      the Mac has stopped it
 //   POST /feedback/<uuid>/interrupt    cut off what the session runs, so it reads
 //                                      the user's follow-up now

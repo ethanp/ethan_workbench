@@ -1119,6 +1119,60 @@ void main() {
     });
   }
 
+  testWidgets('feedback its session has not read is taken back, not stopped', (
+    tester,
+  ) async {
+    final stopped = <String>[];
+    ReceivedFeedback item({DateTime? takenBackAt}) => ReceivedFeedback(
+      id: 'given',
+      app: 'workbench',
+      message: 'Redesign the agents tab.',
+      sentAt: ago(const Duration(minutes: 8)),
+      platform: 'iOS 430x932',
+      status: takenBackAt == null
+          ? FeedbackStatus.working
+          : FeedbackStatus.stopped,
+      hasScreenshot: false,
+      canStop: takenBackAt == null,
+      takenBackAt: takenBackAt,
+      sharedSession: takenBackAt == null
+          ? const SharedFeedbackSession(feedbackId: 'other', isUnread: true)
+          : null,
+      progress: takenBackAt == null
+          ? FeedbackProgress(
+              step: 'Given to a session already at work, which reads it next',
+              updatedAt: ago(const Duration(minutes: 5)),
+            )
+          : null,
+    );
+    Future<void> open(ReceivedFeedback feedback) async {
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        canFollowUp: true,
+        service: sampleFeedbackService(
+          received: [feedback],
+          onStopPosted: (stop) => stopped.add(stop.url.path),
+        ),
+      );
+      await tester.tap(find.text(feedback.message).first);
+      await tester.pumpAndSettle();
+    }
+
+    await open(item());
+    expect(find.text('Stop'), findsNothing);
+    await tester.tap(find.text('Take back'));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(stopped.single, '/feedback/given/stop');
+    expect(find.text('Taking back'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    await open(item(takenBackAt: now));
+    expect(find.text('You took it back'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a session the user stopped says so', (tester) async {
     await openFeedback(
       tester,

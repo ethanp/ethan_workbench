@@ -78,9 +78,14 @@ const isOverIn = (session) => !session || ['done', 'failed', 'stopped'].includes
 
 /**
  * Stops the session the user asked to have stopped, and tells the service once
- * it is over. One that would not stop is tried again on the next pass.
+ * it is over. One that would not stop is tried again on the next pass. A session
+ * that has yet to read the item is at work on something else, and goes on.
  */
-async function stopAsAsked({ id, claudeSession }, { request, stopSession, claudeSessionWith }) {
+async function stopAsAsked({ id, claudeSession, isNewToSession }, { request, stopSession, claudeSessionWith }) {
+  if (isNewToSession) {
+    await request('POST', `/feedback/${id}/hand-back`);
+    return;
+  }
   // Refuses a session that is over already, which is as good.
   await stopSession(claudeSession).catch((error) => console.error(`Could not stop ${claudeSession}: ${error.message}`));
   if (isOverIn(await claudeSessionWith(claudeSession))) await request('POST', `/feedback/${id}/stopped`);

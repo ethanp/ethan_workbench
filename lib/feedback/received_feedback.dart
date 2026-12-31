@@ -158,6 +158,10 @@ class const ReceivedFeedback({
   /// Set while it stands stopped because the user stopped it.
   final DateTime? stoppedByUserAt,
 
+  /// Set while it stands stopped because the user took it back from a session
+  /// that had yet to read it.
+  final DateTime? takenBackAt,
+
   /// Set exactly when [status] is blocked.
   final FeedbackBlock? block,
 
@@ -190,6 +194,10 @@ class const ReceivedFeedback({
         if (!designFiles.contains(picture.file)) picture,
     ];
   }
+
+  /// Whether the session that has it was at work on something else and has yet
+  /// to read it, so that it can be taken back without stopping that session.
+  bool get isUnreadBySession => sharedSession?.isUnread ?? false;
 
   /// [platform] without the sender's screen size, which only helps whoever
   /// fixes it.
@@ -244,6 +252,7 @@ class const ReceivedFeedback({
     stoppedByUserAt: DateTime.tryParse(
       json['stoppedByUserAt'] as String? ?? '',
     ),
+    takenBackAt: DateTime.tryParse(json['takenBackAt'] as String? ?? ''),
     conversation: [
       for (final message in json['conversation'] as List<dynamic>? ?? const [])
         FeedbackMessage.fromJson(message as Map<String, dynamic>),

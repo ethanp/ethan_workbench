@@ -168,6 +168,10 @@ It reads **Stopping** until your Mac has stopped the session, which takes a Mac 
 
 Only sessions Workbench started on feedback have a Stop button.
 
+### Take an item back
+
+An item given to a session that has not read it yet says **Take back** instead. The session keeps working on what it was on and never sees the item. The item reads **Stopped**, under **Needs you**, and says **You took it back**. Press **Start** or follow up to give it a session of its own.
+
 ## Say more about feedback
 
 Every item keeps its **conversation**: Claude's questions and your answers, wherever you gave them, what you type into its session, and Claude's replies to that. The newest line also shows in the list.
@@ -217,7 +221,7 @@ Every set of designs and every build you were shown is listed, newest first. Whi
 
 Items do not wait on each other, and neither does a build that waits for your review, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved. Only an item whose session has no copy holds others up. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it.
 
-An item reads **Stopped** when you [stop its session](#stop-a-session), when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
+An item reads **Stopped** when you [stop its session](#stop-a-session) or [take it back](#take-an-item-back), when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 
 The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
 

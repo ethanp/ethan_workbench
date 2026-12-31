@@ -6,7 +6,8 @@ import 'inbox_style.dart';
 import 'received_feedback.dart';
 
 /// Has stopped feedback gone on, by sending "Resume." as its follow-up. It reads
-/// "Resuming" from then until the feedback is no longer stopped.
+/// "Resuming" from then until the feedback is no longer stopped. Feedback the
+/// user took back before a session read it is started instead.
 class const ResumeSessionButton({
   super.key,
   required final ReceivedFeedback feedback,
@@ -25,6 +26,12 @@ class _ResumeSessionButtonState() extends State<ResumeSessionButton> {
   /// Why it has not arrived, when it has not.
   String? _sendingNote;
 
+  bool get _isTakenBack => widget.feedback.takenBackAt != null;
+
+  String get _label => _isTakenBack
+      ? (_isSent ? 'Starting' : 'Start')
+      : (_isSent ? 'Resuming' : 'Resume');
+
   Future<void> _resume() async {
     setState(() {
       _isSent = true;
@@ -34,7 +41,7 @@ class _ResumeSessionButtonState() extends State<ResumeSessionButton> {
       final FeedbackDelivery delivery = await widget.outbox.send(
         FeedbackFollowUp.now(
           followUpTo: widget.feedback.id,
-          text: 'Resume.',
+          text: _isTakenBack ? 'Start.' : 'Resume.',
           isInterrupting: false,
           pictures: const [],
         ),
@@ -62,7 +69,7 @@ class _ResumeSessionButtonState() extends State<ResumeSessionButton> {
         style: inboxButtonStyle(isPrimary: true),
         onPressed: _isSent ? null : _resume,
         icon: Icon(Icons.play_arrow_rounded, size: ELayout.typeSize(16)),
-        label: Text(_isSent ? 'Resuming' : 'Resume'),
+        label: Text(_label),
       ),
       if (_sendingNote != null)
         SizedBox(

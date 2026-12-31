@@ -40,6 +40,8 @@
 //   replaced     another session took the feedback over, or it was stopped for
 //                another item it shared
 //   handedBack   it was given this while at work on something else, and did not take it
+//   takenBack    it was given this while at work on something else, and the user took
+//                it back before it was read; that session goes on with the rest
 //   stoppedByUser
 import { unreadFollowUps, withPickUps } from './conversation.mjs';
 import { servedProgress } from './session_progress.mjs';
@@ -126,8 +128,8 @@ function settledRoute(feedback, now) {
 /**
  *   waiting    for a session to start on it
  *   working    a session is on it
- *   stopped    its session ended without finishing, or the user stopped it, and only
- *              the user can say how to go on
+ *   stopped    its session ended without finishing, or the user stopped it or took it
+ *              back, and only the user can say how to go on
  *   review     the user has a design to pick or a build to approve
  *   resolved
  */
@@ -138,7 +140,7 @@ export function statusOf(feedback, now) {
   const session = sessions.at(-1);
   if (!session) return 'waiting';
   const wroteSince = (time) => unreadFollowUps(feedback).some(({ at }) => at > time);
-  if (session.end === 'stoppedByUser') {
+  if (['stoppedByUser', 'takenBack'].includes(session.end)) {
     // By when it was written, not whether it was read: the dying session may have.
     const followedUp = feedback.conversation?.some(({ kind, at }) => kind === 'followUp' && at > session.stopRequestedAt);
     return followedUp ? 'waiting' : 'stopped';
@@ -264,6 +266,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const status = statusOf(feedback, now);
   const session = openSession(feedback);
   const stoppedByUser = status === 'stopped' && sessions.at(-1).end === 'stoppedByUser' ? sessions.at(-1) : undefined;
+  const takenBack = status === 'stopped' && sessions.at(-1).end === 'takenBack' ? sessions.at(-1) : undefined;
   const shownLive = sessionShownLive(feedback, status);
   const reviews = allReviews(feedback);
   const interruptible = canInterrupt(feedback, now);
@@ -284,7 +287,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     designReview: designReviewOf(feedback),
     buildReview: buildReviewOf(feedback),
     reviews: reviews.length > 0 ? reviews : undefined,
-    startedAt: sessions.find(({ end }) => !['neverBegan', 'handedBack'].includes(end))?.startedAt,
+    startedAt: sessions.find(({ end }) => !['neverBegan', 'handedBack', 'takenBack'].includes(end))?.startedAt,
     hasHadSession: sessions.length > 0 ? true : undefined,
     isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
@@ -300,6 +303,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     // For the Mac: asked for, and nothing is shipping right now.
     isInterruptDue: interruptRequestedAt && interruptible ? true : undefined,
     stoppedByUserAt: stoppedByUser?.endedAt,
+    takenBackAt: takenBack?.endedAt,
     resolvedAt: result?.at,
     resolution: result?.resolution,
     changeSummary: result?.changeSummary,

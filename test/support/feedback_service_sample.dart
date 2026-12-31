@@ -92,6 +92,9 @@ FeedbackService sampleFeedbackService({
                       'stoppedByUserAt': ?feedback.stoppedByUserAt
                           ?.toUtc()
                           .toIso8601String(),
+                      'takenBackAt': ?feedback.takenBackAt
+                          ?.toUtc()
+                          .toIso8601String(),
                       'reviews': [
                         for (final review in feedback.reviews)
                           {

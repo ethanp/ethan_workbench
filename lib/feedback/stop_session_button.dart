@@ -7,7 +7,8 @@ import 'feedback_reading.dart';
 import 'received_feedback.dart';
 
 /// Stops the session on feedback. The Mac does the stopping, so it reads
-/// "Stopping" until it has.
+/// "Stopping" until it has. From a session at work that has yet to read the
+/// feedback it is only taken back, and that session goes on.
 class const StopSessionButton({
   super.key,
   required final ReceivedFeedback feedback,
@@ -40,6 +41,13 @@ class _StopSessionButtonState() extends State<StopSessionButton> {
     }
   }
 
+  String get _label => widget.feedback.isUnreadBySession
+      ? (_isStopping ? 'Taking back' : 'Take back')
+      : (_isStopping ? 'Stopping' : _stopLabel);
+
+  bool get _isStopping =>
+      _isRequested || widget.feedback.stopRequestedAt != null;
+
   String get _stopLabel => switch (widget.feedback.designFirstStep) {
     DesignFirstStep.design => 'Stop designing',
     DesignFirstStep.build => 'Stop the build',
@@ -49,16 +57,14 @@ class _StopSessionButtonState() extends State<StopSessionButton> {
 
   @override
   Widget build(BuildContext context) {
-    final bool isStopping =
-        _isRequested || widget.feedback.stopRequestedAt != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         CutOffButton(
           icon: Icons.stop_rounded,
-          label: isStopping ? 'Stopping' : _stopLabel,
-          onPressed: isStopping ? null : _stop,
+          label: _label,
+          onPressed: _isStopping ? null : _stop,
         ),
         if (_failure != null) Text(_failure!, style: EText.error),
       ],
