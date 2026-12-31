@@ -7,10 +7,11 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../factory/factory_report.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
 
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
 import '../projects/workbench_project.dart';
 import 'feedback_before_after.dart';
@@ -63,6 +64,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   static const _questionPollInterval = Duration(seconds: 5);
 
   FeedbackQueue? _queue;
+
+  /// The Mac's test runs, by which an item reads as testing; empty while it
+  /// cannot be reached.
+  List<TestRun> _testRuns = const [];
   final ValueNotifier<List<FeedbackDeployEvidence>> _deployEvidence =
       ValueNotifier(const []);
 
@@ -94,11 +99,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
-    _questionPoll = Timer.periodic(
-      _questionPollInterval,
-      (_) => unawaited(_loadQuestions()),
-    );
+    _questionPoll = Timer.periodic(_questionPollInterval, (_) {
+      unawaited(_loadQuestions());
+      unawaited(_loadTestRuns());
+    });
     unawaited(_loadQuestions());
+    unawaited(_loadTestRuns());
     widget.feed.addListener(_showReceived);
     // The feed tells only of later answers, and may already hold one.
     if (widget.feed.received != null) scheduleMicrotask(_showReceived);
@@ -114,6 +120,29 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     super.dispose();
   }
 
+  Future<void> _loadTestRuns() async {
+    List<TestRun> testRuns;
+    try {
+      testRuns = await widget.trigger.fetchTestRuns();
+    } catch (_) {
+      // A sleeping Mac is expected on the phone.
+      testRuns = const [];
+    }
+    if (!mounted ||
+        listEquals(
+          [for (final run in testRuns) run.signature],
+          [for (final run in _testRuns) run.signature],
+        )) {
+      return;
+    }
+    _testRuns = testRuns;
+    final List<ReceivedFeedback>? received = _shownReceived;
+    if (received == null) return;
+    final queue = FeedbackQueue(received: received, testRuns: testRuns);
+    _latestQueue.value = queue;
+    setState(() => _queue = queue);
+  }
+
   void _showReceived() {
     if (!mounted) return;
     final List<ReceivedFeedback>? received = widget.feed.received;
@@ -123,7 +152,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       return;
     }
     _shownReceived = received;
-    final queue = FeedbackQueue(received: received);
+    final queue = FeedbackQueue(received: received, testRuns: _testRuns);
     final int shownQueue = ++_shownQueueCount;
     _latestQueue.value = queue;
     setState(() {
@@ -435,6 +464,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     sourceRepos: widget.trigger.sourceRepos,
     listProjects: widget.trigger.listProjects,
     appIcon: _iconsByApp[feedback.app],
+    stage: _queue?.stageOf(_queue?.jointWorkOf(feedback)?.lead ?? feedback),
     blocker: _queue?.blockerOf(feedback),
     sessionmate: _queue?.sessionmateOf(feedback),
     jointWork: _queue?.jointWorkOf(feedback),
@@ -528,6 +558,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   }) {
     InboxEntry entryOf(ReceivedFeedback feedback) => InboxEntry.ofFeedback(
       feedback,
+      stage: queue.stageOf(feedback),
       appIcon: _iconsByApp[feedback.app],
       blocker: queue.blockerOf(feedback),
       sessionmate: queue.sessionmateOf(feedback),
@@ -558,14 +589,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     final List<ReceivedFeedback> blocked = openBesidesQuestions.whereL(
       (feedback) => feedback.status == FeedbackStatus.blocked,
     );
-    final List<ReceivedFeedback> shipping = openBesidesQuestions.whereL(
-      (feedback) => feedback.status == FeedbackStatus.shipping,
-    );
     final List<ReceivedFeedback> underWay = openBesidesQuestions.whereL(
       (feedback) =>
-          !needsUser.contains(feedback) &&
-          !shipping.contains(feedback) &&
-          !blocked.contains(feedback),
+          !needsUser.contains(feedback) && !blocked.contains(feedback),
     );
     return EPullToRefresh(
       onRefresh: widget.feed.refresh,
@@ -601,10 +627,6 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                 InboxSection(
                   title: 'Claude is on it · ${itemsIn(underWay)}',
                   entries: underWay.mapL(groupOf),
-                ),
-                InboxSection(
-                  title: 'Shipping · ${itemsIn(shipping)}',
-                  entries: shipping.mapL(groupOf),
                 ),
                 InboxSection(
                   title: 'Blocked · ${itemsIn(blocked)}',

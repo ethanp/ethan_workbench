@@ -24,5 +24,12 @@ enum FeedbackStatus({
 
   /// The user has a design to pick or a build to approve.
   review(needsUser: true),
-  resolved(),
+  resolved();
+
+  /// What the chip says while only the user can move it; else null.
+  String? get needsUserLabel => switch (this) {
+    review => 'Your review',
+    stopped => 'Stopped',
+    waiting || blocked || working || shipping || resolved => null,
+  };
 }

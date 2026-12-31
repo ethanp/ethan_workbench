@@ -41,6 +41,7 @@ class const DeployTrigger({
   required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<FactoryReport> Function() fetchFactoryReport,
   required final Future<ReleaseTrain> Function() fetchReleaseTrain,
+  required final Future<List<TestRun>> Function() fetchTestRuns,
   required final Future<void> Function() pauseFactory,
   required final Future<void> Function() resumeFactory,
   required final Future<void> Function({String? ownerId}) stopFactory,

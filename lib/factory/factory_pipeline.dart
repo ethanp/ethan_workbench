@@ -17,6 +17,7 @@ import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';
 import 'factory_report.dart';
+import 'feedback_stages.dart';
 import 'release_train.dart';
 import 'factory_timeline.dart';
 
@@ -29,6 +30,9 @@ enum PipelineStage() {
   deploying;
 
   String get title => nameAsCapitalizedWords;
+
+  /// Past its session: shipped, and the factory is finishing it.
+  bool get isWithFactory => this == merging || this == deploying;
 }
 
 /// Which release train a change being merged goes on.
@@ -208,18 +212,26 @@ class _PipelineReading({
 
   late final List<_QueuedDeploy> _deploys = _timedDeploys();
 
+  late final FeedbackStages _stages = FeedbackStages(
+    feedback: feedback,
+    testRuns: report.testRuns,
+  );
+
   FactoryPipeline read() {
     final List<ReceivedFeedback> inFlight = [
       for (final item in feedback)
-        if (item.status != FeedbackStatus.resolved && !_isOnAnothersCard(item))
+        if (item.status != FeedbackStatus.resolved &&
+            _stages.leadOf(item) == null)
           item,
     ];
-    final List<ReceivedFeedback> landed = inFlight.where(_isLanded).toList();
+    final List<ReceivedFeedback> landed = inFlight
+        .where((item) => item.isLandedByFactory)
+        .toList();
     final List<PipelineCard> itemCards = [
       for (final (index, items) in _bays.indexed)
         _sessionCard(items, bay: index + 1),
       for (final item in inFlight)
-        if (!_isLanded(item) && !_holdsBay(item)) _place(item),
+        if (!item.isLandedByFactory && !item.holdsBay) _place(item),
     ];
     final Set<String> apps = {
       for (final card in itemCards) card.app,
@@ -271,22 +283,11 @@ class _PipelineReading({
     );
   }
 
-  /// One worked as one with another shows on that one's card, until that one
-  /// is resolved.
-  bool _isOnAnothersCard(ReceivedFeedback item) => feedback.any(
-    (other) =>
-        other.id == item.joint?.withId &&
-        other.status != FeedbackStatus.resolved,
-  );
-
-  static bool _holdsBay(ReceivedFeedback item) =>
-      item.baySession != null && item.status.isAtWork;
-
   /// The changes of each session that holds a bay, the longest at work first.
   late final List<List<ReceivedFeedback>> _bays = () {
     final Map<String, List<ReceivedFeedback>> bySession = {};
     final List<ReceivedFeedback> oldestFirst =
-        feedback.where(_holdsBay).toList()..sort(
+        feedback.where((item) => item.holdsBay).toList()..sort(
           (left, right) => (left.startedAt ?? left.sentAt).compareTo(
             right.startedAt ?? right.sentAt,
           ),
@@ -322,10 +323,6 @@ class _PipelineReading({
         _titleOf(other),
   ];
 
-  /// On main, with its session gone: what is left is deploys.
-  bool _isLanded(ReceivedFeedback item) =>
-      item.isWithFactory && item.isShipmentLanded;
-
   TrainRider? _riderOf(ReceivedFeedback item) => report.releaseTrain.riders
       .where(
         (rider) => rider.feedbackIds.any((start) => item.id.startsWith(start)),
@@ -335,8 +332,13 @@ class _PipelineReading({
   PipelineCard _place(ReceivedFeedback item) {
     final List<String> titles = _titlesOf(item);
     final bool isJointWork = titles.length > 1;
-    if (item.status == FeedbackStatus.waiting ||
-        item.status == FeedbackStatus.blocked) {
+    final PipelineStage? stage = _stages.stageOf(item);
+    if (stage == PipelineStage.merging) return _mergingCard(item);
+    // Started by hand, so it holds no bay.
+    if (stage != PipelineStage.waiting) {
+      return _sessionCard([item], bay: null);
+    }
+    if (!item.status.needsUser) {
       final Duration? usual = _usualItem(before: now);
       final DateTime? resolvedBy = usual == null ? null : now.add(usual);
       return PipelineCard(
@@ -363,30 +365,25 @@ class _PipelineReading({
             : '~${FactoryPipeline.clock(resolvedBy)}',
       );
     }
-    if (item.status.needsUser) {
-      return PipelineCard(
-        app: item.app,
-        iconPngBytes: _iconOf(item.app),
-        // Answered, it goes to the head of this stage.
-        stage: PipelineStage.waiting,
-        titles: titles,
-        isJointWork: isJointWork,
-        detail: item.status == FeedbackStatus.stopped
-            ? 'stopped: needs you'
-            : item.designFirstStep == DesignFirstStep.pick
-            ? 'your pick of 5 designs'
-            : 'your approval to ship',
-        brief: item.status == FeedbackStatus.stopped
-            ? 'stopped'
-            : item.designFirstStep == DesignFirstStep.pick
-            ? 'your pick'
-            : 'your OK',
-        needsUser: true,
-      );
-    }
-    if (item.isWithFactory) return _mergingCard(item);
-    // Started by hand, so it holds no bay.
-    return _sessionCard([item], bay: null);
+    return PipelineCard(
+      app: item.app,
+      iconPngBytes: _iconOf(item.app),
+      // Answered, it goes to the head of this stage.
+      stage: PipelineStage.waiting,
+      titles: titles,
+      isJointWork: isJointWork,
+      detail: item.status == FeedbackStatus.stopped
+          ? 'stopped: needs you'
+          : item.designFirstStep == DesignFirstStep.pick
+          ? 'your pick of 5 designs'
+          : 'your approval to ship',
+      brief: item.status == FeedbackStatus.stopped
+          ? 'stopped'
+          : item.designFirstStep == DesignFirstStep.pick
+          ? 'your pick'
+          : 'your OK',
+      needsUser: true,
+    );
   }
 
   PipelineCard _sessionCard(List<ReceivedFeedback> items, {required int? bay}) {
@@ -413,7 +410,7 @@ class _PipelineReading({
                 item.designFirstStep != DesignFirstStep.ship)
         ? null
         : _later(firstEstimate ?? shippedNow, shippedNow);
-    final TestRun? testRun = items.map(_testRunOf).nonNulls.firstOrNull;
+    final TestRun? testRun = items.map(_stages.testRunOf).nonNulls.firstOrNull;
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
     // The one it said something about last.
     final FeedbackProgress? progress =
@@ -426,7 +423,7 @@ class _PipelineReading({
       iconPngBytes: _iconOf(item.app),
       resolvedBy: resolvedBy,
       wasDueBy: _slippedFrom(firstEstimate, resolvedBy),
-      stage: testRun == null ? PipelineStage.working : PipelineStage.testing,
+      stage: _stages.stageOf(item)!,
       titles: items.expand(_titlesOf).toList(),
       isJointWork: items.any((shared) => _titlesOf(shared).length > 1),
       bay: bay,
@@ -547,17 +544,6 @@ class _PipelineReading({
 
   ClaudeAction _sessionAction(FeedbackProgress progress) =>
       _actionSince(progress.step, progress.stepStartedAt ?? progress.updatedAt);
-
-  /// The item's test run, one that holds a slot before one that waits.
-  TestRun? _testRunOf(ReceivedFeedback item) {
-    final List<TestRun> ofItem = [
-      for (final testRun in report.testRuns)
-        if (testRun.feedbackIds.any((start) => item.id.startsWith(start)))
-          testRun,
-    ];
-    return ofItem.where((testRun) => !testRun.isWaiting).firstOrNull ??
-        ofItem.firstOrNull;
-  }
 
   String _sessionDetail(
     ReceivedFeedback item,

@@ -211,6 +211,12 @@ class const ReceivedFeedback({
   bool get isWithFactory =>
       shippedAt != null && status != FeedbackStatus.resolved;
 
+  /// On main, with its session gone: what is left is deploys.
+  bool get isLandedByFactory => isWithFactory && isShipmentLanded;
+
+  /// Whether the session on it holds one of the factory's session bays.
+  bool get holdsBay => baySession != null && status.isAtWork;
+
   /// [platform] without the sender's screen size, which only helps whoever
   /// fixes it.
   String get platformName => platform.replaceFirst(RegExp(r' \d+x\d+$'), '');

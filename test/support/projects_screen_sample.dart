@@ -504,6 +504,7 @@ DeployTrigger sampleDeployTrigger(
     fetchBackupReport: () async => backupReport,
     fetchFactoryReport: () async => factoryReport,
     fetchReleaseTrain: () async => factoryReport.releaseTrain,
+    fetchTestRuns: () async => factoryReport.testRuns,
     pauseFactory: () async {},
     resumeFactory: () async {},
     stopFactory: ({ownerId}) async => stoppedOwnerIds?.add(ownerId),

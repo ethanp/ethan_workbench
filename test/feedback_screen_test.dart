@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/feedback/feedback_status_chip.dart';
 import 'package:workbench/feedback/changed_lines_button.dart';
 import 'package:workbench/feedback/diary_lanes.dart';
 import 'package:workbench/feedback/feedback_before_after.dart';
@@ -176,6 +178,9 @@ void main() {
 
     /// Sends follow-ups, as the app around the screen does.
     bool canFollowUp = false,
+
+    /// Items the Mac is running tests for.
+    List<String> testingIds = const [],
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -199,7 +204,25 @@ void main() {
             : null,
         home: FeedbackScreen(
           feed: ReceivedFeedbackFeed(service),
-          trigger: sampleDeployTrigger(checkouts.projects),
+          trigger: sampleDeployTrigger(
+            checkouts.projects,
+            factoryReport: FactoryReport(
+              isPaused: false,
+              holdReason: null,
+              warnings: const [],
+              load: 1,
+              coreCount: 8,
+              freeDiskGB: 100,
+              gpuPercent: 0,
+              gpuApps: const [],
+              owners: const [],
+              bootedSimulators: const [],
+              testRuns: [
+                if (testingIds.isNotEmpty)
+                  TestRun(feedbackIds: testingIds, isWaiting: false),
+              ],
+            ),
+          ),
           onReopenSelected: onReopenSelected,
           onOpenCountChanged: openCounts.add,
         ),
@@ -1243,7 +1266,7 @@ void main() {
         screen: screen,
         service: sampleFeedbackService(received: [blocker, blocked]),
       );
-      expect(find.text('Blocked'), findsOneWidget);
+      expect(find.widgetWithText(FeedbackStatusChip, 'Waiting'), findsWidgets);
       expect(find.text('BLOCKED · 1'), findsOneWidget);
       expect(find.text('NEEDS YOU · 1'), findsOneWidget);
       expect(
@@ -1901,44 +1924,75 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('what is shipping is listed apart from the work on $device', (
-      tester,
-    ) async {
-      final shipping = ReceivedFeedback(
-        id: 'shipping',
+    testWidgets('each chip names the Factory stage on $device', (tester) async {
+      ReceivedFeedback atWork(
+        String id,
+        String summary, {
+        FeedbackStatus status = FeedbackStatus.working,
+        DateTime? shippedAt,
+        bool isShipmentLanded = false,
+      }) => ReceivedFeedback(
+        id: id,
         app: 'workbench',
-        message: 'Call it shipping',
-        summary: 'Items being shipped should have a group of their own.',
+        message: summary,
+        summary: summary,
         sentAt: ago(const Duration(hours: 1)),
         platform: 'iOS 430x932',
-        status: FeedbackStatus.shipping,
+        status: status,
         hasScreenshot: false,
         startedAt: ago(const Duration(minutes: 50)),
+        shippedAt: shippedAt,
+        isShipmentLanded: isShipmentLanded,
+      );
+      final merging = atWork(
+        'merging0',
+        'The chip should match the Factory.',
+        shippedAt: ago(const Duration(minutes: 4)),
       );
       await openFeedback(
         tester,
         screen: screen,
-        service: sampleFeedbackService(received: [...received, shipping]),
+        testingIds: ['testing0'],
+        service: sampleFeedbackService(
+          received: [
+            atWork('working0', 'Name the stage on the card.'),
+            atWork('testing0', 'Count the tests as they run.'),
+            merging,
+            atWork(
+              'deploying',
+              'Show the deploy on its way.',
+              shippedAt: ago(const Duration(minutes: 9)),
+              isShipmentLanded: true,
+            ),
+            atWork(
+              'stopped0',
+              'Keep the scroll position.',
+              status: FeedbackStatus.stopped,
+            ),
+          ],
+        ),
       );
-      final Finder shippingHeading = find.text('Shipping · 1'.toUpperCase());
-      expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
-      expect(shippingHeading, findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text(shipping.summary!)).dy,
-        greaterThan(tester.getTopLeft(shippingHeading).dy),
-      );
-      expect(find.text('Shipping'), findsOneWidget);
+      for (final label in [
+        'Working',
+        'Testing',
+        'Merging',
+        'Deploying',
+        'Stopped',
+      ]) {
+        expect(find.widgetWithText(FeedbackStatusChip, label), findsWidgets);
+      }
+      expect(find.text('In progress'), findsNothing);
+      expect(find.text('CLAUDE IS ON IT \u00b7 4'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-shipping-$device');
-      await tester.tap(find.text(shipping.summary!));
+      await updateScreenshot(tester, 'feedback-stages-$device');
+      await tester.tap(find.text(merging.summary!).first);
       await tester.pumpAndSettle();
-      expect(find.text('Shipping'), findsWidgets);
-      // On a wide window the other running item's row stays beside it.
+      expect(find.text('The factory is putting it on main.'), findsOneWidget);
       expect(
-        find.text('In progress'),
-        device == 'mac' ? findsOneWidget : findsNothing,
+        find.text('A session has it, and has not reported a step.'),
+        findsNothing,
       );
-      await updateScreenshot(tester, 'feedback-shipping-open-$device');
+      await updateScreenshot(tester, 'feedback-stages-open-$device');
     });
   }
 

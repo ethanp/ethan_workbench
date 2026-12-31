@@ -417,6 +417,7 @@ DeployTrigger _trigger(
     fetchBackupReport: () async => const BackupReport(apps: []),
     fetchFactoryReport: () => throw UnimplementedError(),
     fetchReleaseTrain: () => throw UnimplementedError(),
+    fetchTestRuns: () => throw UnimplementedError(),
     pauseFactory: () async {},
     resumeFactory: () async {},
     stopFactory: ({ownerId}) async {},

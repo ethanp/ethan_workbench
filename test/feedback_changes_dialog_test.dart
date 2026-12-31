@@ -133,6 +133,7 @@ void main() {
           body: SingleChildScrollView(
             child: FeedbackDetail(
               feedback: resolved,
+              stage: null,
               service: sampleFeedbackService(changes: served),
               sourceRepos: _LandedSourceRepos(),
               listProjects: () async => [

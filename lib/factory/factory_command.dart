@@ -8,6 +8,7 @@ import 'factory_control.dart';
 import 'factory_hold.dart';
 import 'factory_report.dart';
 import 'release_train.dart';
+import 'test_run_slot.dart';
 
 /// The factory as the daemon reads and stops it.
 class const FactoryCommand(final String workbenchRoot) {
@@ -39,6 +40,11 @@ class const FactoryCommand(final String workbenchRoot) {
 
   /// Adds the processor's load now to the history the report carries.
   Future<void> recordLoad() => _control.recordLoad();
+
+  /// The sessions' test runs alone, far cheaper than a whole [report].
+  Future<List<TestRun>> testRuns() async =>
+      TestRunSlots(FactoryHold.onThisMac().folder)
+          .underWay(path.dirname(path.dirname(workbenchRoot)));
 
   Future<void> pause() => _control.pause();
 

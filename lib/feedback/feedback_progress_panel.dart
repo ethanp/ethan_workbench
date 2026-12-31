@@ -3,6 +3,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../factory/factory_pipeline.dart';
+
 import 'design_first_steps.dart';
 import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
@@ -22,6 +24,9 @@ class const FeedbackProgressPanel({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+
+  /// The Factory stage it is in; null once resolved.
+  required final PipelineStage? stage,
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
@@ -121,6 +126,8 @@ class const FeedbackProgressPanel({
     final bool isStopped = feedback.status == FeedbackStatus.stopped;
     final DateTime? stoppedByUserAt = feedback.stoppedByUserAt;
     final DateTime? takenBackAt = feedback.takenBackAt;
+    // What its session said last is over once the factory has it.
+    final bool isWithFactory = stage?.isWithFactory ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -129,11 +136,13 @@ class const FeedbackProgressPanel({
               ? 'You stopped it'
               : takenBackAt != null
               ? 'You took it back'
+              : isWithFactory
+              ? (stage == PipelineStage.merging
+                    ? 'The factory is putting it on main.'
+                    : 'On main. The factory is installing it.')
               : progress?.step ?? _whatItWaitsFor,
           style: isStopped
-              ? InboxText.rowTitle.copyWith(
-                  color: feedback.status.tone.foreground,
-                )
+              ? InboxText.rowTitle.copyWith(color: EColors.warning)
               : InboxText.rowTitle,
         ),
         if (stoppedByUserAt != null)
@@ -146,6 +155,11 @@ class const FeedbackProgressPanel({
           Text(
             '${takenBackAt.relativeTimeAgo().capitalize}. '
             'No session has it until you start one.',
+            style: InboxText.meta,
+          )
+        else if (isWithFactory)
+          Text(
+            'Shipped ${feedback.shippedAt!.relativeTimeAgo()}.',
             style: InboxText.meta,
           )
         else if (progress != null)

@@ -4,6 +4,8 @@ import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../factory/factory_pipeline.dart';
+
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import 'feedback_before_after.dart';
@@ -13,7 +15,7 @@ import 'feedback_progress_panel.dart';
 import 'feedback_result_panel.dart';
 import 'feedback_session_record.dart';
 import 'feedback_status.dart';
-import 'feedback_status_appearance.dart';
+import 'feedback_status_chip.dart';
 import 'inbox_style.dart';
 import 'joint_work.dart';
 import 'joint_work_panel.dart';
@@ -29,6 +31,9 @@ class const FeedbackDetail({
   required final SourceRepos sourceRepos,
   required final Future<List<WorkbenchProject>> Function() listProjects,
   required final Uint8List? appIcon,
+
+  /// The Factory stage the work is in; null once resolved.
+  required final PipelineStage? stage,
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
@@ -58,10 +63,7 @@ class const FeedbackDetail({
           subtitle: jointWork == null
               ? feedback.platformName
               : '${jointWork!.items.length} items',
-          trailing: EStatusChip(
-            label: _worked.status.label,
-            tone: _worked.status.tone,
-          ),
+          trailing: FeedbackStatusChip(status: _worked.status, stage: stage),
           actions: [
             FeedbackFixButtons(
               feedback: feedback,
@@ -146,6 +148,7 @@ class const FeedbackDetail({
   Widget _progress() => FeedbackProgressPanel(
     key: ValueKey(('progress', _worked.id)),
     feedback: _worked,
+    stage: stage,
     jointWork: jointWork,
     service: service,
     blocker: blocker,
@@ -171,17 +174,17 @@ class const FeedbackDetail({
               EMilestone(
                 label: 'Sent',
                 reachedAt: feedback.sentAt,
-                tone: FeedbackStatus.waiting.tone,
+                tone: EStatusTone.pending,
               ),
               EMilestone(
                 label: 'Started',
                 reachedAt: feedback.startedAt,
-                tone: FeedbackStatus.working.tone,
+                tone: EStatusTone.accent,
               ),
               EMilestone(
                 label: 'Resolved',
                 reachedAt: feedback.resolvedAt,
-                tone: FeedbackStatus.resolved.tone,
+                tone: EStatusTone.muted,
               ),
             ],
           ),

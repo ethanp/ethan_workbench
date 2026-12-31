@@ -4,7 +4,6 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../feedback/feedback_status_appearance.dart';
 import '../feedback/inbox_style.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'agent_board.dart';
@@ -149,7 +148,7 @@ class const AgentBoardList({
         'Feedback ${ask.id.substring(0, min(8, ask.id.length))}',
       if (session.asks.length > 1) '${session.asks.length - 1} more with it',
       if (session.ask case final ask? when ask.status.needsUser)
-        ask.status.label.toLowerCase()
+        ask.status.needsUserLabel!.toLowerCase()
       else if (session.standing == SessionStanding.working &&
           progress.currentStep != null)
         'step ${progress.doneStepCount + 1} of ${progress.plan.length}'

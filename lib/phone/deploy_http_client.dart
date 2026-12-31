@@ -583,6 +583,12 @@ class DeployServerClient({
   Future<ReleaseTrain> fetchReleaseTrain() async =>
       ReleaseTrain.fromJson(await getJson('/factory/release-train'));
 
+  Future<List<TestRun>> fetchTestRuns() async => [
+    for (final testRun
+        in (await getJson('/factory/test-runs'))['testRuns'] as List<dynamic>)
+      TestRun.fromJson(testRun as Map<String, dynamic>),
+  ];
+
   Future<void> pauseFactory() => _postToFactory('pause');
 
   Future<void> resumeFactory() => _postToFactory('resume');

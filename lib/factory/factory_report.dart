@@ -40,6 +40,14 @@ class const TestRun({
     'feedbackIds': feedbackIds,
     'isWaiting': isWaiting,
   };
+
+  factory fromJson(Map<String, dynamic> json) => TestRun(
+    feedbackIds: (json['feedbackIds'] as List<dynamic>).cast<String>(),
+    isWaiting: json['isWaiting'] as bool,
+  );
+
+  /// Equal for two readings that say the same.
+  String get signature => '${feedbackIds.join(',')} $isWaiting';
 }
 
 /// What a [FactoryReport.utilizationPercent] means for the work. Over 200 is
@@ -136,34 +144,33 @@ class const FactoryReport({
       releaseTrain: ReleaseTrain.fromJson(
         json['releaseTrain'] as Map<String, dynamic>,
       ),
-      testRuns: (json['testRuns'] as List<dynamic>).map(
-        (testRun) => TestRun(
-          feedbackIds:
-              ((testRun as Map<String, dynamic>)['feedbackIds']
-                      as List<dynamic>)
-                  .cast<String>(),
-          isWaiting: testRun['isWaiting'] as bool,
-        ),
-      ).toList(),
+      testRuns: (json['testRuns'] as List<dynamic>)
+          .map((testRun) => TestRun.fromJson(testRun as Map<String, dynamic>))
+          .toList(),
       loadHistory: (json['loadHistory'] as List<dynamic>)
           .map(
-            (reading) =>
-                LoadReading.fromJson(reading as Map<String, dynamic>),
+            (reading) => LoadReading.fromJson(reading as Map<String, dynamic>),
           )
           .toList(),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,
       gpuPercent: gpu['devicePercent'] as int?,
-      gpuApps: (gpu['apps'] as List<dynamic>).map(
-        (app) => '${(app as Map<String, dynamic>)['name']} ${app['percent']}%',
-      ).toList(),
-      owners: (json['owners'] as List<dynamic>).map(
-        (owner) => FactoryOwner.fromJson(owner as Map<String, dynamic>),
-      ).toList(),
-      bootedSimulators: (json['simulators'] as List<dynamic>).map(
-        (simulator) => (simulator as Map<String, dynamic>)['name'] as String,
-      ).toList(),
+      gpuApps: (gpu['apps'] as List<dynamic>)
+          .map(
+            (app) =>
+                '${(app as Map<String, dynamic>)['name']} ${app['percent']}%',
+          )
+          .toList(),
+      owners: (json['owners'] as List<dynamic>)
+          .map((owner) => FactoryOwner.fromJson(owner as Map<String, dynamic>))
+          .toList(),
+      bootedSimulators: (json['simulators'] as List<dynamic>)
+          .map(
+            (simulator) =>
+                (simulator as Map<String, dynamic>)['name'] as String,
+          )
+          .toList(),
     );
   }
 }

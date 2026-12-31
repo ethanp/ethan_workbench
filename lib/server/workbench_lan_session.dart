@@ -65,6 +65,7 @@ class WorkbenchLanSession({
       fetchBackupReport: fetchBackupReport,
       fetchFactoryReport: deployServerClient.fetchFactoryReport,
       fetchReleaseTrain: deployServerClient.fetchReleaseTrain,
+      fetchTestRuns: deployServerClient.fetchTestRuns,
       pauseFactory: deployServerClient.pauseFactory,
       resumeFactory: deployServerClient.resumeFactory,
       stopFactory: deployServerClient.stopFactory,

@@ -32,6 +32,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       fetchBackupReport: () async => const BackupReport(apps: []),
       fetchFactoryReport: () => throw UnimplementedError(),
       fetchReleaseTrain: () => throw UnimplementedError(),
+      fetchTestRuns: () => throw UnimplementedError(),
       pauseFactory: () async {},
       resumeFactory: () async {},
       stopFactory: ({ownerId}) async {},

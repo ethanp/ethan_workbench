@@ -136,6 +136,8 @@ Once a day, and when it starts, the daemon deletes the Xcode simulator runtimes 
 
 Sessions that finish while others wait ship together: checked once, deployed once. [What ships together](RULES.md#what-ships-together)
 
+An item's status chip names the Factory stage it is in, so a shipped item reads **Merging** and then **Deploying** until it resolves. **Your review** and **Stopped** are filled in, since only you move those on.
+
 ## Build your apps faster
 
 The factory is the point of the rest: an idea that comes to you while using an app should be in your hands again soon, with many of them under way at once. To shorten that loop you watch where work piles up, what is taking longer than usual and what waits for you, and then fix the factory itself, as **Slow checks** does for tests.

@@ -12,7 +12,9 @@ import 'feedback_before_after.dart';
 import 'feedback_changes.dart';
 import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
+import '../factory/factory_pipeline.dart';
 import 'feedback_deploy_evidence.dart';
+import 'feedback_status_chip.dart';
 import 'inbox_style.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
@@ -27,7 +29,9 @@ class const InboxEntry({
 
   /// Set only where the section heading does not already say how it stands.
   final String? stateLabel,
-  final EStatusTone? stateTone,
+
+  /// Where the feedback stands; null on a question and once resolved.
+  final FeedbackStatusChip? chip,
 
   /// What its session is doing now.
   final String? currentStep,
@@ -71,12 +75,12 @@ class const InboxEntry({
       stateLabel: question.stepsHeldUp > 1
           ? '${question.stepsHeldUp} steps held up'
           : null,
-      stateTone: question.stepsHeldUp > 1 ? EStatusTone.muted : null,
     );
   }
 
   factory ofFeedback(
     ReceivedFeedback feedback, {
+    required PipelineStage? stage,
     required Uint8List? appIcon,
 
     /// The item blocking this one, when one does.
@@ -92,20 +96,9 @@ class const InboxEntry({
     summary: feedback.headline,
     moment: feedback.resolvedAt ?? feedback.sentAt,
     appIcon: appIcon,
-    stateLabel: feedback.status == FeedbackStatus.resolved
+    chip: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.status.isAtWork && deployEvidence.isNotEmpty
-        ? deployEvidence
-              .map(
-                (item) =>
-                    '${item.stage.label} on ${item.platform.deployTargetLabel}',
-              )
-              .toSet()
-              .join(' · ')
-        : feedback.status.label,
-    stateTone: feedback.status == FeedbackStatus.resolved
-        ? null
-        : feedback.status.tone,
+        : FeedbackStatusChip(status: feedback.status, stage: stage),
     currentStep:
         feedback.joint != null && feedback.status != FeedbackStatus.resolved
         ? 'Joined at ${DateFormat.jm().format(feedback.joint!.at.toLocal())}'
@@ -116,6 +109,17 @@ class const InboxEntry({
         ? 'You stopped it'
         : feedback.takenBackAt != null
         ? 'You took it back'
+        : feedback.status.isAtWork && deployEvidence.isNotEmpty
+        ? deployEvidence
+              .map(
+                (item) =>
+                    '${item.stage.label} on ${item.platform.deployTargetLabel}',
+              )
+              .toSet()
+              .join(' · ')
+        // The last step of a session that is gone is no longer happening.
+        : stage?.isWithFactory ?? false
+        ? null
         : feedback.isUnreadBySession
         ? 'Given to the session on: '
               '${sessionmate?.headline ?? 'other feedback'}'
@@ -147,7 +151,7 @@ class const InboxEntry({
     moment: moment,
     appIcon: appIcon,
     stateLabel: stateLabel,
-    stateTone: stateTone,
+    chip: chip,
     currentStep: currentStep,
     lastSaid: lastSaid,
     changeCounts: changeCounts,
@@ -256,14 +260,7 @@ class const InboxList({
             style: InboxText.meta.copyWith(color: EColors.accentGlow),
           ),
         ),
-        if (lead.stateTone case final tone?)
-          Text(
-            lead.stateLabel!,
-            style: InboxText.meta.copyWith(
-              color: tone.foreground,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
+        ?lead.chip,
       ],
     ),
   );
@@ -305,7 +302,7 @@ class const InboxList({
 
   Widget _titleAndSummary(InboxEntry entry, {required bool isInJointWork}) {
     // Its header says how a joint work stands.
-    final EStatusTone? tone = isInJointWork ? null : entry.stateTone;
+    final FeedbackStatusChip? chip = isInJointWork ? null : entry.chip;
     final String? currentStep = entry.currentStep;
     final Widget? changes = switch (entry.changeCounts) {
       null => null,
@@ -341,12 +338,13 @@ class const InboxList({
                 ],
               ),
             ),
-            if (tone != null) ...[
+            if (chip != null) ...[ELayout.hSpace.sm, chip],
+            if (entry.stateLabel case final stateLabel?) ...[
               ELayout.hSpace.sm,
               Text(
-                entry.stateLabel!,
+                stateLabel,
                 style: InboxText.meta.copyWith(
-                  color: tone.foreground,
+                  color: EColors.textMuted,
                   fontWeight: FontWeight.w600,
                 ),
               ),

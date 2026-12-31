@@ -1,5 +1,8 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
+import '../factory/factory_pipeline.dart';
+import '../factory/factory_report.dart';
+import '../factory/feedback_stages.dart';
 import 'feedback_status.dart';
 import 'joint_work.dart';
 import 'open_question.dart';
@@ -9,7 +12,17 @@ import 'received_feedback.dart';
 class FeedbackQueue({
   /// Oldest first.
   required final List<ReceivedFeedback> _received,
+  final List<TestRun> _testRuns = const [],
 }) {
+  late final FeedbackStages _stages = FeedbackStages(
+    feedback: _received,
+    testRuns: _testRuns,
+  );
+
+  /// The Factory stage [feedback] is in; null once resolved.
+  PipelineStage? stageOf(ReceivedFeedback feedback) =>
+      _stages.stageOf(feedback);
+
   /// What is left to do, oldest first within each status.
   late final List<ReceivedFeedback> open = [
     for (final status in const [
