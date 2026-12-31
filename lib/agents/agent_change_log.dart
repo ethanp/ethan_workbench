@@ -69,14 +69,12 @@ class const AgentEvidence({
             at: at,
           ),
       ],
-      plan: (json['plan'] as List<dynamic>?)
-          ?.map(
-            (step) => AgentPlanStep(
-              title: (step as Map<String, dynamic>)['title'] as String,
-              isDone: step['isDone'] as bool,
-            ),
-          )
-          .toList(),
+      plan: (json['plan'] as List<dynamic>?)?.mapL(
+        (step) => AgentPlanStep(
+          title: (step as Map<String, dynamic>)['title'] as String,
+          isDone: step['isDone'] as bool,
+        ),
+      ),
     );
   }
 }

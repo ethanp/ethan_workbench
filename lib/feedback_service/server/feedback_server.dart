@@ -523,6 +523,7 @@ class FeedbackServer({
       },
       firstRound: {
         'shipment': {
+          'id': randomId(),
           'at': at,
           'apps': apps,
           'resolution': resolution.trim(),

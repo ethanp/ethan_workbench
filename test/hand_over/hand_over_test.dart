@@ -120,6 +120,7 @@ void main() {
       expect(item['changeSummary'], isNull);
       expect(item['shipment']['changeSummary'], 'Say two.');
       expect(item['shipment']['apps'], ['app']);
+      expect(item['shipment']['id'], isNotEmpty);
       expect((await service.served('/next'))['feedback'], isNull);
       // The apps read an item that no session ever had.
       expect(ReceivedFeedback.fromJson(item).status, FeedbackStatus.shipping);
@@ -130,6 +131,8 @@ void main() {
         runCheck: (check, folder, {progressFile, onPassedAlone}) async => null,
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
+        fileFailedSuite:
+            ({required heading, required app, required message}) async {},
         holdReason: () async => null,
         writeLine: said.add,
       ).ship(item['id'] as String);
