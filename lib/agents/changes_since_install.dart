@@ -54,11 +54,30 @@ class ChangesSinceInstall({required final AgentsAtWork agentsAtWork}) {
       for (final session in await agentsAtWork.openSessions.read())
         session.sessionId: session,
     };
-    final Map<String, List<String>> subjectsBySession =
-        await _commitSubjectsBySession(
-          filesBySession,
-          since: installedSourceReadAt,
-        );
+    final subjectsBySession = <String, List<String>>{};
+    final otherCommits = <String, Set<String>>{};
+    for (final commit in await _commitsSince(
+      installedSourceReadAt,
+      touching: changedFiles.keys,
+    )) {
+      // Named once, under the session that changed most of its files, so that a
+      // file two sessions share does not list one's change under both.
+      String? author;
+      var mostFiles = 0;
+      for (final MapEntry(key: sessionId, value: files)
+          in filesBySession.entries) {
+        final int shared = files.intersection(commit.files).length;
+        if (shared > mostFiles) {
+          author = sessionId;
+          mostFiles = shared;
+        }
+      }
+      if (author == null) {
+        otherCommits[commit.subject] = commit.files;
+      } else {
+        subjectsBySession.putIfAbsent(author, () => []).add(commit.subject);
+      }
+    }
     final sessions = <SessionChanges>[
       for (final MapEntry(key: sessionId, value: files)
           in filesBySession.entries)
@@ -72,9 +91,10 @@ class ChangesSinceInstall({required final AgentsAtWork agentsAtWork}) {
           commitSubjects: subjectsBySession[sessionId] ?? const [],
         ),
     ]..sort((left, right) => right.fileCount.compareTo(left.fileCount));
-    final Set<String> othersFiles = changedFiles.keys.toSet().difference(
-      filesBySession.values.expand((files) => files).toSet(),
-    );
+    final Set<String> othersFiles = changedFiles.keys.toSet().difference({
+      ...filesBySession.values.expand((files) => files),
+      ...otherCommits.values.expand((files) => files),
+    });
 
     listFile('Changed since the installed version:');
     void listFiles(String who, Iterable<String> files) {
@@ -90,24 +110,30 @@ class ChangesSinceInstall({required final AgentsAtWork agentsAtWork}) {
         filesBySession[session.sessionId]!,
       );
     }
+    for (final MapEntry(key: subject, value: files) in otherCommits.entries) {
+      listFiles(subject, files);
+    }
     if (othersFiles.isNotEmpty) listFiles('No known session', othersFiles);
     return DeployedChanges(
       sessions: sessions,
       otherFileCount: othersFiles.length,
+      otherCommits: [
+        for (final MapEntry(key: subject, value: files) in otherCommits.entries)
+          CommittedChange(subject: subject, fileCount: files.length),
+      ],
     );
   }
 
-  /// The subjects of the commits made after [since] that touch the files in
-  /// [filesBySession]. Each commit is named once, under the session that changed
-  /// most of its files, so that a file two sessions share does not list one
-  /// session's change under both. A repo git cannot read adds nothing.
-  Future<Map<String, List<String>>> _commitSubjectsBySession(
-    Map<String, Set<String>> filesBySession, {
-    required DateTime since,
+  /// The commits made after [since] that hold any of [touching], oldest first in
+  /// each repo, each with those of the files it holds. A repo git cannot read
+  /// adds nothing.
+  Future<List<_Commit>> _commitsSince(
+    DateTime since, {
+    required Iterable<String> touching,
   }) async {
     final filesByRepo = <String, Set<String>>{};
     final repoByFolder = <String, String?>{};
-    for (final file in filesBySession.values.expand((files) => files)) {
+    for (final file in touching) {
       final String folder = path.dirname(file);
       if (!repoByFolder.containsKey(folder)) {
         final ProcessResult topLevel = await GitProcess.run([
@@ -122,7 +148,7 @@ class ChangesSinceInstall({required final AgentsAtWork agentsAtWork}) {
       if (repo != null) filesByRepo.putIfAbsent(repo, () => {}).add(file);
     }
 
-    final subjectsBySession = <String, List<String>>{};
+    final commits = <_Commit>[];
     for (final MapEntry(key: repo, value: files) in filesByRepo.entries) {
       // Each commit is a NUL, its subject, then a line for each file of it.
       final ProcessResult log = await GitProcess.run([
@@ -141,25 +167,22 @@ class ChangesSinceInstall({required final AgentsAtWork agentsAtWork}) {
       // `--name-only` lists only the files asked about.
       for (final commit in (log.stdout as String).split('\x00').skip(1)) {
         final [subject, ...names] = LineSplitter.split(commit).toList();
-        final Set<String> committed = {
-          for (final name in names)
-            if (name.isNotEmpty) path.join(repo, name),
-        };
-        String? author;
-        var mostFiles = 0;
-        for (final MapEntry(key: sessionId, value: changed)
-            in filesBySession.entries) {
-          final int shared = changed.intersection(committed).length;
-          if (shared > mostFiles) {
-            author = sessionId;
-            mostFiles = shared;
-          }
-        }
-        if (author != null) {
-          subjectsBySession.putIfAbsent(author, () => []).add(subject);
-        }
+        commits.add(
+          _Commit(
+            subject: subject,
+            files: {
+              for (final name in names)
+                if (name.isNotEmpty) path.join(repo, name),
+            },
+          ),
+        );
       }
     }
-    return subjectsBySession;
+    return commits;
   }
 }
+
+class const _Commit({
+  required final String subject,
+  required final Set<String> files,
+});

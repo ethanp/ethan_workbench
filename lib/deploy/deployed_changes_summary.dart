@@ -31,6 +31,10 @@ class const DeployedChangesSummary({
               doubt: session.wasUnfinished ? 'not finished then' : null,
             ),
           ],
+          for (final commit in changes.otherCommits) ...[
+            ELayout.vSpace.xs,
+            _line(commit.subject, commit.fileCount),
+          ],
           if (changes.otherFileCount > 0) ...[
             ELayout.vSpace.xs,
             _line('No known session', changes.otherFileCount),
@@ -64,15 +68,19 @@ class const DeployedChangeSentences._({
   /// Whether each change may have gone out half finished.
   required final Map<String, bool> _unfinishedBySentence,
 }) extends StatelessWidget {
-  /// Null when no session is known to have changed anything. A change in the
-  /// deploys of both platforms is listed once, as unfinished if it was in
-  /// either.
+  /// Null when no change is known by a sentence. A change in the deploys of
+  /// both platforms is listed once, as unfinished if it was in either.
   static DeployedChangeSentences? of(Iterable<DeployedChanges> changes) {
     final unfinishedBySentence = <String, bool>{};
-    for (final session in changes.expand((changes) => changes.sessions)) {
-      for (final sentence in session.whatChanged) {
-        unfinishedBySentence[sentence] =
-            session.wasUnfinished || (unfinishedBySentence[sentence] ?? false);
+    for (final deployed in changes) {
+      for (final sentence in deployed.whatChanged) {
+        unfinishedBySentence.putIfAbsent(sentence, () => false);
+      }
+      for (final session in deployed.sessions) {
+        if (!session.wasUnfinished) continue;
+        for (final sentence in session.whatChanged) {
+          unfinishedBySentence[sentence] = true;
+        }
       }
     }
     return unfinishedBySentence.isEmpty

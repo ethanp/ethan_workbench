@@ -7,6 +7,10 @@ class const DeployedChanges({
   /// Changed files no session is known to have changed: written by hand, by
   /// another tool, or before sessions' changes were recorded.
   required final int otherFileCount,
+
+  /// Commits since the install that hold none of the [sessions]' files, oldest
+  /// first: what the release train lands from a session's own copy.
+  final List<CommittedChange> otherCommits = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => DeployedChanges(
     sessions: [
@@ -14,14 +18,42 @@ class const DeployedChanges({
         SessionChanges.fromJson(session as Map<String, dynamic>),
     ],
     otherFileCount: json['otherFileCount'] as int,
+    // Deploys recorded before these were kept have none.
+    otherCommits: [
+      for (final commit in json['otherCommits'] as List<dynamic>? ?? const [])
+        CommittedChange.fromJson(commit as Map<String, dynamic>),
+    ],
   );
 
   Map<String, Object?> toJson() => {
     'sessions': [for (final session in sessions) session.toJson()],
     'otherFileCount': otherFileCount,
+    'otherCommits': [for (final commit in otherCommits) commit.toJson()],
   };
 
-  bool get isEmpty => sessions.isEmpty && otherFileCount == 0;
+  bool get isEmpty =>
+      sessions.isEmpty && otherCommits.isEmpty && otherFileCount == 0;
+
+  /// The sentences of every change that is known by one.
+  List<String> get whatChanged => [
+    for (final session in sessions) ...session.whatChanged,
+    for (final commit in otherCommits) commit.subject,
+  ];
+}
+
+/// A commit in a deploy that no session is known to have made.
+class const CommittedChange({
+  required final String subject,
+
+  /// How many of the deploy's changed files it holds.
+  required final int fileCount,
+}) {
+  factory fromJson(Map<String, dynamic> json) => CommittedChange(
+    subject: json['subject'] as String,
+    fileCount: json['fileCount'] as int,
+  );
+
+  Map<String, Object?> toJson() => {'subject': subject, 'fileCount': fileCount};
 }
 
 /// One session's part in a deploy.

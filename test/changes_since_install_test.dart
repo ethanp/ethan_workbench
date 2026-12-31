@@ -165,6 +165,22 @@ void main() {
     expect(logLines, contains('  Sort the shelf by author'));
   });
 
+  test('a commit no session made is named too', () async {
+    write('lib/landed.dart', ago: 20);
+    git(['init', '-q']);
+    git(['add', 'lib']);
+    git(['commit', '-qm', 'Show the shelf as covers']);
+
+    final DeployedChanges changes = (await read([installed(ago: 60)]))!;
+
+    expect(changes.whatChanged, ['Show the shelf as covers']);
+    expect(changes.otherFileCount, 0);
+    expect(
+      DeployedChanges.fromJson(changes.toJson()).whatChanged,
+      changes.whatChanged,
+    );
+  });
+
   test(
     'names the sessions behind each file changed since the install',
     () async {
