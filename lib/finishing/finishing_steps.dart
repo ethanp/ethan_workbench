@@ -21,11 +21,9 @@ abstract interface class FinishingSteps {
 
   Future<void> deployServer();
 
-  /// Applies one new migration, by its path under `Active/`.
-  Future<void> migrate(String migrationPath);
-
-  /// Records that [change]'s copy no longer owes [migrationPath].
-  Future<void> noteMigrated(ShippedChange change, String migrationPath);
+  /// Applies one new migration, by its path under `Active/`, unless it already
+  /// ran for [change]'s copy since it landed.
+  Future<void> migrate(ShippedChange change, String migrationPath);
 
   /// Records that nothing is left to do for what [change]'s copy landed.
   Future<void> noteLandingFinished(ShippedChange change);

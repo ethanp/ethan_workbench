@@ -4,7 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:http/http.dart' as http;
+import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/finishing_steps.dart';
+import 'package:workbench/finishing/mac_finishing_steps.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/finishing/shipped_change_finisher.dart';
 
@@ -44,10 +47,9 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<TrainOutcome> land(List<ShippedChange> changes) async => outcome;
   @override
-  Future<void> noteMigrated(ShippedChange change, String migrationPath) async {}
-  @override
   Future<void> noteLandingFinished(ShippedChange change) async =>
       isLandingFinished = true;
+  @override
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) {
     noted = outcome;
     return _step('note landed');
@@ -62,7 +64,8 @@ class _RecordedSteps implements FinishingSteps {
   }
 
   @override
-  Future<void> migrate(String migrationPath) => _step('migrate');
+  Future<void> migrate(ShippedChange change, String migrationPath) =>
+      _step('migrate');
   @override
   Future<void> deployServer() => _step('server');
   @override
@@ -113,6 +116,40 @@ Future<List<String>> _finished(_RecordedSteps steps) async {
 }
 
 void main() {
+  test('a finisher run again does not apply a migration twice', () async {
+    final Directory codeRoot = Directory.systemTemp.createTempSync('migrate');
+    addTearDown(() => codeRoot.deleteSync(recursive: true));
+    File('${codeRoot.path}/Flutter/a/scripts/migrate.sh')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('echo "\$1" >> applied\n');
+    File('${codeRoot.path}/Flutter/a/db/migrations/001.sql')
+        .createSync(recursive: true);
+    const change = ShippedChange(
+      feedbackId: '0a1b2c3d-0000-4000-8000-000000000000',
+      apps: [],
+      resolution: 'Fixed.',
+      changeSummary: 'Fixed.',
+    );
+    final steps = MacFinishingSteps(
+      codeRoot: codeRoot.path,
+      feedbackService: FeedbackServiceClient.fromEnvironment(const {
+        'FEEDBACK_URLS': 'http://localhost',
+        'FEEDBACK_PASSWORD': 'unused',
+      }, http.Client()),
+      log: (_) {},
+    );
+
+    await steps.migrate(change, 'Flutter/a/db/migrations/001.sql');
+    await steps.migrate(change, 'Flutter/a/db/migrations/001.sql');
+    // One a later commit dropped is passed over.
+    await steps.migrate(change, 'Flutter/a/db/migrations/002.sql');
+
+    expect(
+      File('${codeRoot.path}/Flutter/a/applied').readAsStringSync(),
+      'migrations/001.sql\n',
+    );
+  });
+
   test('migrates before the server and the deploys, then resolves', () async {
     final steps = _RecordedSteps(
       const TrainOutcome(

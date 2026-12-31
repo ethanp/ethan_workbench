@@ -83,8 +83,7 @@ class const ShippedChangeFinisher({
         (change) =>
             steps.resolve(change, resolution: '${change.resolution}$leftOut'),
       );
-      // Before resolving: cut off between the two, what is recorded on the
-      // item is enough to finish it again.
+      // After resolving, so that one cut off before it still knows what ran.
       await steps.noteLandingFinished(changes.first);
     } on FinishingFailure catch (failure) {
       log(failure.message);
@@ -180,8 +179,7 @@ class const ShippedChangeFinisher({
     if (outcome == null) return null;
     // Before the apps that write the new columns reach a device.
     for (final file in outcome.files.where(isMigration)) {
-      await steps.migrate(file);
-      await steps.noteMigrated(changes.first, file);
+      await steps.migrate(changes.first, file);
     }
     if (outcome.files.any(isServerFile)) await steps.deployServer();
     if (outcome.jobIds.isNotEmpty) await steps.waitForDeploys(outcome.jobIds);

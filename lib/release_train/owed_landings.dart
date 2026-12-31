@@ -43,6 +43,10 @@ class const OwedLandings(
   Future<List<String>> filesOnMain(String copyName, String codeRoot) async {
     final Set<String> files = {};
     for (final landing in _read(copyName)) {
+      if (landing['migrated'] case final String migrationPath) {
+        files.remove(migrationPath);
+        continue;
+      }
       try {
         await GitCheckout(path.join(codeRoot, landing['repo'] as String)).run([
           'merge-base',
@@ -60,19 +64,25 @@ class const OwedLandings(
     return files.toList()..sort();
   }
 
-  /// Applying a migration twice can fail, so one that ran is owed no longer.
-  void noteMigrated(String copyName, String migrationPath) {
-    if (!_file(copyName).existsSync()) return;
-    _write(copyName, [
-      for (final landing in _read(copyName))
-        {
-          ...landing,
-          'files': [
-            for (final file in landing['files'] as List<dynamic>)
-              if (file != migrationPath) file,
-          ],
-        },
-    ]);
+  /// Applying a migration twice can fail, so one that ran is owed no longer,
+  /// until it lands again.
+  void noteMigrated(String copyName, String migrationPath) => _write(copyName, [
+    ..._read(copyName),
+    {'migrated': migrationPath},
+  ]);
+
+  /// Whether [migrationPath] ran and has not landed again since.
+  bool isMigrated(String copyName, String migrationPath) {
+    final Map<String, dynamic>? latest = _read(copyName)
+        .where(
+          (landing) =>
+              landing['migrated'] == migrationPath ||
+              (landing['files'] as List<dynamic>? ?? const []).contains(
+                migrationPath,
+              ),
+        )
+        .lastOrNull;
+    return latest?['migrated'] != null;
   }
 
   /// Nothing is left to do for what the copy landed.

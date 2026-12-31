@@ -788,6 +788,7 @@ void main() {
       await runner().ship(first);
       final train = runner();
       train.owedLandings.noteMigrated('copy_0a1b2c3d', migration);
+      expect(train.owedLandings.isMigrated('copy_0a1b2c3d', migration), isTrue);
       expect((await train.ship(first)).files, isEmpty);
       await commitInCopy(first, 'a.txt', 'second\n');
       await train.ship(first);
