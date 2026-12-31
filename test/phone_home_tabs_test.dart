@@ -127,7 +127,7 @@ void main() {
     );
     expect(badgeColor(tester, '2'), EColors.accent);
     await closePhoneHome(tester);
-  });
+  }, tags: 'smoke');
 
   testWidgets('failures come before the queue on the Deploys tab', (
     tester,

@@ -82,6 +82,17 @@ function withDependencies(folder, takes, seen = new Set()) {
   return [...(takes.get(folder) ?? []).flatMap((taken) => withDependencies(taken, takes, seen)), folder];
 }
 
+/**
+ * The test files of the package in `folder` with a test tagged `smoke`: the one
+ * short test that stands for the suite when only what is under it changed.
+ */
+async function smokeTestFiles(folder) {
+  const files = await readdir(join(folder, 'test'), { recursive: true }).catch(() => []);
+  const tagged = await Promise.all(files.filter((file) => file.endsWith('_test.dart')).map(async (file) => (
+    /\btags:\s*'smoke'/.test(await readFile(join(folder, 'test', file), 'utf8')) ? join('test', file) : undefined)));
+  return tagged.filter(Boolean).sort();
+}
+
 /** What an app under Flutter/ installs on. */
 export const appPlatforms = (root, id) => ['macos', 'ios'].filter((platform) => existsSync(join(root, 'Flutter', id, platform)));
 
@@ -93,10 +104,11 @@ function nativelyChanged(changed, platform) {
 /**
  * `checks` to run on the code at `root`, and the `apps` under Flutter/ to deploy:
  * those changed themselves (`hasOwnChange`) and those that take a changed
- * package. Each package reached is analyzed. Only those changed themselves are
- * tested, and the apps `asked` for (project ids): running the tests of every app
- * under a shared package holds a ship for many minutes. An app is also built for
- * a platform whose native code or dependencies changed.
+ * package. Each package reached is analyzed. Those changed themselves and the
+ * apps `asked` for (project ids) run their whole suite; the others only their
+ * smoke test, since every suite under a shared package holds a ship for many
+ * minutes. An app is also built for a platform whose native code or
+ * dependencies changed.
  */
 export async function affectedBy(root, changed, asked = []) {
   const packages = await dartPackages(root);
@@ -110,10 +122,13 @@ export async function affectedBy(root, changed, asked = []) {
     }
   }
   const tested = new Set([...own, ...asked.map((id) => `Flutter/${id}`)]);
+  const smoked = new Set((await Promise.all([...reached].filter((folder) => !tested.has(folder))
+    .map(async (folder) => (await smokeTestFiles(join(root, folder))).length > 0 && folder))).filter(Boolean));
   const checks = [
     ...[...reached].sort().map((folder) => ({ kind: 'analyze', folder, label: `flutter analyze in ${folder}` })),
     ...[...reached].sort().filter((folder) => tested.has(folder) && existsSync(join(root, folder, 'test')))
       .map((folder) => ({ kind: 'test', folder, label: `flutter test in ${folder}` })),
+    ...[...smoked].sort().map((folder) => ({ kind: 'smoke', folder, label: `smoke test in ${folder}` })),
     ...(await nodeTestFolders(root, changed)).map((folder) => ({ kind: 'node', folder, label: `node --test in ${folder}` })),
   ];
   for (const check of checks.filter(({ kind }) => kind !== 'node')) check.needs = withDependencies(check.folder, takes);
@@ -143,6 +158,8 @@ async function generate(cwd) {
 const commandOf = ({ kind }, codeRoot, cwd) => ({
   analyze: ['/opt/homebrew/bin/flutter', ['analyze', '--no-fatal-infos']],
   test: ['/opt/homebrew/bin/node', [join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs')]],
+  // Not timed: one test's time would read as its whole file's in Slow checks.
+  smoke: ['/opt/homebrew/bin/flutter', ['test', ...cwd.tests, '--tags', 'smoke']],
   node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...cwd.tests]],
   // In the mode a deploy builds, so that it fails here if it would fail there.
   'build-macos': ['/opt/homebrew/bin/flutter', ['build', 'macos', '--profile']],
@@ -164,7 +181,13 @@ export const runCheckIn = (codeRoot) => {
     const cwd = join(folder, check.folder);
     // Main may not have the package or its tests yet.
     if (!existsSync(cwd)) return true;
-    const tests = check.kind === 'node' ? (await readdir(cwd)).filter((name) => name.endsWith('.test.mjs')) : [];
+    let tests = [];
+    if (check.kind === 'node') tests = (await readdir(cwd)).filter((name) => name.endsWith('.test.mjs'));
+    if (check.kind === 'smoke') {
+      tests = await smokeTestFiles(cwd);
+      // Main may not have it yet.
+      if (tests.length === 0) return true;
+    }
     const [command, args] = commandOf(check, codeRoot, { tests });
     console.log(`Checking: ${check.label}`);
     try {

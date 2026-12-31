@@ -267,6 +267,9 @@ test('every package a change reaches is analyzed, and tested if it changed or it
   const analyses = ['flutter analyze in Flutter/app', 'flutter analyze in Flutter/shared'];
   assert.deepEqual(await labels(), analyses);
   assert.deepEqual(await labels(['app']), [...analyses, 'flutter test in Flutter/app']);
+  await write('Flutter/app/test/app_test.dart', "testWidgets('opens', opens, tags: 'smoke');");
+  assert.deepEqual(await labels(), [...analyses, 'smoke test in Flutter/app']);
+  assert.deepEqual(await labels(['app']), [...analyses, 'flutter test in Flutter/app']);
 });
 
 test('native code and new dependencies are built before landing, on their platform', async () => {
