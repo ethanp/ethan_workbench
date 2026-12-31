@@ -482,16 +482,16 @@ export class ReleaseTrain {
   /** What Feedback reads about the landing, and the rider's copy moved up to main. */
   async #recordOn(rider, ranges, inputs) {
     const folder = join(this.copies.root, rider.name);
+    const own = changedFiles([{ ranges }]);
+    const inputsFile = join(folder, '.landed_inputs.json');
+    await rm(inputsFile, { force: true });
+    if (inputs) await writeFile(inputsFile, JSON.stringify(Object.fromEntries(Object.entries(inputs).filter(([file]) => own.includes(file)))));
     for (const { repo, base, head } of ranges) {
       await this.copies.recordLanded(folder, { repo, base, head, at: new Date().toISOString() });
       const main = await gitIn(join(this.copies.codeRoot, repo))('rev-parse', 'HEAD');
       // Only what was queued is replaced; anything committed since stays on top.
       await gitIn(join(folder, repo))('rebase', '--quiet', '--autostash', '--onto', main, rider.heads[repo].head);
     }
-    const own = changedFiles([{ ranges }]);
-    const inputsFile = join(folder, '.landed_inputs.json');
-    await rm(inputsFile, { force: true });
-    if (inputs) await writeFile(inputsFile, JSON.stringify(Object.fromEntries(Object.entries(inputs).filter(([file]) => own.includes(file)))));
     await this.copies.deleteBuildOutput(folder);
   }
 

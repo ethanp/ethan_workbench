@@ -283,6 +283,12 @@ export class FeedbackCopies {
     return { files, fingerprint: fingerprint.digest('hex') };
   }
 
+  /** Whether the copy has put work on main `since` then, and holds nothing main does not. */
+  async hasLanded(id, { since }) {
+    const runs = await this.#landedRuns(id, { since, earlier: [] });
+    return runs.length > 0 && (await this.changes(id)).files.length === 0;
+  }
+
   async landedInputs(id) {
     const saved = await readFile(join(this.folderOf(id), '.landed_inputs.json'), 'utf8').catch(() => null);
     return saved === null ? undefined : JSON.parse(saved);

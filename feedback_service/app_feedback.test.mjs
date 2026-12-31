@@ -1104,7 +1104,7 @@ test('the tokens of a session count each model call once, its subagents included
   assert.equal((await tokensOn(startedFor)).written, 52);
 });
 
-test('only a ship that leaves nothing behind counts as landed', async () => {
+test('work is landed once the copy records it, however the ship was run', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
@@ -1126,12 +1126,17 @@ test('only a ship that leaves nothing behind counts as landed', async () => {
   await writeFile(join(copy, 'lib/a.dart'), 'two\n');
   let progress = await after('python3 edit.py');
   assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
-  progress = await after('bash x/feedback-copy.sh ship abc | tail -3');
-  assert.equal(progress.landedAt, undefined);
   git(copy, 'commit', '-qam', 'fix');
-  git(repo, 'merge', '-q', '--ff-only', git(copy, 'rev-parse', 'HEAD').toString().trim());
+  // A ship in the background ends its command before the release train lands.
   progress = await after('bash x/feedback-copy.sh ship abc');
+  assert.equal(progress.landedAt, undefined);
+  await new FeedbackCopies(codeRoot).land(id);
+  // Any later report finds the copy's record of it.
+  await progressHook(id, { hook_event_name: 'PreToolUse', tool_name: 'mcp__workbench__deploy_history', tool_input: {} }, { FEEDBACK_CODE_ROOT: codeRoot });
+  progress = (await (await call('GET', `/feedback/${id}`)).json()).progress;
   assert.ok(progress.landedAt);
+  assert.deepEqual(Object.keys(progress.landedInputs), ['Flutter/app/lib/a.dart']);
+  assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {

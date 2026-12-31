@@ -36,7 +36,6 @@ const tellOfNewFeedback =
   'go on as "Several items at once" in your instructions says. If it does not fit this session, call hand_back_feedback ' +
   'before you change anything for it.';
 
-const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+ship(?![\w-])`);
 const shippingCommand = commandMatching(
   String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
 );
@@ -81,18 +80,27 @@ async function latestSaid() {
   return {};
 }
 
-/** What the session's copy holds that main does not; nothing when it has no copy. */
-async function copyChanges({ includeLandedInputs = false } = {}) {
+/** The session's copy of the code, and an item of its that has it; nothing when it has none. */
+async function sessionCopy() {
   const codeRoot = process.env.FEEDBACK_CODE_ROOT;
   if (!codeRoot) return {};
   const copies = new FeedbackCopies(codeRoot);
   // Any will do: they share the copy. An item resolved a while ago has left it.
   const id = (await itsFeedback()).map((feedback) => feedback.id).find((each) => existsSync(join(copies.folderOf(each), '.complete')));
-  if (!id) return {};
-  const changes = await copies.changes(id);
-  if (!includeLandedInputs || changes.files.length > 0) return changes;
+  return id ? { copies, id } : {};
+}
+
+/**
+ * That `feedback`'s work is on main, once the copy's record says so. Read at
+ * every report: the release train lands it while the ship runs in the
+ * background, so no one command's end shows it.
+ */
+async function landingOf(feedback) {
+  if (feedback.progress?.landedAt) return {};
+  const { copies, id } = await sessionCopy();
+  if (!id || !await copies.hasLanded(id, { since: feedback.startedAt })) return {};
   const landedInputs = await copies.landedInputs(id);
-  return landedInputs ? { ...changes, landedInputs } : changes;
+  return { hasLanded: true, ...(landedInputs ? { landedInputs } : {}) };
 }
 
 const event = JSON.parse(await text(process.stdin));
@@ -174,6 +182,7 @@ async function reportProgress() {
   const reported = await Promise.all(all.filter(isWorkingOn).map(async (feedback) => (await report(feedback.id, 'progress', {
     step: step.slice(0, maxStepLength),
     ...said,
+    ...await landingOf(feedback),
     // What it was given while at work, or went on with after a review, counts from
     // then on, as its time does.
     tokens: tokensOf(modelCalls, feedback.id === startedFor && !isContinued(feedback) ? undefined : Date.parse(feedback.sessionStartedAt)),
@@ -218,16 +227,14 @@ async function sendChangesSoFar(items, { fingerprint }) {
 async function reportOutcome() {
   const { tool_name: tool, tool_input: input } = event;
   if (!['Edit', 'Write', 'NotebookEdit', 'Bash'].includes(tool)) return;
-  const isShip = event.hook_event_name !== 'PostToolUseFailure' && tool === 'Bash'
-    && landingCommand.test(commandsIn(input.command ?? ''));
-  const changes = await copyChanges({ includeLandedInputs: isShip });
+  const { copies, id } = await sessionCopy();
+  const changes = id ? await copies.changes(id) : {};
   // Items that share a session share its copy, and so whether it has landed.
   const items = (await itsFeedback()).filter(isWorkingOn);
-  await Promise.all(items.map(({ id }) => report(id, 'progress', {
+  await Promise.all(items.map(async (feedback) => report(feedback.id, 'progress', {
     step: stepOf(tool, input).slice(0, maxStepLength),
     ...changes,
-    // git says whether it landed, so a refused landing cannot read as one.
-    ...(isShip && !(changes.files?.length > 0) ? { hasLanded: true } : {}),
+    ...await landingOf(feedback),
   })));
   await sendChangesSoFar(items, changes);
 }

@@ -301,10 +301,15 @@ test('unfinished edits to its files hold a rider, in its place and without train
   await write('Flutter/app/a.txt', 'someone at work\n');
   const said = [];
   const release = train();
-  release.log = (line) => said.push(line);
+  let saidSomething;
+  const firstLine = new Promise((resolve) => { saidSomething = resolve; });
+  release.log = (line) => {
+    said.push(line);
+    saidSomething();
+  };
   let hasAnswered = false;
   const waiting = release.ship(first).finally(() => { hasAnswered = true; });
-  await new Promise((done) => setTimeout(done, 500));
+  await firstLine;
   assert.equal(hasAnswered, false);
   assert.deepEqual(checked, []);
   assert.deepEqual(said, ['copy_0a1b2c3d: Waiting for the unfinished edits in Flutter/app to be committed: a.txt.']);
