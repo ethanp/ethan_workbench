@@ -119,7 +119,7 @@ You changed a shared package and several apps now differ from what is installed.
 1. On **Actions**, each affected cell reads **Changed**. The header says how many, such as `Deploy 5 changed`. An app that has never been deployed is not in that count ([what counts as changed](RULES.md#is-an-app-changed)).
 2. Press it. Deploys run one at a time and the rest wait in order ([deploy a changed fleet](WORKFLOWS.md#deploy-a-changed-fleet)).
 3. Leave. Closing the app does not stop the queue while the daemon owns it.
-4. Come back to **Deploys**. It says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
+4. Come back to **Factory**; its tab counts the failures. **Deploys ›** says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
 5. One reads **Install failed**, with the install's own error. Press **Install again**, which skips the build ([recover a failed deploy](WORKFLOWS.md#recover-a-failed-deploy)). An iPhone that is away from home is not a failure: it reads **Away**.
 6. The retry counts in the same batch if it starts within 10 minutes of the last deploy finishing. The verdict then drops to one failure.
 
@@ -139,7 +139,9 @@ The factory is the point of the rest: an idea that comes to you while using an a
 
 ## Watch and stop the software factory
 
-Sessions, deploys, local runs, builds they leave behind and simulators all take the Mac's processor, memory and disk. The **Factory** tab, on the Mac and the phone, says whether the disk is nearly full or the load high, and lists who holds what. **Pause** starts nothing new and lets work finish. **Stop** ends one owner, and **Stop all work** ends everything but interactive sessions and Workbench itself. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
+The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) by app: where each change is, which stage is holding work up, when each app should be installed and what was installed today. It says when something waits for you, and the Mac's load and free disk.
+
+**Pause** starts nothing new and lets work finish. **Stop all work** ends everything but interactive sessions and Workbench itself. **Processes** lists who holds the Mac's processor and memory, with a **Stop** for each owner. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
 
 ## Find a decision
 

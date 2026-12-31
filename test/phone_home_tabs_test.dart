@@ -69,6 +69,17 @@ void main() {
         'runs': [for (final run in history) run.toJson()],
       },
       '/runs': {'runs': <Object>[]},
+      '/factory': {
+        'isPaused': false,
+        'warnings': <String>[],
+        'load': 1,
+        'freeDiskGB': 100,
+        'gpu': {'devicePercent': 0, 'apps': <Object>[]},
+        'owners': <Object>[],
+        'simulators': <Object>[],
+        'releaseTrain': {'riders': <Object>[]},
+        'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
+      },
       '/backups': backupReport.toJson(),
       '/agents': const OpenAgents(agents: []).toJson(),
     };
@@ -117,7 +128,7 @@ void main() {
       )
       .backgroundColor!;
 
-  testWidgets('the Deploys tab counts ongoing and waiting deploys', (
+  testWidgets('the Factory tab counts ongoing and waiting deploys', (
     tester,
   ) async {
     await openPhoneHome(
@@ -129,9 +140,8 @@ void main() {
     await closePhoneHome(tester);
   }, tags: 'smoke');
 
-  testWidgets('failures come before the queue on the Deploys tab', (
-    tester,
-  ) async {
+  testWidgets('failures come before the queue on the Factory tab, which '
+      'opens the deploys', (tester) async {
     await openPhoneHome(
       tester,
       ongoing: SampleFleetActivity.ongoingDeploy(),
@@ -142,8 +152,13 @@ void main() {
     expect(badgeColor(tester, '1'), EColors.danger);
     expect(inTabBar(find.byType(Badge)), findsOneWidget);
 
-    await tester.tap(inTabBar(find.text('Deploys')));
+    expect(inTabBar(find.text('Deploys')), findsNothing);
+    await tester.tap(inTabBar(find.text('Factory')));
     await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('1 deploy failed ›'));
+    for (var frame = 0; frame < 10; frame++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Cancel deploy'), findsOneWidget);
     expect(find.text('Install again'), findsOneWidget);
     // Rows show clock times, so the picture is written with
@@ -200,7 +215,7 @@ void main() {
     tester,
   ) async {
     await openPhoneHome(tester);
-    expect(inTabBar(find.text('Deploys')), findsOneWidget);
+    expect(inTabBar(find.text('Factory')), findsOneWidget);
     expect(inTabBar(find.byType(Badge)), findsNothing);
     await closePhoneHome(tester);
   });

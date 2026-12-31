@@ -9,7 +9,7 @@ Approved December 30, 2026, after the Mac ran out of disk and then ran at a load
 - **`stop`** pauses, then ends background sessions, their processes, unowned build processes and booted simulators, and reports what survived. Workbench stays up so you can resume from it. **`stop --all`** also turns off the daemon, the feedback launcher and the app.
 - **`resume`** lifts the pause and starts whatever `stop --all` turned off.
 - **Limits:** at most 4 feedback sessions working and 2 test runs at once. Under 20 GB of free disk, no new sessions, deploys or test runs start. The deploy queue already bounds builds.
-- A **Factory** tab on the Mac and phone shows the same list, with Pause, Stop and Resume, and a Stop for each owner.
+- A **Factory** tab on the Mac and phone shows the same list (now behind **Processes**), with Pause, Stop and Resume, and a Stop for each owner.
 
 Interactive Claude sessions are listed and never stopped. Chrome and the Claude app are not the factory's.
 

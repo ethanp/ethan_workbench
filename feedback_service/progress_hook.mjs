@@ -18,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, outputOf, testRunOf } from '../agent_work/command_evidence.mjs';
+import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, isTestCommand, outputOf, testRunOf } from '../agent_work/command_evidence.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { isContinued } from './continued_session.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
@@ -202,6 +202,7 @@ async function reportProgress() {
     // then on, as its time does.
     tokens: tokensOf(modelCalls, feedback.id === startedFor && !isContinued(feedback) ? undefined : Date.parse(feedback.sessionStartedAt)),
     ...(activity ? { activity } : {}),
+    isTesting: !isStop && event.tool_name === 'Bash' && isTestCommand(event.tool_input.command ?? ''),
     hasStopped,
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });

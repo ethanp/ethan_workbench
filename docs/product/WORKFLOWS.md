@@ -8,7 +8,7 @@ Press a DEPLOY cell (on the phone, a cell under **Deploy**). There is no confirm
 | --- | --- |
 | Nothing deploying | Starts. The phone opens its log. The Mac stays on the list, where the cell shows progress |
 | Another app deploying | Joins the queue ahead of waiting fleet deploys ([order](RULES.md#which-deploy-goes-next)) |
-| Already deploying | Opens the ongoing deploy, on the Mac in the Deploys tab |
+| Already deploying | Opens the ongoing deploy's log |
 | Already waiting in a fleet deploy | Moves ahead in the queue, as the same job |
 | Already waiting | Refused: a deploy is already queued |
 | Held for unfinished sessions | Starts without waiting for them |
@@ -40,7 +40,7 @@ Targets already deploying or waiting are passed over. If the Mac refuses a reque
 
 ## Cancel a deploy
 
-Cancelling stops the build and its child processes, and starts the next waiting deploy. The log and the Deploys tab both call it cancelled, and it does not count as a failure. The app keeps the Changed or Current status it had.
+Cancelling stops the build and its child processes, and starts the next waiting deploy. The log and the Deploys screen both call it cancelled, and it does not count as a failure. The app keeps the Changed or Current status it had.
 
 ## Recover a failed deploy
 
@@ -54,7 +54,7 @@ Use Full retry if you edited the source since the failure. Installing again inst
 
 On the Mac, the new app is copied beside the installed one and swapped in only when the copy is complete. If the copy fails, the installed app is untouched.
 
-Once a newer deploy of that app and platform exists, the Deploys tab replaces the button with **Deployed again since**.
+Once a newer deploy of that app and platform exists, the Deploys screen replaces the button with **Deployed again since**.
 
 ## Look back through past deploys
 

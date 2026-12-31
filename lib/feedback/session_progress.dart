@@ -119,6 +119,9 @@ class const FeedbackProgress({
   /// Oldest first.
   final List<ActivitySpan> spans = const [],
   final int changedFileCount = 0,
+
+  /// Whether the command it is running now is a test run.
+  final bool isTesting = false,
   final DateTime? filesChangedAt,
   final ProvenTestRun? testRun,
 
@@ -162,6 +165,7 @@ class const FeedbackProgress({
     final tokens = json['tokens'] as Map<String, dynamic>?;
     return FeedbackProgress(
       step: json['step'] as String,
+      isTesting: json['isTesting'] as bool? ?? false,
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       stoppedAt: timeOf('stoppedAt'),
       plan: [

@@ -175,6 +175,7 @@ function progressReport(body) {
     installs: (value) => Array.isArray(value)
       && value.every((install) => typeof install?.apps === 'string' && typeof install.onPhone === 'boolean'),
     hasStopped: (value) => typeof value === 'boolean',
+    isTesting: (value) => typeof value === 'boolean',
     tokens: (value) => ['newInput', 'reread', 'written'].every((kind) => Number.isInteger(value?.[kind]) && value[kind] >= 0),
   };
   const wrong = Object.entries(body).filter(([name, value]) => !kinds[name]?.(value)).map(([name]) => name);

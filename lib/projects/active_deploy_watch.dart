@@ -10,7 +10,7 @@ import '../phone/deploy_http_client.dart';
 
 const _log = ELogger('ActiveDeployWatch');
 
-/// Tracks the active deploy and FIFO wait queue for the project rows and the Deploys tab.
+/// Tracks the active deploy and FIFO wait queue for the project rows and the Deploys screen.
 class ActiveDeployWatch({
   required final DeployTrigger trigger,
   required final void Function() onActiveDeployChanged,

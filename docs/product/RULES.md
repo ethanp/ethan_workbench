@@ -45,7 +45,7 @@ Within a batch, each app and platform counts once, by its last try. The first of
 
 Example: `books` on iPhone, `books` on Mac and `health` on iPhone run together, and `health` fails. That reads `1 of 3 deploys failed`. Deploy `health` again 4 minutes later and it succeeds. There were four deploys but three count, so it reads `All 3 deploys succeeded`. Wait 10 minutes instead, and the old batch keeps its failure while a new batch says `Deploy succeeded`.
 
-The Deploys tab loads 100 deploys at a time, back to the first one recorded. While older ones are still loading, a batch that may be missing its first deploys is held back, so no verdict is given on part of a batch.
+The Deploys screen loads 100 deploys at a time, back to the first one recorded. While older ones are still loading, a batch that may be missing its first deploys is held back, so no verdict is given on part of a batch.
 
 ## Time left
 
@@ -310,6 +310,24 @@ Stop ends background sessions, deploys, local runs, unowned processes and, for a
 No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 are working, and a test run while 2 are under way. The deploy queue already bounds builds.
 
 The load is high above twice the number of processor cores.
+
+## Installed by
+
+The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
+
+| The change is | Its estimate |
+| --- | --- |
+| Waiting | Now plus the usual time, marked `~` |
+| Working or testing | Its start plus the usual time, and never sooner than a usual train and the app's usual deploys from now |
+| Merging | When it joined the train plus a usual train, then the app's usual deploys |
+| Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
+| Waiting for you, designed and not yet approved, held, or a session you opened | None |
+
+An app's time is that of its last change. It turns amber with **was** and the first estimate, the start plus the usual time, once it is a minute or more later.
+
+## Which stage is the chokepoint
+
+The stage holding the most changes at its limit; the later stage on a tie. Waiting counts when every session is busy or the factory is starting nothing, Testing when every test slot is taken, Merging with more than one aboard or a train past its usual time, Deploying by the deploys queued. With none of these, nothing is queuing.
 
 ## What ships together
 

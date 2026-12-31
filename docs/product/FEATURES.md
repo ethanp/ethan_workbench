@@ -7,7 +7,7 @@
 | Actions: the project list, backups included | Yes, with the run panel beside it | Yes, on its own |
 | Agents: the Claude sessions Feedback does not show | Yes | Yes |
 | Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
-| Feedback | Yes | Yes |
+| Feedback, Factory | Yes | Yes |
 | Server | Yes | No |
 | Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
 | Power gauge | Yes | No |
@@ -62,6 +62,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | --- | --- | --- |
 | Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and says what was new in it |
 | See what every agent is doing and how far it is | Open a session to see its plan and files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
+| See where each app's work is and when it will be installed | **Factory**. **Deploys ›** opens the queue and past deploys. **Processes** lists what holds the Mac | Read every 30 seconds. [Estimates](RULES.md#installed-by) come from past times |
 | Backups | Choose **Backups** above the list, or its column in a wide window. Tap a cell for the app's tables, or the status button for when backups ran and were restore-checked | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |

@@ -10,7 +10,6 @@ import '../agents/agents_screen.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
-import '../deploy/deploys_screen.dart';
 import '../phone/deploy_http_client.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
@@ -50,17 +49,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   StreamSubscription<DeployJob>? _jobSubscription;
   bool _busy = false;
   int _tabIndex = 0;
-  ETabBadge? _deploysBadge;
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
-  int _factoryWarnings = 0;
+  ETabBadge? _factoryBadge;
 
-  static const _deploysTab = 2;
-  static const _feedbackTab = 3;
-
-  /// Replaced once the ledger is attached, so the tab loads from it afresh.
-  var _deploysScreen = GlobalKey<DeploysScreenState>();
+  static const _feedbackTab = 2;
 
   late final _sourceRepos = CheckoutSourceRepos(
     flutterRoots: ServerConfig().flutterRoots,
@@ -153,17 +147,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     final inProcessServer = _inProcessServer;
     if (inProcessServer == null) return;
     _syncedDeployLedger = await SyncedDeployLedger.attachTo(inProcessServer);
-    if (mounted) {
-      setState(() {
-        _deploysScreen = GlobalKey();
-        _deploysBadge = null;
-      });
-    }
-  }
-
-  void _showInDeploysTab(DeployJob job) {
-    setState(() => _tabIndex = _deploysTab);
-    _deploysScreen.currentState?.showOngoingDeploy(job);
   }
 
   void _showServerMessage(String message) {
@@ -240,20 +223,15 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           ProjectsScreen(
             trigger: _deployTrigger,
             localRunRegistry: _localRunRegistry,
-            showInDeploysTab: _showInDeploysTab,
             onBackupProblemCountChanged: (problems) =>
                 setState(() => _backupProblems = problems),
+            staysOnListWhenStarted: true,
           ),
           AgentsScreen(
             trigger: _deployTrigger,
             feedbackService: widget.feedbackService,
             onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
             onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
-          ),
-          DeploysScreen(
-            key: _deploysScreen,
-            trigger: _deployTrigger,
-            onTabBadgeChanged: (badge) => setState(() => _deploysBadge = badge),
           ),
           FeedbackScreen(
             service: widget.feedbackService,
@@ -264,8 +242,8 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           ),
           FactoryScreen(
             trigger: _deployTrigger,
-            onWarningCountChanged: (warnings) =>
-                setState(() => _factoryWarnings = warnings),
+            feedbackService: widget.feedbackService,
+            onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
           ),
           _serverTab(),
         ],
@@ -289,11 +267,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               badge: _agentsBadge,
             ),
             ESegment(
-              icon: Icons.rocket_launch_rounded,
-              label: 'Deploys',
-              badge: _deploysBadge,
-            ),
-            ESegment(
               icon: Icons.inbox_rounded,
               label: 'Feedback',
               badge: ETabBadge(
@@ -304,10 +277,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             ESegment(
               icon: Icons.factory_rounded,
               label: 'Factory',
-              badge: ETabBadge(
-                count: _factoryWarnings,
-                meaning: ETabBadgeMeaning.needsAttention,
-              ),
+              badge: _factoryBadge,
             ),
             const ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],

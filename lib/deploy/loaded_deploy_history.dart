@@ -3,7 +3,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'deploy_batch.dart';
 import 'deploy_run_record.dart';
 
-/// The part of the ledger the Deploys tab has loaded: always the newest runs,
+/// The part of the ledger the Deploys screen has loaded: always the newest runs,
 /// then as many older pages as were asked for, with no run missing in between.
 class const LoadedDeployHistory._({
   /// Newest first.

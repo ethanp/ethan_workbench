@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { factoryFolder, freeDiskGB, limits, pauseFile, reasonToHold } from './factory_hold.mjs';
 import { ownersOf } from './factory_inventory.mjs';
 import * as machine from './factory_machine.mjs';
+import { releaseTrainState } from './release_train_state.mjs';
 
 const workbenchRoot = resolve(fileURLToPath(import.meta.url), '../..');
 const activeRoot = resolve(workbenchRoot, '../..');
@@ -30,8 +31,8 @@ async function takeInventory() {
 }
 
 async function status({ withDisk }) {
-  const [{ owners, services }, simulators, gpu, free, holdReason, isPaused] = await Promise.all(
-    [takeInventory(), machine.readBootedSimulators(), machine.readGpu(), freeDiskGB(), reasonToHold(), existsSync(pauseFile)],
+  const [{ owners, services }, simulators, gpu, free, holdReason, isPaused, releaseTrain] = await Promise.all(
+    [takeInventory(), machine.readBootedSimulators(), machine.readGpu(), freeDiskGB(), reasonToHold(), existsSync(pauseFile), releaseTrainState(activeRoot)],
   );
   const load = Math.round(machine.readLoad() * 10) / 10;
   return {
@@ -48,6 +49,8 @@ async function status({ withDisk }) {
     services: services.loaded,
     owners: owners.map(({ pids, claudeId, ...owner }) => owner),
     simulators,
+    releaseTrain,
+    limits,
     disk: withDisk ? await machine.readDiskUse(activeRoot) : null,
   };
 }

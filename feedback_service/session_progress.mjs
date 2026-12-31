@@ -29,7 +29,7 @@ const appPath = /^Flutter\/[^/]+\/((lib|ios|assets)\/|pubspec\.yaml$)/;
  * tells the two apart.
  */
 export function progressAfter(progress, report, now) {
-  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, landedInputs, hasDeployedServer, installs, tokens } = report;
+  const { step, note, saidAt = now, activity, files, fingerprint, testRun, hasLanded, landedInputs, hasDeployedServer, installs, tokens, isTesting } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
 
   // Each report counts from the start, so the latest replaces the one before.
@@ -38,6 +38,7 @@ export function progressAfter(progress, report, now) {
     next.note = note;
     next.diary = [...next.diary, { at: saidAt, text: note }].slice(-maxDiaryEntries);
   }
+  if (isTesting !== undefined) next.isTesting = isTesting;
   if (activity && next.spans.at(-1)?.activity !== activity) {
     next.spans = [...next.spans, { at: now, activity }].slice(-maxSpans);
   }

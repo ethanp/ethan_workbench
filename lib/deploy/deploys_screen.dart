@@ -26,25 +26,15 @@ import '../phone/server_unreachable_notice.dart';
 /// there is one, then the latest batch in full, then earlier ones in a line
 /// each. A wide window has the queue and the batches on the left, and the
 /// selected batch or a deploy's log on the right.
-class const DeploysScreen({
-  super.key,
-  required final DeployTrigger trigger,
-
-  /// Called when the count on the Deploys tab changes: failed deploys in the
-  /// latest batch, or with none, the deploys ongoing and waiting.
-  final ValueChanged<ETabBadge>? onTabBadgeChanged,
-}) extends StatefulWidget {
+class const DeploysScreen({super.key, required final DeployTrigger trigger})
+    extends StatefulWidget {
   @override
-  State<DeploysScreen> createState() => DeploysScreenState();
+  State<DeploysScreen> createState() => _DeploysScreenState();
 }
 
-class DeploysScreenState() extends State<DeploysScreen> {
+class _DeploysScreenState() extends State<DeploysScreen> {
   LoadedDeployHistory _history = LoadedDeployHistory.none;
   List<DeployBatch> _batches = const [];
-  ETabBadge _tabBadge = const ETabBadge(
-    count: 0,
-    meaning: ETabBadgeMeaning.inProgress,
-  );
   late final ActiveDeployWatch _activeDeploy;
 
   /// Null follows the latest batch.
@@ -72,7 +62,6 @@ class DeploysScreenState() extends State<DeploysScreen> {
       onActiveDeployChanged: () {
         if (!mounted) return;
         setState(() {});
-        _reportTabBadge();
       },
     )..start();
     final jobUpdates = widget.trigger.jobUpdates;
@@ -117,7 +106,6 @@ class DeploysScreenState() extends State<DeploysScreen> {
         _loading = false;
         _loadError = null;
       });
-      _reportTabBadge();
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       if (error.isUnauthorized) {
@@ -173,22 +161,6 @@ class DeploysScreenState() extends State<DeploysScreen> {
     }
   }
 
-  void _reportTabBadge() {
-    final int failures = _batches.firstOrNull?.failedRuns.length ?? 0;
-    final tabBadge = failures > 0
-        ? ETabBadge(count: failures, meaning: ETabBadgeMeaning.needsAttention)
-        : ETabBadge(
-            count: _activeDeploy.jobsInQueue,
-            meaning: ETabBadgeMeaning.inProgress,
-          );
-    if (tabBadge.count == _tabBadge.count &&
-        tabBadge.meaning == _tabBadge.meaning) {
-      return;
-    }
-    _tabBadge = tabBadge;
-    widget.onTabBadgeChanged?.call(tabBadge);
-  }
-
   Future<Map<String, Uint8List>> _loadIconsByProjectId() async {
     try {
       final projects = await widget.trigger.listProjects();
@@ -204,7 +176,7 @@ class DeploysScreenState() extends State<DeploysScreen> {
 
   /// Shows the ongoing deploy's log: beside the queue in a wide window, else
   /// on its own screen. Closing it leaves the batch it belongs to.
-  void showOngoingDeploy(DeployJob job) {
+  void _showOngoingDeploy(DeployJob job) {
     setState(() => _selectedBatchId = null);
     _showJobLog(job);
   }
@@ -342,7 +314,7 @@ class DeploysScreenState() extends State<DeploysScreen> {
   Widget _queue() => DeployQueueSection(
     activeDeploy: _activeDeploy,
     iconsByProjectId: _iconsByProjectId,
-    onOngoingSelected: showOngoingDeploy,
+    onOngoingSelected: _showOngoingDeploy,
   );
 
   Widget _queueThenBatches() {
@@ -496,7 +468,7 @@ class DeploysScreenState() extends State<DeploysScreen> {
   }
 
   /// An earlier batch on its own page. Doing a deploy again returns to
-  /// the Deploys tab, where the new batch is on top.
+  /// the Deploys screen, where the new batch is on top.
   Future<void> _showBatchScreen(DeployBatch batch) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(

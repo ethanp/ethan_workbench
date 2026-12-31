@@ -13,7 +13,7 @@ import 'now_deploying_card.dart';
 import 'restart_after_queue_tile.dart';
 import 'waiting_deploy_row.dart';
 
-/// The deploy queue at the top of the Deploys tab: the ongoing deploy, then
+/// The deploy queue at the top of the Deploys screen: the ongoing deploy, then
 /// the ones up next in order, then those held for unfinished sessions. Sizes to its content, for a page that
 /// scrolls.
 ///

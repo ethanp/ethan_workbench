@@ -27,9 +27,11 @@ export const outputOf = (response) => {
   return [response?.content ?? response ?? []].flat().map((block) => block.text ?? '').join('\n');
 };
 
+export const isTestCommand = (command) => testCommand.test(commandsIn(command));
+
 /** The test run a command's output shows, or undefined when it shows none. */
 export function testRunOf(command, output) {
-  if (!testCommand.test(commandsIn(command))) return undefined;
+  if (!isTestCommand(command)) return undefined;
   const hasFailed = /Some tests failed|^(?:#|ℹ) fail [1-9]/m.test(output);
   const hasPassed = /All tests passed!|^(?:#|ℹ) fail 0$/m.test(output);
   // A filter may have cut the verdict off; then nothing is proven either way.

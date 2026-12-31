@@ -274,12 +274,9 @@ void main() {
     expect(find.byType(LocalRunScreen), findsNothing);
   });
 
-  testWidgets('an ongoing deploy opens in the Deploys tab on the Mac', (
-    tester,
-  ) async {
+  testWidgets('an ongoing deploy opens its log on the Mac', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1600, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final shownDeploys = <DeployJob>[];
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
@@ -287,15 +284,16 @@ void main() {
           trigger: _trigger([
             _iosProject('books'),
           ], activeJob: _runningIosJob('books')),
-          showInDeploysTab: shownDeploys.add,
+          staysOnListWhenStarted: true,
         ),
       ),
     );
     await tester.pump();
     await tester.tap(find.byTooltip('Deploy to iPhone · Running'));
     await tester.pump();
-    expect(shownDeploys.single.jobId, 'job-books');
-    expect(find.byType(DeployJobDetail), findsNothing);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(JobScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   for (final isMac in [true, false]) {
@@ -308,7 +306,6 @@ void main() {
           isMac ? const Size(1600, 900) : const Size(430, 932),
         );
         addTearDown(() => tester.binding.setSurfaceSize(null));
-        final shownDeploys = <DeployJob>[];
         await tester.pumpWidget(
           MaterialApp(
             home: ProjectsScreen(
@@ -316,7 +313,7 @@ void main() {
               trigger: _trigger([
                 _iosProject('books'),
               ], startedJob: _runningIosJob('books')),
-              showInDeploysTab: isMac ? shownDeploys.add : null,
+              staysOnListWhenStarted: isMac,
             ),
           ),
         );
@@ -324,7 +321,6 @@ void main() {
         await tester.tap(find.byTooltip(RegExp('^Deploy to iPhone')));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));
-        expect(shownDeploys, isEmpty);
         expect(find.byType(JobScreen), isMac ? findsNothing : findsOneWidget);
         if (isMac) {
           expect(find.byTooltip('Deploy to iPhone · Running'), findsOne);

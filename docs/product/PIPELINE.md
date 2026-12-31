@@ -62,12 +62,20 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
-| Session | Its plan with a time for each finished step, its activity (reading, changing, running, shipping, waiting), its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, running, shipping, waiting), whether it is running tests now, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | What each file and whole run took, for runs through the timing script; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
-| Release train | What each step took, in `.feedback_copies/.release_train/timings.jsonl` | Which items a step was for, and no screen reads it |
+| Release train | Who is queued, and what each step and whole train took, in `.feedback_copies/.release_train/` | Which items a finished step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
-No screen follows one item from sent to installed with an expected time, or
-says which stage is the chokepoint. **Factory** shows processes and their
-load. **Agents** shows sessions, **Feedback** one item at a time and
-**Deploys** the deploy queue.
+**Factory** follows each change from sent to installed: a column per stage, the
+[chokepoint](RULES.md#which-stage-is-the-chokepoint) lit, and when each app
+[should be installed](RULES.md#installed-by). **Agents** shows sessions,
+**Feedback** one item at a time and **Deploys** the deploy queue.
+
+| Column | What stands in it |
+| --- | --- |
+| Waiting | Feedback no session has begun |
+| Working | A session at work, or one that waits for you. Sessions you opened yourself in Claude too, until their turn ends |
+| Testing | A feedback session whose current command is a test run |
+| Merging | Feedback queued on the release train |
+| Deploying | One card per app: what landed on main, and its deploys in the queue |

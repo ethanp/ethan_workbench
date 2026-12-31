@@ -1,0 +1,218 @@
+import 'dart:typed_data';
+
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../projects/project_app_icon_tile.dart';
+import 'factory_lanes.dart';
+import 'factory_pipeline.dart';
+
+/// The pipeline as one line down a narrow screen: the stages in order, each
+/// change under the stage it is at, and the chokepoint boxed.
+class const FactoryLine({
+  super.key,
+  required final FactoryPipeline pipeline,
+  required final VoidCallback onDeploysSelected,
+}) extends StatelessWidget {
+  static const _nodeSize = 28.0;
+  static const _lineWidth = 4.0;
+  static const _gapAfterNode = 10.0;
+  static const _boxPadding = 10.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final stage in PipelineStage.values) _stageStop(stage)],
+    );
+  }
+
+  Widget _stageStop(PipelineStage stage) {
+    // Apps in turn, except that deploys go in the order the queue takes them.
+    final List<(PipelineLane, PipelineCard)> stageCards = [
+      for (final lane in pipeline.lanes)
+        for (final card in lane.cards)
+          if (card.stage == stage) (lane, card),
+    ];
+    if (stage == PipelineStage.deploying) {
+      stageCards.sort(
+        (left, right) =>
+            left.$2.queuePosition.compareTo(right.$2.queuePosition),
+      );
+    }
+    final List<_StageChange> changes = [
+      for (final (lane, card) in stageCards)
+        for (final (index, title) in card.titles.indexed)
+          _StageChange(
+            title: title,
+            iconPngBytes: lane.iconPngBytes,
+            // Changes travelling together share one deploy's words.
+            card: index == 0 ? card : null,
+          ),
+    ];
+    final bool isChokepoint = stage == pipeline.chokepoint;
+    return Stack(
+      children: [
+        if (stage != PipelineStage.values.last)
+          Positioned(
+            left: (_nodeSize - _lineWidth) / 2,
+            top: _nodeSize,
+            bottom: 0,
+            width: _lineWidth,
+            child: ColoredBox(color: stage.color.withValues(alpha: 0.5)),
+          ),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _node(stage, changes.length, isFilled: isChokepoint),
+            const SizedBox(width: _gapAfterNode),
+            Expanded(
+              child: isChokepoint
+                  ? _chokepointBox(stage, changes)
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
+                      child: _stageBody(stage, changes),
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _node(PipelineStage stage, int changeCount, {required bool isFilled}) {
+    return Container(
+      width: _nodeSize,
+      height: _nodeSize,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isFilled ? stage.color : null,
+        border: Border.all(color: stage.color, width: 2.5),
+      ),
+      child: Text(
+        '$changeCount',
+        style: FactoryText.control.copyWith(
+          fontWeight: FontWeight.w700,
+          color: isFilled ? EColors.surface : stage.color,
+        ),
+      ),
+    );
+  }
+
+  Widget _chokepointBox(PipelineStage stage, List<_StageChange> changes) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
+      child: Container(
+        decoration: BoxDecoration(
+          color: stage.color.withValues(alpha: 0.13),
+          borderRadius: BorderRadius.circular(ELayout.radiusSm * 1.5),
+          border: Border.all(color: stage.color.withValues(alpha: 0.7)),
+        ),
+        padding: const EdgeInsets.fromLTRB(
+          _boxPadding,
+          0,
+          _boxPadding,
+          _boxPadding,
+        ),
+        child: _stageBody(stage, changes),
+      ),
+    );
+  }
+
+  Widget _stageBody(PipelineStage stage, List<_StageChange> changes) {
+    final bool isChokepoint = stage == pipeline.chokepoint;
+    // The boxed train already says how long it has been, once for all aboard.
+    final bool isTimedByStage = isChokepoint && stage == PipelineStage.merging;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: ELayout.spaceSm,
+          children: [
+            Text(stage.title, style: FactoryText.lineStage),
+            if (isChokepoint)
+              Text(
+                pipeline.chokepointFigure!,
+                style: FactoryText.lineBrief.copyWith(color: stage.color),
+              ),
+            if (stage == PipelineStage.deploying) _deploysLink(),
+          ],
+        ),
+        for (final change in changes)
+          _changeRow(change, showsBrief: !isTimedByStage),
+      ],
+    );
+  }
+
+  /// The queue and past deploys, from the stage they are about.
+  Widget _deploysLink() {
+    return TextButton(
+      style: TextButton.styleFrom(
+        textStyle: FactoryText.control,
+        padding: EdgeInsets.zero,
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: onDeploysSelected,
+      child: const Text('Deploys ›'),
+    );
+  }
+
+  Widget _changeRow(_StageChange change, {required bool showsBrief}) {
+    final PipelineCard? card = change.card;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          ProjectAppIconTile(iconPngBytes: change.iconPngBytes, size: 22),
+          const SizedBox(width: ELayout.spaceSm),
+          Expanded(
+            child: _titleAndBrief(change.title, showsBrief ? card : null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _titleAndBrief(String title, PipelineCard? card) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: ELayout.spaceSm,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: FactoryText.lineTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        if (card != null && card.brief.isNotEmpty)
+          Text(
+            card.brief,
+            textAlign: TextAlign.end,
+            style: FactoryText.lineBrief.copyWith(
+              color: card.needsUser
+                  ? needsUserColor
+                  : card.isSlow
+                  ? EColors.danger
+                  : null,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// One row of a stage.
+class const _StageChange({
+  required final String title,
+  required final Uint8List? iconPngBytes,
+
+  /// Null on the later changes of a card, which say nothing of their own.
+  required final PipelineCard? card,
+});

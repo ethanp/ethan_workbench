@@ -58,9 +58,9 @@ class const ProjectsScreen({
   required final DeployTrigger trigger,
   final LocalRunRegistry? localRunRegistry,
 
-  /// Shows an ongoing deploy in the Deploys tab. Null opens it on its own
-  /// screen, as a deploy started from here then does too.
-  final void Function(DeployJob job)? showInDeploysTab,
+  /// A deploy started from here leaves the list on screen (the Mac) instead
+  /// of opening its log.
+  final bool staysOnListWhenStarted = false,
 
   /// Called when the number of backup problems changes, for the count on the
   /// Actions tab.
@@ -127,7 +127,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     _deployFlow = ProjectDeployFlow(
       trigger: widget.trigger,
       activeDeploy: _activeDeploy,
-      showInDeploysTab: widget.showInDeploysTab,
+      staysOnListWhenStarted: widget.staysOnListWhenStarted,
     );
     _localRunFlow = ProjectLocalRunFlow(
       showRunInSidePanelOrRunScreen: _showRunInSidePanelOrRunScreen,

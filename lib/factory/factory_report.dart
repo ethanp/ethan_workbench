@@ -19,6 +19,14 @@ class const FactoryOwner({
   );
 }
 
+/// An item's session that has shipped and waits for the release train to take
+/// it to main. One session may hold several items.
+class const TrainRider({
+  /// The first 8 characters of each of its items' ids.
+  required final List<String> feedbackIds,
+  required final DateTime queuedAt,
+});
+
 /// What `factory status --json` reports.
 class const FactoryReport({
   required final bool isPaused,
@@ -32,14 +40,35 @@ class const FactoryReport({
   required final List<String> gpuApps,
   required final List<FactoryOwner> owners,
   required final List<String> bootedSimulators,
+  final List<TrainRider> trainRiders = const [],
+
+  /// The median of recent release trains; null before the first.
+  final Duration? usualTrain,
+  final int feedbackSessionLimit = 4,
+  final int testSlotCount = 2,
 }) {
   factory fromJson(Map<String, dynamic> json) {
     final gpu = json['gpu'] as Map<String, dynamic>;
+    final train = json['releaseTrain'] as Map<String, dynamic>;
+    final limits = json['limits'] as Map<String, dynamic>;
     return FactoryReport(
       isPaused: json['isPaused'] as bool,
       holdReason: json['holdReason'] as String?,
       warnings: (json['warnings'] as List<dynamic>).cast<String>(),
       load: (json['load'] as num).toDouble(),
+      trainRiders: (train['riders'] as List<dynamic>).mapL(
+        (rider) => TrainRider(
+          feedbackIds:
+              ((rider as Map<String, dynamic>)['feedbackIds'] as List<dynamic>)
+                  .cast<String>(),
+          queuedAt: DateTime.parse(rider['queuedAt'] as String),
+        ),
+      ),
+      usualTrain: train['usualSeconds'] == null
+          ? null
+          : Duration(seconds: train['usualSeconds'] as int),
+      feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
+      testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,
       gpuPercent: gpu['devicePercent'] as int?,
       gpuApps: (gpu['apps'] as List<dynamic>).mapL(

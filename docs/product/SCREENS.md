@@ -14,7 +14,7 @@ Read across a row: what is uncommitted, what is installed, what is being debugge
 - **Claude working** under a name means a Claude session on the Mac is still changing that project. **Claude waiting** means it stopped to ask something. On the Mac, hover to see which session and how many files. A finished session shows nothing.
 - `monorepo` commits once for its three apps. Each has its own Diff.
 - `stocks` has a red Mac cell under DEBUG RUN: the app is up and threw an exception.
-- The panel shows the chosen debug run, and folds. A deploying cell shows its time left; press it to open that deploy in the Deploys tab.
+- The panel shows the chosen debug run, and folds. A deploying cell shows its time left; press it to open that deploy's log.
 
 <img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
@@ -105,6 +105,16 @@ Tap a cell to see how many rows each table holds. Empty tables are named togethe
 A wide Mac window shows the same as a **BACKUPS** column, with the status button in the header.
 
 ![Backups on the Mac](../../screenshots/backups-mac.png)
+
+## Factory
+
+![Factory on the Mac](../../screenshots/factory_mac.png)
+
+A headline gives when everything in flight should be installed, and the chokepoint. Below it, one row per app and one column per stage, and what was installed today. A narrow screen (the phone) has one line down it instead: the stages in order, each change under the stage it is at with a few words on how long or what it waits for, and the chokepoint boxed. Its headline names the chokepoint, and **Pause**, **Stop all work**, **Processes** and the Mac's load are behind **•••**.
+
+**Deploys ›** (beside Deploying on a narrow screen) and the failed-deploy line open the Deploys screen: the queue, past deploys, logs, cancel and deploy again. The Factory tab's count is warnings plus failed deploys in the latest batch, else deploys ongoing and waiting.
+
+<img src="../../screenshots/factory_phone.png" alt="Factory on iPhone" width="300">
 
 ## Feedback
 

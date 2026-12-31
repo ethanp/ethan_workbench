@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../agents/agents_screen.dart';
 import '../deploy/deploy_trigger.dart';
-import '../deploy/deploys_screen.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
@@ -25,16 +24,15 @@ class const PhoneHome({
 }
 
 class _PhoneHomeState() extends State<PhoneHome> {
-  static const _feedbackTab = 3;
+  static const _feedbackTab = 2;
 
   late final PhoneSession _session = widget.session ?? PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
-  ETabBadge? _deploysBadge;
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
   int _backupProblems = 0;
-  int _factoryWarnings = 0;
+  ETabBadge? _factoryBadge;
 
   @override
   void initState() {
@@ -62,7 +60,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
     if (!mounted) return;
     setState(() {
       _tabIndex = 0;
-      _deploysBadge = null;
+      _factoryBadge = null;
       _agentsBadge = null;
     });
   }
@@ -99,10 +97,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
             onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
             onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
           ),
-          DeploysScreen(
-            trigger: trigger,
-            onTabBadgeChanged: (badge) => setState(() => _deploysBadge = badge),
-          ),
           FeedbackScreen(
             service: widget.feedbackService,
             trigger: trigger,
@@ -111,8 +105,8 @@ class _PhoneHomeState() extends State<PhoneHome> {
           ),
           FactoryScreen(
             trigger: trigger,
-            onWarningCountChanged: (warnings) =>
-                setState(() => _factoryWarnings = warnings),
+            feedbackService: widget.feedbackService,
+            onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
           ),
         ],
       ),
@@ -134,11 +128,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
             badge: _agentsBadge,
           ),
           ETab(
-            icon: Icons.rocket_launch_rounded,
-            label: 'Deploys',
-            badge: _deploysBadge,
-          ),
-          ETab(
             icon: Icons.inbox_rounded,
             label: 'Feedback',
             badge: ETabBadge(
@@ -149,10 +138,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
           ETab(
             icon: Icons.factory_rounded,
             label: 'Factory',
-            badge: ETabBadge(
-              count: _factoryWarnings,
-              meaning: ETabBadgeMeaning.needsAttention,
-            ),
+            badge: _factoryBadge,
           ),
         ],
       ),

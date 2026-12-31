@@ -21,7 +21,7 @@ import 'package:workbench/projects/workbench_project.dart';
 
 import 'support/projects_screen_sample.dart';
 
-/// The Deploys tab on the phone and on the Mac: no text may be cut off, the
+/// The Deploys screen on the phone and on the Mac: no text may be cut off, the
 /// queue can be managed, a failed deploy can be done again, and earlier
 /// batches open.
 void main() {
@@ -168,7 +168,6 @@ void main() {
     WidgetTester tester, {
     required EScreenFixture screen,
     required List<DeployRunRecord> history,
-    ValueChanged<ETabBadge>? onTabBadgeChanged,
     void Function(DateTime? startedBefore)? onHistoryPageRequested,
     DeployJob? ongoing,
     DeployQueue queue = const DeployQueue(),
@@ -196,7 +195,6 @@ void main() {
               return SampleFleetActivity.ongoingDeploy();
             },
           ),
-          onTabBadgeChanged: onTabBadgeChanged,
         ),
       ),
     );
@@ -229,12 +227,10 @@ void main() {
   }
 
   testWidgets('the phone leads with the latest batch', (tester) async {
-    final badges = <ETabBadge>[];
     await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
       history: fleetHistory(),
-      onTabBadgeChanged: badges.add,
     );
     expect(find.text('2 of 14 deploys failed'), findsOneWidget);
     expect(find.text('No physical iPhone connected'), findsOneWidget);
@@ -247,8 +243,6 @@ void main() {
       find.textContaining('each night of sleep as its stages'),
       findsOneWidget,
     );
-    expect(badges.single.count, 2);
-    expect(badges.single.meaning, ETabBadgeMeaning.needsAttention);
     expectNoTextCutOff(tester);
     await updateScreenshot(tester, 'deploys-iphone14promax');
   });
@@ -594,18 +588,6 @@ void main() {
     expect(find.text('first_app'), findsOneWidget);
   });
 
-  testWidgets('no failures, no count on the tab', (tester) async {
-    final badges = <ETabBadge>[];
-    await openDeploys(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      history: [deploy('books', ios, startedAgo: const Duration(minutes: 3))],
-      onTabBadgeChanged: badges.add,
-    );
-    expect(find.text('Deploy succeeded'), findsOneWidget);
-    expect(badges, isEmpty);
-  });
-
   DeployJob queuedJob(
     String projectName,
     DeployPlatform platform, {
@@ -668,7 +650,6 @@ void main() {
     testWidgets('the queue leads the past deploys on $deviceName', (
       tester,
     ) async {
-      final badges = <ETabBadge>[];
       final DeployJob ongoing = ongoingBuild();
       await openDeploys(
         tester,
@@ -682,7 +663,6 @@ void main() {
           ],
           restartAfterQueue: true,
         ),
-        onTabBadgeChanged: badges.add,
       );
       expect(find.text('Cancel deploy'), findsOneWidget);
       expect(find.byTooltip('Remove from queue'), findsNWidgets(2));
@@ -694,8 +674,6 @@ void main() {
         tester.getTopLeft(find.text('Up next')).dy,
         lessThan(tester.getTopLeft(find.byType(DeployBatchList)).dy),
       );
-      expect(badges.last.count, 3);
-      expect(badges.last.meaning, ETabBadgeMeaning.inProgress);
       expectNoTextCutOff(tester);
       await updateScreenshot(tester, 'deploys-queue-$deviceName');
 
@@ -778,18 +756,14 @@ void main() {
       EScreenFixture.ethansIphone,
       EScreenFixture.macWindow(width: 1440, height: 900),
     ]) {
-      final badges = <ETabBadge>[];
       final DeployJob ongoing = ongoingBuild();
       await openDeploys(
         tester,
         screen: screen,
         history: [historyWithOngoing(ongoing).first, ...fleetHistory()],
         ongoing: ongoing,
-        onTabBadgeChanged: badges.add,
       );
       expect(find.text('2 failed, deploying weather'), findsOneWidget);
-      expect(badges.last.count, 2);
-      expect(badges.last.meaning, ETabBadgeMeaning.needsAttention);
       expectNoTextCutOff(tester);
       await tester.pumpWidget(const SizedBox());
     }

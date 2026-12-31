@@ -20,7 +20,7 @@ Nothing on this page describes finished behavior.
 
 ## Requested
 
-- The Factory tab as a deploy pipeline: it lists processes, so you cannot see where each app's work stands, where it is queuing or when it will be installed. Designs await your pick (feedback 4c6312a2). [What is known today](PIPELINE.md#what-the-factory-knows-about-time)
+- Factory pipeline gaps: a session you opened yourself has no stage past Working and no estimate, and past time in a stage is not shown. [What is known](PIPELINE.md#what-the-factory-knows-about-time)
 - [Faster deploy iteration](DEPLOY_ITERATION.md): the queue order, the install status in Feedback and the Plans view are built. Still open:
   - The staged install and two-build settings have only run against fake builds. Neither is on, and no timing target is verified.
   - Feedback does not show **Queued** or **Building**.

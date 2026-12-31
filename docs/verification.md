@@ -51,7 +51,7 @@ Unused build output, December 30, 2026: `node --test factory/build_sweep.test.mj
 | Restart and restore | lib/deploy/deploy_session_persistence.dart, lib/server | deploy_session_restore_test, daemon_restart_after_queue_test |
 | Install retry | deploy.rb, lib/deploy/install.dart | deploy_install_retry_test, deploy_install_retry_contract_test |
 | Time left | lib/deploy/deploy_duration_estimate.dart, deploy_job.dart | deploy_duration_estimate_test, deploy_stage_duration_estimate_test, deploy_job_time_left_caption_test |
-| Deploys tab: queue, verdicts and older pages | lib/deploy/deploy_batch.dart, deploy_batch_apps.dart, loaded_deploy_history.dart, deploys_screen.dart, deploy_queue_section.dart | deploy_batch_test, loaded_deploy_history_test, deploys_screen_test, phone_home_tabs_test |
+| Deploys screen: queue, verdicts and older pages | lib/deploy/deploy_batch.dart, deploy_batch_apps.dart, loaded_deploy_history.dart, deploys_screen.dart, deploy_queue_section.dart | deploy_batch_test, loaded_deploy_history_test, deploys_screen_test, phone_home_tabs_test |
 | Build locks | lib/build | build_locks_test |
 | Debug runs | lib/run | local_run_progress_test, flutter_run_output_test, run_log_noise_filter_test |
 | Commit and Line age from the phone | lib/server/repo_http_routes.dart, lib/server/known_repos.dart, lib/phone/remote_working_tree.dart, lib/phone/remote_line_age.dart | repo_http_routes_test |

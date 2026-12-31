@@ -49,7 +49,8 @@ lists one verb at a time; a wider one shows all four as a table.
 - `HomescreenLayout` allocates the table at its chosen arrangement's natural
   width. Opening a run can change the arrangement when a full-detail list
   and the run fit together. Otherwise open the run as a route. Deploys never
-  open a panel here: the Deploys tab shows the queue, logs and results.
+  open a panel here: the Deploys screen, opened from Factory, shows the queue,
+  logs and results.
 - `WorkbenchRowLayout` supplies the geometry for the pinned headers, repo
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.

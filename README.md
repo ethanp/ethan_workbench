@@ -26,11 +26,11 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |
 | plan / assignment | A recorded piece of work and its parts, kept by the daemon and shown under **Agents** → **Plans**. A coordinating session writes it with `workbench plans` |
-| batch | Targets asked for together, or else deploys that ran one after another, each starting within 10 minutes of the previous one finishing. The Deploys tab gives one verdict per batch; a deploy done again within it counts by its last try |
+| batch | Targets asked for together, or else deploys that ran one after another, each starting within 10 minutes of the previous one finishing. The Deploys screen gives one verdict per batch; a deploy done again within it counts by its last try |
 | no change / cancelled | How a deploy can end besides succeeded and failed: it found nothing changed and installed nothing, it built the app but the iPhone was not home (not on iPhone, a success), or a person stopped it |
 | install step | The deploy step that puts the built app on the iPhone or into /Applications |
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
-| ledger | PowerSync `deploy_runs`: the past deploys in the Deploys tab (not the live queue) |
+| ledger | PowerSync `deploy_runs`: the past deploys on the Deploys screen (not the live queue) |
 | local run | One `flutter run` the daemon owns for a project on a device (`macos`, `meSim`, `iphone`) |
 | reload / restart / rebuild | The three ways to apply a code change to a local run, lightest first. **Reload** hot-reloads changed code (`r`); **restart** hot-restarts the app and resets its state (`R`); **rebuild** stops and runs `flutter run` again for native, `pubspec.yaml`, and pod changes. CLI: `workbench run reload|restart|rebuild` |
 | build lock | One per project and platform (`workouts` macOS; the iPhone and the Simulator share iOS), because their builds write the same `build/` folder. A deploy holds it for the whole deploy and a local run from start until the app is up. A build that finds it held waits its turn, first come, first served, and says who holds it. `workbench builds` lists each lock's holder and waiters, named by Claude session title, `Workbench app`, `iPhone app`, or `workbench CLI` |
@@ -44,7 +44,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card puts SOURCE and BACKUPS on one line, with DEPLOY and RUN side by side under it; when that is too wide, BACKUPS moves to a last line. Every entry shares the measured widths. |
 | detail order | Once stacking is insufficient, all rows drop the same labels in order from DEPLOY target names through SOURCE titles, separate DEPLOY status words, full RUN device names (`Phone` and `Sim` remain), DEPLOY ages, and the short RUN names. Queued and running deploys keep a visible status or estimate. |
 | Actions tab | The project list: deploy, run, commit and measure each project |
-| Deploys tab | The deploy queue, then past deploys by batch. The same on the Mac and the phone; a wide window shows the selected batch or a deploy's log beside them |
+| Deploys screen | Opened from Factory. The deploy queue, then past deploys by batch. The same on the Mac and the phone; a wide window shows the selected batch or a deploy's log beside them |
 | side panel | The selected run, beside the project list. It folds to a strip, and opens on its own screen where both do not fit |
 | Commit all | The sparkle action beside Deploy. Drafts a commit message for every changed repo through the home server's LLM proxy, shows them all for editing with the changes behind each, then commits the ticked repos and pushes those with a remote. Diffs go to OpenAI; the contents of `.env` and key files do not, and credentials recognized in other files are blanked out |
 | project order | Always alphabetical by the name shown, ignoring case, on the Mac and the phone. Deploys and source changes never move a row. A repo group sorts by its repo name, and its apps are alphabetical within it |

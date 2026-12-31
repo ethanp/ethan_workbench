@@ -255,6 +255,7 @@ http.Response _listWork(List<PastSession> sessions) => http.Response.bytes(
 );
 
 Map<String, Object?> _progressJson(FeedbackProgress progress) => {
+  'isTesting': progress.isTesting,
   'step': progress.step,
   'updatedAt': _utc(progress.updatedAt),
   'stoppedAt': ?_utcOrNull(progress.stoppedAt),

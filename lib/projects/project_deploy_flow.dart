@@ -16,10 +16,9 @@ class ProjectDeployFlow({
   required final DeployTrigger trigger,
   required final ActiveDeployWatch activeDeploy,
 
-  /// Shows an ongoing deploy in the Deploys tab (the Mac). A deploy started
-  /// there then leaves the project list on screen. Null shows both a started
-  /// and an ongoing deploy on [JobScreen] (the phone).
-  final void Function(DeployJob job)? showInDeploysTab,
+  /// A started deploy leaves the project list on screen (the Mac) instead of
+  /// opening on [JobScreen]. An ongoing one always opens there.
+  required final bool staysOnListWhenStarted,
 }) {
   Future<void> showOngoingDeploy(
     BuildContext context,
@@ -27,10 +26,6 @@ class ProjectDeployFlow({
     required Future<void> Function() afterJobScreenClosed,
   }) async {
     activeDeploy.remember(job);
-    if (showInDeploysTab != null) {
-      showInDeploysTab!(job);
-      return;
-    }
     await _showJobScreen(
       context,
       job,
@@ -44,7 +39,7 @@ class ProjectDeployFlow({
     required Future<void> Function() afterJobScreenClosed,
   }) async {
     activeDeploy.remember(job);
-    if (showInDeploysTab != null) return;
+    if (staysOnListWhenStarted) return;
     await _showJobScreen(
       context,
       job,

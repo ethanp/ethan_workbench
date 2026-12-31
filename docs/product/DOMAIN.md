@@ -35,9 +35,9 @@ An **unfinished session** is an open Claude Code session on this Mac that has un
 | Held deploy | A waiting deploy that a Claude session asked for and that other sessions' unfinished changes keep from beginning. Those after it go past |
 | Batch | Targets asked for together, or deploys that ran one after another, judged together |
 | Plan | A recorded piece of work split into assignments, each waiting for those before it to be accepted |
-| Ledger | The synced record of past deploys in the Deploys tab |
+| Ledger | The synced record of past deploys on the Deploys screen |
 
-A job is waiting, then queued, then running, and ends succeeded, failed, or cancelled when a person stopped it. "Queued" means it is next but still waiting for its build lock. An iPhone deploy can also end **not on iPhone**: the app was built, but the Mac could see no iPhone on the home network or a cable, so nothing was installed. It is a success, and the app stays Changed. The Deploys tab sets apart one more ending: **no change**, where nothing was installed.
+A job is waiting, then queued, then running, and ends succeeded, failed, or cancelled when a person stopped it. "Queued" means it is next but still waiting for its build lock. An iPhone deploy can also end **not on iPhone**: the app was built, but the Mac could see no iPhone on the home network or a cable, so nothing was installed. It is a success, and the app stays Changed. The Deploys screen sets apart one more ending: **no change**, where nothing was installed.
 
 Installs go over the existing app. On the iPhone that keeps the app's data and its Health access.
 
