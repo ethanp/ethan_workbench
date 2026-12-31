@@ -7,7 +7,6 @@ import '../feedback/feedback_status_appearance.dart';
 import '../feedback/received_feedback.dart';
 import '../projects/workbench_project.dart';
 import 'agent_work.dart';
-import 'session_timeline.dart';
 
 /// Where a session stands, in the order an app lists its sessions.
 enum SessionStanding({required final String label}) {
@@ -48,8 +47,6 @@ class const BoardSession({
   SessionStanding get standing => SessionStanding.of(agent);
 
   String get title => ask?.headline ?? agent.name;
-
-  SessionTimeline timelineAt(DateTime now) => SessionTimeline.of(agent, now);
 }
 
 /// The sessions working on one app.
@@ -62,6 +59,13 @@ class const BoardApp({
   required final WorkbenchProject? project,
   required final List<BoardSession> sessions,
 }) {
+  BoardApp listing(List<BoardSession> listed) => BoardApp(
+    name: name,
+    iconPngBytes: iconPngBytes,
+    project: project,
+    sessions: listed,
+  );
+
   /// Whether what is in the app's source is on the devices; null when there is
   /// nothing to install or the Mac has not said.
   String? installCaption() {
@@ -86,8 +90,7 @@ class const AgentBoard(final List<BoardApp> apps) {
   }) {
     final placement = _AppPlacement(projects, gitRootOf);
     final Map<AgentWork, List<ReceivedFeedback>> asksByAgent = {
-      for (final agent in _withoutEarlierRounds(agents))
-        agent: _asksOf(agent, feedback),
+      for (final agent in agents) agent: _asksOf(agent, feedback),
     };
     final Map<String, String> askedBySessionName = {
       for (final MapEntry(key: agent, value: asks) in asksByAgent.entries)
@@ -123,30 +126,19 @@ class const AgentBoard(final List<BoardApp> apps) {
 
   Iterable<BoardSession> get sessions => apps.expand((app) => app.sessions);
 
+  /// The apps with a session the Agents tab lists, each with only those.
+  Iterable<BoardApp> get listedApps sync* {
+    for (final app in apps) {
+      final List<BoardSession> listed = app.sessions.whereL(
+        (session) => session.agent.isListedInAgents,
+      );
+      if (listed.isNotEmpty) yield app.listing(listed);
+    }
+  }
+
   BoardSession? sessionWithId(String sessionId) => sessions
       .where((session) => session.agent.sessionId == sessionId)
       .firstOrNull;
-
-  /// Each answer to a design review starts a new session on the same
-  /// feedback. One that finished and was followed by another says nothing the
-  /// later one does not, unless it left changes on the Mac.
-  static List<AgentWork> _withoutEarlierRounds(List<AgentWork> agents) => [
-    for (final agent in agents)
-      if (agent.feedbackIdStart == null ||
-          agent.state != AgentState.finished ||
-          agent.changedFiles.isNotEmpty ||
-          !agents.any(
-            (other) =>
-                other.name == agent.name &&
-                other.sessionId != agent.sessionId &&
-                (other.state != AgentState.finished ||
-                    (other.stateSince?.isAfter(
-                          agent.stateSince ?? DateTime(0),
-                        ) ??
-                        false)),
-          ))
-        agent,
-  ];
 
   static List<ReceivedFeedback> _asksOf(
     AgentWork agent,

@@ -4,7 +4,7 @@
 
 - **Seeing agents work is a core requirement, not an extra.** The owner asked for it on December 29, 2026, after asking that Workbench track agents' unfinished work. A change that lets agents do more must also show what they do. [What it must answer](PRODUCT.md#see-your-agents-work)
 - **Situations that really came up decide what is shown, not a list of facts about sessions.** The owner asked for this. Each came from the owner's own use, and what Workbench cannot do in one is recorded as a gap.
-- **Agents has its own tab.** It is about sessions, while Actions is about apps and Feedback is about what you asked for. Questions are still answered in one place, Feedback.
+- **Agents has its own tab, and lists only what Feedback does not.** A feedback session's plan, proof, changes and questions are on its item, so listing it again told you nothing new. What is left is what no item shows: sessions you started yourself, and anything that can end up in your next deploy or commit. Questions are still answered in one place, Feedback.
 - **The hook that records changes is tried, not just looked up.** Every 10 minutes at most, Workbench runs it once in an empty folder. A hook that is registered but broken would otherwise look like nobody working.
 - **A deploy names the sessions behind what is new in it, not only those with uncommitted work.** Shipping commits first, so uncommitted files alone would leave out the very change that shipped.
 - **How far a session is comes from its own plan and what its commands proved.** No percentage and no estimate, for the reason feedback sessions have none.

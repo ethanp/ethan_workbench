@@ -24,7 +24,7 @@ You tell a session "ship it". A deploy builds what is in the folder, so another 
 
 - Workbench holds any deploy a session asks for while another unfinished session has uncommitted changes in the app or a shared package it uses. It begins by itself once they are done, even if the session that asked has ended. You do not coordinate them. [When it is held](RULES.md#when-a-deploy-is-held)
 - **Deploys** lists it under **Held**, with who asked and whom it waits for. **Deploy anyway** starts it. A deploy you start yourself is never held.
-- You see the same thing: **Claude working** on the app's row, and the session's name and files in **Agents**.
+- You see the same thing: **Claude working** on the app's row, and the session's name and files in **Agents**. A feedback session works in its own copy, so it holds nothing up and is left to **Feedback**.
 - The session that waits is listed in **Agents** under **Waiting to ship**, with the app and whom it waits for. If that one needs your answer, it says so, since only you can end that wait.
 
 ### Commit everything when some of it is not done
@@ -35,18 +35,18 @@ You press **Commit all** at the end of the day. Commit and Commit all name each 
 
 You want to know who is stuck on you, who is still going, and who is done, without opening each session.
 
-- **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
-- For work that began as feedback, its item also shows the plan, what is proven and what is installed.
+- For work that began as feedback, **Feedback** answers it: its item shows where it stands, the plan, what is proven and what is installed.
+- For any other session, **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
 - Feedback given to a session already at work names the item that session is on, links to it and says why it went there. When that is unsure, **Needs you** asks which session takes it.
 - A session that handed you designs or a build to review goes on once you answer. It leaves Claude Code's list only when another session took over. Its conversation is kept.
-- Each session shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)
+- Each session in **Agents** shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)
 - Missing: a session that writes no plan where Workbench can see it shows only the last thing it did. What a session said along the way is shown for feedback only.
 
 ### See where an agent is taking the code
 
 An agent is halfway through something and you want to know whether it is building it the way you mean: which files, which folders, under which names.
 
-- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are read from its own copy of the code, so you see them before they reach main. Once its feedback is resolved, the session shows the **Result** and the **Changes** that were committed instead. Its heading opens them, and **Before / after**, as in **Feedback**. A diff opened after its changes were committed says nothing is left uncommitted. [What Agents shows](SCREENS.md#agents)
+- A session in **Agents** opens its changes so far by repo and folder, and each file's diff. A feedback session's are on its item in **Feedback**, read from its own copy of the code, so you see them before they reach main. A diff opened after its changes were committed says nothing is left uncommitted. [What Agents shows](SCREENS.md#agents)
 - You steer from the same place, with a follow-up.
 - Missing: a file a command deleted in a session without a copy of its own.
 

@@ -21,7 +21,8 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
       jsonOk(await factoryCommand.rawReport());
 
   Future<Response> _stop(Request request) async {
-    final body = jsonDecode(await request.readAsString()) as Map<String, dynamic>;
+    final body =
+        jsonDecode(await request.readAsString()) as Map<String, dynamic>;
     return _answer(
       () => factoryCommand.stop(ownerId: body['ownerId'] as String?),
     );

@@ -139,6 +139,14 @@ class const AgentWork({
 
   bool get isWaitingToShip => waits.isNotEmpty;
 
+  /// Whether the Agents tab lists it. Feedback already shows a session started
+  /// on feedback, so one of those is listed only for what it means to others:
+  /// uncommitted changes on the Mac, or work waiting to ship.
+  bool get isListedInAgents =>
+      isWaitingToShip ||
+      changedFiles.isNotEmpty ||
+      (feedbackIdStart == null && state.isUnfinished);
+
   AgentWork waitingFor(List<AgentWait> waits) => AgentWork(
     sessionId: sessionId,
     name: name,

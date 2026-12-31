@@ -96,7 +96,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
             trigger: trigger,
             feedbackService: widget.feedbackService,
             onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
-            onAnswerSelected: () => setState(() => _tabIndex = _feedbackTab),
+            onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
           ),
           DeploysScreen(
             trigger: trigger,

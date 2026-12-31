@@ -30,7 +30,7 @@ void main() {
 
   late SampleCheckouts checkouts;
   late List<ETabBadge?> badges;
-  late int answersOpened;
+  late int feedbackOpened;
 
   AgentWork agent(
     String name,
@@ -86,7 +86,7 @@ void main() {
     checkouts = (await tester.runAsync(SampleCheckouts.create))!;
     addTearDown(checkouts.delete);
     badges = [];
-    answersOpened = 0;
+    feedbackOpened = 0;
     await tester.pumpWidget(
       RepaintBoundary(
         key: _appKey,
@@ -100,7 +100,7 @@ void main() {
               openAgents: read(),
             ),
             onTabBadgeChanged: badges.add,
-            onAnswerSelected: () => answersOpened++,
+            onFeedbackSelected: () => feedbackOpened++,
           ),
         ),
       ),
@@ -156,9 +156,7 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('lists every session, those that need you first · $window', (
-      tester,
-    ) async {
+    testWidgets('lists those that need you first · $window', (tester) async {
       await openAgentsScreen(
         tester,
         windowWidth: windowWidth,
@@ -168,7 +166,7 @@ void main() {
 
       expect(find.text('1 agent needs you'), findsOneWidget);
       expect(
-        find.text('2 working · 5 sessions open on the Mac'),
+        find.text('2 working · 3 with uncommitted changes'),
         findsOneWidget,
       );
       expect(topOf('Fix sleep chart'), lessThan(topOf('Redesign accounts')));
@@ -179,12 +177,13 @@ void main() {
       }
       expect(find.textContaining('4 files'), findsOneWidget);
       expect(find.text('No uncommitted changes'), findsOneWidget);
-      expect(find.text('No changes recorded'), findsOneWidget);
+      // Finished with nothing left to commit: it is in nobody's way.
+      expect(find.text('Plan a trip'), findsNothing);
       expect(badges.single?.count, 3);
       await _savePicture(tester, 'agents_tab_$window');
 
       await tester.tap(find.text('Answer'));
-      expect(answersOpened, 1);
+      expect(feedbackOpened, 1);
 
       expect(find.text('account_list.dart'), findsNothing);
       await tester.tap(find.text('Redesign accounts'));
@@ -258,6 +257,7 @@ void main() {
               'Add shelves',
               AgentState.finished,
               const Duration(hours: 3),
+              files: ['books/lib/a.dart'],
               progress: AgentProgress(
                 planBeganAt: ago(300),
                 plan: [
@@ -292,6 +292,12 @@ void main() {
       );
       expect(find.textContaining('step 3 of 4'), findsOneWidget);
       // The plan says more than the last command does.
+      expect(
+        find.text(
+          'Show the balance of each bank beside its name, on the phone and the Mac',
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('Run the account tests'), findsNothing);
       expect(
         find.textContaining('Tests passed 11m ago, before the last change'),
@@ -320,7 +326,7 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('names a feedback session by what was asked · $window', (
+    testWidgets('leaves feedback sessions to Feedback · $window', (
       tester,
     ) async {
       DateTime ago(int minutes) =>
@@ -462,33 +468,19 @@ void main() {
         },
       );
 
-      expect(find.text(asked), findsOneWidget);
+      // Its changes are in its own copy, so it is in nobody's way here.
+      expect(find.text(asked), findsNothing);
+      // This one left changes on the Mac, which a deploy would take.
       expect(find.text(askedRule), findsOneWidget);
-      expect(find.text('Feedback 7c1e04ab'), findsNothing);
-      expect(find.text('Feedback 7c1e04ab · step 3 of 4'), findsOneWidget);
       // A session started by hand keeps its title.
       expect(find.text('Tidy the server backup script'), findsOneWidget);
-      expect(
-        find.textContaining('+213 −44 · 3 files in its own copy'),
-        findsOneWidget,
-      );
+      expect(find.text('1 agent on feedback'), findsOneWidget);
+      expect(badges.single?.count, 2);
       expect(tester.takeException(), isNull);
       await _savePicture(tester, 'board_$window');
 
-      await tester.tap(find.text(asked));
-      for (var frame = 0; frame < 8; frame++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.loadImages();
-      expect(find.text('rest_timer.dart  new'), findsOneWidget);
-      expect(find.text('lib/timer/'), findsOneWidget);
-      expect(find.textContaining('I lose the timer up here.'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await _savePicture(tester, 'card_$window');
+      await tester.tap(find.text('1 agent on feedback'));
+      expect(feedbackOpened, 1);
     });
   }
 
@@ -538,6 +530,14 @@ void main() {
                 planBeganAt: ago(70),
                 plan: [PlanStep(title: 'Add the date', doneAt: ago(30))],
               ),
+              waits: const [
+                AgentWait(
+                  projectName: 'books',
+                  blockers: [
+                    WaitBlocker(name: 'Add shelves', state: AgentState.working),
+                  ],
+                ),
+              ],
             ),
           ],
         ),
@@ -639,13 +639,13 @@ void main() {
         ],
       ),
     );
-    expect(find.text('Started on the Mac · waiting to ship'), findsOneWidget);
+    expect(find.text('waiting to ship'), findsOneWidget);
     expect(
       find.text('health waits for “Fix sleep chart”, which needs your answer'),
       findsOneWidget,
     );
     expect(
-      find.text('2 working · 1 waiting to ship · 6 sessions open on the Mac'),
+      find.text('2 working · 1 waiting to ship · 4 with uncommitted changes'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

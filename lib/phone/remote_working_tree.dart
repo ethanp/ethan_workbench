@@ -23,13 +23,12 @@ class RemoteDiff({
   );
 
   @override
-  Future<FileDiff> readWholeFile(String filePath) async =>
-      FileDiff.fromJson(
-        await server.getJson(
-          '/repos/changes/file',
-          query: {...query, 'path': filePath},
-        ),
-      );
+  Future<FileDiff> readWholeFile(String filePath) async => FileDiff.fromJson(
+    await server.getJson(
+      '/repos/changes/file',
+      query: {...query, 'path': filePath},
+    ),
+  );
 }
 
 /// A repo the Mac commits and pushes for the phone.

@@ -247,7 +247,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             trigger: _deployTrigger,
             feedbackService: widget.feedbackService,
             onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
-            onAnswerSelected: () => setState(() => _tabIndex = _feedbackTab),
+            onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
           ),
           DeploysScreen(
             key: _deploysScreen,

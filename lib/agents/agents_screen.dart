@@ -10,6 +10,7 @@ import '../checks/slow_checks_view.dart';
 import '../deploy/deploy_trigger.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/feedback_reading.dart';
+import '../feedback/inbox_style.dart';
 import '../phone/deploy_http_client.dart';
 import '../plans/implementation_plans_view.dart';
 import '../phone/server_unreachable_notice.dart';
@@ -23,8 +24,8 @@ import 'agent_work.dart';
 
 const _log = ELogger('AgentsScreen');
 
-/// What are my agents doing? Every Claude Code session open on the Mac, those
-/// that need the owner first.
+/// What else is changing my apps? The Claude Code sessions on the Mac that
+/// Feedback does not show, those that need the owner first.
 class const AgentsScreen({
   super.key,
   required final DeployTrigger trigger,
@@ -36,8 +37,9 @@ class const AgentsScreen({
   /// Called when the count on the Agents tab changes.
   final ValueChanged<ETabBadge?>? onTabBadgeChanged,
 
-  /// Called to go where a session's question can be answered.
-  required final VoidCallback onAnswerSelected,
+  /// Called to go to Feedback, which shows the sessions started on feedback and
+  /// is where every question is answered.
+  required final VoidCallback onFeedbackSelected,
 }) extends StatefulWidget {
   @override
   State<AgentsScreen> createState() => _AgentsScreenState();
@@ -136,11 +138,11 @@ class _AgentsScreenState() extends State<AgentsScreen> {
     }
   }
 
-  /// Counts unfinished sessions, or marks in red that the list cannot be
+  /// Counts unfinished listed sessions, or marks in red that the list cannot be
   /// trusted. Questions are already counted on Feedback.
   void _reportBadge(OpenAgents openAgents) {
     final int unfinished = openAgents.agents
-        .where((agent) => agent.state.isUnfinished)
+        .where((agent) => agent.isListedInAgents && agent.state.isUnfinished)
         .length;
     final ETabBadge badge = openAgents.recordingProblem == null
         ? ETabBadge(count: unfinished, meaning: ETabBadgeMeaning.inProgress)
@@ -219,8 +221,9 @@ class _AgentsScreenState() extends State<AgentsScreen> {
           children: [
             // Counts what is listed below.
             _verdict([
-              for (final session in _board.value.sessions) session.agent,
-            ]),
+              for (final app in _board.value.listedApps)
+                for (final session in app.sessions) session.agent,
+            ], onFeedbackCount: _unlistedFeedbackSessionCount(openAgents)),
             if (_loadError != null) ...[
               ELayout.vSpace.sm,
               _problemCard(
@@ -244,22 +247,46 @@ class _AgentsScreenState() extends State<AgentsScreen> {
                     'asked may be missing.',
               ),
             ],
-            if (openAgents.agents.isNotEmpty) ...[
-              ELayout.vSpace.md,
-              ValueListenableBuilder(
-                valueListenable: _board,
-                builder: (context, board, _) => AgentBoardList(
-                  board: board,
-                  onSessionSelected: _showSession,
-                  onAnswerSelected: widget.onAnswerSelected,
+            if (_unlistedFeedbackSessionCount(openAgents) case final count
+                when count > 0) ...[
+              ELayout.vSpace.sm,
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  style: inboxButtonStyle(),
+                  onPressed: widget.onFeedbackSelected,
+                  icon: const Icon(Icons.inbox_rounded, size: 16),
+                  label: Text(
+                    count == 1
+                        ? '1 agent on feedback'
+                        : '$count agents on feedback',
+                  ),
                 ),
               ),
             ],
+            ValueListenableBuilder(
+              valueListenable: _board,
+              builder: (context, board, _) => board.listedApps.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: ELayout.spaceMd),
+                      child: AgentBoardList(
+                        board: board,
+                        onSessionSelected: _showSession,
+                        onFeedbackSelected: widget.onFeedbackSelected,
+                      ),
+                    ),
+            ),
           ],
         ),
       ),
     );
   }
+
+  /// Sessions at work that only Feedback shows.
+  int _unlistedFeedbackSessionCount(OpenAgents openAgents) => openAgents.agents
+      .where((agent) => !agent.isListedInAgents && agent.state.isUnfinished)
+      .length;
 
   void _showSession(String sessionId) => unawaited(
     AgentSessionCard(
@@ -271,25 +298,28 @@ class _AgentsScreenState() extends State<AgentsScreen> {
     ).show(context),
   );
 
-  Widget _verdict(List<AgentWork> agents) {
-    int countIn(AgentState state) =>
-        agents.where((agent) => agent.state == state).length;
-    final int waiting = countIn(AgentState.waitingForAnswer);
-    final int working = agents
+  Widget _verdict(List<AgentWork> listed, {required int onFeedbackCount}) {
+    final int waiting = listed
+        .where((agent) => agent.state == AgentState.waitingForAnswer)
+        .length;
+    final int working = listed
         .where(
           (agent) =>
               agent.state == AgentState.working && !agent.isWaitingToShip,
         )
         .length;
-    final int waitingToShip = agents
+    final int waitingToShip = listed
         .where((agent) => agent.isWaitingToShip)
         .length;
-    final String openCount = [
+    final int uncommitted = listed
+        .where((agent) => agent.changedFiles.isNotEmpty)
+        .length;
+    final String counts = [
+      if (waiting > 0 && working > 0) '$working working',
       if (waitingToShip > 0) '$waitingToShip waiting to ship',
-      agents.length == 1
-          ? '1 session open on the Mac'
-          : '${agents.length} sessions open on the Mac',
+      if (uncommitted > 0) '$uncommitted with uncommitted changes',
     ].join(' · ');
+    final String caption = counts.isEmpty ? 'No uncommitted changes' : counts;
     if (waiting > 0) {
       return VerdictHeader(
         icon: Icons.question_mark_rounded,
@@ -297,7 +327,7 @@ class _AgentsScreenState() extends State<AgentsScreen> {
         verdict: waiting == 1
             ? '1 agent needs you'
             : '$waiting agents need you',
-        caption: working == 0 ? openCount : '$working working · $openCount',
+        caption: caption,
       );
     }
     if (working > 0) {
@@ -305,14 +335,16 @@ class _AgentsScreenState() extends State<AgentsScreen> {
         icon: Icons.edit_rounded,
         tone: EStatusTone.accent,
         verdict: working == 1 ? '1 agent working' : '$working agents working',
-        caption: openCount,
+        caption: caption,
       );
     }
     return VerdictHeader(
       icon: Icons.check_rounded,
       tone: EStatusTone.muted,
-      verdict: 'No agent at work',
-      caption: openCount,
+      verdict: onFeedbackCount == 0
+          ? 'No agent at work'
+          : 'No other agent at work',
+      caption: caption,
     );
   }
 

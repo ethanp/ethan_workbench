@@ -31,7 +31,7 @@ In the second picture the Mac did not answer: the rows are the last ones known a
 
 **Plans**, at the top, swaps the list for recorded plans. A plan lists its assignments by track, each with its state, and marks the **Next** one ready. A wide window shows the chosen assignment beside the list. When the Mac cannot be reached, the last state stays with its time.
 
-What are my agents doing? It leads with how many need you, or how many are working. Under that is every Claude session open on the Mac, under the app it is changing, on one time axis that ends now.
+What else is changing my apps? Feedback already shows each session it started, so this lists the others: every session you started yourself that is still at work, and any session with uncommitted changes on the Mac or work waiting to ship. It leads with how many of those need you, or how many are working, and how many have uncommitted changes. When sessions are at work that only Feedback shows, a button says how many and opens it. The listed ones are under the app each is changing.
 
 An app's heading says whether what is in its source is installed. Apps with a session that needs you come first. Within an app:
 
@@ -42,11 +42,9 @@ An app's heading says whether what is in its source is installed. Apps with a se
 | working | In the middle of a turn. With a plan, which step it is on |
 | finished | Its turn is over and it asked nothing |
 
-A session started on feedback is named by what you asked for, with its feedback's id under it. Any other keeps its title. Under the name are its changes (lines added and removed, and how many files), its last tests, commit and installs. Failed tests are red. [What each is based on](RULES.md#how-far-a-session-is)
+A session started on feedback, listed only for its changes on the Mac or its wait to ship, is named by what you asked for, with its feedback's id under it. Any other keeps its title. Under the name are the step of its plan it is on, its changes (lines added and removed, and how many files), its last tests, commit and installs. Failed tests are red. [What each is based on](RULES.md#how-far-a-session-is)
 
-Its bar shows where its time went: each finished step of its plan, the step it is on, how long it has waited on you, and what it installed. The axis goes back at most three hours. A narrow window puts the bar under the name.
-
-Press a session to open it over the board, or on the phone as its own screen. It shows what you asked with your screenshot and marks, the conversation, what the session is doing and its plan, and **Changes so far**: every changed file by repo and folder, new ones marked. Press a file, or **Browse diff**, to read the diff. Every diff is set in SeriousShanns Nerd Font Mono.
+Press a session to open it over the list, or on the phone as its own screen. It shows what you asked with your screenshot and marks, the conversation, what the session is doing and its plan, and **Changes so far**: every changed file by repo and folder, new ones marked. Press a file, or **Browse diff**, to read the diff. Every diff is set in SeriousShanns Nerd Font Mono.
 
 A feedback session works in its own copy of the code, so its changes are what differs there from main, committed or not, until they land. Any other session's are its uncommitted changes on the Mac.
 

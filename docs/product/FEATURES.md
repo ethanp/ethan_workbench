@@ -5,7 +5,7 @@
 | Destination | Mac | iPhone |
 | --- | --- | --- |
 | Actions: the project list | Yes, with the run panel beside it | Yes, on its own |
-| Agents: every open Claude session | Yes | Yes |
+| Agents: the Claude sessions Feedback does not show | Yes | Yes |
 | Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
 | Feedback, Backups | Yes | Yes |
 | Server | Yes | No |
@@ -17,7 +17,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 
 | Badge | Counts |
 | --- | --- |
-| Agents | Sessions working or waiting for you. A red 1 when changes are not being recorded |
+| Agents | Listed sessions working or waiting for you. A red 1 when changes are not being recorded |
 | Deploys | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
 | Feedback | Open questions, permission prompts and plans, plus open feedback |
 | Backups | Backup problems |
