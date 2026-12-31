@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import 'affected_tests.dart';
 import 'train_check.dart';
 
 /// An app under `Flutter/` that a change reaches.
@@ -28,13 +29,18 @@ class const AffectedApp({
 class const AffectedChecks({
   required final List<TrainCheck> checks,
   required final List<AffectedApp> apps,
+
+  /// The whole suites that [checks] run only part of, or none of.
+  required final List<TrainCheck> partlyRunSuites,
 }) {
   /// [changed] are paths under [root]. Each package reached is analyzed. Those
-  /// changed themselves and the apps [asked] for (project ids) run their whole
-  /// suite. Another shared package runs only its smoke test, since every suite
-  /// under a shared package holds a ship for many minutes, and another app
-  /// nothing more, as it is not deployed. An app is also built for a platform
-  /// whose native code or dependencies changed.
+  /// changed themselves and the apps [asked] for (project ids) run the test
+  /// files that import what changed, or their whole suite when something changed
+  /// that imports cannot trace to tests (see [AffectedTests]). Those with no
+  /// such test file, and another shared package, run only their smoke test,
+  /// since every suite under a shared package holds a ship for many minutes,
+  /// and another app nothing more, as it is not deployed. An app is also built
+  /// for a platform whose native code or dependencies changed.
   static AffectedChecks of(
     String root,
     List<String> changed, {
@@ -70,15 +76,28 @@ class const AffectedChecks({
           ? null
           : _withDependencies(folder, takes, {}),
     );
-    final List<TrainCheck> checks = [
-      for (final folder in ordered) check(TrainCheckKind.analyze, folder),
+    final List<TrainCheck> partlyRunSuites = [];
+    final Map<String, TrainCheck> suites = {
       for (final folder in ordered)
         if (tested.contains(folder) &&
             Directory(path.join(root, folder, 'test')).existsSync())
-          check(TrainCheckKind.test, folder),
+          if (check(TrainCheckKind.test, folder)
+              case final TrainCheck wholeSuite)
+            if (tree.suiteRun(
+                  wholeSuite,
+                  changed,
+                  (file) => _homeOf(file, packages.contains),
+                  notePartly: () => partlyRunSuites.add(wholeSuite),
+                )
+                case final TrainCheck suite)
+              folder: suite,
+    };
+    final List<TrainCheck> checks = [
+      for (final folder in ordered) check(TrainCheckKind.analyze, folder),
+      ...suites.values,
       for (final folder in ordered)
-        if (!tested.contains(folder) &&
-            !_isApp(root, folder) &&
+        if (!suites.containsKey(folder) &&
+            (tested.contains(folder) || !_isApp(root, folder)) &&
             smokeTestFiles(path.join(root, folder)).isNotEmpty)
           check(TrainCheckKind.smoke, folder),
       for (final folder in tree.nodeTestFoldersReachedBy(changed))
@@ -122,7 +141,11 @@ class const AffectedChecks({
         );
       }
     }
-    return AffectedChecks(checks: checks, apps: apps);
+    return AffectedChecks(
+      checks: checks,
+      apps: apps,
+      partlyRunSuites: partlyRunSuites,
+    );
   }
 
   static bool _isApp(String root, String folder) =>
@@ -267,17 +290,50 @@ class const _CodeTree(final String root) {
   /// not a document or screenshot the app does not bundle, and not inside a
   /// folder of node scripts, which has tests of its own.
   bool reachesFlutter(String folder, String file) {
+    final String top = path.split(path.relative(file, from: folder)).first;
+    if (const ['lib', 'test', 'assets'].contains(top)) return true;
+    if (_isUnbundledDocument(folder, file)) return false;
+    return _foldersWithNodeTests(path.join(folder, top)).isEmpty;
+  }
+
+  /// A document or screenshot that the app in [folder] does not bundle.
+  bool _isUnbundledDocument(String folder, String file) {
     final String inside = path.relative(file, from: folder);
     final String top = path.split(inside).first;
-    if (const ['lib', 'test', 'assets'].contains(top)) return true;
-    if (inside.endsWith('.md') || top == 'screenshots') {
-      final pubspec = File(path.join(root, folder, 'pubspec.yaml'));
-      final String manifest = pubspec.existsSync()
-          ? pubspec.readAsStringSync()
-          : '';
-      return manifest.contains('- $inside') ||
-          manifest.contains('- ${path.dirname(inside)}/');
+    if (const ['lib', 'test', 'assets'].contains(top) ||
+        !(inside.endsWith('.md') || top == 'screenshots')) {
+      return false;
     }
-    return _foldersWithNodeTests(path.join(folder, top)).isEmpty;
+    final String manifest = File(path.join(root, folder, 'pubspec.yaml'))
+        .readAsStringSync();
+    return !manifest.contains('- $inside') &&
+        !manifest.contains('- ${path.dirname(inside)}/');
+  }
+
+  /// [suite], a run of a package's whole suite, narrowed to the test files that
+  /// [changed] can affect. Null when it can affect none. Calls [notePartly]
+  /// when that leaves some of the suite out.
+  TrainCheck? suiteRun(
+    TrainCheck suite,
+    List<String> changed,
+    String? Function(String file) packageOf, {
+    required void Function() notePartly,
+  }) {
+    final List<String> builtFrom = suite.needs!;
+    final List<String>? files =
+        AffectedTests(
+          root: root,
+          package: suite.folder,
+          builtFrom: builtFrom,
+        ).reaching([
+          for (final file in changed)
+            if (packageOf(file) case final String package
+                when builtFrom.contains(package) &&
+                    !_isUnbundledDocument(package, file))
+              (file: file, package: package),
+        ]);
+    if (files == null) return suite;
+    notePartly();
+    return files.isEmpty ? null : suite.withFiles(files);
   }
 }

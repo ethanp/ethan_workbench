@@ -38,6 +38,8 @@ while true; do
     sleep 60
   fi
   /bin/bash "$factory" start-sessions || true
+  # In the background: a whole suite takes minutes, and sessions start meanwhile.
+  /bin/bash "$factory" run-owed-full-suites &
   # In the background: a change takes minutes to land and install, and sessions
   # start meanwhile. One already being finished is left to whoever has it.
   "$MAC_SCRIPTS/../../scripts/workbench" finish &

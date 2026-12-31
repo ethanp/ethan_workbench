@@ -16,7 +16,8 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    `Flutter/workbench/AGENTS.md`.
 5. Commit it in the copy with plain `git add .` and `git commit`, one repo per
    command. Run only the tests your change touches: the release train runs the
-   whole suites of what changed, and of the apps you name when you ship, once.
+   test files that import what changed, in what changed and the apps you name
+   when you ship, and the whole suites later, while the Mac is idle.
    If what you were given says the factory could not finish it, `git rebase`
    the copy onto main first, then fix what it names.
 6. Hand it to the factory with `ship_feedback`, naming in `apps` the project id

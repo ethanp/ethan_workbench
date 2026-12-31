@@ -37,6 +37,8 @@ const _usage = '''Usage: feedback_factory <command>
   start-sessions               one pass of the session starter
   await-arrival [count]        returns once something arrives, or after a minute
   ship <id> [<app>...]         queues what the copy committed and waits for a train
+  run-owed-full-suites         runs whole what landings tested only part of,
+                               when the Mac is idle
   make <id> | join <id> <other id> | check <id> | check-committed <id>
   changes <id> <since> [<earlier commits, as JSON>]
   changes-so-far <id> <since> [<earlier commits, as JSON>]
@@ -66,24 +68,42 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     deploy: MacTrainSteps(codeRoot).deploy,
     fileFlakyTests: (tests) =>
         MacTrainSteps.fileFlakyTests(feedbackService, tests),
+    fileFailedSuite: ({required heading, required app, required message}) =>
+        MacTrainSteps.fileFailedSuite(
+          feedbackService,
+          heading: heading,
+          app: app,
+          message: message,
+        ),
     holdReason: factoryHold.reason,
   );
 
+  late final UnreportedStarts unreportedStarts = UnreportedStarts(
+    path.join(
+      Platform.environment['HOME']!,
+      '.feedback-unreported-starts.json',
+    ),
+  );
+  late final MacStarterSteps starterSteps = MacStarterSteps(
+    environment: Platform.environment,
+    copies: copies,
+    factoryHold: factoryHold,
+    unreportedStarts: unreportedStarts,
+    log: stdout.writeln,
+  );
+
+  Future<void> runOwedFullSuites() async {
+    final sessions = await starterSteps.claudeSessions();
+    if (sessions.any((session) => session.isWorkingOnFeedback)) return;
+    await releaseTrain.runOwedFullSuites();
+  }
+
   Future<void> startSessions() {
     final String home = Platform.environment['HOME']!;
-    final unreportedStarts = UnreportedStarts(
-      path.join(home, '.feedback-unreported-starts.json'),
-    );
     return SessionPass(
       starter: SessionStarter(
         feedbackService: feedbackService,
-        steps: MacStarterSteps(
-          environment: Platform.environment,
-          copies: copies,
-          factoryHold: factoryHold,
-          unreportedStarts: unreportedStarts,
-          log: stdout.writeln,
-        ),
+        steps: starterSteps,
         log: stdout.writeln,
       ),
       unreportedStarts: unreportedStarts,
@@ -248,6 +268,8 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
         // The last line, for the factory to read.
         stdout.writeln(jsonEncode(outcome.toJson()));
         if (!outcome.isLanded) exitCode = 1;
+      case ('run-owed-full-suites', []):
+        await runOwedFullSuites();
       case ('make', [final id]):
         stdout.writeln(await copies.make(id));
       case ('join', [final id, final other]):

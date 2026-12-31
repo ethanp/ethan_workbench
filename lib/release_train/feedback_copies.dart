@@ -64,6 +64,9 @@ class FeedbackCopies(
   /// The copy the release train stacks and checks what it ships in.
   static const stagingId = '00000000';
 
+  /// The copy of main that whole suites owed after a landing run in.
+  static const fullSuiteId = '00000001';
+
   /// Its hooks point every agent's rules and skills at the checkout they run
   /// in, so a copy of it would take over the live ones. It is edited in place.
   static const _repoWithoutCopy = 'agent-rules';
@@ -823,7 +826,8 @@ class FeedbackCopies(
   Future<List<String>> prune(List<String> idsToKeep) async {
     if (!Directory(root).existsSync()) return [];
     final Set<String> kept = {
-      for (final id in [...idsToKeep, stagingId]) path.basename(folderOf(id)),
+      for (final id in [...idsToKeep, stagingId, fullSuiteId])
+        path.basename(folderOf(id)),
     };
     final List<String> names = [
       for (final entry in Directory(root).listSync(followLinks: false))

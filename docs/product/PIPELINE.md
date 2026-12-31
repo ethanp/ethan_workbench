@@ -51,6 +51,7 @@ The details have their own homes:
 - [Flaky tests the train finds become feedback](../../feedback_service/README.md#the-release-train)
 - [Design first](WORKFLOWS.md#pick-a-design-before-anything-is-built)
 - [What the train checks and sends back](../../feedback_service/README.md#the-release-train)
+- [Which tests it runs, and the whole suites owed after landing](../../feedback_service/README.md#which-tests-the-train-runs)
 - [When a deploy is held](RULES.md#when-a-deploy-is-held) and [which goes next](RULES.md#which-deploy-goes-next)
 - [Limits of the factory](RULES.md#what-the-factory-runs)
 

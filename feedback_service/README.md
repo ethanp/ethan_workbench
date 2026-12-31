@@ -266,6 +266,24 @@ only lists the rules, which load by themselves; what else it says is in the prom
 `agent-rules` is not copied: its git hooks repoint the live rules at whatever
 checkout they run in.
 
+## Which tests the train runs
+
+`lib/release_train/affected_tests.dart` follows the imports of each test file,
+through other files and into the packages taken by path, and runs those that
+reach a changed Dart file, changed test files among them. A program a test names
+(`bin/*.dart`), directly or through a shell script, counts as imported.
+
+The whole suite runs when something changed that imports cannot trace:
+`pubspec.yaml` or its lock, assets, scripts, native code, data and config files,
+`flutter_test_config.dart`, or a program or test helper that no test reaches.
+
+A suite the train ran only part of, or none of, is owed a whole run. Once no
+feedback session is working and no train has items on the way,
+`run-owed-full-suites` runs it on main in a copy of its own, once for all that
+landed since it last ran whole. It holds no ship and no deploy. What fails again
+on rerun is filed as feedback, since main or an installed app may be broken;
+what passes on rerun is filed as flaky.
+
 ## The release train
 
 A session commits in its copy and runs `feedback-copy.sh ship`, which waits.
@@ -279,9 +297,11 @@ Whichever waiting session holds the train's lock ships everything queued
    of it, or touches a file with unfinished edits under `Active/`.
 2. The stack is checked once, two packages at a time: `flutter analyze` in every
    package the change reaches, after `build_runner` where one uses it,
-   `flutter test` in the packages that changed and the apps the items named;
-   another shared package the change reaches runs just its smoke test, the
-   one test tagged `smoke` (under 30 seconds); and every
+   `flutter test` in the packages that changed and the apps the items named,
+   on [the test files the change can affect](#which-tests-the-train-runs);
+   one of these with no such test file, and another shared package the change
+   reaches, run just their smoke test, the one test tagged `smoke` (under 30
+   seconds); and every
    `node --test` in a repo whose scripts changed. A change under `ios/` or
    `macos/`, or to a `pubspec.yaml`, also builds the apps it reaches for that
    platform. Nothing lands while a check
@@ -309,8 +329,7 @@ Whichever waiting session holds the train's lock ships everything queued
    Documents and screenshots the app does not bundle, and folders of node
    scripts with their own tests, do not check or deploy the app.
 4. Each changed app is queued to deploy once. An app that only takes a changed
-   shared package waits until no feedback session is working, unless its own item
-   named it. Workouts on the phone is left to the session, which waits for an
+   shared package is not deployed, unless its own item named it. Workouts on the phone is left to the session, which waits for an
    open workout. An app the item named is queued even when nothing is left to
    land, so shipping again retries a deploy that failed. The answer to `ship`
    ends with the `workbench wait` command for the queued jobs. The session runs

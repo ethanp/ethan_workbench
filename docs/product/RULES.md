@@ -272,7 +272,8 @@ A Claude session's bare `flutter test` or `node --test` is refused by `lib/sessi
 
 Two things shorten what sessions spend testing:
 
-- In a feedback session's copy the whole suite is refused unless `--whole-suite` is given: the release train runs it, and it holds a test slot for minutes.
+- In a feedback session's copy the whole suite is refused unless `--whole-suite` is given: the release train runs what the change can affect, and it holds a test slot for minutes.
+- The train runs only the test files that import what changed, or a whole suite when imports cannot tell, and runs the rest later on main while the Mac is idle ([which tests the train runs](../../feedback_service/README.md#which-tests-the-train-runs)).
 - A failed run of up to five tests prints the command that reruns only those.
 
 ## What slow checks lists

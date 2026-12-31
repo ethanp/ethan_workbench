@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/release_train/affected_checks.dart';
 import 'package:workbench/release_train/check_failure.dart';
@@ -43,6 +44,7 @@ late FeedbackCopies copies;
 late List<String> deployed;
 late List<TrainCheckKind> checked;
 late List<FlakyTest> filed;
+late List<String> failedSuites;
 late List<String> said;
 
 /// Fails the test check while any file in the app says "broken".
@@ -89,6 +91,8 @@ ReleaseTrainRunner runner({
         return null;
       },
   fileFlakyTests: fileFlakyTests ?? (tests) async => filed.addAll(tests),
+  fileFailedSuite: ({required heading, required app, required message}) async =>
+      failedSuites.add(message),
   holdReason: () async => null,
   writeLine: writeLine ?? said.add,
   retryAfter: const Duration(milliseconds: 20),
@@ -146,6 +150,7 @@ void main() {
     deployed = [];
     checked = [];
     filed = [];
+    failedSuites = [];
     said = [];
     workspace.repo('Flutter/app', {
       'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
@@ -761,6 +766,110 @@ void main() {
       TrainCheckKind.test,
     ]);
     expect(reach('Flutter/app/lib/notes.md').$2, 1);
+  });
+
+  group('a suite the train ran in part', () {
+    const owed = '$train/owed_full_suites.json';
+    late List<List<String>?> suiteRuns;
+
+    /// Ships a change to the one file that one of the app's tests imports.
+    Future<void> landTested() async {
+      workspace.write('Flutter/app/lib/a.dart', '');
+      workspace.write(
+        'Flutter/app/test/a_test.dart',
+        "import '../lib/a.dart';",
+      );
+      workspace.write('Flutter/app/test/app_test.dart', '');
+      workspace.commit('Flutter/app', 'tests');
+      await commitInCopy(first, 'lib/a.dart', '// changed');
+      final outcome = await runner(
+        runCheck: (check, folder) async {
+          if (check.kind == TrainCheckKind.test) suiteRuns.add(check.files);
+          return null;
+        },
+      ).ship(first, apps: ['app']);
+      expect(outcome.isLanded, isTrue);
+    }
+
+    Future<void> runOwed(FailedRun? Function(TrainCheck check) result) =>
+        runner(
+          runCheck: (check, folder) async {
+            suiteRuns.add(check.files);
+            return result(check);
+          },
+        ).runOwedFullSuites();
+
+    setUp(() => suiteRuns = []);
+
+    test('runs whole once after landing', () async {
+      await landTested();
+      expect(suiteRuns, [
+        ['test/a_test.dart'],
+      ]);
+      suiteRuns.clear();
+      await runOwed((_) => null);
+      await runOwed((_) => null);
+      expect(suiteRuns, [null]);
+      expect(filed, isEmpty);
+    });
+
+    test('files what fails again on rerun, once', () async {
+      await landTested();
+      suiteRuns.clear();
+      await runOwed((_) => failingAppTest);
+      await runOwed((_) => failingAppTest);
+      expect(suiteRuns, [
+        null,
+        ['test/app_test.dart'],
+      ]);
+      expect(filed, isEmpty);
+      expect(
+        failedSuites.single,
+        allOf(
+          startsWith('Full suite fails after landing: flutter test in '),
+          contains('copy_0a1b2c3d'),
+          contains('Bad state: boom'),
+        ),
+      );
+    });
+
+    test('files a test that passes on rerun as flaky', () async {
+      await landTested();
+      await runOwed((check) => check.files == null ? failingAppTest : null);
+      expect(filed.single.heading, startsWith('Flaky test: '));
+      expect(jsonDecode(workspace.read(owed)), isEmpty);
+    });
+
+    test('keeps a failure the service did not take, without running the suite '
+        'again', () async {
+      await landTested();
+      suiteRuns.clear();
+      final refusing = ReleaseTrainRunner(
+        copies,
+        runCheck: (check, folder, {progressFile, onPassedAlone}) async {
+          suiteRuns.add(check.files);
+          return failingAppTest;
+        },
+        deploy: (appId, platform) async => null,
+        fileFlakyTests: (tests) async {},
+        fileFailedSuite: ({
+          required heading,
+          required app,
+          required message,
+        }) async => throw const FeedbackServiceFailure('unreachable'),
+        holdReason: () async => null,
+        writeLine: said.add,
+      );
+      await expectLater(
+        refusing.runOwedFullSuites(),
+        throwsA(isA<FeedbackServiceFailure>()),
+      );
+      suiteRuns.clear();
+      await runOwed((_) => null);
+      expect(suiteRuns, isEmpty);
+      expect(failedSuites.single, contains('Bad state: boom'));
+      expect(jsonDecode(workspace.read(owed)), isEmpty);
+    });
   });
 
   test('two packages are checked at a time, and each step is timed', () async {

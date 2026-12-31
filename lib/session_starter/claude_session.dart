@@ -43,6 +43,10 @@ class const ClaudeSession({
     isIsolated: isIsolated,
   );
 
+  /// While any session is, the Mac is not idle.
+  bool get isWorkingOnFeedback =>
+      (name?.startsWith('Feedback ') ?? false) && state == 'working';
+
   /// Claude Code calls a session `done` once its turn ends, also while the
   /// background work that will resume it still runs: it reads as `busy` for as
   /// long as that does.

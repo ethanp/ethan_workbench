@@ -14,6 +14,7 @@ import 'flaky_tests.dart';
 import 'git_checkout.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
+import 'owed_full_suites.dart';
 import 'train_check.dart';
 import 'train_progress_folder.dart';
 import 'train_queue.dart';
@@ -106,6 +107,14 @@ class ReleaseTrainRunner(
   required final Future<String?> Function(String appId, String platform) deploy,
   required final Future<void> Function(List<FlakyTest> tests) fileFlakyTests,
 
+  /// Files feedback that a whole suite fails, unless one so headed is open.
+  required final Future<void> Function({
+    required String heading,
+    required String app,
+    required String message,
+  })
+  fileFailedSuite,
+
   /// Why no new work may start, or null.
   required final Future<String?> Function() holdReason,
   final void Function(String line)? writeLine,
@@ -120,6 +129,7 @@ class ReleaseTrainRunner(
   late final TrainQueue queue = TrainQueue(copies.root);
   late final FailedChecks failedChecks = FailedChecks(queue.folder);
   late final TrainProgressFolder progress = TrainProgressFolder(queue.folder);
+  late final OwedFullSuites owedFullSuites = OwedFullSuites(queue.folder);
   late final FlakyTests flakyTests = FlakyTests(
     queue.folder,
     fileFlakyTests: fileFlakyTests,
@@ -355,8 +365,12 @@ class ReleaseTrainRunner(
   /// [_treesReadBy].
   Future<String?> inputsOf(TrainCheck check, String folder) async {
     final List<String>? trees = await _treesReadBy(check, folder);
-    return trees == null ? null : [check.label, ...trees].join(' ');
+    return trees == null ? null : _passKey(check, trees);
   }
+
+  /// A pass of some of a suite's files does not stand for the whole of it.
+  static String _passKey(TrainCheck check, List<String> trees) =>
+      [check.label, ...?check.files, ...trees].join(' ');
 
   /// The committed code the check reads in [folder]: the packages it takes by
   /// path, or the whole repo for node tests, whose scripts import across
@@ -392,9 +406,7 @@ class ReleaseTrainRunner(
     bool isShown = false,
   }) async {
     final List<String>? trees = await _treesReadBy(check, folder);
-    final String? inputs = trees == null
-        ? null
-        : [check.label, ...trees].join(' ');
+    final String? inputs = trees == null ? null : _passKey(check, trees);
     // Unlike `inputs`, the same for a whole check and a run of a few of its
     // files.
     final String? code = trees != null && check.kind.runsTestFiles
@@ -511,11 +523,12 @@ class ReleaseTrainRunner(
       riders = [for (final each in train.stacked) each.rider];
       if (riders.isEmpty) return;
       _aboard = [for (final rider in riders) rider.name];
-      final List<TrainCheck> checks = AffectedChecks.of(
+      final AffectedChecks affected = AffectedChecks.of(
         train.folder,
         _changedFiles(train.stacked),
         asked: [for (final rider in riders) ...rider.apps],
-      ).checks;
+      );
+      final List<TrainCheck> checks = affected.checks;
       final List<TrainCheck> toRun = await _withoutRecentPass(
         checks,
         train.folder,
@@ -556,21 +569,28 @@ class ReleaseTrainRunner(
         ];
         continue;
       }
-      if (await _timed('land and queue deploys', () => _land(train))) return;
+      if (await _timed(
+        'land and queue deploys',
+        () => _land(train, affected),
+      )) {
+        return;
+      }
       _log(
         'main or its pending edits moved while the checks ran. Stacking and checking again.',
       );
     }
   }
 
-  /// The staging copy at each repo's main, keeping its build output warm.
-  Future<String> _freshStaging() async {
-    final String folder = copies.folderOf(FeedbackCopies.stagingId);
+  Future<String> _freshStaging() => _freshCopyOfMain(FeedbackCopies.stagingId);
+
+  /// The copy kept for [id] at each repo's main, keeping its build output warm.
+  Future<String> _freshCopyOfMain(String id) async {
+    final String folder = copies.folderOf(id);
     final List<String> repos = copies.repos();
     if (!repos.every(
       (repo) => File(path.join(folder, repo, '.git')).existsSync(),
     )) {
-      return copies.make(FeedbackCopies.stagingId);
+      return copies.make(id);
     }
     for (final repo in repos) {
       final git = GitCheckout(path.join(folder, repo));
@@ -857,7 +877,7 @@ class ReleaseTrainRunner(
 
   /// False when main moved, so that the riders must be stacked and checked
   /// again.
-  Future<bool> _land(_Train train) async {
+  Future<bool> _land(_Train train, AffectedChecks affected) async {
     final String folder = train.folder;
     // What a check wrote is not part of what ships.
     for (final repo in copies.repos()) {
@@ -886,6 +906,15 @@ class ReleaseTrainRunner(
       warning = ' ${error.message}';
     }
     if (_brokenMainFile.existsSync()) _brokenMainFile.deleteSync();
+    owedFullSuites.noteLanding(
+      partlyRun: affected.partlyRunSuites,
+      wholeRun: {
+        for (final check in affected.checks)
+          if (check.kind == TrainCheckKind.test && check.files == null)
+            check.folder,
+      },
+      riders: [for (final each in train.stacked) each.rider.name],
+    );
     final inputsFile = File(path.join(folder, '.landed_inputs.json'));
     final Map<String, dynamic>? inputs = inputsFile.existsSync()
         ? jsonDecode(inputsFile.readAsStringSync()) as Map<String, dynamic>
@@ -1007,5 +1036,56 @@ class ReleaseTrainRunner(
       notQueued: failed,
       afterAnyWorkout: yours,
     );
+  }
+
+  /// Runs whole, on main as committed, each suite that landings ran only part
+  /// of, and files what fails. Holds no train: it has a copy of its own. Does
+  /// nothing while a train has riders on the way or another of these runs.
+  Future<void> runOwedFullSuites() async {
+    if (owedFullSuites.read().isEmpty) return;
+    final ExclusiveFileLock? lock = ExclusiveFileLock.tryTake(
+      path.join(queue.folder, 'full_suite_lock'),
+    );
+    if (lock == null) return;
+    try {
+      for (var owed in owedFullSuites.read()) {
+        if (owed.unfiledFailure == null) {
+          if (queue.riders().any((rider) => rider.waitingFor == null) ||
+              await holdReason() != null) {
+            return;
+          }
+          final String? report = await _failureOfWholeSuite(owed);
+          if (report == null) {
+            owedFullSuites.settle(owed);
+            continue;
+          }
+          owed = owed.failedWith(report);
+          owedFullSuites.keep(owed);
+        }
+        await fileFailedSuite(
+          heading: owed.failureHeading,
+          app: owed.app,
+          message: owed.unfiledFailure!,
+        );
+        owedFullSuites.settle(owed);
+      }
+    } finally {
+      await flakyTests.fileWaiting();
+      await lock.release();
+    }
+  }
+
+  /// What [owed] fails with twice over, or null. A failure that passes on rerun
+  /// is noted as flaky.
+  Future<String?> _failureOfWholeSuite(OwedFullSuite owed) async {
+    final String folder = await _freshCopyOfMain(FeedbackCopies.fullSuiteId);
+    _aboard = owed.riders;
+    if (await _passesOn(owed.check, folder)) return null;
+    final KeptFailure first = _lastFailure[owed.check.wholeKey]!;
+    if (await _passesOn(owed.check.onlyFiles(first.failedFiles), folder)) {
+      failedChecks.notePassedOnRerun(first);
+      return null;
+    }
+    return _lastFailure[owed.check.wholeKey]!.report;
   }
 }
