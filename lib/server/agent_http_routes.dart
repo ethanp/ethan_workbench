@@ -15,8 +15,7 @@ import 'json_http.dart';
 import 'known_repos.dart';
 import 'request_origin.dart';
 
-/// The open Claude Code sessions and their uncommitted changes, read afresh
-/// for every request.
+/// The open Claude Code sessions and their uncommitted changes.
 class AgentHttpRoutes({
   required final AgentsAtWork agentsAtWork,
   required final KnownRepos knownRepos,
@@ -52,7 +51,15 @@ class AgentHttpRoutes({
     }
   }
 
-  Future<OpenAgents> readOpenAgents() async {
+  Future<OpenAgents>? _openAgentsUnderWay;
+
+  /// Callers that arrive while a reading is under way get that one. A reading
+  /// runs git in every repo, and polls that each start their own pile up faster
+  /// than they finish, until the daemon has no file descriptors left.
+  Future<OpenAgents> readOpenAgents() => _openAgentsUnderWay ??= _readAfresh()
+      .whenComplete(() => _openAgentsUnderWay = null);
+
+  Future<OpenAgents> _readAfresh() async {
     await knownRepos.refresh();
     final OpenAgents openAgents = await agentsAtWork.read(
       knownRepos.gitRoots,

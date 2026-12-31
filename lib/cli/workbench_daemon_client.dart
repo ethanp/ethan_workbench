@@ -100,6 +100,8 @@ class WorkbenchDaemonClient({
 
   /// [get] for a status that is polled until it settles: a timed-out poll
   /// is retried every 2s, reported through [onRetry]; real failures throw.
+  /// Giving up on a request does not stop the daemon working on it, so the
+  /// timeout is far above what a busy daemon takes to answer.
   Future<http.Response> getPolling(
     String path, {
     required void Function(String line) onRetry,
@@ -109,7 +111,7 @@ class WorkbenchDaemonClient({
       final response = await _send(
         () => httpClient.get(Uri.parse('$baseUrl$path'), headers: _headers),
         path: path,
-        timeout: const Duration(seconds: 5),
+        timeout: const Duration(seconds: 60),
         quietOnTimeout: true,
         acceptedStatus: notFoundOk ? 404 : null,
       );
