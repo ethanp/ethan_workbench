@@ -10,6 +10,7 @@ import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploys_screen.dart';
+import 'package:workbench/factory/factory_line.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
@@ -734,6 +735,44 @@ void main() {
     expect(find.text('your pick'), findsOneWidget);
     expect(find.text('iPhone, ~3m'), findsOneWidget);
     expect(find.text('Pause'), findsNothing);
+  });
+
+  testWidgets('on the phone the line runs from each stage to the next, past the '
+      'captions between them', (tester) async {
+    await openFactory(tester, screen: EScreenFixture.ethansIphone);
+    List<Rect> rectsOnTheLine(bool Function(Widget widget) matches) {
+      final Finder found = find.descendant(
+        of: find.byType(FactoryLine),
+        matching: find.byWidgetPredicate(matches),
+      );
+      return [
+        for (var index = 0; index < found.evaluate().length; index++)
+          tester.getRect(found.at(index)),
+      ];
+    }
+
+    final List<Rect> stageCircles = rectsOnTheLine(
+      (widget) =>
+          widget is Container &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration! as BoxDecoration).shape == BoxShape.circle,
+    );
+    final List<Rect> lineSegments = rectsOnTheLine(
+      (widget) => widget is Positioned && widget.width != null,
+    );
+    expect(stageCircles, hasLength(5));
+    expect(lineSegments, hasLength(4));
+    for (final (index, segment) in lineSegments.indexed) {
+      expect(segment.top, stageCircles[index].bottom);
+      expect(segment.bottom, stageCircles[index + 1].top);
+    }
+    final String? renderDir = Platform.environment['RENDER_DIR'];
+    if (renderDir != null && autoUpdateGoldenFiles) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('$renderDir/factory_line_phone.png'),
+      );
+    }
   });
 
   testWidgets(

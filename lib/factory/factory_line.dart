@@ -26,19 +26,7 @@ class const FactoryLine({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final stage in PipelineStage.values) ...[
-          if (stage == PipelineStage.working)
-            _groupCaption(
-              'Sessions · ${pipeline.bayCount} of $bayLimit bays',
-              stage.color,
-            ),
-          if (stage == PipelineStage.merging)
-            _groupCaption(
-              'Factory · no session',
-              PipelineStage.deploying.color,
-            ),
-          _stageStop(stage),
-        ],
+        for (final stage in PipelineStage.values) _stageStop(stage),
         if (pipeline.yourCards.isNotEmpty) _yourShelf(),
       ],
     );
@@ -66,29 +54,48 @@ class const FactoryLine({
           ),
     ];
     final PipelineHoldup? holdup = pipeline.holdupAt(stage);
+    final Widget stop = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _node(stage, changes.length, isFilled: holdup != null),
+        const SizedBox(width: _gapAfterNode),
+        Expanded(
+          child: holdup != null
+              ? _holdupBox(stage, changes)
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
+                  child: _stageBody(stage, changes),
+                ),
+        ),
+      ],
+    );
+    if (stage == PipelineStage.values.last) return stop;
+    // A caption heading the next stage sits inside this stop, so that the line
+    // down to that stage runs past it unbroken.
     return Stack(
       children: [
-        if (stage != PipelineStage.values.last)
-          Positioned(
-            left: (_nodeSize - _lineWidth) / 2,
-            top: _nodeSize,
-            bottom: 0,
-            width: _lineWidth,
-            child: ColoredBox(color: stage.color.withValues(alpha: 0.5)),
-          ),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        Positioned(
+          left: (_nodeSize - _lineWidth) / 2,
+          top: _nodeSize,
+          bottom: 0,
+          width: _lineWidth,
+          child: ColoredBox(color: stage.color.withValues(alpha: 0.5)),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _node(stage, changes.length, isFilled: holdup != null),
-            const SizedBox(width: _gapAfterNode),
-            Expanded(
-              child: holdup != null
-                  ? _holdupBox(stage, changes)
-                  : Padding(
-                      padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
-                      child: _stageBody(stage, changes),
-                    ),
-            ),
+            stop,
+            ?switch (PipelineStage.values[stage.index + 1]) {
+              PipelineStage.working => _groupCaption(
+                'Sessions · ${pipeline.bayCount} of $bayLimit bays',
+                PipelineStage.working.color,
+              ),
+              PipelineStage.merging => _groupCaption(
+                'Factory · no session',
+                PipelineStage.deploying.color,
+              ),
+              _ => null,
+            },
           ],
         ),
       ],
