@@ -454,6 +454,7 @@ void main() {
     final restarting = DeployServer(
       config: server.config,
       onExitRequested: () => restarts++,
+      daemonCompileProblem: () async => null,
     );
     addTearDown(restarting.dispose);
     service = restarting.buildHandler();
@@ -466,7 +467,7 @@ void main() {
       onNotice: (_) {},
     );
     await heldCommit.started;
-    expect(restarting.enqueueRestartAfterQueue(), isFalse);
+    expect((await restarting.enqueueRestartAfterQueue()).isRestarting, isFalse);
     heldCommit.release();
     await commit;
     await _until(() => restarts == 1);

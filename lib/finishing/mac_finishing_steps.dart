@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import '../feedback_service/feedback_service_client.dart';
+import '../server/daemon_code.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
 
@@ -158,6 +159,27 @@ class MacFinishingSteps({
         fields[0],
         '--${fields[1]}',
       ]);
+    }
+  }
+
+  @override
+  Future<bool> restartDaemonRunning(List<String> landedFiles) async {
+    try {
+      final bool isDaemonCode = await DaemonCode(
+        path.join(codeRoot, 'Flutter/workbench'),
+      ).runsAnyOf([for (final file in landedFiles) path.join(codeRoot, file)]);
+      if (!isDaemonCode) return true;
+      // A daemon that is off stays off: it starts with the new code anyway.
+      if ((await _run(_workbench, ['daemon', 'status'])).exitCode != 0) {
+        return true;
+      }
+      return (await _run(_workbench, ['daemon', 'restart'])).exitCode == 0;
+    } on Exception catch (error) {
+      log('The daemon was not restarted: $error');
+      return false;
+    } on StateError catch (error) {
+      log('The daemon was not restarted: $error');
+      return false;
     }
   }
 

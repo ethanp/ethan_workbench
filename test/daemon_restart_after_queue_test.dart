@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:workbench/run/local_run_state.dart';
 import 'package:workbench/server/daemon_restart_after_queue.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,39 +33,73 @@ void main() {
     expect(LocalRunState.idle.needsDaemonUntilUp, isFalse);
   });
 
-  test('restarts immediately when the queue is already idle', () {
+  test('restarts immediately when the queue is already idle', () async {
     var restartCount = 0;
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () => true,
+      compileProblem: () async => null,
       restartDaemon: () => restartCount++,
     );
 
-    expect(restartAfterQueue.enqueue(), isTrue);
+    expect((await restartAfterQueue.enqueue()).isRestarting, isTrue);
     expect(restartCount, 1);
     expect(restartAfterQueue.scheduled, isFalse);
   });
 
-  test('waits for idle, then a later becameIdle restarts once', () {
+  test('waits for idle, then a later becameIdle restarts once', () async {
     var idle = false;
     var restartCount = 0;
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () => idle,
+      compileProblem: () async => null,
       restartDaemon: () => restartCount++,
     );
 
-    expect(restartAfterQueue.enqueue(), isFalse);
+    expect((await restartAfterQueue.enqueue()).isRestarting, isFalse);
     expect(restartAfterQueue.scheduled, isTrue);
-    expect(restartCount, 0);
 
     restartAfterQueue.becameIdle();
+    await pumpEventQueue();
     expect(restartCount, 0);
 
     idle = true;
-    restartAfterQueue.becameIdle();
+    restartAfterQueue
+      ..becameIdle()
+      ..becameIdle();
+    await pumpEventQueue();
     expect(restartCount, 1);
     expect(restartAfterQueue.scheduled, isFalse);
+  });
 
-    restartAfterQueue.becameIdle();
-    expect(restartCount, 1);
+  test('keeps running code that does not compile', () async {
+    var restartCount = 0;
+    final restartAfterQueue = DaemonRestartAfterQueue(
+      isIdle: () => true,
+      compileProblem: () async => 'Expected ;',
+      restartDaemon: () => restartCount++,
+    );
+
+    expect((await restartAfterQueue.enqueue()).compileProblem, 'Expected ;');
+    expect(restartCount, 0);
+    expect(restartAfterQueue.scheduled, isFalse);
+  });
+
+  test('work begun during the compile postpones the restart', () async {
+    var idle = true;
+    var restartCount = 0;
+    final compiled = Completer<String?>();
+    final restartAfterQueue = DaemonRestartAfterQueue(
+      isIdle: () => idle,
+      compileProblem: () => compiled.future,
+      restartDaemon: () => restartCount++,
+    );
+
+    final Future<DaemonRestartAttempt> attempt = restartAfterQueue.enqueue();
+    idle = false;
+    compiled.complete(null);
+
+    expect((await attempt).isRestarting, isFalse);
+    expect(restartCount, 0);
+    expect(restartAfterQueue.scheduled, isTrue);
   });
 }

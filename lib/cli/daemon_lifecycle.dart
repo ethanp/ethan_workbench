@@ -80,7 +80,8 @@ class DaemonLifecycle({
   }
 
   /// Asks the daemon to exit once no deploy is left and no debug run is
-  /// starting; the LaunchAgent then brings it back with new code.
+  /// starting; the LaunchAgent then brings it back with new code. Fails, and
+  /// leaves it running, when that code does not compile.
   Future<void> restart() async {
     if (!await daemonClient.isHealthy) {
       await start();
@@ -88,6 +89,11 @@ class DaemonLifecycle({
     }
     final response = await daemonClient.post('/daemon/restart');
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    if (payload['compileProblem'] case final String problem) {
+      throw CommandFailure(
+        'Daemon not restarted, its code does not compile:\n$problem',
+      );
+    }
     if (payload['beganImmediately'] != true) {
       writeLine(
         'Daemon restart scheduled for when no deploy is left and no debug run '

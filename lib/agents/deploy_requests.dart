@@ -15,7 +15,7 @@ const _log = ELogger('DeployRequests');
 /// may be waiting for this very deploy. Without this, two sessions that both
 /// ask to deploy an app would wait for each other for good.
 ///
-/// Kept on disk, since the daemon restarts whenever Workbench is installed.
+/// Kept on disk, since the daemon restarts whenever code it runs lands.
 class DeployRequests({
   /// Null keeps them in memory only.
   final Future<File> Function()? _file,

@@ -142,11 +142,12 @@ class DeployHttpRoutes({
   }
 
   Future<Response> _enqueueDaemonRestart(Request request) async {
-    final beganImmediately = restartAfterQueue.enqueue();
+    final DaemonRestartAttempt attempt = await restartAfterQueue.enqueue();
     return jsonOk({
-      'ok': true,
-      'beganImmediately': beganImmediately,
-      'scheduled': restartAfterQueue.scheduled || beganImmediately,
+      'ok': attempt.compileProblem == null,
+      'beganImmediately': attempt.isRestarting,
+      'scheduled': restartAfterQueue.scheduled || attempt.isRestarting,
+      'compileProblem': ?attempt.compileProblem,
       'waitingJobCount': deployPipeline.waitingQueue.length,
       'activeJobId': deployPipeline.activeRunnerJobId,
     });

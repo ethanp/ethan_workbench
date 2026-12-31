@@ -45,7 +45,19 @@ class const ShippedChangeFinisher({
           await steps.noteLanded(change, outcome);
         }
       }
-      final String leftOut = await _finishLanded(outcome);
+      var isDaemonBehind = false;
+      final String skippedInstall;
+      try {
+        skippedInstall = await _finishLanded(outcome);
+      } finally {
+        // Last, so that it takes its deploys and runs first. Also when a step
+        // failed: what landed stays on main.
+        isDaemonBehind = !await steps.restartDaemonRunning(outcome.files);
+      }
+      final String leftOut = isDaemonBehind
+          ? '$skippedInstall The daemon could not be restarted and still runs '
+                'the old code.'
+          : skippedInstall;
       for (final change in changes) {
         await steps.resolve(change, resolution: '${change.resolution}$leftOut');
       }

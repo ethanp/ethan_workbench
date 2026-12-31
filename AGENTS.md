@@ -112,7 +112,9 @@ far it is, from what the change hook (`lib/session_hooks/change_record_hook.dart
 run by `agent_work/record-change-hook.sh`) notes in every session on this Mac.
 It is live once compiled, so teach `agent_change_log.dart` a new kind of
 note and restart the daemon before the hook writes it. The daemon answers
-`workbench agents`: restart it after changing `lib/agents`.
+`workbench agents`. The factory [restarts it](docs/product/PIPELINE.md#daemon-restarts)
+when its code lands; after committing such a change any other way, run
+`workbench daemon restart`.
 
 `lib/session_hooks/command_evidence.dart` alone reads test verdicts, commits and
 installs out of commands. The progress hook of feedback sessions uses it too.

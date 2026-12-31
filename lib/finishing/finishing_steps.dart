@@ -23,6 +23,11 @@ abstract interface class FinishingSteps {
 
   Future<void> refreshRunningApps(List<String> landedFiles);
 
+  /// Restarts the daemon, or has it restart once its queue is idle, when
+  /// [landedFiles] change what it runs. Resolves to false when it goes on
+  /// running the old code, and never throws: the change is on main either way.
+  Future<bool> restartDaemonRunning(List<String> landedFiles);
+
   Future<void> resolve(ShippedChange change, {required String resolution});
 
   /// Gives the item back, so that another session takes it up.

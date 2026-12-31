@@ -43,7 +43,7 @@ with everything in it.
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys the train queued, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
+| Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys the train queued, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
 
 The details have their own homes:
 
@@ -56,6 +56,19 @@ The details have their own homes:
 
 An app that only takes a changed shared package deploys later, once no
 feedback session is working.
+
+## Daemon restarts
+
+The daemon runs from the checkout's source, so landed code reaches it only when
+it starts again. When what landed is a Dart file the daemon imports, shared
+packages included, or a manifest of those packages, the factory asks for
+[restart after queue](../../README.md#ubiquitous-language). Docs, tests, screens
+and native files do not restart it.
+
+Before it exits, the daemon compiles its code as it now is, uncommitted edits
+included. Code that does not compile keeps the old daemon running: the restart
+is dropped, `daemon.stdout.log` says why, and the next such landing asks again.
+A refusal known by the time the item resolves is said in its resolution.
 
 ## Work you start in Claude
 

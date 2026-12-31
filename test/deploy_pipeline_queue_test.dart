@@ -515,6 +515,7 @@ void main() {
       deployPipeline: pipeline,
       restartAfterQueue: DaemonRestartAfterQueue(
         isIdle: () => false,
+        compileProblem: () async => null,
         restartDaemon: () {},
       ),
       requestOrigin: RequestOrigin(

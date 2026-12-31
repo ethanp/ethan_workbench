@@ -43,7 +43,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | copy | The checkout of every repo that a feedback session works in by itself, under `Active/.feedback_copies/`. **Feedback** reads that session's diff from it |
 | run log | A local run's live `flutter run` output: warnings, errors, and the tool's own lines |
 | info logs | The app's `ELogger.log` lines, which `flutter run` never prints, streamed from its VM service into the run log while the toggle is on |
-| restart after queue | Daemon exits once no deploy is left and no debug run is starting; LaunchAgent brings it back |
+| restart after queue | Daemon exits once no deploy is left and no debug run is starting, and its code compiles; LaunchAgent brings it back |
 | SOURCE / DEPLOY / DEBUG RUN | The pinned headers over repository actions, install targets, and local run devices. Supported physical devices line up across DEPLOY and RUN, followed by Simulator in RUN. SOURCE shows Commit or folder Diff, then Line age where available. The phone shows one of the three at a time, switched between **Source**, **Deploy** and **Run**, with a column per target. |
 | project identity | The launcher icon leads the row. Its color lightly tints the project name. When the app's backup is overdue, the whole row is red and the end of the name line says `No backup in 2d`. |
 | table / card / tall card | The list chooses the first arrangement that fits. A table puts targets beside the project name. A card puts them below it. A tall card puts SOURCE and BACKUPS on one line, with DEPLOY and RUN side by side under it; when that is too wide, BACKUPS moves to a last line. Every entry shares the measured widths. |

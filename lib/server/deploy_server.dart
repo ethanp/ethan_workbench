@@ -10,6 +10,7 @@ import 'package:shelf/shelf.dart';
 
 import 'agent_http_routes.dart';
 import 'feedback_deploy_lookup.dart';
+import 'daemon_code.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
 import '../app_identity.dart';
@@ -46,6 +47,7 @@ const _log = ELogger('DeployServer');
 class DeployServer({
   ServerConfig? config,
   final void Function()? onExitRequested,
+  Future<String?> Function()? daemonCompileProblem,
   AgentsAtWork? agentsAtWork,
 }) {
   this {
@@ -64,6 +66,9 @@ class DeployServer({
           _deployPipeline.isIdle &&
           _localRunRegistry.startingRuns.isEmpty &&
           _commitSubmissions.isIdle,
+      compileProblem:
+          daemonCompileProblem ??
+          DaemonCode(path.dirname(_config.deployRbPath)).compileProblem,
       restartDaemon: _exitAfterHttpResponse,
     );
     _restartAfterQueue = restartAfterQueue;
@@ -243,11 +248,8 @@ class DeployServer({
   bool get restartAfterQueueScheduled => _restartAfterQueue?.scheduled ?? false;
 
   /// Arm a restart once the deploy queue and active run are idle.
-  bool enqueueRestartAfterQueue() {
-    final restartAfterQueue = _restartAfterQueue;
-    if (restartAfterQueue == null) return false;
-    return restartAfterQueue.enqueue();
-  }
+  Future<DaemonRestartAttempt> enqueueRestartAfterQueue() =>
+      _restartAfterQueue!.enqueue();
 
   void _exitAfterHttpResponse() {
     unawaited(

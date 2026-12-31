@@ -8,10 +8,16 @@ import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/finishing/shipped_change_finisher.dart';
 
 class _RecordedSteps implements FinishingSteps {
-  _RecordedSteps(this.outcome, {this.isWorkoutOpen = false, this.failingStep});
+  _RecordedSteps(
+    this.outcome, {
+    this.isWorkoutOpen = false,
+    this.isDaemonStuck = false,
+    this.failingStep,
+  });
 
   final TrainOutcome outcome;
   final bool isWorkoutOpen;
+  final bool isDaemonStuck;
   final String? failingStep;
   final List<String> done = [];
 
@@ -39,6 +45,12 @@ class _RecordedSteps implements FinishingSteps {
 
   @override
   Future<void> refreshRunningApps(List<String> landedFiles) => _step('refresh');
+  @override
+  Future<bool> restartDaemonRunning(List<String> landedFiles) async {
+    done.add('daemon');
+    return !isDaemonStuck;
+  }
+
   @override
   Future<void> resolve(ShippedChange change, {required String resolution}) =>
       _step('resolve: $resolution');
@@ -78,6 +90,7 @@ void main() {
       'server',
       'wait',
       'refresh',
+      'daemon',
       'resolve: Fixed.',
     ]);
   });
@@ -96,6 +109,7 @@ void main() {
     expect(await _finished(steps), [
       'note landed',
       'refresh',
+      'daemon',
       'resolve: Fixed.',
     ]);
   });
@@ -145,6 +159,7 @@ void main() {
     );
     expect(await _finished(steps), [
       'note landed',
+      'daemon',
       'send back: The factory could not finish this: wait failed',
     ]);
   });
@@ -162,6 +177,7 @@ void main() {
       'note landed',
       'wait',
       'refresh',
+      'daemon',
       'resolve: Fixed.',
       'resolve: Fixed.',
     ]);
@@ -179,6 +195,18 @@ void main() {
     expect(
       (await _finished(steps)).last,
       'resolve: Fixed. Not installed on the iPhone: a workout stayed open.',
+    );
+  });
+
+  test('a daemon left on the old code is said in the resolution', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(isLanded: true, message: 'On main'),
+      isDaemonStuck: true,
+    );
+    expect(
+      (await _finished(steps)).last,
+      'resolve: Fixed. The daemon could not be restarted and still runs the '
+      'old code.',
     );
   });
 }
