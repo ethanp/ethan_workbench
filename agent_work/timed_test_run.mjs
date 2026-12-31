@@ -11,6 +11,7 @@
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
 // While it runs, ~/.claude/test-times/running/<pid> exists.
 // With `--untimed` first, no file is written for it.
+// With no other arguments the whole suite runs as bundles (test_bundles.mjs).
 // The failing tests of a run, with their errors and stacks (see
 // test_failures.mjs), are kept for 7 days in ~/.claude/test-times/failed/, or
 // in the file TEST_FAILURES_FILE names.
@@ -22,10 +23,11 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, loadavg, tmpdir } from 'node:os';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { reasonToHold } from '../factory/factory_hold.mjs';
 import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
 import { stuckAfterSeconds, unfinishedTests, watchForStuckTest } from './stuck_test_watch.mjs';
+import { keepUnbundled, readTestReport, writeTestBundles } from './test_bundles.mjs';
 import { flutterTestFailures } from './test_failures.mjs';
 import { endAbandonedTestRuns, holdTestRun } from './test_run_processes.mjs';
 
@@ -35,33 +37,6 @@ const folder = join(homedir(), '.claude', 'test-times');
 
 /** Options that leave tests out of the files they name. */
 const narrowing = /^(?:-n|-N|-t|-x|--name|--plain-name|--tags|--exclude-tags)(?:=|$)/;
-
-/** What each test file took, from the lines of the JSON reporter. */
-function filesIn(report) {
-  const suites = new Map();
-  const tests = new Map();
-  const spans = new Map();
-  for (const line of report.split('\n')) {
-    if (!line.startsWith('{') || !line.endsWith('}')) continue;
-    const event = JSON.parse(line);
-    if (event.type === 'suite') suites.set(event.suite.id, relative(process.cwd(), event.suite.path));
-    if (event.type === 'testStart') tests.set(event.test.id, { ...event.test, startedAt: event.time });
-    if (event.type !== 'testDone') continue;
-    const test = tests.get(event.testID);
-    // Loading a file is compiling it, which is shared with the other files.
-    if (test.name.startsWith('loading ')) continue;
-    const file = suites.get(test.suiteID);
-    const span = spans.get(file) ?? { startedAt: test.startedAt, endedAt: event.time, slowestTestMs: -1 };
-    span.startedAt = Math.min(span.startedAt, test.startedAt);
-    span.endedAt = Math.max(span.endedAt, event.time);
-    const ms = event.time - test.startedAt;
-    if (!event.hidden && ms > span.slowestTestMs) Object.assign(span, { slowestTest: test.name, slowestTestMs: ms });
-    spans.set(file, span);
-  }
-  return [...spans].map(([file, { startedAt, endedAt, slowestTest, slowestTestMs }]) => (
-    { file, ms: endedAt - startedAt, slowestTest, slowestTestMs }
-  ));
-}
 
 async function forgetOldRuns(runsFolder) {
   for (const name of await readdir(runsFolder)) {
@@ -119,47 +94,90 @@ if (holdReason) {
 const testRunSlot = await takeTestRunSlot();
 const runningMarker = join(folder, 'running', String(process.pid));
 await mkdir(join(folder, 'running'), { recursive: true });
-testRun = await holdTestRun(runningMarker);
 
-let stuckTestId;
+/**
+ * One `flutter test` of [targets]. With [isOutputHeld] what it prints comes
+ * back instead of showing, as a run that may be repeated has no verdict yet.
+ */
+async function runFlutterTest(targets, { bundles, isOutputHeld = false } = {}) {
+  testRun = await holdTestRun(runningMarker);
+  const output = [];
+  let stuckTestId;
+  const exitCode = await new Promise((done) => {
+    const flutterTest = spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...targets], {
+      stdio: isOutputHeld ? ['inherit', 'pipe', 'pipe'] : 'inherit',
+      env: testRun.environment,
+    });
+    flutterTest.stdout?.on('data', (chunk) => output.push(chunk));
+    flutterTest.stderr?.on('data', (chunk) => output.push(chunk));
+    // Flutter may exit cleanly when asked to stop, which says nothing of the tests.
+    const endStuckTestWatch = watchForStuckTest({
+      reportPath,
+      endTestRun: (testId) => {
+        stuckTestId = testId;
+        return testRun.end();
+      },
+    });
+    flutterTest.on('close', (code) => {
+      endStuckTestWatch();
+      done(stuckTestId === undefined ? code ?? 1 : 1);
+    });
+  });
+  await testRun.end();
+  const report = await readReport();
+  await rm(reportPath, { force: true });
+  return {
+    exitCode,
+    report,
+    stuckTestId,
+    output: Buffer.concat(output),
+    ...readTestReport(report, { packageFolder: process.cwd(), bundles }),
+  };
+}
+
+const project = basename(process.cwd());
 const startedAt = Date.now();
 const loadAtStart = loadavg()[0];
-const exitCode = await new Promise((done) => {
-  const flutterTest = spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
-    stdio: 'inherit',
-    env: testRun.environment,
-  });
-  // Flutter may exit cleanly when asked to stop, which says nothing of the tests.
-  const endStuckTestWatch = watchForStuckTest({
-    reportPath,
-    endTestRun: (testId) => {
-      stuckTestId = testId;
-      return testRun.end();
-    },
-  });
-  flutterTest.on('close', (code) => {
-    endStuckTestWatch();
-    done(stuckTestId === undefined ? code ?? 1 : 1);
-  });
-});
+const bundled = testArguments.length === 0 ? await writeTestBundles(process.cwd(), { project }) : null;
+let outcome = await runFlutterTest(bundled?.targets ?? testArguments, { bundles: bundled?.bundles, isOutputHeld: bundled !== null });
+let { files } = outcome;
+if (bundled) {
+  await bundled.remove();
+  const bundledFiles = [...bundled.bundles.values()].flat();
+  let suspects = bundledFiles.filter((file) => outcome.failedFiles.has(file));
+  // A failure that names no file, such as a crash, could be any bundled one's.
+  if (outcome.exitCode !== 0 && outcome.failedFiles.size === 0) suspects = bundledFiles;
+  if (suspects.length === 0) {
+    process.stdout.write(outcome.output);
+  } else {
+    const failedAlone = [...outcome.failedFiles].filter((file) => !bundledFiles.includes(file));
+    console.log(`Running ${suspects.length + failedAlone.length} test files on their own, as the bundled run failed.`);
+    const namedByBundle = outcome.failedFiles.size > 0;
+    outcome = await runFlutterTest([...suspects, ...failedAlone]);
+    const failedByBundling = suspects.filter((file) => !outcome.failedFiles.has(file));
+    // After a crash no file is known to be at fault, so none is singled out.
+    if (namedByBundle && failedByBundling.length > 0) {
+      await keepUnbundled(project, failedByBundling);
+      console.log(`Kept out of bundles from now on, as they pass alone:\n  ${failedByBundling.join('\n  ')}`);
+    }
+    files = [...new Map([...files, ...outcome.files].map((file) => [file.file, file])).values()];
+  }
+}
+const { exitCode, report, stuckTestId } = outcome;
 const endedAt = Date.now();
 // The busier of the two, as the one-minute load lags behind what starts.
 const load = Math.max(loadAtStart, loadavg()[0]);
-await testRun.end();
 
-const report = await readReport();
-const files = filesIn(report);
 if (exitCode !== 0) {
   await keepFailures(flutterTestFailures(report, process.cwd(), {
     unfinishedIds: stuckTestId === undefined ? [] : [stuckTestId],
     unfinishedError: `Had not finished after ${stuckAfterSeconds}s, so the run was stopped.`,
   }));
 }
-await rm(reportPath, { force: true });
 if (isTimed && files.length > 0) {
   const namesFiles = testArguments.some((argument) => argument.endsWith('.dart') || argument.startsWith('test'));
   await writeFile(join(folder, `${endedAt}-${process.pid}.json`), JSON.stringify({
-    project: basename(process.cwd()),
+    project,
     startedAt,
     endedAt,
     load,
