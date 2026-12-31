@@ -17,7 +17,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 
 | Term | Means |
 |---|---|
-| daemon | Headless process that owns port `8787`, the deploy queue, and local runs |
+| daemon | Headless process that owns port `8787`, the deploy queue, and local runs. It is a compiled program, seen in the process list as `workbench_daemon`; `scripts/workbench-daemon` builds it when its source has changed |
 | companion | Mac UI. Client of the daemon when the daemon is already listening |
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |
@@ -142,7 +142,7 @@ flutter pub get
 | What | Where |
 |---|---|
 | Sync / server env | `Flutter/workbench/.env` (gitignored) |
-| PowerSync SQLite | `~/Documents/workbench_powersync.db` (`AppIdentity.localDatabaseStem`) |
+| PowerSync SQLite | Mac: `~/Library/Application Support/com.ethan.workbench/workbench_powersync.db`; phone: its Documents folder (`AppIdentity`) |
 | macOS app support | `~/Library/Application Support/com.ethan.workbench` |
 | Bundle id | `com.ethan.workbench` |
 

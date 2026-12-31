@@ -26,8 +26,15 @@ KERNEL="$OUTPUT/current/feedback_factory.dill"
 
 # Whether a source file or folder is newer than the stamp: a build's, or that of
 # a build that failed, so that it is not tried again until the source changes.
+# The shared packages are source too.
 changed_since() {
-  [[ ! -e "$1" ]] || [[ -n "$(find "$WORKBENCH/bin" "$WORKBENCH/lib" "$WORKBENCH/pubspec.yaml" "$WORKBENCH/pubspec.lock" -newer "$1" -print -quit)" ]]
+  [[ ! -e "$1" ]] && return 0
+  local sources=("$WORKBENCH/bin" "$WORKBENCH/lib" "$WORKBENCH/pubspec.yaml" "$WORKBENCH/pubspec.lock")
+  local package
+  for package in "$WORKBENCH/../ethan_utils" "$WORKBENCH/../ethan_sync"; do
+    [[ -d "$package/lib" ]] && sources+=("$package/lib" "$package/pubspec.yaml")
+  done
+  [[ -n "$(find "${sources[@]}" -newer "$1" -print -quit)" ]]
 }
 
 is_stale() {

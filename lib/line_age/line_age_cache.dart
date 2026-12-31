@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import 'line_age_analysis_cancelled.dart';
@@ -21,7 +20,7 @@ class _LineAgeInFlight({
 });
 
 /// Line age reports keyed by git root, persisted across app restarts.
-class LineAgeCache._() extends ChangeNotifier {
+class LineAgeCache._() extends ChangeListeners {
   static final LineAgeCache instance = LineAgeCache._();
 
   final Map<String, MeasuredLineAge> _entries = {};

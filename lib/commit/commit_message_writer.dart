@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:ethan_sync/ethan_sync.dart';
+import 'package:ethan_sync/headless.dart';
 
 import 'secret_redaction.dart';
 import 'file_diff.dart';

@@ -43,8 +43,7 @@ void main() {
       );
     });
 
-    // launchd finds no Homebrew on its own PATH.
-    test('starts Flutter by its full path', () {
+    test('runs the script that compiles the daemon and becomes it', () {
       final plist = DaemonLaunchAgent(
         workbenchPackage: workbenchPackage,
         homeDirectory: '/home',
@@ -52,7 +51,7 @@ void main() {
 
       expect(
         plist,
-        contains('<string>/opt/homebrew/share/flutter/bin/flutter</string>'),
+        contains('<string>/checkout/scripts/workbench-daemon</string>'),
       );
     });
   });

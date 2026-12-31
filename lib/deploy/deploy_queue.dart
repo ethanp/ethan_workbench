@@ -1,6 +1,6 @@
 import 'deploy_job.dart';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 /// Waiting jobs plus whether restart after queue is armed.
 class const DeployQueue({

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as path;
 
 import '../commit/git_process.dart';
@@ -117,7 +117,10 @@ class const ProjectSourceGitState({
   bool operator ==(Object other) =>
       other is ProjectSourceGitState &&
       other.headCommit == headCommit &&
-      mapEquals(other.uncommittedFileStamps, uncommittedFileStamps);
+      const MapEquality<String, String>().equals(
+        other.uncommittedFileStamps,
+        uncommittedFileStamps,
+      );
 
   @override
   int get hashCode => Object.hash(

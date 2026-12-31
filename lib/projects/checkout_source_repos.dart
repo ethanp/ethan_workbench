@@ -1,6 +1,5 @@
-import 'package:ethan_sync/ethan_sync.dart' show LlmProxy;
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_sync/headless.dart' show LlmProxy;
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import '../agents/agent_work.dart';
@@ -40,23 +39,25 @@ class CheckoutSourceRepos({
       CommitMessageWriter(
         llmProxy: LlmProxy.fromEnv(appName: AppIdentity.syncAppName),
       );
-  final ValueNotifier<List<AgentWork>> _agents = ValueNotifier(const []);
-  late final Listenable _countsAndSizes = Listenable.merge([
-    _agents,
-    UncommittedChangesCache.instance,
-    LineAgeCache.instance,
-  ]);
+  List<AgentWork> _agents = const [];
+  final ChangeListeners _agentListeners = ChangeListeners();
 
   /// A recount of one repo must not forget who is changing the others.
   final Set<String> _gitRootsSeen = {};
 
   @override
-  void addListener(VoidCallback listener) =>
-      _countsAndSizes.addListener(listener);
+  void addListener(void Function() listener) {
+    _agentListeners.addListener(listener);
+    UncommittedChangesCache.instance.addListener(listener);
+    LineAgeCache.instance.addListener(listener);
+  }
 
   @override
-  void removeListener(VoidCallback listener) =>
-      _countsAndSizes.removeListener(listener);
+  void removeListener(void Function() listener) {
+    _agentListeners.removeListener(listener);
+    UncommittedChangesCache.instance.removeListener(listener);
+    LineAgeCache.instance.removeListener(listener);
+  }
 
   @override
   String? gitRootOf(String projectPath) {
@@ -90,7 +91,7 @@ class CheckoutSourceRepos({
   Future<void> loadBeforeProjects() => LineAgeCache.instance.ensureLoaded();
 
   @override
-  List<AgentWork> get agents => _agents.value;
+  List<AgentWork> get agents => _agents;
 
   @override
   Future<void> refreshCounts(Iterable<WorkbenchProject> projects) async {
@@ -105,7 +106,11 @@ class CheckoutSourceRepos({
     final AgentsAtWork? agentsAtWork = this.agentsAtWork;
     if (agentsAtWork == null) return;
     _gitRootsSeen.addAll(gitRoots);
-    _agents.value = (await agentsAtWork.read(_gitRootsSeen)).agents;
+    final List<AgentWork> readAgents = (await agentsAtWork.read(_gitRootsSeen))
+        .agents;
+    if (identical(readAgents, _agents)) return;
+    _agents = readAgents;
+    _agentListeners.notifyListeners();
   }
 
   @override

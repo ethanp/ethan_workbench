@@ -15,8 +15,8 @@ void main() {
     () async {
       expect(await daemonRuns('lib/server/deploy_server.dart'), isTrue);
       expect(await daemonRuns('lib/agents/deploy_requests.dart'), isTrue);
-      expect(await daemonRuns('tool/workbench_daemon_harness.dart'), isTrue);
-      expect(await daemonRuns('../ethan_utils/lib/ethan_utils.dart'), isTrue);
+      expect(await daemonRuns('bin/workbench_daemon.dart'), isTrue);
+      expect(await daemonRuns('../ethan_utils/lib/headless.dart'), isTrue);
       expect(await daemonRuns('pubspec.lock'), isTrue);
       expect(await daemonRuns('../ethan_sync/pubspec.yaml'), isTrue);
     },

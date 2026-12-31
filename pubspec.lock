@@ -515,7 +515,7 @@ packages:
     source: hosted
     version: "1.11.1"
   meta:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: meta
       sha256: "307249ce4ff29d58a18e97f6345f539382eb9c9c29ecda628900f31de0443dd9"
@@ -667,7 +667,7 @@ packages:
     source: hosted
     version: "1.16.2"
   powersync_core:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: powersync_core
       sha256: "74422b5c66cdd749155380df9bd994591a23a5373ae3163516f47123963da94d"
@@ -715,7 +715,7 @@ packages:
     source: hosted
     version: "1.1.1"
   riverpod:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: riverpod
       sha256: "24cbce92e87088cae0dd06caac3876c0b3abfd084901e7a93a3254d6daf4937d"

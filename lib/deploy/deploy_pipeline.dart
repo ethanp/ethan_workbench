@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 import '../agents/agent_work.dart';
 import '../agents/changes_since_install.dart';

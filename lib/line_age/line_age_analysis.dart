@@ -1,7 +1,4 @@
 import 'line_age_cache.dart';
-import 'line_age_directory_groups.dart';
-import 'line_age_legend.dart';
-import 'line_age_repo_groups.dart';
 import 'line_age_report.dart';
 import 'user_code.dart';
 
@@ -15,17 +12,6 @@ abstract class LineAgeAnalysis() {
   /// The domain of each file in [report], for a repo that names its domains
   /// in `line_age.yaml`; null otherwise.
   Map<String, String>? domainByFile(LineAgeReport report);
-
-  LineAgeLegend legendFor(LineAgeReport report) {
-    if (comparesRepos) {
-      return LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, report);
-    }
-    final Map<String, String>? domains = domainByFile(report);
-    if (domains == null) {
-      return LineAgeLegend.groupedBy(LineAgeDirectoryGroups.keyForFile, report);
-    }
-    return LineAgeLegend.groupedBy((file) => domains[file], report);
-  }
 
   /// Inserted between last-touched and file count (`11 repos`), or omitted.
   String? extraCaption(LineAgeReport report);

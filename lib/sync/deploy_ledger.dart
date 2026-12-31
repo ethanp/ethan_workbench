@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:ethan_sync/powersync_upsert.dart';
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:powersync/powersync.dart';
+import 'package:ethan_utils/headless.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import '../build/build_requester.dart';
 import '../deploy/deploy_checklist.dart';

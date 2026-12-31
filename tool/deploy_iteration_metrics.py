@@ -64,7 +64,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--database", type=Path,
-        default=Path.home() / "Documents" / "workbench_powersync.db",
+        default=Path.home()
+        / "Library/Application Support/com.ethan.workbench/workbench_powersync.db",
     )
     parser.add_argument("--days", type=int, default=7)
     args = parser.parse_args()

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../agents/agent_work.dart';
 import '../agents/unfinished_agents_note.dart';
 import 'git_commit_notice.dart';
+import 'git_commit_notice_colors.dart';
 
 class const CommitComposer({
   required final List<AgentWork> unfinishedAgents,

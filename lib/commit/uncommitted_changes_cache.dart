@@ -1,5 +1,4 @@
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import '../line_age/line_age_analyzer.dart';
@@ -11,7 +10,7 @@ const _log = ELogger('UncommittedChangesCache');
 /// Uncommitted +/− counts keyed by folder, refreshed on catalog load. A git
 /// root's entry covers its whole repo; a folder inside a repo (one app of a
 /// monorepo) covers only that folder.
-class UncommittedChangesCache._() extends ChangeNotifier {
+class UncommittedChangesCache._() extends ChangeListeners {
   static final UncommittedChangesCache instance = UncommittedChangesCache._();
 
   final Map<String, UncommittedChangeCounts> _countsByFolder = {};

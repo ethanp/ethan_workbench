@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ui/workbench_action_accents.dart';
+import 'line_age_analysis.dart';
+import 'line_age_directory_groups.dart';
+import 'line_age_repo_groups.dart';
 import 'line_age_report.dart';
 
 /// The groups a report's files are stacked by, one color each: repos in the
@@ -100,5 +103,18 @@ class const LineAgeLegend({
       for (final key in orderedKeys)
         if ((counts[key] ?? 0) > 0) (key: key, lineCount: counts[key]!),
     ];
+  }
+}
+
+extension LineAgeAnalysisLegend on LineAgeAnalysis {
+  LineAgeLegend legendFor(LineAgeReport report) {
+    if (comparesRepos) {
+      return LineAgeLegend.groupedBy(LineAgeRepoGroups.keyForFile, report);
+    }
+    final Map<String, String>? domains = domainByFile(report);
+    if (domains == null) {
+      return LineAgeLegend.groupedBy(LineAgeDirectoryGroups.keyForFile, report);
+    }
+    return LineAgeLegend.groupedBy((file) => domains[file], report);
   }
 }

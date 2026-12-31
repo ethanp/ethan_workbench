@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-
 import '../agents/agent_work.dart';
 import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
@@ -13,7 +11,11 @@ import 'workbench_project.dart';
 ///
 /// A repo is named by its git root on the Mac, which is only ever a key here:
 /// the phone cannot open it.
-abstract interface class SourceRepos() implements Listenable {
+abstract interface class SourceRepos() {
+  void addListener(void Function() listener);
+
+  void removeListener(void Function() listener);
+
   /// The git root holding [projectPath], or null when it is in no repo.
   String? gitRootOf(String projectPath);
 

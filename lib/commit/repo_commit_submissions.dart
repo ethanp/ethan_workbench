@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 import 'git_commit_notice.dart';
 import 'repo_working_tree.dart';

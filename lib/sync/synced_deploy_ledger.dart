@@ -1,9 +1,9 @@
 import 'dart:io';
 
-import 'package:ethan_sync/ethan_sync.dart';
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:powersync/powersync.dart';
+import 'package:ethan_sync/headless.dart';
+import 'package:ethan_utils/headless.dart';
+import 'package:riverpod/riverpod.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 import '../app_identity.dart';
 import '../server/deploy_server.dart';
@@ -30,7 +30,7 @@ class SyncedDeployLedger(
     DeployServer deployServer, {
     PowerSyncOpenFactory Function(String databasePath)? openFactory,
   }) async {
-    if (!DotEnvSyncBootstrap.isConfigured()) {
+    if (!HomeServerEnv.isConfigured()) {
       stdout.writeln(
         'Deploy history ledger skipped (PowerSync not configured in .env)',
       );
@@ -49,11 +49,10 @@ class SyncedDeployLedger(
     final syncContainer = ProviderContainer(
       overrides: [
         syncConfigProvider.overrideWith(
-          (ref) => DotEnvSyncBootstrap.build(
+          (ref) => HomeServerEnv.syncConfig(
             // The daemon and companion must open the same ledger file.
             databasePath: AppIdentity.resolveLocalDatabasePath,
             appName: AppIdentity.syncAppName,
-            localDatabaseStem: AppIdentity.localDatabaseStem,
             powersyncPort: 8084,
             postgrestPort: 3007,
             schema: workbenchSchema,
@@ -85,7 +84,8 @@ class SyncedDeployLedger(
       return null;
     }
     try {
-      await SyncLifecycle.start(syncContainer, followAppForeground: false);
+      // Its initial connect is the launch connect.
+      await syncContainer.read(syncConnectionProvider.future);
     } catch (error, stackTrace) {
       _logger.warn(
         'PowerSync connect failed; the Deploys screen still reads the local ledger',

@@ -1,16 +1,17 @@
 import 'dart:ffi';
 import 'dart:io';
 
-import 'package:powersync/powersync.dart';
-import 'package:powersync/sqlite3_common.dart';
-import 'package:powersync/sqlite3_open.dart' as sqlite_open;
-import 'package:powersync/sqlite_async.dart';
+import 'package:powersync_core/powersync_core.dart';
+import 'package:powersync_core/sqlite3.dart';
+import 'package:powersync_core/sqlite3_common.dart';
+import 'package:powersync_core/sqlite3_open.dart' as sqlite_open;
+import 'package:powersync_core/sqlite_async.dart';
 
 /// Opens the ledger with the SQLite and PowerSync core of the installed
 /// workbench app, from this process's own copies of them.
 ///
-/// The daemon is hosted by `flutter test`, where PowerSync looks for a bare
-/// `libpowersync.dylib` and SQLite resolves to the system library, which
+/// The daemon is a plain Dart program, which links neither: PowerSync finds no
+/// core in the process, and SQLite resolves to the system library, which
 /// refuses extensions.
 ///
 /// Each connection isolate loads both libraries by path, and an install puts
@@ -49,8 +50,12 @@ class InstalledAppSqliteCopyOpenFactory({
   final String _copiesDirectory = '$copiesRootPath/$pid';
 
   @override
-  String getLibraryForPlatform({String? path}) =>
-      '$_copiesDirectory/$_powersyncCoreLibrary';
+  void enableExtension() => sqlite3.ensureExtensionLoaded(
+    SqliteExtension.inLibrary(
+      DynamicLibrary.open('$_copiesDirectory/$_powersyncCoreLibrary'),
+      'sqlite3_powersync_init',
+    ),
+  );
 
   /// Runs in each connection isolate, so the SQLite override is set there.
   @override

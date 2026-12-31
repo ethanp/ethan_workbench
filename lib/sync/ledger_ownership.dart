@@ -14,8 +14,12 @@ class LedgerOwnership(final RandomAccessFile _lockedFile) {
   /// Claims [databasePath] for this process, or returns null when another
   /// process holds it.
   static Future<LedgerOwnership?> claim(String databasePath) async {
-    final RandomAccessFile lockFile = await File('$databasePath.owner')
-        .open(mode: FileMode.write);
+    final ownerFile = File('$databasePath.owner');
+    // The lock is taken before the database creates its folder.
+    await ownerFile.parent.create(recursive: true);
+    final RandomAccessFile lockFile = await ownerFile.open(
+      mode: FileMode.write,
+    );
     try {
       await lockFile.lock(FileLock.exclusive);
     } on FileSystemException {

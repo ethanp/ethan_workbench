@@ -1,11 +1,4 @@
-import 'package:ethan_ui/ethan_ui.dart';
-import 'package:material_ui/material_ui.dart';
-
-enum GitCommitNoticeTone({required final Color foreground}) {
-  info(foreground: EColors.textSecondary),
-  success(foreground: EColors.success),
-  danger(foreground: EColors.danger),
-}
+enum GitCommitNoticeTone { info, success, danger }
 
 class const GitCommitNotice({
   required final String text,

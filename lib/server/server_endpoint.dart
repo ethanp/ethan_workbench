@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 /// LAN deploy server address + shared password from `.env` (see `.env.example`).
 String get serverHost => envStringOr('SERVER_HOST', 'localhost');

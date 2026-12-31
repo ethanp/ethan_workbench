@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/commit/file_diff_highlighting.dart';
 import 'package:workbench/code/code_language.dart';
 import 'package:workbench/code/code_token.dart';
 import 'package:workbench/code/dart_contract_types.dart';

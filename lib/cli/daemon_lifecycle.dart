@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../server/daemon_code.dart';
 import 'daemon_launch_agent.dart';
 import 'workbench_daemon_client.dart';
 
@@ -47,6 +48,7 @@ class DaemonLifecycle({
       writeLine('Workbench daemon already running on ${daemonClient.baseUrl}');
       return;
     }
+    await _compile();
     final launchctlError = launchAgent.start();
     if (launchctlError != null) {
       throw CommandFailure(
@@ -87,6 +89,9 @@ class DaemonLifecycle({
       await start();
       return;
     }
+    // Before the daemon exits, so that it is not down while the new one
+    // compiles, and stays up when that does not compile.
+    await _compile();
     final response = await daemonClient.post('/daemon/restart');
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     if (payload['compileProblem'] case final String problem) {
@@ -106,6 +111,15 @@ class DaemonLifecycle({
     writeLine('Daemon restarting now');
     await _waitUntilStopped();
     await start();
+  }
+
+  Future<void> _compile() async {
+    final String? compileError = await DaemonCode(
+      launchAgent.workbenchPackage.root.path,
+    ).compileProblem(onCompilerLine: writeLine);
+    if (compileError != null) {
+      throw CommandFailure('The daemon did not compile:\n$compileError');
+    }
   }
 
   Future<void> _waitUntilStopped() async {

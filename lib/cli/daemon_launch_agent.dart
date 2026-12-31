@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import '../tooling/homebrew_flutter.dart';
 import 'workbench_package.dart';
 
 /// The macOS LaunchAgent that keeps the workbench daemon running.
@@ -15,6 +14,9 @@ class DaemonLaunchAgent({
   File get plistFile =>
       File(path.join(homeDirectory, 'Library', 'LaunchAgents', '$label.plist'));
 
+  /// The script compiles the daemon and becomes it, so the process launchd
+  /// keeps is `workbench_daemon`.
+  ///
   /// `AbandonProcessGroup` matters: without it launchd kills every process
   /// the daemon spawned, local runs included, whenever the daemon exits.
   ///
@@ -34,11 +36,8 @@ class DaemonLaunchAgent({
   <string>${workbenchPackage.root.path}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${HomebrewFlutter.executable}</string>
-    <string>test</string>
-    <string>tool/workbench_daemon_harness.dart</string>
-    <string>--reporter</string>
-    <string>failures-only</string>
+    <string>/bin/bash</string>
+    <string>${path.join(workbenchPackage.root.path, 'scripts', 'workbench-daemon')}</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>
@@ -108,7 +107,7 @@ class DaemonLaunchAgent({
   }
 
   /// A daemon started by hand (not by this agent) survives unloading it;
-  /// stops whichever workbench daemon harness holds [port].
+  /// stops whichever workbench daemon holds [port].
   void killStrayDaemonListeners(int port) {
     final listeners = Process.runSync('lsof', [
       '-nP',
@@ -125,9 +124,7 @@ class DaemonLaunchAgent({
         '-p',
         '$listenerPid',
       ]);
-      if ((command.stdout as String).contains(
-        'workbench_daemon_harness.dart',
-      )) {
+      if ((command.stdout as String).contains('workbench_daemon')) {
         Process.runSync('kill', ['$listenerPid']);
       }
     }

@@ -75,8 +75,8 @@ deploy is held for another session, which is named instead; a deploy past the
 
 ## Daemon restarts
 
-The daemon runs from the checkout's source, so landed code reaches it only when
-it starts again. When what landed is a Dart file the daemon imports, shared
+The daemon is compiled from the checkout's source into a program named
+`workbench_daemon`, so landed code reaches it only when it starts again. When what landed is a Dart file the daemon imports, shared
 packages included, or a manifest of those packages, the factory asks for
 [restart after queue](../../README.md#ubiquitous-language). Docs, tests, screens
 and native files do not restart it.

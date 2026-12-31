@@ -1,4 +1,4 @@
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 /// What makes agents' checks slow, ranked, as the daemon reads it from the
 /// timed test runs of the past 7 days.

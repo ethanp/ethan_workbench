@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 import '../commit/git_process.dart';
 import 'line_age_analysis_cancelled.dart';

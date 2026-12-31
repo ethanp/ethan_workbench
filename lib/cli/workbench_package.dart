@@ -1,13 +1,16 @@
 import 'dart:io';
 
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 /// The `workbench` checkout the CLI runs from, and its `.env`.
 ///
-/// Imports only `dart:io` and `package:path`: the CLI runs under plain
-/// `dart run`, where anything that pulls in Flutter fails to load.
+/// Imports nothing that needs Flutter: the CLI runs under plain `dart run`,
+/// where it fails to load.
 class WorkbenchPackage(final Directory root) {
-  late final Map<String, String> _envFileValues = _readEnvFile();
+  late final Map<String, String> _envFileValues = readEnvFile(
+    File(path.join(root.path, '.env')),
+  );
 
   /// Finds the checkout by walking up from the current directory until a
   /// `pubspec.yaml` named `workbench`.
@@ -35,25 +38,5 @@ class WorkbenchPackage(final Directory root) {
     final fromProcess = Platform.environment[key];
     if (fromProcess != null && fromProcess.isNotEmpty) return fromProcess;
     return null;
-  }
-
-  Map<String, String> _readEnvFile() {
-    final envFile = File(path.join(root.path, '.env'));
-    if (!envFile.existsSync()) return {};
-    final values = <String, String>{};
-    for (final line in envFile.readAsLinesSync()) {
-      final trimmed = line.trim();
-      if (trimmed.isEmpty || trimmed.startsWith('#')) continue;
-      final separator = trimmed.indexOf('=');
-      if (separator <= 0) continue;
-      var value = trimmed.substring(separator + 1).trim();
-      final isQuoted =
-          value.length >= 2 &&
-          (value.startsWith('"') || value.startsWith("'")) &&
-          value.endsWith(value[0]);
-      if (isQuoted) value = value.substring(1, value.length - 1);
-      values[trimmed.substring(0, separator).trim()] = value;
-    }
-    return values;
   }
 }

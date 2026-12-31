@@ -1,19 +1,19 @@
 import '../checks/test_run_log.dart';
 
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:ethan_sync/ethan_sync.dart';
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_sync/headless.dart';
+import 'package:ethan_utils/headless.dart';
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 
 import 'agent_http_routes.dart';
 import 'feedback_deploy_lookup.dart';
+import '../feedback_service/feedback_service_client.dart';
 import 'daemon_code.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
-import '../app_identity.dart';
 import '../agents/changes_since_install.dart';
 import '../agents/deploy_holds.dart';
 import '../backups/backup_report.dart';
@@ -108,8 +108,12 @@ class DeployServer({
     path.dirname(_config.deployRbPath),
     fetchBayStints: _fetchBayStints,
   );
-  late final _feedbackService = FeedbackService.fromEnv(
-    app: AppIdentity.syncAppName,
+  late final _feedbackService = FeedbackServiceClient(
+    urls: [
+      for (final host in HomeServerEnv.hostCandidates()) 'http://$host:3005',
+    ],
+    password: HomeServerEnv.feedbackPassword(),
+    httpClient: http.Client(),
   );
   late final _backupReportReader = BackupReportReader(
     flutterRoots: _config.flutterRoots,
@@ -180,13 +184,10 @@ class DeployServer({
     queueUpdates: queueUpdates,
   );
 
-  Future<Map<String, dynamic>> _fetchBayStints(DateTime since) async {
-    final response = await _feedbackService.request(
-      'GET',
-      '/bay-stints?since=${since.toUtc().toIso8601String()}',
-    );
-    return jsonDecode(response.body) as Map<String, dynamic>;
-  }
+  Future<Map<String, dynamic>> _fetchBayStints(DateTime since) =>
+      _feedbackService.get(
+        '/bay-stints?since=${since.toUtc().toIso8601String()}',
+      );
 
   Handler buildHandler() => _httpServer.buildHandler();
 

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 import '../code/dart_contract_types.dart';
 import 'uncommitted_change_counts.dart';

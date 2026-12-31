@@ -84,8 +84,9 @@ session that ended silently. It prints a count to give it the next time. A timer
 interval.
 
 `feedback-factory.sh` compiles the program into `.workbench/feedback_factory/`
-and builds it again once `bin/`, `lib/` or the pubspec has changed, so these are
-live as saved, like the scripts. A change that does not compile leaves the last
+and builds it again once `bin/`, `lib/`, the pubspec or `ethan_utils` or
+`ethan_sync` has changed, so these are live as saved,
+like the scripts. A change that does not compile leaves the last
 build that did in use, and says so.
 
 Only one pass runs at a time on a machine, whoever started it: two at once would

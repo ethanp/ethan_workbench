@@ -6,7 +6,6 @@ import 'package:path/path.dart' as path;
 import '../projects/dart_import_reachability.dart';
 import '../projects/deploy_source_hasher.dart';
 import '../projects/local_path_dependency_closure.dart';
-import '../tooling/homebrew_flutter.dart';
 
 /// The code the workbench daemon runs. It runs from the checkout's source, so
 /// an edit there takes effect the next time it starts.
@@ -14,10 +13,7 @@ class const DaemonCode(
   /// The workbench package.
   final String packageRoot,
 ) {
-  static const _entryFile = 'tool/workbench_daemon_harness.dart';
-
-  /// Makes the entry file compile everything and start nothing.
-  static const compileOnlyDefine = 'WORKBENCH_COMPILE_ONLY';
+  static const _entryFile = 'bin/workbench_daemon.dart';
 
   /// Several times what a compile from nothing takes, so only a hang reaches it.
   static const _compileLimit = Duration(minutes: 5);
@@ -47,36 +43,42 @@ class const DaemonCode(
     );
   }
 
-  /// Compiles the daemon as it would start now, uncommitted edits included.
-  /// Resolves to what the compiler said when it cannot, and to null when the
-  /// daemon would start.
-  Future<String?> compileProblem() async {
-    final Process compile = await Process.start(HomebrewFlutter.executable, [
-      'test',
-      _entryFile,
-      '--dart-define=$compileOnlyDefine=true',
-      '--no-test-assets',
-      '--reporter',
-      'failures-only',
-    ], workingDirectory: packageRoot);
-    final Future<String> output = utf8.decodeStream(compile.stdout);
-    final Future<String> errors = utf8.decodeStream(compile.stderr);
+  /// Compiles the daemon as it would start now, uncommitted edits included,
+  /// when its source has changed since its last build. Passes on each line the
+  /// build says. Resolves to the last of them when it cannot compile, and to
+  /// null when the daemon would start.
+  Future<String?> compileProblem({
+    void Function(String line)? onCompilerLine,
+  }) async {
+    final Process build = await Process.start('/bin/bash', [
+      path.join(packageRoot, 'scripts', 'workbench-daemon'),
+      '--build',
+    ]);
+    final compilerLines = <String>[];
+    final Future<void> isSaidInFull = Future.wait([
+      for (final output in [build.stdout, build.stderr])
+        output.transform(utf8.decoder).transform(const LineSplitter()).forEach((
+          line,
+        ) {
+          compilerLines.add(line);
+          onCompilerLine?.call(line);
+        }),
+    ]);
     var isOverLimit = false;
-    final int exitCode = await compile.exitCode.timeout(
+    final int exitCode = await build.exitCode.timeout(
       _compileLimit,
       onTimeout: () {
         isOverLimit = true;
-        compile.kill(ProcessSignal.sigkill);
-        return compile.exitCode;
+        build.kill(ProcessSignal.sigkill);
+        return build.exitCode;
       },
     );
+    // What the script started holds the pipes open after it is killed.
     if (isOverLimit) {
       return 'Compiling it took over ${_compileLimit.inMinutes} minutes.';
     }
+    await isSaidInFull;
     if (exitCode == 0) return null;
-    final List<String> said = const LineSplitter().convert(
-      '${await output}${await errors}',
-    );
-    return said.reversed.take(20).toList().reversed.join('\n');
+    return compilerLines.reversed.take(20).toList().reversed.join('\n');
   }
 }

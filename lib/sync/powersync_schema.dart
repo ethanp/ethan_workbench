@@ -1,4 +1,4 @@
-import 'package:powersync/powersync.dart';
+import 'package:powersync_core/powersync_core.dart';
 
 /// Client mirror of `db/init.sql`. PowerSync adds `id` automatically.
 final Schema workbenchSchema = Schema([

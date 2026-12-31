@@ -2,10 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
-import 'package:path_provider/path_provider.dart';
 
+import '../platform_folders.dart';
 import 'line_age_analyzer.dart';
 import 'line_age_report.dart';
 import 'project_source_git_state.dart';
@@ -41,7 +41,7 @@ class LineAgeCachePersistence({final Directory? _directoryOverride}) {
   Future<Directory> _directory() async {
     final override = _directoryOverride;
     if (override != null) return override;
-    final supportDirectory = await getApplicationSupportDirectory();
+    final supportDirectory = await appSupportDirectory();
     return Directory(path.join(supportDirectory.path, 'line_age_cache'));
   }
 

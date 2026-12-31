@@ -1,4 +1,4 @@
-import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_utils/headless.dart';
 
 /// Insertions and deletions in the working tree versus HEAD, plus untracked text.
 class const UncommittedChangeCounts({

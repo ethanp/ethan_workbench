@@ -9,6 +9,7 @@ import '../code/code_token.dart';
 import '../code/dart_contract_types.dart';
 import 'diff_file_expansion.dart';
 import 'file_diff.dart';
+import 'file_diff_highlighting.dart';
 
 /// One changed file: its name and counts, and its diff while open.
 class const FileDiffCard({

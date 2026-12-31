@@ -8,6 +8,7 @@ import 'file_diff_card.dart';
 import 'git_commit_notice.dart';
 import 'repo_commit_draft.dart';
 import 'uncommitted_changes.dart';
+import 'git_commit_notice_colors.dart';
 
 /// One repo in the Commit all dialog: a tick to include it, its change
 /// counts and whether it pushes, its message, the changes behind the message,

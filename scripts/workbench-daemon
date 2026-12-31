@@ -1,8 +1,81 @@
 #!/bin/bash
-# Headless workbench daemon (Flutter test binding, no window).
+# The workbench daemon: bin/workbench_daemon.dart compiled, rebuilt first when
+# its source has changed, and run as `workbench_daemon`. A build that fails
+# leaves the last good one in use, so that a broken edit does not stop it.
+#
+# `--build` only compiles, and fails when the source does not compile.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-exec /opt/homebrew/share/flutter/bin/flutter test \
-  tool/workbench_daemon_harness.dart \
-  --reporter failures-only
+
+SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+WORKBENCH="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
+DART=/opt/homebrew/share/flutter/bin/cache/dart-sdk/bin/dart
+OUTPUT="$WORKBENCH/.workbench/workbench_daemon"
+BINARY="$OUTPUT/current/bundle/bin/workbench_daemon"
+
+# Whether a source file or folder is newer than the stamp: a build's, or that of
+# a build that failed, so that it is not tried again until the source changes.
+# The shared packages are source too.
+changed_since() {
+  [[ ! -e "$1" ]] && return 0
+  local sources=("$WORKBENCH/bin" "$WORKBENCH/lib" "$WORKBENCH/pubspec.yaml" "$WORKBENCH/pubspec.lock")
+  local package
+  for package in "$WORKBENCH/../ethan_utils" "$WORKBENCH/../ethan_sync"; do
+    [[ -d "$package/lib" ]] && sources+=("$package/lib" "$package/pubspec.yaml")
+  done
+  [[ -n "$(find "${sources[@]}" -newer "$1" -print -quit)" ]]
+}
+
+is_stale() {
+  [[ ! -x "$BINARY" ]] && return 0
+  changed_since "$OUTPUT/built" && changed_since "$OUTPUT/failed"
+}
+
+build() {
+  is_stale || return 0
+  local next="next-$$"
+  # Stamped before the build reads the source, so an edit during it counts.
+  touch "$OUTPUT/starting"
+  echo "Compiling workbench_daemon" >&2
+  if (cd "$WORKBENCH" && "$DART" build cli --target bin/workbench_daemon.dart -o "$OUTPUT/$next") 2>&1 |
+    tee "$OUTPUT/compile.log" >&2; then
+    # macOS lets a program reach the local network, where the home server is,
+    # only once it knows it, and a fresh build's own signature is new every
+    # time. Signed with the developer certificate under one name, each build is
+    # the same program.
+    codesign --force --sign "Apple Development" \
+      --identifier com.ethan.workbench.daemon "$OUTPUT/$next/bundle/bin/workbench_daemon" >&2 ||
+      echo "Could not sign workbench_daemon: it may not reach the home server." >&2
+    # macOS remembers what a program was allowed by its path, so every build
+    # takes the same one. The one before stays for what is still running it.
+    rm -rf "$OUTPUT/previous"
+    [[ ! -e "$OUTPUT/current" ]] || mv "$OUTPUT/current" "$OUTPUT/previous"
+    mv "$OUTPUT/$next" "$OUTPUT/current"
+    mv -f "$OUTPUT/starting" "$OUTPUT/built"
+    rm -f "$OUTPUT/failed"
+  else
+    rm -rf "$OUTPUT/$next"
+    mv -f "$OUTPUT/starting" "$OUTPUT/failed"
+    echo "workbench_daemon did not compile." >&2
+    [[ -x "$BINARY" ]] || return 1
+    echo "Running the last build that did." >&2
+  fi
+}
+
+# Run under the lock, by the line below.
+if [[ "${1:-}" == --build-holding-the-lock ]]; then
+  build
+  exit
+fi
+if is_stale; then
+  mkdir -p "$OUTPUT"
+  # One build at a time; the others find it done.
+  /usr/bin/lockf -k "$OUTPUT/lock" /bin/bash "$SCRIPT" --build-holding-the-lock
+fi
+if [[ "${1:-}" == --build ]]; then
+  # A build that failed leaves its stamp until one succeeds. What the compiler
+  # said then is said again, for a caller that did not see that build.
+  [[ -e "$OUTPUT/failed" ]] || exit 0
+  cat "$OUTPUT/compile.log" >&2
+  exit 1
+fi
+exec "$BINARY"
