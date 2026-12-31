@@ -19,6 +19,9 @@ This page describes behavior we still want to implement.
   - The staged install and two-build settings have only run against fake builds. Neither is on, and no timing target is verified.
   - Feedback does not show **Queued** or **Building**.
   - A build is not reused across jobs.
+- Delete the two Node files kept for sessions opened before the port to Dart, each once no such session is open:
+  - `agent_work/timed_test_run.mjs`, which forwards to `scripts/timed_test` (port landed December 31, 2026). Its match in the command evidence goes with it.
+  - `agent_work/record_change_hook.mjs`, once the session hooks port has landed and `~/.claude/settings.json` names `record-change-hook.sh`. The one-time migration at the end of `feedback_service/mac/feedback-env.sh` and the installer's filter for the old name go with it. `line_age.yaml` keeps the path while it still classifies old commits.
 
 ## Discrepancies and risks
 
