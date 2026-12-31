@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/agents/agent_change_log.dart';
@@ -13,9 +14,11 @@ import 'package:workbench/deploy/deploy_errors.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_pipeline.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue_wait.dart';
 import 'package:workbench/deploy/deploy_session_persistence.dart';
 import 'package:workbench/deploy/ruby_deploy_executor.dart';
 import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/release_train/owed_server_steps.dart';
 
 /// Whom each project's deploys wait for, as the test sets it.
 class _SetHolds() extends DeployHolds {
@@ -51,6 +54,13 @@ class _SetHolds() extends DeployHolds {
 
 class _ScriptRunner() extends DeployScriptRunner {
   final List<Completer<int>> runs = [];
+  Completer<void>? _nextRun;
+
+  Future<void> hasRun(int count) async {
+    while (runs.length < count) {
+      await (_nextRun ??= Completer<void>()).future;
+    }
+  }
 
   @override
   Future<int> runDeploy({
@@ -66,6 +76,8 @@ class _ScriptRunner() extends DeployScriptRunner {
     void Function(Future<void> Function() cancel)? armCancel,
   }) {
     runs.add(Completer<int>());
+    _nextRun?.complete();
+    _nextRun = null;
     return runs.last.future;
   }
 }
@@ -101,6 +113,8 @@ void main() {
   late _ScriptRunner scriptRunner;
   late _MemoryPersistence persistence;
   late DeployPipeline pipeline;
+  late Directory codeRoot;
+  late OwedServerSteps owedServerSteps;
 
   DeployPipeline newPipeline() => DeployPipeline(
     flutterRoots: const [],
@@ -108,6 +122,7 @@ void main() {
     scriptRunner: scriptRunner,
     persistence: persistence,
     deployHolds: holds,
+    owedServerSteps: owedServerSteps,
     holdRecheckInterval: const Duration(milliseconds: 20),
     resolveProject: (projectId) async => WorkbenchProject(
       projectId: projectId,
@@ -119,13 +134,18 @@ void main() {
   );
 
   setUp(() async {
+    codeRoot = Directory.systemTemp.createTempSync('deploy_holds');
+    owedServerSteps = OwedServerSteps(codeRoot.path);
     holds = _SetHolds();
     scriptRunner = _ScriptRunner();
     persistence = _MemoryPersistence();
     pipeline = newPipeline();
     await pipeline.restorePersistedSession();
   });
-  tearDown(() => pipeline.dispose());
+  tearDown(() async {
+    await pipeline.dispose();
+    codeRoot.deleteSync(recursive: true);
+  });
 
   Future<DeployJob> deploy(
     String projectId, {
@@ -141,6 +161,52 @@ void main() {
 
   Future<void> recheck() =>
       Future<void>.delayed(const Duration(milliseconds: 80));
+
+  test('an app owed a migration does not deploy, even when let go or after a '
+      'restart, until the migration has succeeded', () async {
+    const migration = 'Flutter/books/db/migrations/002_add.sql';
+    owedServerSteps.record(files: [migration], apps: []);
+    // Not on main yet, so there is nothing to wait for.
+    expect(owedServerSteps.holding('books'), isNull);
+    File('${codeRoot.path}/$migration')
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
+
+    final DeployJob held = await deploy('books', anyway: true);
+    expect(held.status, DeployJobStatus.waiting);
+    expect(held.waitingFor, 'the migration $migration to succeed');
+    expect(held.queueWait.cause, DeployWaitCause.serverStep);
+    expect(pipeline.isIdle, isTrue);
+    expect((await deploy('health')).status, DeployJobStatus.queued);
+    await scriptRunner.hasRun(1);
+    scriptRunner.runs.single.complete(0);
+    await recheck();
+
+    await pipeline.dispose();
+    pipeline = newPipeline();
+    await pipeline.restorePersistedSession();
+    await expectLater(
+      owedServerSteps.settle(
+        files: [migration],
+        apps: [],
+        migrate: (_) async => throw StateError('no server'),
+        deployServer: () async {},
+      ),
+      throwsStateError,
+    );
+    await recheck();
+    expect(scriptRunner.runs, hasLength(1));
+    expect(pipeline.waitingQueue.single.jobId, held.jobId);
+
+    await owedServerSteps.settle(
+      files: [migration],
+      apps: [],
+      migrate: (_) async {},
+      deployServer: () async {},
+    );
+    await scriptRunner.hasRun(2);
+    expect(pipeline.activeJob?.jobId, held.jobId);
+  });
 
   test("a session's deploy is held for another's unfinished work and begins "
       'by itself after that', () async {

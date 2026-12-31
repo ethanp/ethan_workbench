@@ -34,6 +34,7 @@ import '../factory/factory_command.dart';
 import '../projects/checkout_source_repos.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
+import '../release_train/owed_server_steps.dart';
 import '../run/local_run_registry.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
@@ -71,6 +72,10 @@ class DeployServer({
       ),
       deployHolds: DeployHolds(agentsAtWork: _agentsAtWork),
       reasonNotToStart: _factoryCommand.reasonNotToStart,
+      // `Active/`, two above Workbench.
+      owedServerSteps: OwedServerSteps(
+        path.dirname(path.dirname(path.dirname(_config.deployRbPath))),
+      ),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () =>

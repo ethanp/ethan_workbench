@@ -12,6 +12,7 @@ import 'package:workbench/release_train/check_failure.dart';
 import 'package:workbench/release_train/check_runner.dart';
 import 'package:workbench/release_train/exclusive_file_lock.dart';
 import 'package:workbench/release_train/feedback_copies.dart';
+import 'package:workbench/release_train/owed_server_steps.dart';
 import 'package:workbench/release_train/flaky_tests.dart';
 import 'package:workbench/release_train/mac_train_steps.dart';
 import 'package:workbench/release_train/release_train_runner.dart';
@@ -242,6 +243,34 @@ void main() {
     await commitInCopy(second, 'b.txt', 'second\n');
     await readingSnapshot().ship(second);
     expect(snapshotsChecked, ['old shape', 'migrated']);
+  });
+
+  test('an app with a landed migration is held before its deploy is queued, '
+      'and one without is not', () async {
+    const migration = 'db/migrations/002_add.sql';
+    final owedServerSteps = OwedServerSteps(workspace.root);
+    final heldWhenQueued = <String?>[];
+    ReleaseTrainRunner noting() => runner(
+      deploy: (appId, platform) async {
+        heldWhenQueued.add(owedServerSteps.holding(appId));
+        return null;
+      },
+    );
+    await commitInCopy(second, 'b.txt', 'second\n');
+    await noting().ship(second);
+    expect(heldWhenQueued, [null, null]);
+
+    heldWhenQueued.clear();
+    await copies.make(first);
+    Directory(workspace.at(inCopy(first, 'Flutter/app/db/migrations')))
+        .createSync(recursive: true);
+    workspace.write(inCopy(first, 'Flutter/app/$migration'), 'alter table');
+    workspace.commit(inCopy(first, 'Flutter/app'), 'migration');
+    await noting().ship(first);
+    expect(heldWhenQueued, [
+      'Flutter/app/$migration',
+      'Flutter/app/$migration',
+    ]);
   });
 
   test('the item that breaks the tests goes back, and the rest ship', () async {

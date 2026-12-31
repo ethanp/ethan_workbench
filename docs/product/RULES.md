@@ -228,7 +228,7 @@ The order:
 - A deploy whose app is being built by something else is passed over until the build is free, and keeps its place.
 - One deploy runs at a time. Two experimental settings of the daemon, off by default, change that: `WORKBENCH_STAGED_DEPLOYS=1` lets an install overlap the next build, and `WORKBENCH_DEPLOY_WORKERS=2` builds two apps at once. Two builds are wanted only when CPU use is already low and nothing else is using it. Nothing checks that yet, so the second worker stays off.
 
-Each past run records its kind when it began and how long it waited for its turn, for other sessions' changes and for a build lock (`deploy_runs.queue_wait`).
+Each past run records its kind when it began and how long it waited for its turn, for other sessions' changes, for a build lock and [for the server](#when-a-deploy-waits-for-the-server) (`deploy_runs.queue_wait`).
 
 ## What Feedback says about an install
 
@@ -251,6 +251,14 @@ A deploy a Claude session asks for is held while another session is **unfinished
 - A session may skip the hold with `--anyway`, meant for when you told it to.
 - If Workbench is not told what sessions change, it cannot know, so the deploy goes ahead and its log says so.
 - Held deploys do not keep the daemon from restarting, and are still held after it.
+
+## When a deploy waits for the server
+
+A landed change with a new migration or a change to what the home server runs holds the apps that depend on it until that step has succeeded: the apps the landing reaches or asked for, and for a migration every app of its folder.
+
+- It holds every deploy of those apps, whoever asked and whenever it was queued. **Deploy anyway** and `--anyway` do not skip it. Other apps deploy as usual, and the deploy says what it waits for.
+- The factory runs the step. When it fails, the item goes back with what failed, and the deploys stay in the queue.
+- The step is tried again when the factory finishes another change that needs it, changes the code of a held app or goes to one. A migration taken out of the checkout no longer holds anything. One that has run holds nothing and is not run again, whichever change it ran for, until it lands again.
 
 ## How far a session is
 

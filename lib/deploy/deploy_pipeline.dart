@@ -12,6 +12,7 @@ import '../build/build_requester.dart';
 import '../projects/deploy_source_hasher.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
+import '../release_train/owed_server_steps.dart';
 import '../sync/deploy_ledger.dart';
 import 'active_deploy_slot.dart';
 import 'deploy.dart';
@@ -49,6 +50,7 @@ class DeployPipeline {
     ChangesSinceInstall? changesSinceInstall,
     this._deployHolds,
     this._reasonNotToStart,
+    this._owedServerSteps,
     this._holdRecheckInterval = const Duration(seconds: 10),
     this.onBecameIdle,
   }) : _projectDirectory = WorkbenchProjectDirectory(
@@ -106,6 +108,10 @@ class DeployPipeline {
 
   /// Why no deploy may start now, when something holds them all.
   final Future<String?> Function()? _reasonNotToStart;
+
+  /// A deploy does not begin while a migration or server deploy it depends on
+  /// is owed, not even one a person let go.
+  final OwedServerSteps? _owedServerSteps;
   final Duration _holdRecheckInterval;
   Timer? _holdRecheck;
   Future<void> _lastAdvance = Future.value();
@@ -148,7 +154,9 @@ class DeployPipeline {
   /// Nothing is deploying or about to. Held deploys may wait for hours and
   /// survive a restart, so they do not count.
   bool get isIdle {
-    if (_waitQueue.hasOneThatMayBegin) return false;
+    if (_waitQueue.jobs.any((job) => !job.isHeld && !_owesServerStep(job))) {
+      return false;
+    }
     return _inUse.isEmpty;
   }
 
@@ -486,17 +494,21 @@ class DeployPipeline {
           .map(_buildLocks.holderOf)
           .nonNulls
           .firstOrNull;
-      final waitingForBuild = holder?.description;
+      final String? owedStep = _owedServerSteps?.holding(job.projectId);
+      final String? waitingFor = owedStep == null
+          ? holder?.description
+          : OwedServerSteps.described(owedStep);
       final DeployWaitCause cause = job.isHeld
           ? DeployWaitCause.hold
+          : owedStep != null
+          ? DeployWaitCause.serverStep
           : holder != null
           ? DeployWaitCause.buildLock
           : DeployWaitCause.worker;
-      if (job.waitingForBuild != waitingForBuild ||
-          job.queueWait.cause != cause) {
+      if (job.waitingFor != waitingFor || job.queueWait.cause != cause) {
         _waitQueue.update(
           job.copyWith(
-            waitingForBuild: () => waitingForBuild,
+            waitingFor: () => waitingFor,
             queueWait: job.queueWait.cause == cause
                 ? null
                 : job.queueWait.turnedTo(
@@ -508,6 +520,9 @@ class DeployPipeline {
         );
       }
     }
+    // Read before choosing as well as after: the finisher is another process,
+    // and may strike a step off between the two.
+    final bool wasOwing = _waitQueue.jobs.any(_owesServerStep);
     while (!_disposed && _hasWorkerCapacity) {
       final DeployJob? candidate = _waitQueue.nextToBegin(_canDispatch);
       if (candidate == null) break;
@@ -531,7 +546,7 @@ class DeployPipeline {
           now: dispatchedAt,
           enqueuedAt: next.createdAt,
         ),
-        waitingForBuild: () => null,
+        waitingFor: () => null,
         status: DeployJobStatus.queued,
         checklist: next.asDeploy.plannedChecklist(),
       );
@@ -540,13 +555,23 @@ class DeployPipeline {
       unawaited(worker.slot.start(starting, project));
     }
     _holdRecheck?.cancel();
-    if (_disposed || !_waitQueue.jobs.any((job) => job.isHeld)) return;
+    // Nothing tells the pipeline that a hold has ended, so it looks again.
+    if (_disposed ||
+        !wasOwing &&
+            !_waitQueue.jobs.any(
+              (job) => job.isHeld || _owesServerStep(job),
+            )) {
+      return;
+    }
     _holdRecheck = Timer(_holdRecheckInterval, () => unawaited(_advance()));
   }
 
   bool get _hasWorkerCapacity =>
       _inUse.length < (_stagedInstalls ? _workers.length : _workerLimit) &&
       _inUse.where((slot) => slot.usesBuildWorker).length < _workerLimit;
+
+  bool _owesServerStep(DeployJob job) =>
+      _owedServerSteps?.holding(job.projectId) != null;
 
   Iterable<BuildLockKey> _buildKeys(DeployJob job) sync* {
     final platforms = _workerLimit > 1 || _stagedInstalls
@@ -559,6 +584,7 @@ class DeployPipeline {
 
   bool _canDispatch(DeployJob job) =>
       !job.isHeld &&
+      !_owesServerStep(job) &&
       _buildKeys(job).every(_buildLocks.isAvailable) &&
       (_workerLimit == 1 && !_stagedInstalls ||
           !activeJobs.any(

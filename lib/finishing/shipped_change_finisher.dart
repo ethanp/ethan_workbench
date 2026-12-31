@@ -1,3 +1,4 @@
+import '../release_train/owed_server_steps.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
 
@@ -13,24 +14,9 @@ import 'shipped_change.dart';
 /// shipped, and the next one starts from the top.
 class const ShippedChangeFinisher({
   required final FinishingSteps steps,
+  required final OwedServerSteps owedServerSteps,
   required final void Function(String line) log,
 }) {
-  /// What the home server's feedback service is built from, in Workbench. A test
-  /// holds it to what the service imports.
-  static const _serverSources = [
-    'bin/feedback_service.dart',
-    'feedback_service/Dockerfile',
-    'feedback_service/build-server.sh',
-    'lib/feedback/design_first_step.dart',
-    'lib/feedback/feedback_review.dart',
-    'lib/feedback/feedback_status.dart',
-    'lib/feedback/session_progress.dart',
-    'lib/feedback_service/random_id.dart',
-    'lib/feedback_service/server/',
-    'lib/feedback_service/session_contract.dart',
-  ];
-  static final _migration = RegExp(r'^Flutter/[^/]+/db/migrations/.+\.sql$');
-
   /// [changes] were shipped from one copy of the code, so they land together
   /// and share what became of it: all landed already, or none.
   Future<void> finish(List<ShippedChange> changes) async {
@@ -177,11 +163,23 @@ class const ShippedChangeFinisher({
         ? landed
         : await _queueRest(changes, landed);
     if (outcome == null) return null;
-    // Before the apps that write the new columns reach a device.
-    for (final file in outcome.files.where(isMigration)) {
-      await steps.migrate(changes.first, file);
+    // Before any wait: the daemon holds the apps that depend on these steps until
+    // they succeed, so none of those, queued above or by anyone else, gets ahead.
+    try {
+      await owedServerSteps.settle(
+        files: outcome.files,
+        apps: [for (final change in changes) ...change.apps],
+        migrate: (migrationPath) =>
+            steps.migrate(changes.first, migrationPath),
+        deployServer: steps.deployServer,
+      );
+    } on FinishingFailure catch (failure) {
+      throw FinishingFailure(
+        '${failure.message}\nThe deploys that depend on it wait in the queue '
+        'until it succeeds.',
+        cause: failure.cause,
+      );
     }
-    if (outcome.files.any(isServerFile)) await steps.deployServer();
     if (outcome.jobIds.isNotEmpty) await steps.waitForDeploys(outcome.jobIds);
     var isPhoneLeftOut = false;
     if (outcome.afterAnyWorkout.isNotEmpty) {
@@ -197,15 +195,4 @@ class const ShippedChangeFinisher({
     if (!isPhoneLeftOut) return '';
     return ' Not installed on the iPhone: a workout stayed open.';
   }
-
-  static bool isMigration(String file) => _migration.hasMatch(file);
-
-  /// What runs in the home server's containers.
-  static bool isServerFile(String file) =>
-      file.startsWith('infra/') ||
-      _serverSources.any(
-        (source) => source.endsWith('/')
-            ? file.startsWith('Flutter/workbench/$source')
-            : file == 'Flutter/workbench/$source',
-      );
 }

@@ -73,7 +73,7 @@ class const DeployJob({
   final DateTime? dispatchedAt,
 
   /// The build holder that currently prevents this queued target from running.
-  final String? waitingForBuild,
+  final String? waitingFor,
   final DateTime? finishedAt,
   final int? exitCode,
   final List<DeployChecklistItem> checklist = const [],
@@ -133,7 +133,7 @@ class const DeployJob({
           ? null
           : DateTime.parse(json['startedAt'] as String),
       dispatchedAt: DateTime.tryParse(json['dispatchedAt'] as String? ?? ''),
-      waitingForBuild: json['waitingForBuild'] as String?,
+      waitingFor: json['waitingFor'] as String?,
       finishedAt: json['finishedAt'] == null
           ? null
           : DateTime.parse(json['finishedAt'] as String),
@@ -200,7 +200,7 @@ class const DeployJob({
     'createdAt': createdAt.toIso8601String(),
     'startedAt': startedAt?.toIso8601String(),
     'dispatchedAt': ?dispatchedAt?.toIso8601String(),
-    'waitingForBuild': ?waitingForBuild,
+    'waitingFor': ?waitingFor,
     'finishedAt': finishedAt?.toIso8601String(),
     'exitCode': exitCode,
     'checklist': checklist.map((item) => item.toJson()).toList(),
@@ -220,7 +220,7 @@ class const DeployJob({
     String? log,
     DateTime? startedAt,
     DateTime? dispatchedAt,
-    String? Function()? waitingForBuild,
+    String? Function()? waitingFor,
     DateTime? finishedAt,
     int? exitCode,
     List<DeployChecklistItem>? checklist,
@@ -243,9 +243,7 @@ class const DeployJob({
       createdAt: createdAt,
       startedAt: startedAt ?? this.startedAt,
       dispatchedAt: dispatchedAt ?? this.dispatchedAt,
-      waitingForBuild: waitingForBuild == null
-          ? this.waitingForBuild
-          : waitingForBuild(),
+      waitingFor: waitingFor == null ? this.waitingFor : waitingFor(),
       finishedAt: finishedAt ?? this.finishedAt,
       exitCode: exitCode ?? this.exitCode,
       checklist: checklist ?? this.checklist,
@@ -270,7 +268,7 @@ class const DeployJob({
   bool sameQueueChromeAs(DeployJob other) {
     if (jobId != other.jobId ||
         status != other.status ||
-        waitingForBuild != other.waitingForBuild) {
+        waitingFor != other.waitingFor) {
       return false;
     }
     if (checklist.length != other.checklist.length) return false;

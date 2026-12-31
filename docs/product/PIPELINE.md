@@ -56,8 +56,8 @@ from one copy of the code are the exception, and are delivered together.
 | Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs, 1 while [memory is short](RULES.md#an-overloaded-mac) (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued, analyzes and tests what the change reaches and [builds what its native code needs](RULES.md#what-a-train-builds) | A train already under way; main failing its own checks | 1 train |
-| Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The factory queues any deploy the train could not, applies new migrations, deploys the server if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration or deploy, which sends it back to Waiting | |
+| Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A [migration or server deploy the app depends on](RULES.md#when-a-deploy-waits-for-the-server) that has not succeeded, a hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
+| Installed | The factory queues any deploy the train could not, applies new migrations and deploys the server if it changed, [before those apps can deploy](#the-server-goes-first), waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration, server deploy or app deploy, which sends it back to Waiting | |
 
 The details have their own homes:
 
@@ -71,6 +71,17 @@ The details have their own homes:
 
 An app that only takes a changed shared package is not deployed: it gets the
 change with its next deploy.
+
+### The server goes first
+
+Before a train lands a new migration or a change to what the home server runs,
+it notes what is owed, in `.feedback_copies/.release_train/owed_server_steps`,
+with the apps that depend on it. The daemon begins no deploy of those apps while
+a step is owed, so the deploys the train queues wait in the deploy queue. The
+finisher runs the migrations and then the server deploy, and each step is struck
+off once it succeeds. All of it is on disk, so a restarted finisher or daemon
+goes on from there, and steps are safe to run again. A change that owes nothing
+waits only if its app already depends on an owed step.
 
 ### Where a shipped item says it is
 

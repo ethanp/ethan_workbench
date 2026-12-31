@@ -5,13 +5,13 @@ import 'package:path/path.dart' as path;
 import '../deploy/deploy_platform.dart';
 import '../factory/change_forecast.dart';
 import '../finishing/server_step_times.dart';
-import '../finishing/shipped_change_finisher.dart';
 import '../projects/deploy_source_hasher.dart';
 import '../projects/workbench_project.dart';
 import 'affected_checks.dart';
 import 'feedback_copies.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
+import 'owed_server_steps.dart';
 import 'train_queue.dart';
 import 'train_timings.dart';
 
@@ -72,8 +72,8 @@ class const ChangeForecastReader(
                 : Duration(seconds: trainSeconds),
             server:
                 serverTimes.usual(ServerStep.migration) *
-                    files.where(ShippedChangeFinisher.isMigration).length +
-                (files.any(ShippedChangeFinisher.isServerFile)
+                    files.where(OwedServerSteps.isMigration).length +
+                (files.any(OwedServerSteps.isServerFile)
                     ? serverTimes.usual(ServerStep.serverDeploy)
                     : Duration.zero),
             deploys: await _deploys(

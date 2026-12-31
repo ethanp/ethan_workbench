@@ -9,6 +9,7 @@ import '../finishing/finishing_steps.dart';
 import '../finishing/mac_finishing_steps.dart';
 import '../finishing/shipped_change.dart';
 import '../finishing/shipped_change_finisher.dart';
+import '../release_train/owed_server_steps.dart';
 import 'workbench_daemon_client.dart';
 import 'workbench_package.dart';
 
@@ -109,6 +110,9 @@ class const FinishCommands({
             feedbackService: feedbackService,
             log: log,
           ),
+      owedServerSteps: OwedServerSteps(
+        workbenchPackage.root.parent.parent.path,
+      ),
       log: log,
     );
     try {

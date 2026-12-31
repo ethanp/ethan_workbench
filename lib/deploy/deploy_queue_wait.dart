@@ -8,6 +8,9 @@ enum DeployWaitCause() {
 
   /// Something else is building the app.
   buildLock(),
+
+  /// A migration or server deploy the app depends on has not succeeded.
+  serverStep(),
 }
 
 /// How long one deploy has waited in the queue, by what it waited on.

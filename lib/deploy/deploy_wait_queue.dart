@@ -104,8 +104,6 @@ class DeployWaitQueue({final void Function()? onQueueChanged}) {
     return true;
   }
 
-  bool get hasOneThatMayBegin => _jobs.any((job) => !job.isHeld);
-
   /// The job whose turn it is among those [mayBegin] accepts.
   DeployJob? nextToBegin(bool Function(DeployJob job) mayBegin) {
     final List<DeployJob> ready = jobs.where(mayBegin).toList();

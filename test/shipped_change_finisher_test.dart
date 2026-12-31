@@ -10,6 +10,7 @@ import 'package:workbench/finishing/finishing_steps.dart';
 import 'package:workbench/finishing/mac_finishing_steps.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/finishing/shipped_change_finisher.dart';
+import 'package:workbench/release_train/owed_server_steps.dart';
 
 class _RecordedSteps implements FinishingSteps {
   _RecordedSteps(
@@ -110,12 +111,33 @@ const _change = ShippedChange(
   changeSummary: 'Fixed.',
 );
 
+/// Stands for `Active/`, holding the migrations that landed.
+late Directory _codeRoot;
+
+const _booksMigration = 'Flutter/books/db/migrations/002_add.sql';
+
+OwedServerSteps get _owedServerSteps => OwedServerSteps(_codeRoot.path);
+
+ShippedChangeFinisher _finisher(_RecordedSteps steps) => ShippedChangeFinisher(
+  steps: steps,
+  owedServerSteps: _owedServerSteps,
+  log: (_) {},
+);
+
 Future<List<String>> _finished(_RecordedSteps steps) async {
-  await ShippedChangeFinisher(steps: steps, log: (_) {}).finish([_change]);
+  await _finisher(steps).finish([_change]);
   return steps.done;
 }
 
 void main() {
+  setUp(() {
+    _codeRoot = Directory.systemTemp.createTempSync('finisher');
+    File(path.join(_codeRoot.path, _booksMigration))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('');
+  });
+  tearDown(() => _codeRoot.deleteSync(recursive: true));
+
   test('a finisher run again does not apply a migration twice', () async {
     final Directory codeRoot = Directory.systemTemp.createTempSync('migrate');
     addTearDown(() => codeRoot.deleteSync(recursive: true));
@@ -235,6 +257,8 @@ void main() {
       files: ['Flutter/a/db/migrations/001.sql'],
       jobIds: ['1'],
     );
+    File(path.join(_codeRoot.path, outcome.files.single))
+        .createSync(recursive: true);
     final cutOff = _RecordedSteps(outcome, cutOffAt: 'note landed');
     await expectLater(_finished(cutOff), throwsStateError);
     expect(cutOff.done, isEmpty);
@@ -330,10 +354,7 @@ void main() {
     final steps = _RecordedSteps(
       const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
     );
-    await ShippedChangeFinisher(
-      steps: steps,
-      log: (_) {},
-    ).finish([_change, _change]);
+    await _finisher(steps).finish([_change, _change]);
     expect(steps.done, [
       'note landed',
       'note landed',
@@ -388,7 +409,7 @@ void main() {
     steps
       ..holdReason = null
       ..done.clear();
-    await ShippedChangeFinisher(steps: steps, log: (_) {}).finish([
+    await _finisher(steps).finish([
       ShippedChange(
         feedbackId: 'a',
         apps: const ['workbench'],
@@ -433,5 +454,78 @@ void main() {
       holdReason: 'Paused.',
     );
     expect(await _finished(steps), ['note landed']);
+  });
+
+  const migrated = TrainOutcome(
+    isLanded: true,
+    message: 'On main',
+    files: [_booksMigration],
+    jobIds: ['job'],
+  );
+
+  test('a failed migration goes back, installs nothing and keeps the app '
+      'held', () async {
+    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+    final steps = _RecordedSteps(migrated, failingStep: 'migrate');
+    expect(await _finished(steps), [
+      'note landed',
+      'daemon',
+      'send back: The factory could not finish this: migrate failed\n'
+          'The deploys that depend on it wait in the queue until it succeeds.',
+    ]);
+    expect(_owedServerSteps.holding('books'), _booksMigration);
+  });
+
+  test('a migration that succeeds lets the app deploy, also when the finisher '
+      'runs again', () async {
+    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+    await _finished(_RecordedSteps(migrated, failingStep: 'migrate'));
+    expect(
+      await _finished(_RecordedSteps(migrated)),
+      containsAllInOrder(['migrate', 'wait']),
+    );
+    expect(_owedServerSteps.holding('books'), isNull);
+    expect(await _finished(_RecordedSteps(migrated)), isNot(contains('migrate')));
+
+    // Landed again, so there is something new to apply.
+    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+    expect(await _finished(_RecordedSteps(migrated)), contains('migrate'));
+  });
+
+  test(
+    'a later change to a held app applies what is still owed first',
+    () async {
+      _owedServerSteps.record(files: [_booksMigration], apps: ['workbench']);
+      final steps = _RecordedSteps(
+        const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
+      );
+      expect(
+        await _finished(steps),
+        containsAllInOrder(['migrate', 'wait', 'resolve: Fixed.']),
+      );
+    },
+  );
+
+  test("a change to a held app's code applies what is owed, asked for or not",
+      () async {
+    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+    final steps = _RecordedSteps(
+      const TrainOutcome(
+        isLanded: true,
+        message: 'On main',
+        files: ['Flutter/books/lib/shelf.dart'],
+        jobIds: ['job'],
+      ),
+    );
+    expect(await _finished(steps), containsAllInOrder(['migrate', 'wait']));
+  });
+
+  test("another app's change does not run or wait for what is owed", () async {
+    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+    final steps = _RecordedSteps(
+      const TrainOutcome(isLanded: true, message: 'On main'),
+      failingStep: 'migrate',
+    );
+    expect((await _finished(steps)).last, 'resolve: Fixed.');
   });
 }

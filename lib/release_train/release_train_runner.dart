@@ -12,6 +12,7 @@ import 'exclusive_file_lock.dart';
 import 'failed_checks.dart';
 import 'feedback_copies.dart';
 import 'flaky_tests.dart';
+import 'owed_server_steps.dart';
 import 'git_checkout.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
@@ -188,6 +189,7 @@ class ReleaseTrainRunner(
   static const _fixMayTake = Duration(hours: 1);
 
   late final TrainQueue queue = TrainQueue(copies.root);
+  late final OwedServerSteps owedServerSteps = OwedServerSteps(copies.codeRoot);
   late final FailedChecks failedChecks = FailedChecks(queue.folder);
   late final TrainProgressFolder progress = TrainProgressFolder(queue.folder);
   late final OwedFullSuites owedFullSuites = OwedFullSuites(queue.folder);
@@ -1088,9 +1090,24 @@ class ReleaseTrainRunner(
         ]);
       }
     }
+    final List<String> changed = _changedFiles(train.stacked);
+    final List<String> asked = [
+      for (final each in train.stacked) ...each.rider.apps,
+    ];
+    // Before landing: the daemon must never see the change on main unheld.
+    final String? owedRecord = owedServerSteps.record(
+      files: changed,
+      apps: [
+        for (final app in AffectedChecks.of(folder, changed).apps) app.id,
+        ...asked,
+      ],
+    );
     try {
       await copies.land(FeedbackCopies.stagingId, keepsBuildOutput: true);
     } on CannotLand catch (error) {
+      if (owedRecord != null && !error.message.contains('was not pushed')) {
+        owedServerSteps.forget(owedRecord);
+      }
       if (RegExp(r'main (had moved on|has changed the same lines)')
           .hasMatch(error.message)) {
         return false;

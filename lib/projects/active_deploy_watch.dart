@@ -315,7 +315,7 @@ class ActiveDeployWatch({
       if (left[index].jobId != right[index].jobId) return false;
       if (left[index].status != right[index].status) return false;
       if (left[index].hold?.caption != right[index].hold?.caption) return false;
-      if (left[index].waitingForBuild != right[index].waitingForBuild) {
+      if (left[index].waitingFor != right[index].waitingFor) {
         return false;
       }
     }

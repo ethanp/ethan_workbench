@@ -40,8 +40,8 @@ class const QueuedDeployTitle({
             ),
           ],
         ),
-        if (job.waitingForBuild case final holder?)
-          Text('Waiting for $holder', style: EText.caption),
+        if (job.waitingFor case final blocker?)
+          Text('Waiting for $blocker', style: EText.caption),
       ],
     );
   }

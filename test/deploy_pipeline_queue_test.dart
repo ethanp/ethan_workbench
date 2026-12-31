@@ -200,7 +200,7 @@ void main() {
       expect(pipeline.activeJob, isNull);
       expect(pipeline.waitingQueue.single.projectId, 'a');
       expect(
-        pipeline.waitingQueue.single.waitingForBuild,
+        pipeline.waitingQueue.single.waitingFor,
         contains('Claude session local_aaa'),
       );
       expect(buildLocks.statuses.single.holder, localRunBuild);
