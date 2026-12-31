@@ -287,8 +287,8 @@ class _SlowChecksViewState() extends State<SlowChecksView> {
       ELayout.vSpace.xs,
       Text(
         [
-          if (check case SlowTestFile(:final latestRun))
-            '${latestRun.formattedElapsed} a run',
+          if (check case SlowTestFile(:final typicalRun))
+            '${typicalRun.formattedElapsed} a run',
           check.weekTotal < const Duration(hours: 1)
               ? '${check.weekTotal.inMinutes} min this week'
               : '${check.weekTotal.formattedHm} this week',

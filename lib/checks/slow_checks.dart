@@ -60,7 +60,7 @@ sealed class const SlowCheck({
       return SlowTestFile(
         project: json['project'] as String,
         file: file,
-        latestRun: Duration(milliseconds: json['latestMs'] as int),
+        typicalRun: Duration(milliseconds: json['typicalMs'] as int),
         slowestTest: json['slowestTest'] as String?,
         slowestTestRun: Duration(milliseconds: json['slowestTestMs'] as int),
         weekTotal: weekTotal,
@@ -92,13 +92,17 @@ sealed class const SlowCheck({
 class const SlowTestFile({
   required final String project,
   required final String file,
-  required final Duration latestRun,
+
+  /// The median of its last [typicalOfRuns] runs, so that one run on a busy
+  /// Mac does not list it.
+  required final Duration typicalRun,
   required final String? slowestTest,
   required final Duration slowestTestRun,
   required super.weekTotal,
 }) extends SlowCheck {
-  /// A file whose latest run took longer than this is listed.
+  /// A file whose [typicalRun] is longer than this is listed.
   static const slowFrom = Duration(seconds: 15);
+  static const typicalOfRuns = 5;
 
   @override
   String get title => file.split('/').last.replaceFirst('.dart', '');
@@ -116,7 +120,7 @@ class const SlowTestFile({
 
   @override
   String get fixFeedback =>
-      '$fixRequest\nIts latest run took ${latestRun.formattedElapsed} '
+      '$fixRequest\nIt typically takes ${typicalRun.formattedElapsed} a run '
       '(${weekTotal.formattedElapsed} in the past 7 days). $why.\n'
       'Check as much as it checks now.';
 
@@ -124,7 +128,7 @@ class const SlowTestFile({
   Map<String, Object?> toJson() => {
     'project': project,
     'file': file,
-    'latestMs': latestRun.inMilliseconds,
+    'typicalMs': typicalRun.inMilliseconds,
     'slowestTest': slowestTest,
     'slowestTestMs': slowestTestRun.inMilliseconds,
     'weekMs': weekTotal.inMilliseconds,

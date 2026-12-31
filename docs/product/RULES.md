@@ -262,7 +262,7 @@ Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 da
 
 A run made while the Mac was overloaded, with a load above twice its number of cores, says nothing about the tests: it counts for no file and for no suite's length. It still counts toward suites run side by side.
 
-- A test file is listed when its latest run took over 15 s. Its week figure adds up all its runs, so a fixed file leaves the list at its next run.
+- A test file is listed when the median of its last five runs is over 15 s, so one run on a busy Mac does not list it. Its week figure adds up all its runs; a fixed file leaves the list once most of those five are quick.
 - **Whole suites run side by side** is listed once whole-suite runs spent a minute or more in all beside another one.
 - Rows go by week figure. The line on top is the latest whole run of the project whose whole runs took the most time.
 

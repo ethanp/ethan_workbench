@@ -138,13 +138,11 @@ class const TestRunLog(final Directory folder) {
     List<TimedTestRun> runs, {
     required List<TimedTestRun> calmRuns,
   }) {
-    final latest = <(String, String), TimedTestFile>{};
-    final weekTotals = <(String, String), Duration>{};
+    // Oldest first, as [calmRuns] are.
+    final timings = <(String, String), List<TimedTestFile>>{};
     for (final run in calmRuns) {
       for (final file in run.files) {
-        final key = (run.project, file.file);
-        latest[key] = file;
-        weekTotals[key] = (weekTotals[key] ?? Duration.zero) + file.length;
+        (timings[(run.project, file.file)] ??= []).add(file);
       }
     }
     final List<TimedTestRun> wholeRuns = runs.whereL((run) => run.isWholeSuite);
@@ -157,15 +155,18 @@ class const TestRunLog(final Directory folder) {
       (total, shared) => total + shared,
     );
     return <SlowCheck>[
-      for (final MapEntry(:key, value: file) in latest.entries)
-        if (file.length > SlowTestFile.slowFrom)
+      for (final MapEntry(:key, value: fileTimings) in timings.entries)
+        if (_typicalLength(fileTimings) > SlowTestFile.slowFrom)
           SlowTestFile(
             project: key.$1,
             file: key.$2,
-            latestRun: file.length,
-            slowestTest: file.slowestTest,
-            slowestTestRun: file.slowestTestRun,
-            weekTotal: weekTotals[key]!,
+            typicalRun: _typicalLength(fileTimings),
+            slowestTest: fileTimings.last.slowestTest,
+            slowestTestRun: fileTimings.last.slowestTestRun,
+            weekTotal: fileTimings.fold(
+              Duration.zero,
+              (total, timing) => total + timing.length,
+            ),
           ),
       if (sharedTotal >= _sideBySideListedFrom)
         WholeSuitesSideBySide(
@@ -174,6 +175,20 @@ class const TestRunLog(final Directory folder) {
           weekTotal: sharedTotal,
         ),
     ]..sort((a, b) => b.weekTotal.compareTo(a.weekTotal));
+  }
+
+  /// The median length of the last [SlowTestFile.typicalOfRuns] of
+  /// [fileTimings].
+  Duration _typicalLength(List<TimedTestFile> fileTimings) {
+    final List<Duration> lengths =
+        fileTimings.reversed
+            .take(SlowTestFile.typicalOfRuns)
+            .map((timing) => timing.length)
+            .toList()
+          ..sort();
+    return (lengths[(lengths.length - 1) ~/ 2] +
+            lengths[lengths.length ~/ 2]) ~/
+        2;
   }
 
   WholeSuiteRun? _costliestSuite(List<TimedTestRun> runs) {

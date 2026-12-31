@@ -45,7 +45,7 @@ void main() {
   Future<SlowChecks> slowChecks() =>
       TestRunLog(folder).readSlowChecks(now: now);
 
-  test('lists files over 15 s by their latest run, costliest first', () async {
+  test('lists files over 15 s by their typical run, costliest first', () async {
     final DateTime yesterday = now.subtract(const Duration(days: 1));
     record(
       'books',
@@ -68,6 +68,12 @@ void main() {
     );
     record(
       'books',
+      startedAt: yesterday.add(const Duration(hours: 2)),
+      length: const Duration(minutes: 1),
+      files: {'test/fixed_test.dart': const Duration(seconds: 2)},
+    );
+    record(
+      'books',
       startedAt: now.subtract(const Duration(days: 9)),
       length: const Duration(minutes: 9),
       files: {'test/forgotten_test.dart': const Duration(minutes: 9)},
@@ -77,9 +83,24 @@ void main() {
 
     final SlowTestFile listed = checks.ranked.single as SlowTestFile;
     expect(listed.file, 'test/shelf_test.dart');
-    expect(listed.latestRun, const Duration(seconds: 30));
+    expect(listed.typicalRun, const Duration(seconds: 25));
     expect(listed.weekTotal, const Duration(seconds: 50));
     expect(checks.costliestSuite!.length, const Duration(minutes: 1));
+  });
+
+  test('one slow run among quick ones does not list a file', () async {
+    final DateTime start = now.subtract(const Duration(days: 2));
+    // The first is older than the five that count.
+    for (final (index, seconds) in [60, 4, 40, 5, 6, 40].indexed) {
+      record(
+        'books',
+        startedAt: start.add(Duration(hours: index)),
+        length: const Duration(minutes: 1),
+        files: {'test/shelf_test.dart': Duration(seconds: seconds)},
+      );
+    }
+
+    expect((await slowChecks()).ranked, isEmpty);
   });
 
   test('an overloaded run says nothing about how slow a file is', () async {
@@ -109,7 +130,7 @@ void main() {
 
     final listed = checks.ranked.single as SlowTestFile;
     expect(listed.file, 'test/shelf_test.dart');
-    expect(listed.latestRun, const Duration(seconds: 20));
+    expect(listed.typicalRun, const Duration(seconds: 20));
     expect(listed.weekTotal, const Duration(seconds: 20));
     expect(checks.costliestSuite!.length, const Duration(minutes: 1));
   });
