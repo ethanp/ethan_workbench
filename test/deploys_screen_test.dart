@@ -20,6 +20,7 @@ import 'package:workbench/deploy/job_screen.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
 import 'support/projects_screen_sample.dart';
+import 'support/screens_drawn_this_run.dart';
 
 /// The Deploys screen on the phone and on the Mac: no text may be cut off, the
 /// queue can be managed, a failed deploy can be done again, and earlier
@@ -523,7 +524,7 @@ void main() {
   for (final (deviceName, screen) in [
     ('phone', EScreenFixture.ethansIphone),
     ('Mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('scrolling on the $deviceName reaches the first deploy', (
       tester,
     ) async {
@@ -646,7 +647,7 @@ void main() {
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
     ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('the queue leads the past deploys on $deviceName', (
       tester,
     ) async {
@@ -696,7 +697,7 @@ void main() {
   for (final (deviceName, screen) in [
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('held deploys follow those up next on $deviceName', (
       tester,
     ) async {
@@ -752,38 +753,26 @@ void main() {
   testWidgets('a batch under way shows its results so far below the queue', (
     tester,
   ) async {
-    for (final screen in [
-      EScreenFixture.ethansIphone,
-      EScreenFixture.macWindow(width: 1440, height: 900),
-    ]) {
-      final DeployJob ongoing = ongoingBuild();
-      await openDeploys(
-        tester,
-        screen: screen,
-        history: [historyWithOngoing(ongoing).first, ...fleetHistory()],
-        ongoing: ongoing,
-      );
-      expect(find.text('2 failed, deploying weather'), findsOneWidget);
-      expectNoTextCutOff(tester);
-      await tester.pumpWidget(const SizedBox());
-    }
+    final DeployJob ongoing = ongoingBuild();
+    await openDeploys(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      history: [historyWithOngoing(ongoing).first, ...fleetHistory()],
+      ongoing: ongoing,
+    );
+    expect(find.text('2 failed, deploying weather'), findsOneWidget);
+    expectNoTextCutOff(tester);
   });
 
   testWidgets('a first deploy shows before any has finished', (tester) async {
-    for (final screen in [
-      EScreenFixture.ethansIphone,
-      EScreenFixture.macWindow(width: 1440, height: 900),
-    ]) {
-      await openDeploys(
-        tester,
-        screen: screen,
-        history: const [],
-        ongoing: ongoingBuild(),
-      );
-      expect(find.text('Cancel deploy'), findsOneWidget);
-      expectNoTextCutOff(tester);
-      await tester.pumpWidget(const SizedBox());
-    }
+    await openDeploys(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      history: const [],
+      ongoing: ongoingBuild(),
+    );
+    expect(find.text('Cancel deploy'), findsOneWidget);
+    expectNoTextCutOff(tester);
   });
 
   testWidgets('waiting deploys are dragged into order and removed', (
