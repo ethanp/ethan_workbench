@@ -110,9 +110,9 @@ A wide Mac window shows the same as a **BACKUPS** column, with the status button
 
 ![Factory on the Mac](../../screenshots/factory_mac.png)
 
-A headline gives when everything in flight should be installed, and the chokepoint. Below it, one row per app and one column per stage, and what was installed today. A change a session is at work on also says what Claude is doing and for how long, such as `Running workbench tests · for 2m`; so does a session you opened yourself while it works. A narrow screen (the phone) has one line down it instead: the stages in order, each change under the stage it is at with a few words on how long or what it waits for, and the chokepoint boxed. Its headline names the chokepoint, and **Pause**, **Stop all work**, **Processes** and the Mac's load are behind **•••**.
+A headline gives when every change should be resolved, installed and its feedback closed, and the chokepoint. Below it the floor: **Intake**, a switch that stops anything new from starting, then a station per stage with its changes and free capacity; Merging lists the running train apart from the next one. A change a session is at work on also says what Claude is doing and for how long, such as `Running workbench tests · for 2m`; so does a session you opened yourself while it works. Under them **The machine under it** shows [utilization](RULES.md#utilization) against its target and holds **Emergency stop**. Last, [a lane per session bay](RULES.md#session-bays) over the past day; select a bar for its times. A narrow screen (the phone) has one line down it instead of the floor, with the intake switch above it, and the machine and the bays below it.
 
-**Deploys ›** (beside Deploying on a narrow screen) and the failed-deploy line open the Deploys screen: the queue, past deploys, logs, cancel and deploy again. The Factory tab's count is warnings plus failed deploys in the latest batch, else deploys ongoing and waiting.
+**Deploy queue ›** (**Deploys ›** on a narrow screen) and the failed-deploy line open the Deploys screen: the queue, past deploys, logs, cancel and deploy again. The Factory tab's count is warnings, an overloaded processor and failed deploys in the latest batch, else deploys ongoing and waiting.
 
 <img src="../../screenshots/factory_phone.png" alt="Factory on iPhone" width="300">
 

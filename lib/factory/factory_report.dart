@@ -39,12 +39,25 @@ class const TestRun({
   required final bool isWaiting,
 });
 
+/// What a [FactoryReport.utilizationPercent] means for the work. Over 200 is
+/// also where a test run's time stops counting.
+enum UtilizationZone({
+  required final int abovePercent,
+  required final String rangeCaption,
+}) {
+  spare(abovePercent: 0, rangeCaption: 'under 100%'),
+  target(abovePercent: 100, rangeCaption: '100–200%'),
+  overloaded(abovePercent: 200, rangeCaption: '200%+');
+}
+
 /// What `factory status --json` reports.
 class const FactoryReport({
   required final bool isPaused,
   required final String? holdReason,
   required final List<String> warnings,
+  /// Processes running or waiting for a core, averaged over the past minute.
   required final double load,
+  required final int coreCount,
   required final int freeDiskGB,
   required final int? gpuPercent,
 
@@ -63,6 +76,18 @@ class const FactoryReport({
   final int feedbackSessionLimit = 4,
   final int testSlotCount = 2,
 }) {
+  /// The processor's load as a percentage of its cores: 100 is every core busy
+  /// with nothing waiting.
+  int get utilizationPercent => (load * 100 / coreCount).round();
+
+  int get takenTestSlotCount =>
+      testRuns.where((testRun) => !testRun.isWaiting).length;
+
+  UtilizationZone get utilizationZone => UtilizationZone.values.lastWhere(
+    (zone) => load * 100 / coreCount > zone.abovePercent,
+    orElse: () => UtilizationZone.spare,
+  );
+
   factory fromJson(Map<String, dynamic> json) {
     final gpu = json['gpu'] as Map<String, dynamic>;
     final train = json['releaseTrain'] as Map<String, dynamic>;
@@ -72,6 +97,7 @@ class const FactoryReport({
       holdReason: json['holdReason'] as String?,
       warnings: (json['warnings'] as List<dynamic>).cast<String>(),
       load: (json['load'] as num).toDouble(),
+      coreCount: json['coreCount'] as int,
       trainRiders: (train['riders'] as List<dynamic>).mapL(
         (rider) => TrainRider(
           feedbackIds:

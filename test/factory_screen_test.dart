@@ -12,6 +12,7 @@ import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploys_screen.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_screen.dart';
+import 'package:workbench/factory/factory_timeline.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/session_progress.dart';
@@ -40,6 +41,8 @@ void main() {
     /// Whether another item's session has it, so it takes no slot of its own.
     bool isShared = false,
   }) => ReceivedFeedback(
+    // Items that share a session share its bay.
+    workedInSession: isShared || id == 'ship0001' ? 'aaaa1111' : null,
     id: '$id-0000-0000-0000',
     app: app,
     message: summary,
@@ -63,7 +66,9 @@ void main() {
     int steps = 5,
     String step = 'Reading',
     int stepMinutesAgo = 0,
+    List<ActivitySpan> spans = const [],
   }) => FeedbackProgress(
+    spans: spans,
     step: step,
     updatedAt: now,
     stepStartedAt: ago(stepMinutesAgo),
@@ -74,22 +79,46 @@ void main() {
     ],
   );
 
-  /// Four changes resolved earlier today, each 25 minutes from start to
-  /// installed.
+  /// Changes resolved earlier today, each 25 minutes from start to installed:
+  /// its app, its name and how long ago it began.
   final List<ReceivedFeedback> resolved = [
-    for (final (index, app) in [
-      'workouts',
-      'books',
-      'finances',
-      'health',
+    for (final (index, (app, title, startedMinutesAgo)) in const [
+      ('workouts', 'Watch rest haptics', 100),
+      ('books', 'Shelf by series', 130),
+      ('finances', 'FIRE age on the header', 160),
+      ('health', 'Trend line for sleep', 190),
+      ('workbench', 'Deploy log filter', 112),
+      ('workouts', 'Hang grip in the log', 68),
+      ('books', 'Sort by last read', 190),
+      ('finances', 'Rule from a payee', 66),
+      ('health', 'Note tags', 140),
     ].indexed)
       item(
         'done000$index',
         app,
-        'Done',
+        title,
         status: FeedbackStatus.resolved,
-        startedMinutesAgo: 100 + index * 30,
-        resolvedAt: ago(75 + index * 30),
+        startedMinutesAgo: startedMinutesAgo,
+        resolvedAt: ago(startedMinutesAgo - 25),
+        progress: FeedbackProgress(
+          step: 'Shipping',
+          updatedAt: ago(startedMinutesAgo - 25),
+          landedAt: ago(startedMinutesAgo - 20),
+          spans: [
+            ActivitySpan(
+              activity: SessionActivity.testing,
+              startedAt: ago(startedMinutesAgo - 11),
+            ),
+            ActivitySpan(
+              activity: SessionActivity.running,
+              startedAt: ago(startedMinutesAgo - 15),
+            ),
+            ActivitySpan(
+              activity: SessionActivity.shipping,
+              startedAt: ago(startedMinutesAgo - 16),
+            ),
+          ],
+        ),
       ),
   ];
 
@@ -110,6 +139,9 @@ void main() {
       progress: progress(
         step: 'Running the finances chart tests',
         stepMinutesAgo: 4,
+        spans: [
+          ActivitySpan(activity: SessionActivity.testing, startedAt: ago(8)),
+        ],
       ),
     ),
     item(
@@ -152,12 +184,13 @@ void main() {
     holdReason: null,
     warnings: const [],
     load: 14.6,
+    coreCount: 8,
     freeDiskGB: 79,
     gpuPercent: 7,
     gpuApps: const [],
     owners: const [
       FactoryOwner(
-        id: 'Feedback 1f2e3d4c',
+        id: 'session:1f2e3d4c',
         name: 'Feedback 1f2e3d4c',
         isStoppable: true,
         processCount: 14,
@@ -173,7 +206,7 @@ void main() {
         memoryMB: 448,
       ),
     ],
-    bootedSimulators: const [],
+    bootedSimulators: const ['meSim'],
     usualTrain: const Duration(minutes: 3),
     trainStartedAt: ago(4),
     trainRiders: [
@@ -291,7 +324,7 @@ void main() {
 
   for (final (screen, screenshot) in [
     (EScreenFixture.ethansIphone, 'factory_phone'),
-    (EScreenFixture.macWindow(width: 1066, height: 1021), 'factory_mac'),
+    (EScreenFixture.macWindow(width: 1384, height: 1221), 'factory_mac'),
   ]) {
     testWidgets('${screen.name} fits the pipeline', (tester) async {
       await openFactory(tester, screen: screen);
@@ -368,9 +401,10 @@ void main() {
       ('Rest timer under sets', 'Merging'),
       ('Symptom filter', 'Deploying'),
     ]) {
+      // A change's name is past its app's icon; the bays below repeat it.
       expect(
-        tester.getTopLeft(find.text(title)).dx,
-        closeTo(tester.getTopLeft(find.text(stage)).dx, 12),
+        tester.getTopLeft(find.text(title).first).dx,
+        closeTo(tester.getTopLeft(find.text(stage).first).dx, 30),
         reason: '$title is $stage',
       );
     }
@@ -378,10 +412,11 @@ void main() {
     expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
     expect(find.text('on the train · 4m'), findsOneWidget);
     expect(find.text('next train · 1m'), findsOneWidget);
-    expect(find.textContaining('4 of 4 sessions'), findsOneWidget);
+    expect(find.textContaining('4 of 4 session bays'), findsOneWidget);
     expect(find.text('your pick of 5 designs'), findsOneWidget);
-    expect(find.textContaining('All but what needs you'), findsOneWidget);
+    expect(find.textContaining('All but what needs you resolved'), findsOneWidget);
     expect(find.text('iPhone · now · ~3m'), findsOneWidget);
+    expect(find.text('183%'), findsOneWidget);
   });
 
   testWidgets('Testing counts the slots taken, and says which change waits '
@@ -423,7 +458,8 @@ void main() {
   testWidgets('on the phone each change sits under its stage on one line, and '
       'the chokepoint names itself', (tester) async {
     await openFactory(tester, screen: EScreenFixture.ethansIphone);
-    double top(String text) => tester.getTopLeft(find.text(text)).dy;
+    // The bays below say the stages and names again.
+    double top(String text) => tester.getTopLeft(find.text(text).first).dy;
 
     final List<String> downTheLine = [
       'Waiting',
@@ -492,15 +528,15 @@ void main() {
     },
   );
 
-  for (final (screen, size) in [
-    (EScreenFixture.ethansIphone, 'phone'),
-    (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac'),
+  for (final (screen, size, link) in [
+    (EScreenFixture.ethansIphone, 'phone', 'Deploys ›'),
+    (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac', 'Deploy queue ›'),
   ]) {
     testWidgets('the deploy queue and past deploys open from the $size', (
       tester,
     ) async {
       await openFactory(tester, screen: screen);
-      await tester.tap(find.text('Deploys ›'));
+      await tester.tap(find.text(link));
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
       expect(find.byType(DeploysScreen), findsOneWidget);
@@ -546,7 +582,7 @@ void main() {
 
     // Started 31 minutes ago with a usual 25, so it was due at 6:39; it still
     // has a train (3m) and a deploy (4m) to go.
-    expect(find.text('6:52'), findsWidgets);
+    expect(find.text('resolved ~6:52'), findsWidgets);
     expect(find.text('was 6:39'), findsOneWidget);
   });
 
@@ -583,14 +619,131 @@ void main() {
     expect(find.text('Nothing is in flight'), findsOneWidget);
   });
 
+  testWidgets('selecting a bar tells how long that change spent in each stage', (
+    tester,
+  ) async {
+    final DateTime landedAt = ago(6);
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+      feedback: [
+        item(
+          'gant0001',
+          'health',
+          'Trend line for sleep',
+          status: FeedbackStatus.resolved,
+          startedMinutesAgo: 40,
+          resolvedAt: ago(2),
+          progress: FeedbackProgress(
+            step: 'Shipping',
+            updatedAt: ago(2),
+            landedAt: landedAt,
+            spans: [
+              ActivitySpan(
+                activity: SessionActivity.testing,
+                startedAt: ago(30),
+              ),
+              ActivitySpan(
+                activity: SessionActivity.changing,
+                startedAt: ago(20),
+              ),
+              ActivitySpan(
+                activity: SessionActivity.shipping,
+                startedAt: ago(10),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    await tester.tap(find.byTooltip('health: Trend line for sleep'));
+    await tester.pumpAndSettle();
+
+    // Begun 40 minutes ago, shipped 10 ago, landed 6 ago, resolved 2 ago.
+    for (final line in [
+      'Working 30m, testing 10m of it',
+      'Merging 4m',
+      'Deploying 4m',
+    ]) {
+      expect(find.textContaining(line), findsOneWidget);
+    }
+  });
+
+  test('changes of one session share a bay, and others never overlap in one', () {
+    ReceivedFeedback past(
+      String id, {
+      required int from,
+      required int to,
+      String? session,
+    }) => ReceivedFeedback(
+      id: '$id-0000-0000-0000',
+      app: 'books',
+      message: id,
+      sentAt: ago(from),
+      platform: 'iOS 430x932',
+      status: FeedbackStatus.resolved,
+      hasScreenshot: false,
+      startedAt: ago(from),
+      resolvedAt: ago(to),
+      workedInSession: session,
+    );
+    final timeline = FactoryTimeline.from(
+      feedback: [
+        past('first', from: 100, to: 40, session: 'aaaa'),
+        past('shared', from: 90, to: 40, session: 'aaaa'),
+        past('beside', from: 80, to: 50),
+        past('after', from: 30, to: 10),
+        past('yesterday', from: 1600, to: 1500),
+      ],
+      expectedBy: const {},
+      trainBoardedAt: const {},
+      titleOf: (item) => item.message,
+      iconOf: (_) => null,
+      now: now,
+    );
+
+    expect(
+      [
+        for (final bay in timeline.bays)
+          [
+            for (final row in bay.rows) [for (final change in row) change.title],
+          ],
+      ],
+      [
+        [
+          ['first', 'after'],
+          ['shared'],
+        ],
+        [
+          ['beside'],
+        ],
+      ],
+    );
+    expect(timeline.resolvedCount, 4);
+  });
+
+  testWidgets('the intake switch and the emergency stop say what they do', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+    );
+
+    expect(find.textContaining('Work under way finishes'), findsOneWidget);
+    await tester.tap(find.text('Emergency stop'));
+    await tester.pumpAndSettle();
+    expect(find.text('Emergency stop?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('one owner is stopped only once confirmed, and the daemon '
       'offers no stop', (tester) async {
     final List<String?> stoppedOwnerIds = await openFactory(
       tester,
       screen: EScreenFixture.ethansIphone,
     );
-    await tester.tap(find.byTooltip('Factory controls'));
-    await tester.pumpAndSettle();
     await tester.tap(find.text('Processes ›'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(TextButton, 'Stop'), findsOneWidget);
@@ -605,7 +758,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(TextButton, 'Stop').last);
     await tester.pumpAndSettle();
-    expect(stoppedOwnerIds, ['Feedback 1f2e3d4c']);
+    expect(stoppedOwnerIds, ['session:1f2e3d4c']);
   });
 }
 

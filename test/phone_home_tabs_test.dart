@@ -75,6 +75,7 @@ void main() {
         'isPaused': false,
         'warnings': <String>[],
         'load': 1,
+        'coreCount': 8,
         'freeDiskGB': 100,
         'gpu': {'devicePercent': 0, 'apps': <Object>[]},
         'owners': <Object>[],

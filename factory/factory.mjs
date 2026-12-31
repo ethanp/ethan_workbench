@@ -41,10 +41,9 @@ async function status({ withDisk }) {
     holdReason,
     warnings: [
       ...(free < limits.freeDiskGB ? ['Disk nearly full'] : []),
-      // Twice the cores' worth of work waiting is when the Mac drags.
-      ...(load > 2 * cpus().length ? ['High load'] : []),
     ],
     load,
+    coreCount: cpus().length,
     freeDiskGB: Math.round(free),
     gpu,
     services: services.loaded,

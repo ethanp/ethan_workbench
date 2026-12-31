@@ -420,6 +420,7 @@ DeployTrigger sampleDeployTrigger(
     holdReason: null,
     warnings: [],
     load: 1,
+    coreCount: 8,
     freeDiskGB: 100,
     gpuPercent: 0,
     gpuApps: [],

@@ -158,6 +158,7 @@ FeedbackService sampleFeedbackService({
                           ?.toUtc()
                           .toIso8601String(),
                       'summary': ?feedback.summary,
+                      'workedInSession': ?feedback.workedInSession,
                       'resolution': ?feedback.resolution,
                       'changeSummary': ?feedback.changeSummary,
                       'pictures': [

@@ -22,6 +22,10 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |
 | factory | Everything that works for you on this Mac: sessions, deploys, local runs, their builds and simulators, and the services that start them |
+| intake | The switch in front of the factory's pipeline. Closed, nothing new starts: no feedback session, timed test run or deploy |
+| session bay | One of the places for a feedback session at work |
+| resolved | Installed and its feedback closed: the end of a change's time in the factory |
+| utilization | The processor's load as a percentage of its cores |
 | held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |

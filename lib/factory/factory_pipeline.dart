@@ -15,6 +15,7 @@ import '../deploy/deploy_run_record.dart';
 import '../feedback/received_feedback.dart';
 import '../projects/workbench_project.dart';
 import 'factory_report.dart';
+import 'factory_timeline.dart';
 
 /// Where a change is between being asked for and being installed, in order.
 enum PipelineStage() {
@@ -45,6 +46,8 @@ class const ClaudeAction({
 /// One change, or one app's deploy, as it stands in a [stage].
 class const PipelineCard({
   required final PipelineStage stage,
+  required final String app,
+  required final Uint8List? iconPngBytes,
 
   /// One change each. A deploy carries every change that travels with it.
   required final List<String> titles,
@@ -63,8 +66,14 @@ class const PipelineCard({
   /// It has been in its stage longer than usual.
   final bool isSlow = false,
 
-  /// No time can be given for when it will be installed.
+  /// No time can be given for when it will be resolved.
   final bool isUntimed = false,
+
+  /// When it should be installed and its feedback resolved.
+  final DateTime? resolvedBy,
+
+  /// The first [resolvedBy] given, once that has slipped by a minute or more.
+  final DateTime? wasDueBy,
 
   /// Where its first deploy is in the deploy queue, the ongoing one first;
   /// -1 while none of it is queued.
@@ -74,36 +83,11 @@ class const PipelineCard({
   final MergeTrain? mergeTrain,
 });
 
-/// One app's changes in flight and when the last of them should be installed.
-class const PipelineLane({
-  required final String app,
-  required final Uint8List? iconPngBytes,
-  required final List<PipelineCard> cards,
-
-  /// Null when nothing gives a time: it waits for the user, or nothing like it
-  /// has been timed yet.
-  required final DateTime? installedBy,
-  required final String installedByNote,
-
-  /// [installedBy] is later than it was when work began.
-  final bool isLate = false,
-
-  /// [installedBy] is for work no session has begun.
-  final bool isRough = false,
-});
-
-/// What was resolved in an app today.
-class const InstalledToday({
-  required final String app,
-  required final Uint8List? iconPngBytes,
-  required final int changeCount,
-  required final DateTime lastAt,
-});
-
-/// The factory as a pipeline: every change in flight by app and stage, the stage
+/// The factory as a pipeline: every change in flight by stage, the stage
 /// holding the most up, and estimates from what past work took.
 class const FactoryPipeline({
-  required final List<PipelineLane> lanes,
+  /// By app, but for deploys, which are in the order the queue takes them.
+  required final List<PipelineCard> cards,
   required final Map<PipelineStage, String> stageCaptions,
   required final PipelineStage? chokepoint,
   required final String headline,
@@ -115,7 +99,9 @@ class const FactoryPipeline({
   /// The headline and the line under it over the one-line pipeline.
   required final String lineHeadline,
   required final String lineSummary,
-  required final List<InstalledToday> installedToday,
+
+  /// What each session bay has had over the past day.
+  required final FactoryTimeline timeline,
   required final int workingSessionCount,
 
   /// How long the running release train has been going; null while none runs.
@@ -157,14 +143,6 @@ class const _QueuedDeploy({
   required final DateTime? doneBy,
 });
 
-/// An item in flight with its place and estimate.
-class const _PlacedItem({
-  required final ReceivedFeedback item,
-  required final PipelineCard card,
-  final DateTime? installedBy,
-  final DateTime? firstEstimate,
-});
-
 /// The stage holding the most up.
 class const _Chokepoint({
   required final PipelineStage stage,
@@ -196,27 +174,28 @@ class _PipelineReading({
       for (final item in feedback)
         if (item.status != FeedbackStatus.resolved) item,
     ];
-    final List<_PlacedItem> placed = [
+    final Map<String, PipelineCard> cardOfItem = {
       for (final item in inFlight)
-        if (!_isLanded(item)) _place(item),
-    ];
+        if (!_isLanded(item)) item.id: _place(item),
+    };
     final List<ReceivedFeedback> landed = inFlight.where(_isLanded).toList();
     final Set<String> apps = {
-      for (final placedItem in placed) placedItem.item.app,
+      for (final card in cardOfItem.values) card.app,
       for (final item in landed) item.app,
       for (final deploy in _deploys) _appOf(deploy.job.projectId),
       for (final agent in _ownSessions) ..._appsOf(agent),
     };
-    final List<PipelineLane> lanes = [
-      for (final app in apps) _lane(app, placed, landed),
-    ]..sort((left, right) => left.app.compareTo(right.app));
+    final List<PipelineCard> cards = [
+      for (final app in apps.toList()..sort())
+        ..._cardsOf(app, cardOfItem.values, landed),
+    ];
     final Map<PipelineStage, List<PipelineCard>> cardsByStage = {
       for (final stage in PipelineStage.values)
-        stage: [
-          for (final lane in lanes)
-            ...lane.cards.where((card) => card.stage == stage),
-        ],
+        stage: [...cards.where((card) => card.stage == stage)],
     };
+    cardsByStage[PipelineStage.deploying]!.sort(
+      (left, right) => left.queuePosition.compareTo(right.queuePosition),
+    );
     final int workingSessions = inFlight
         .where(
           (item) =>
@@ -226,21 +205,35 @@ class _PipelineReading({
         .length;
     final _Chokepoint? chokepoint = _chokepoint(cardsByStage, workingSessions);
     return FactoryPipeline(
-      lanes: lanes,
-      stageCaptions: _stageCaptions(cardsByStage),
+      cards: [for (final stage in PipelineStage.values) ...cardsByStage[stage]!],
+      stageCaptions: _stageCaptions(cardsByStage, workingSessions),
       chokepoint: chokepoint?.stage,
-      headline: _headline(lanes),
+      headline: _headline(cards),
       chokepointNote: chokepoint == null
           ? 'Nothing is queuing.'
           : '${chokepoint.stage.title} is the chokepoint: ${chokepoint.reason}.',
       chokepointFigure: chokepoint?.figure,
-      lineHeadline: lanes.isEmpty
+      lineHeadline: cards.isEmpty
           ? 'Nothing is in flight'
           : chokepoint == null
           ? 'Nothing is queuing'
           : '${chokepoint.stage.title} is backed up',
-      lineSummary: _lineSummary(lanes, chokepoint?.stage),
-      installedToday: _installedToday(),
+      lineSummary: _lineSummary(cards, chokepoint?.stage),
+      timeline: FactoryTimeline.from(
+        feedback: feedback,
+        expectedBy: {
+          for (final MapEntry(key: id, value: card) in cardOfItem.entries)
+            id: ?card.resolvedBy,
+          for (final item in landed)
+            item.id: ?_deployDoneBy(item.app),
+        },
+        trainBoardedAt: {
+          for (final item in inFlight) item.id: ?_riderOf(item)?.queuedAt,
+        },
+        titleOf: _titleOf,
+        iconOf: _iconOf,
+        now: now,
+      ),
       workingSessionCount: workingSessions,
       runningTrainLength: _trainLength,
       usualTrainLength: report.usualTrain,
@@ -263,16 +256,17 @@ class _PipelineReading({
       )
       .firstOrNull;
 
-  _PlacedItem _place(ReceivedFeedback item) {
+  PipelineCard _place(ReceivedFeedback item) {
     final String title = _titleOf(item);
     final DateTime? startedAt = item.startedAt;
     if (item.status == FeedbackStatus.waiting ||
         item.status == FeedbackStatus.blocked) {
       final Duration? usual = _usualItem(before: now);
-      final DateTime? installedBy = usual == null ? null : now.add(usual);
-      return _PlacedItem(
-        item: item,
-        card: PipelineCard(
+      final DateTime? resolvedBy = usual == null ? null : now.add(usual);
+      return PipelineCard(
+          app: item.app,
+          iconPngBytes: _iconOf(item.app),
+          resolvedBy: resolvedBy,
           stage: PipelineStage.waiting,
           titles: [title],
           detail: item.status == FeedbackStatus.blocked
@@ -284,17 +278,15 @@ class _PipelineReading({
               ? 'behind another'
               : report.holdReason != null
               ? 'held'
-              : installedBy == null
+              : resolvedBy == null
               ? 'queued'
-              : '~${FactoryPipeline.clock(installedBy)}',
-        ),
-        installedBy: installedBy,
+              : '~${FactoryPipeline.clock(resolvedBy)}',
       );
     }
     if (item.status.needsUser) {
-      return _PlacedItem(
-        item: item,
-        card: PipelineCard(
+      return PipelineCard(
+          app: item.app,
+          iconPngBytes: _iconOf(item.app),
           stage: PipelineStage.working,
           titles: [title],
           detail: item.status == FeedbackStatus.stopped
@@ -308,7 +300,6 @@ class _PipelineReading({
               ? 'your pick'
               : 'your OK',
           needsUser: true,
-        ),
       );
     }
     final Duration? usual = _usualItem(before: startedAt ?? now);
@@ -320,11 +311,12 @@ class _PipelineReading({
     final Duration deployTypical = _usualDeployOf(item.app) ?? Duration.zero;
     final TrainRider? rider = _riderOf(item);
     if (rider != null) {
-      return _PlacedItem(
-        item: item,
-        card: _mergingCard(title, rider),
-        installedBy: _mergedBy(rider).add(deployTypical),
-        firstEstimate: firstEstimate,
+      final DateTime resolvedBy = _mergedBy(rider).add(deployTypical);
+      return _mergingCard(
+        item,
+        rider,
+        resolvedBy: resolvedBy,
+        wasDueBy: _slippedFrom(firstEstimate, resolvedBy),
       );
     }
     // Its first design or its build still has to be approved, which no past
@@ -335,7 +327,7 @@ class _PipelineReading({
     final DateTime shippedNow = now.add(
       (report.usualTrain ?? Duration.zero) + deployTypical,
     );
-    final DateTime? installedBy =
+    final DateTime? resolvedBy =
         stopsForReview ||
             (firstEstimate == null &&
                 item.designFirstStep != DesignFirstStep.ship)
@@ -344,32 +336,36 @@ class _PipelineReading({
     final TestRun? testRun = _testRunOf(item);
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
     final progress = item.progress;
-    return _PlacedItem(
-      item: item,
-      card: PipelineCard(
-        stage: testRun == null
-            ? PipelineStage.working
-            : PipelineStage.testing,
-        titles: [title],
-        detail: _sessionDetail(item, testRun, isSlow: isSlow),
-        brief: testRun?.isWaiting ?? false
-            ? 'waits for a slot'
-            : isSlow
-            ? _runningLong
-            : '',
-        claudeAction: progress == null
-            ? null
-            : _actionSince(
-                progress.step,
-                progress.stepStartedAt ?? progress.updatedAt,
-              ),
-        isSlow: isSlow,
-        isUntimed: installedBy == null,
-      ),
-      installedBy: installedBy,
-      firstEstimate: firstEstimate,
+    return PipelineCard(
+      app: item.app,
+      iconPngBytes: _iconOf(item.app),
+      resolvedBy: resolvedBy,
+      wasDueBy: _slippedFrom(firstEstimate, resolvedBy),
+      stage: testRun == null ? PipelineStage.working : PipelineStage.testing,
+      titles: [title],
+      detail: _sessionDetail(item, testRun, isSlow: isSlow),
+      brief: testRun?.isWaiting ?? false
+          ? 'waits for a slot'
+          : isSlow
+          ? _runningLong
+          : '',
+      claudeAction: progress == null
+          ? null
+          : _actionSince(
+              progress.step,
+              progress.stepStartedAt ?? progress.updatedAt,
+            ),
+      isSlow: isSlow,
+      isUntimed: resolvedBy == null,
     );
   }
+
+  static DateTime? _slippedFrom(DateTime? firstEstimate, DateTime? estimate) =>
+      firstEstimate != null &&
+          estimate != null &&
+          estimate.difference(firstEstimate) >= const Duration(minutes: 1)
+      ? firstEstimate
+      : null;
 
   /// How long the running train has been going; null while none runs.
   Duration? get _trainLength => report.trainStartedAt == null
@@ -381,7 +377,12 @@ class _PipelineReading({
       report.usualTrain != null &&
       _trainLength! > report.usualTrain!;
 
-  PipelineCard _mergingCard(String title, TrainRider rider) {
+  PipelineCard _mergingCard(
+    ReceivedFeedback item,
+    TrainRider rider, {
+    required DateTime resolvedBy,
+    required DateTime? wasDueBy,
+  }) {
     final MergeTrain train = rider.isOnTrain
         ? MergeTrain.running
         : MergeTrain.next;
@@ -389,9 +390,13 @@ class _PipelineReading({
         ? _trainLength!
         : now.difference(rider.queuedAt);
     return PipelineCard(
+      app: item.app,
+      iconPngBytes: _iconOf(item.app),
+      resolvedBy: resolvedBy,
+      wasDueBy: wasDueBy,
       stage: PipelineStage.merging,
       mergeTrain: train,
-      titles: [title],
+      titles: [_titleOf(item)],
       detail:
           '${train.heading.toLowerCase()} · '
           '${FactoryPipeline.lengthCaption(length)}',
@@ -552,6 +557,9 @@ class _PipelineReading({
             '${deploy.isOngoing && deploy.doneBy != null ? left(deploy) : state(deploy)}',
     ];
     return PipelineCard(
+      app: app,
+      iconPngBytes: _iconOf(app),
+      resolvedBy: _deployDoneBy(app),
       stage: PipelineStage.deploying,
       titles: landed.isEmpty ? ['Deploy $app'] : [...landed.map(_titleOf)],
       queuePosition: deploys.isEmpty ? -1 : _deploys.indexOf(deploys.first),
@@ -560,92 +568,49 @@ class _PipelineReading({
     );
   }
 
-  PipelineLane _lane(
+  /// When the last of the app's deploys in the queue should finish.
+  DateTime? _deployDoneBy(String app) => _deploys
+      .where((deploy) => _appOf(deploy.job.projectId) == app)
+      .map((deploy) => deploy.doneBy)
+      .nonNulls
+      .fold<DateTime?>(
+        null,
+        (latest, doneBy) => latest == null ? doneBy : _later(latest, doneBy),
+      );
+
+  List<PipelineCard> _cardsOf(
     String app,
-    List<_PlacedItem> placed,
+    Iterable<PipelineCard> itemCards,
     List<ReceivedFeedback> landed,
-  ) {
-    final List<_PlacedItem> ofApp = [
-      for (final placedItem in placed)
-        if (placedItem.item.app == app) placedItem,
-    ];
-    final List<_QueuedDeploy> deploys = [
+  ) => [
+    ...itemCards.where((card) => card.app == app),
+    for (final agent in _ownSessions)
+      if (_appsOf(agent).contains(app))
+        PipelineCard(
+          app: app,
+          iconPngBytes: _iconOf(app),
+          stage: PipelineStage.working,
+          titles: [agent.name],
+          detail: agent.state == AgentState.waitingForAnswer
+              ? 'your session: needs you'
+              : 'your session',
+          brief: agent.state == AgentState.waitingForAnswer
+              ? 'needs you'
+              : 'your session',
+          claudeAction: switch (agent.progress) {
+            AgentProgress(:final lastStep?, :final lastStepAt?)
+                when agent.state == AgentState.working =>
+              _actionSince(lastStep, lastStepAt),
+            _ => null,
+          },
+          needsUser: agent.state == AgentState.waitingForAnswer,
+          isUntimed: true,
+        ),
+    ?_deployCard(app, landed.where((item) => item.app == app).toList(), [
       for (final deploy in _deploys)
         if (_appOf(deploy.job.projectId) == app) deploy,
-    ];
-    final List<PipelineCard> cards = [
-      for (final placedItem in ofApp) placedItem.card,
-      for (final agent in _ownSessions)
-        if (_appsOf(agent).contains(app))
-          PipelineCard(
-            stage: PipelineStage.working,
-            titles: [agent.name],
-            detail: agent.state == AgentState.waitingForAnswer
-                ? 'your session: needs you'
-                : 'your session',
-            brief: agent.state == AgentState.waitingForAnswer
-                ? 'needs you'
-                : 'your session',
-            claudeAction: switch (agent.progress) {
-              AgentProgress(:final lastStep?, :final lastStepAt?)
-                  when agent.state == AgentState.working =>
-                _actionSince(lastStep, lastStepAt),
-              _ => null,
-            },
-            needsUser: agent.state == AgentState.waitingForAnswer,
-            isUntimed: true,
-          ),
-      ?_deployCard(
-        app,
-        landed.where((item) => item.app == app).toList(),
-        deploys,
-      ),
-    ];
-    final _PlacedItem? last = ofApp
-        .where((placedItem) => placedItem.installedBy != null)
-        .fold<_PlacedItem?>(
-          null,
-          (latest, placedItem) =>
-              latest == null ||
-                  placedItem.installedBy!.isAfter(latest.installedBy!)
-              ? placedItem
-              : latest,
-        );
-    final DateTime? lastDeploy = deploys
-        .map((deploy) => deploy.doneBy)
-        .nonNulls
-        .fold<DateTime?>(
-          null,
-          (latest, doneBy) => latest == null ? doneBy : _later(latest, doneBy),
-        );
-    final DateTime? installedBy = last == null
-        ? lastDeploy
-        : lastDeploy == null
-        ? last.installedBy
-        : _later(last.installedBy!, lastDeploy);
-    final bool isRough = last?.card.stage == PipelineStage.waiting;
-    final DateTime? firstEstimate = last?.firstEstimate;
-    final bool isLate =
-        firstEstimate != null &&
-        installedBy!.difference(firstEstimate) >= const Duration(minutes: 1);
-    return PipelineLane(
-      app: app,
-      iconPngBytes: _iconOf(app),
-      cards: cards,
-      installedBy: installedBy,
-      isLate: isLate,
-      isRough: isRough,
-      installedByNote: installedBy == null
-          ? (cards.any((card) => card.needsUser) ? 'after you' : 'no estimate')
-          : isRough
-          ? 'rough: not begun'
-          : isLate
-          ? 'was ${FactoryPipeline.clock(firstEstimate)}'
-          : cards.any((card) => card.needsUser)
-          ? 'plus what needs you'
-          : 'on time',
-    );
-  }
+    ]),
+  ];
 
   Uint8List? _iconOf(String app) => projects
       .where(
@@ -655,39 +620,31 @@ class _PipelineReading({
       .firstOrNull
       ?.iconPngBytes;
 
+  /// What each stage has room for, and what is in it.
   Map<PipelineStage, String> _stageCaptions(
     Map<PipelineStage, List<PipelineCard>> cardsByStage,
-  ) {
-    final Duration? usualItem = _usualItem(before: now);
-    final int queuedDeployCount = _deploys
-        .where((deploy) => !deploy.isOngoing)
-        .length;
-    return {
-      PipelineStage.waiting: '${cardsByStage[PipelineStage.waiting]!.length}',
-      PipelineStage.working: [
-        '${cardsByStage[PipelineStage.working]!.length}',
-        if (usualItem != null)
-          'usual ${FactoryPipeline.lengthCaption(usualItem)}',
+    int workingSessions,
+  ) => {
+    PipelineStage.waiting:
+        '${cardsByStage[PipelineStage.waiting]!.length} in line',
+    PipelineStage.working:
+        '$workingSessions of ${report.feedbackSessionLimit} session bays in use',
+    PipelineStage.testing: [
+      '${report.takenTestSlotCount} of ${report.testSlotCount} test slots',
+      if (_waitingTestRunCount > 0) '$_waitingTestRunCount waiting',
+    ].join(' · '),
+    // The counts keep a line to themselves in a narrow station.
+    PipelineStage.merging: [
+      [
+        '${_countOn(MergeTrain.running, cardsByStage)} on the train',
+        if (_countOn(MergeTrain.next, cardsByStage) > 0)
+          '${_countOn(MergeTrain.next, cardsByStage)} next',
       ].join(' · '),
-      PipelineStage.testing: [
-        '$_takenTestSlotCount of ${report.testSlotCount} slots',
-        if (_waitingTestRunCount > 0) '$_waitingTestRunCount waiting',
-      ].join(' · '),
-      // The counts keep a line to themselves in a narrow column.
-      PipelineStage.merging: [
-        [
-          '${_countOn(MergeTrain.running, cardsByStage)} on the train',
-          if (_countOn(MergeTrain.next, cardsByStage) > 0)
-            '${_countOn(MergeTrain.next, cardsByStage)} next',
-        ].join(' · '),
-        if (report.usualTrain != null)
-          'usual ${FactoryPipeline.lengthCaption(report.usualTrain!)}',
-      ].join('\n'),
-      PipelineStage.deploying:
-          '${_deploys.length - queuedDeployCount} now · '
-          '$queuedDeployCount queued',
-    };
-  }
+      if (report.usualTrain != null)
+        'usual ${FactoryPipeline.lengthCaption(report.usualTrain!)}',
+    ].join('\n'),
+    PipelineStage.deploying: 'one at a time',
+  };
 
   static int _countOn(
     MergeTrain train,
@@ -695,9 +652,6 @@ class _PipelineReading({
   ) => cardsByStage[PipelineStage.merging]!
       .where((card) => card.mergeTrain == train)
       .length;
-
-  int get _takenTestSlotCount =>
-      report.testRuns.where((testRun) => !testRun.isWaiting).length;
 
   int get _waitingTestRunCount =>
       report.testRuns.where((testRun) => testRun.isWaiting).length;
@@ -725,7 +679,7 @@ class _PipelineReading({
         ),
       if (testing > 0 &&
           (_waitingTestRunCount > 0 ||
-              _takenTestSlotCount >= report.testSlotCount))
+              report.takenTestSlotCount >= report.testSlotCount))
         _Chokepoint(
           stage: PipelineStage.testing,
           heldUpCount: testing,
@@ -760,35 +714,30 @@ class _PipelineReading({
 
   static String _are(int count) => count == 1 ? 'is' : 'are';
 
-  String _headline(List<PipelineLane> lanes) {
-    if (lanes.isEmpty) return 'Nothing is in flight';
-    final int yours = lanes
-        .expand((lane) => lane.cards)
-        .where((card) => card.needsUser)
-        .length;
-    final Iterable<DateTime> estimates = lanes
-        .map((lane) => lane.installedBy)
+  String _headline(List<PipelineCard> cards) {
+    if (cards.isEmpty) return 'Nothing is in flight';
+    final int yours = cards.where((card) => card.needsUser).length;
+    final Iterable<DateTime> estimates = cards
+        .map((card) => card.resolvedBy)
         .nonNulls;
     if (estimates.isEmpty) {
       return yours == 0
           ? 'Work is in flight, with no estimate yet'
           : '$yours ${yours == 1 ? 'change waits' : 'changes wait'} for you';
     }
-    final DateTime last = estimates.reduce(_later);
-    final String by = '~${FactoryPipeline.clock(last)}';
-    if (yours > 0) return 'All but what needs you installs by $by';
-    if (lanes.any((lane) => lane.cards.any((card) => card.isUntimed))) {
-      return 'What can be timed installs by $by';
+    final String by = '~${FactoryPipeline.clock(estimates.reduce(_later))}';
+    if (yours > 0) return 'All but what needs you resolved by $by';
+    if (cards.any((card) => card.isUntimed)) {
+      return 'What can be timed resolved by $by';
     }
-    return 'Everything in flight installs by $by';
+    return 'Every change resolved by $by';
   }
 
-  String _lineSummary(List<PipelineLane> lanes, PipelineStage? chokepoint) {
-    if (lanes.isEmpty) return '';
-    final Iterable<PipelineCard> cards = lanes.expand((lane) => lane.cards);
+  String _lineSummary(List<PipelineCard> cards, PipelineStage? chokepoint) {
+    if (cards.isEmpty) return '';
     final int yours = cards.where((card) => card.needsUser).length;
-    final Iterable<DateTime> estimates = lanes
-        .map((lane) => lane.installedBy)
+    final Iterable<DateTime> estimates = cards
+        .map((card) => card.resolvedBy)
         .nonNulls;
     final bool isEverythingElseMoving =
         chokepoint != null &&
@@ -806,37 +755,7 @@ class _PipelineReading({
             ? 'All but yours'
             : cards.any((card) => card.isUntimed)
             ? 'All that can be timed'
-            : 'All'} in by ~${FactoryPipeline.clock(estimates.reduce(_later))}.',
+            : 'All'} resolved by ~${FactoryPipeline.clock(estimates.reduce(_later))}.',
     ].join(' ');
-  }
-
-  List<InstalledToday> _installedToday() {
-    final DateTime today = now.toLocal();
-    bool isToday(DateTime time) {
-      final DateTime local = time.toLocal();
-      return local.year == today.year &&
-          local.month == today.month &&
-          local.day == today.day;
-    }
-
-    final Map<String, List<DateTime>> resolvedByApp = {};
-    for (final item in feedback) {
-      final DateTime? resolvedAt = item.resolvedAt;
-      if (item.status != FeedbackStatus.resolved || resolvedAt == null) {
-        continue;
-      }
-      if (isToday(resolvedAt)) {
-        resolvedByApp.putIfAbsent(item.app, () => []).add(resolvedAt);
-      }
-    }
-    return [
-      for (final MapEntry(key: app, value: times) in resolvedByApp.entries)
-        InstalledToday(
-          app: app,
-          iconPngBytes: _iconOf(app),
-          changeCount: times.length,
-          lastAt: times.reduce(_later),
-        ),
-    ]..sort((left, right) => right.lastAt.compareTo(left.lastAt));
   }
 }

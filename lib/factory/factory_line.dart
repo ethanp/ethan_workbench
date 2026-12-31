@@ -4,8 +4,9 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
-import 'factory_lanes.dart';
+import 'factory_floor.dart';
 import 'factory_pipeline.dart';
+import 'factory_style.dart';
 
 /// The pipeline as one line down a narrow screen: the stages in order, each
 /// change under the stage it is at, and the chokepoint boxed.
@@ -28,30 +29,23 @@ class const FactoryLine({
   }
 
   Widget _stageStop(PipelineStage stage) {
-    // Apps in turn, except that deploys go in the order the queue takes them.
-    final List<(PipelineLane, PipelineCard)> stageCards = [
-      for (final lane in pipeline.lanes)
-        for (final card in lane.cards)
-          if (card.stage == stage) (lane, card),
+    // Apps in turn, but deploys go in the order the queue takes them, which the
+    // pipeline already gives, and the running train's changes come first.
+    final List<PipelineCard> stageCards = [
+      ...pipeline.cards.where((card) => card.stage == stage),
     ];
-    if (stage == PipelineStage.deploying) {
-      stageCards.sort(
-        (left, right) =>
-            left.$2.queuePosition.compareTo(right.$2.queuePosition),
-      );
-    }
     if (stage == PipelineStage.merging) {
       stageCards.sort(
         (left, right) =>
-            left.$2.mergeTrain!.index.compareTo(right.$2.mergeTrain!.index),
+            left.mergeTrain!.index.compareTo(right.mergeTrain!.index),
       );
     }
     final List<_StageChange> changes = [
-      for (final (lane, card) in stageCards)
+      for (final card in stageCards)
         for (final (index, title) in card.titles.indexed)
           _StageChange(
             title: title,
-            iconPngBytes: lane.iconPngBytes,
+            iconPngBytes: card.iconPngBytes,
             // Changes travelling together share one deploy's words.
             card: index == 0 ? card : null,
             mergeTrain: card.mergeTrain,

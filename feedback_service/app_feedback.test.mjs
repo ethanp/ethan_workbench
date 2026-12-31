@@ -208,6 +208,14 @@ test('the work record keeps each finished session, through a resolve and a reope
   assert.equal((await stands()).pastSessionCount, 2);
 });
 
+test('which session had the item outlasts its resolve', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`, { body: { claudeSession: 'aaaa1111' } });
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } });
+  assert.equal((await (await call('GET', `/feedback/${id}`)).json()).workedInSession, 'aaaa1111');
+});
+
 test('resolving ticks what is left of the plan, and dropping does not', async () => {
   const planAfterResolving = async (body) => {
     const id = randomUUID();

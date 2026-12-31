@@ -15,27 +15,30 @@ import '../feedback/received_feedback_feed.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
-import '../projects/project_app_icon_tile.dart';
 import '../projects/workbench_project.dart';
-import 'factory_lanes.dart';
+import 'factory_floor.dart';
+import 'factory_gantt.dart';
 import 'factory_line.dart';
+import 'factory_machine_band.dart';
 import 'factory_pipeline.dart';
 import 'factory_processes_screen.dart';
 import 'factory_report.dart';
+import 'factory_style.dart';
 
 const _log = ELogger('FactoryScreen');
 
-/// Where each app's work stands between being asked for and being installed,
-/// what is holding it up, and pausing or stopping it. The deploy queue and past
+/// Where each change stands between being asked for and being resolved, what
+/// is holding it up, what each session bay turned out, and closing intake or
+/// stopping it all. The deploy queue and past
 /// deploys open from here as [DeploysScreen].
 class const FactoryScreen({
   super.key,
   required final DeployTrigger trigger,
   required final ReceivedFeedbackFeed feed,
 
-  /// Called when the count on the Factory tab changes: warnings and failed
-  /// deploys in the latest batch, or with neither, the deploys ongoing and
-  /// waiting.
+  /// Called when the count on the Factory tab changes: warnings, an overloaded
+  /// processor and failed deploys in the latest batch, or with none of these,
+  /// the deploys ongoing and waiting.
   final ValueChanged<ETabBadge>? onTabBadgeChanged,
   final DateTime Function() clock = DateTime.now,
 }) extends StatefulWidget {
@@ -44,9 +47,9 @@ class const FactoryScreen({
 }
 
 class _FactoryScreenState() extends State<FactoryScreen> {
-  /// Narrower than this, a column per stage is too narrow for a change's name,
+  /// Narrower than this, a station per stage is too narrow for a change's name,
   /// and the pipeline is one line down the screen.
-  static const _narrowestForColumns = 760.0;
+  static const _narrowestForFloor = 920.0;
 
   /// Each report costs the Mac a couple of seconds of work.
   static const _timeBetweenLoads = Duration(seconds: 30);
@@ -175,7 +178,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   void _reportTabBadge() {
     final int needsAttention =
-        (_report?.warnings.length ?? 0) + _failedDeployCount;
+        (_report?.warnings.length ?? 0) +
+        (_report?.utilizationZone == UtilizationZone.overloaded ? 1 : 0) +
+        _failedDeployCount;
     final tabBadge = needsAttention > 0
         ? ETabBadge(
             count: needsAttention,
@@ -224,11 +229,11 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   Future<void> _stopAllWork() async {
     final bool isConfirmed = await context.confirm(
-      title: 'Stop all work?',
+      title: 'Emergency stop?',
       message:
           'Ends background sessions, deploys, local runs, leftover builds '
-          'and booted simulators, and starts nothing new until you resume. '
-          'Interactive sessions and Workbench stay.',
+          'and booted simulators, and starts nothing new until you open '
+          'intake. Interactive sessions and Workbench stay.',
       actionLabel: 'Stop',
       isDestructive: true,
     );
@@ -256,14 +261,14 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bool isOneLine = constraints.maxWidth < _narrowestForColumns;
+        final bool isOneLine = constraints.maxWidth < _narrowestForFloor;
         return EScaffoldShell(
           contentMaxWidth: 1200,
           appBar: EAppHeader(
             eyebrow: AppIdentity.displayName,
             title: 'Factory',
             actions: [
-              if (isOneLine && _report != null) _controlsMenu(_report!),
+              if (isOneLine && _report != null) _processesLink(),
             ],
           ),
           body: _body(isOneLine: isOneLine),
@@ -291,21 +296,21 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isOneLine) ...[
-              _lineSummary(pipeline, report),
-              ELayout.vSpace.md,
-              FactoryLine(
-                pipeline: pipeline,
-                onDeploysSelected: _showDeploysScreen,
-              ),
-            ] else ...[
-              _columnsSummary(pipeline, report),
-              ELayout.vSpace.md,
-              if (pipeline.lanes.isNotEmpty) FactoryLanes(pipeline: pipeline),
-            ],
-            if (pipeline.installedToday.isNotEmpty) ...[
+            if (isOneLine)
+              ..._line(pipeline, report)
+            else
+              ..._floor(pipeline, report),
+            ELayout.vSpace.md,
+            FactoryMachineBand(
+              report: report,
+              onStopSelected: _isActing ? null : _stopAllWork,
+            ),
+            if (pipeline.timeline.bays.isNotEmpty) ...[
               ELayout.vSpace.lg,
-              _installedToday(pipeline.installedToday),
+              FactoryGantt(
+                timeline: pipeline.timeline,
+                bayLimit: report.feedbackSessionLimit,
+              ),
             ],
           ],
         ),
@@ -313,35 +318,66 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     );
   }
 
-  Widget _lineSummary(FactoryPipeline pipeline, FactoryReport report) {
-    return Column(
+  List<Widget> _line(FactoryPipeline pipeline, FactoryReport report) => [
+    Text(pipeline.lineHeadline, style: FactoryText.lineHeadline),
+    if (pipeline.lineSummary.isNotEmpty)
+      Text(pipeline.lineSummary, style: FactoryText.lineSummary),
+    ..._problems(report, style: FactoryText.lineSummary),
+    Row(
+      children: [
+        Expanded(
+          child: Text(
+            report.isPaused
+                ? 'Intake closed: nothing new starts'
+                : 'Intake open: closing it starts nothing new',
+            style: FactoryText.summary,
+          ),
+        ),
+        Switch(
+          value: !report.isPaused,
+          activeTrackColor: EColors.success,
+          onChanged: _isActing
+              ? null
+              : (_) => unawaited(_togglePause(report)),
+        ),
+      ],
+    ),
+    FactoryLine(pipeline: pipeline, onDeploysSelected: _showDeploysScreen),
+  ];
+
+  List<Widget> _floor(FactoryPipeline pipeline, FactoryReport report) => [
+    Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(pipeline.lineHeadline, style: FactoryText.lineHeadline),
-        if (pipeline.lineSummary.isNotEmpty)
-          Text(pipeline.lineSummary, style: FactoryText.lineSummary),
-        ..._problems(report, style: FactoryText.lineSummary),
-      ],
-    );
-  }
-
-  Widget _columnsSummary(FactoryPipeline pipeline, FactoryReport report) {
-    return Wrap(
-      alignment: WrapAlignment.spaceBetween,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: ELayout.spaceLg,
-      runSpacing: ELayout.spaceSm,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(pipeline.headline, style: FactoryText.headline),
-            Text(pipeline.chokepointNote, style: FactoryText.summary),
-            ..._problems(report, style: FactoryText.summary),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(pipeline.headline, style: FactoryText.headline),
+              Text(pipeline.chokepointNote, style: FactoryText.summary),
+              ..._problems(report, style: FactoryText.summary),
+            ],
+          ),
         ),
-        _controls(report),
+        _processesLink(),
       ],
+    ),
+    ELayout.vSpace.md,
+    FactoryFloor(
+      pipeline: pipeline,
+      report: report,
+      onIntakeToggled: _isActing
+          ? null
+          : () => unawaited(_togglePause(report)),
+      onDeploysSelected: _showDeploysScreen,
+    ),
+  ];
+
+  Widget _processesLink() {
+    return TextButton(
+      style: TextButton.styleFrom(textStyle: FactoryText.control),
+      onPressed: _showProcessesScreen,
+      child: const Text('Processes ›'),
     );
   }
 
@@ -349,7 +385,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     return [
       for (final problem in [
         ...report.warnings,
-        if (report.isPaused) 'Paused: nothing new starts',
+        if (report.isPaused) 'Intake is closed: nothing new starts',
         if (widget.feed.loadError != null)
           'Feedback is missing: its service cannot be read',
         if (_loadError != null) 'Out of date: the last refresh failed',
@@ -367,129 +403,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     ];
   }
 
-  String _machineFigures(FactoryReport report) =>
-      'Load ${report.load} · ${report.freeDiskGB} GB free · '
-      '${_pipeline!.workingSessionCount} of '
-      '${report.feedbackSessionLimit} sessions';
-
   Future<void> _togglePause(FactoryReport report) => _act(
     report.isPaused ? 'Resume factory' : 'Pause factory',
     report.isPaused
         ? widget.trigger.resumeFactory
         : widget.trigger.pauseFactory,
   );
-
-  Widget _controlsMenu(FactoryReport report) {
-    return PopupMenuButton<Future<void> Function()>(
-      tooltip: 'Factory controls',
-      icon: const Icon(Icons.more_horiz_rounded),
-      onSelected: (command) => unawaited(command()),
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          enabled: false,
-          child: Text(_machineFigures(report), style: FactoryText.summary),
-        ),
-        PopupMenuItem(
-          enabled: !_isActing,
-          value: () => _togglePause(report),
-          child: Text(
-            report.isPaused ? 'Resume' : 'Pause',
-            style: FactoryText.control,
-          ),
-        ),
-        PopupMenuItem(
-          enabled: !_isActing,
-          value: _stopAllWork,
-          child: Text(
-            'Stop all work',
-            style: FactoryText.control.copyWith(color: EColors.danger),
-          ),
-        ),
-        PopupMenuItem(
-          value: () async => _showProcessesScreen(),
-          child: Text('Processes ›', style: FactoryText.control),
-        ),
-      ],
-    );
-  }
-
-  Widget _controls(FactoryReport report) {
-    return Wrap(
-      spacing: ELayout.spaceSm,
-      runSpacing: ELayout.spaceXs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(_machineFigures(report), style: FactoryText.summary),
-        // One unit, so a narrow screen never strands a button on its own line.
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: ELayout.spaceSm,
-          children: [
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(textStyle: FactoryText.control),
-              onPressed: _isActing ? null : () => _togglePause(report),
-              child: Text(report.isPaused ? 'Resume' : 'Pause'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: EColors.danger,
-                textStyle: FactoryText.control,
-              ),
-              onPressed: _isActing ? null : _stopAllWork,
-              child: const Text('Stop all work'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(textStyle: FactoryText.control),
-              onPressed: _showDeploysScreen,
-              child: const Text('Deploys ›'),
-            ),
-            TextButton(
-              style: TextButton.styleFrom(textStyle: FactoryText.control),
-              onPressed: _showProcessesScreen,
-              child: const Text('Processes ›'),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _installedToday(List<InstalledToday> installed) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: ELayout.spaceSm,
-      children: [
-        Text('Installed today', style: FactoryText.sectionTitle),
-        Wrap(
-          spacing: ELayout.spaceSm,
-          runSpacing: ELayout.spaceSm,
-          children: [for (final app in installed) _installedChip(app)],
-        ),
-      ],
-    );
-  }
-
-  Widget _installedChip(InstalledToday installed) {
-    return Container(
-      decoration: BoxDecoration(
-        color: EColors.surface,
-        borderRadius: BorderRadius.circular(ELayout.radiusSm),
-        border: Border.all(color: EColors.border),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        spacing: 6,
-        children: [
-          ProjectAppIconTile(iconPngBytes: installed.iconPngBytes, size: 16),
-          Text(
-            '${installed.app} · ${installed.changeCount} '
-            '${installed.changeCount == 1 ? 'change' : 'changes'} · '
-            '${FactoryPipeline.clock(installed.lastAt)}',
-            style: FactoryText.installedChip,
-          ),
-        ],
-      ),
-    );
-  }
 }

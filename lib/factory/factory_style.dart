@@ -1,0 +1,56 @@
+import 'package:ethan_ui/ethan_ui.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'factory_pipeline.dart';
+import 'factory_report.dart';
+
+extension PipelineStageColor on PipelineStage {
+  Color get color => switch (this) {
+    PipelineStage.waiting => EColors.textMuted,
+    PipelineStage.working => EColors.accentGlow,
+    PipelineStage.testing => const Color(0xFF4DC4DD),
+    PipelineStage.merging => EColors.warning,
+    PipelineStage.deploying => EColors.success,
+  };
+}
+
+extension UtilizationZoneColor on UtilizationZone {
+  Color get color => switch (this) {
+    UtilizationZone.spare => const Color(0xFF4DC4DD),
+    UtilizationZone.target => EColors.success,
+    UtilizationZone.overloaded => EColors.danger,
+  };
+}
+
+/// A change nothing moves until the user does something.
+const needsUserColor = Color(0xFFE88BB8);
+
+/// The Factory tab's type, at the sizes of its approved design and denser than
+/// the shared scale: Fraunces for the headline and section titles, Source Sans
+/// for names, figures and details.
+abstract final class FactoryText() {
+  static TextStyle get headline => EText.serifTitle(24);
+  static TextStyle get sectionTitle => EText.serifTitle(15);
+  static TextStyle get utilization => EText.serifTitle(26);
+  static TextStyle get control => _emphasized(13);
+  static TextStyle get changeTitle => _emphasized(12);
+  static TextStyle get summary => _detail(13);
+  static TextStyle get note => _detail(11.5);
+
+  static TextStyle get lineHeadline => EText.serifTitle(23.5);
+  static TextStyle get lineStage => EText.serifTitle(17.5);
+  static TextStyle get lineSummary => _detail(13);
+  static TextStyle get lineTitle =>
+      EText.body.small.copyWith(fontSize: 13.5, color: EColors.textPrimary);
+  static TextStyle get lineBrief => _detail(12.5);
+
+  static TextStyle _emphasized(double size) => EText.body.small.copyWith(
+    fontSize: size,
+    fontWeight: EText.emphasisWeight,
+    color: EColors.textPrimary,
+    height: 1.25,
+  );
+
+  static TextStyle _detail(double size) =>
+      EText.body.small.muted.copyWith(fontSize: size, height: 1.25);
+}

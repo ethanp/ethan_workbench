@@ -63,17 +63,18 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
-| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting), its current action and when that began, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one; what each file and whole run took, for runs through the timing script, and each failing test's error and stack, for 7 days; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
 | Release train | Who is queued, what each step and whole train took, and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which items a finished step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
-**Factory** follows each change from sent to installed: a column per stage, the
-[chokepoint](RULES.md#which-stage-is-the-chokepoint) lit, and when each app
-[should be installed](RULES.md#installed-by). **Agents** shows sessions,
+**Factory** follows each change from sent to resolved: a station per stage, the
+[chokepoint](RULES.md#which-stage-is-the-chokepoint) lit, when each change
+[should be resolved](RULES.md#resolved-by) and what each
+[session bay](RULES.md#session-bays) turned out. **Agents** shows sessions,
 **Feedback** one item at a time and **Deploys** the deploy queue.
 
-| Column | What stands in it |
+| Station | What stands in it |
 | --- | --- |
 | Waiting | Feedback no session has begun |
 | Working | A session at work, or one that waits for you. Sessions you opened yourself in Claude too, until their turn ends |

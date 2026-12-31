@@ -309,9 +309,15 @@ Stop ends background sessions, deploys, local runs, unowned processes and, for a
 
 No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 are working, and a test run while 2 are under way. The deploy queue already bounds builds.
 
-The load is high above twice the number of processor cores.
+## Utilization
 
-## Installed by
+The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn, test times count for nothing and the Factory tab counts it.
+
+## Session bays
+
+One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it was resolved, colored by stage: working until it boarded the train (its last shipping command before landing), merging until it landed, then deploying. Test runs show inside working, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**. What waits for you holds no bay.
+
+## Resolved by
 
 The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
 
@@ -323,7 +329,7 @@ The usual time is the median, from a session's start to the item resolved, of th
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
 | Waiting for you, designed and not yet approved, held, or a session you opened | None |
 
-An app's time is that of its last change. It turns amber with **was** and the first estimate, the start plus the usual time, once it is a minute or more later.
+Once an estimate is a minute or more past the first one given, the start plus the usual time, the change also says **was** and that first time.
 
 ## Which stage is the chokepoint
 

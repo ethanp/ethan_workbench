@@ -122,6 +122,9 @@ class const ReceivedFeedback({
   /// Null unless a session is on it, or stopped, and has reported.
   final FeedbackProgress? progress,
 
+  /// The Claude session that had it last, kept once it is resolved.
+  final String? workedInSession,
+
   /// How many sessions the work record holds, [progress]'s not among them.
   final int pastSessionCount = 0,
 
@@ -274,6 +277,7 @@ class const ReceivedFeedback({
         : SharedFeedbackSession.fromJson(
             json['sharedSession'] as Map<String, dynamic>,
           ),
+    workedInSession: json['workedInSession'] as String?,
     progress: json['progress'] == null
         ? null
         : FeedbackProgress.fromJson(json['progress'] as Map<String, dynamic>),

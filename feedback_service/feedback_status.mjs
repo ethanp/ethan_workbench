@@ -304,6 +304,8 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     hasHadSession: sessions.length > 0 ? true : undefined,
     isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
+    // Which session slot it took, also once resolved: items sharing one took no other.
+    workedInSession: sessions.findLast(({ claudeSession }) => claudeSession)?.claudeSession,
     supersededSessions: superseded.length > 0 ? superseded : undefined,
     sessionStartedAt: session?.startedAt,
     progress: session?.isUnread ? servedProgress(notReadYet(session)) : servedProgress(shownLive?.progress, shownLive?.stoppedAt ?? shownLive?.endedAt),
