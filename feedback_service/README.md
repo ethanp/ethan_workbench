@@ -344,8 +344,8 @@ id of the feedback the session was started for.
 Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 
 - **Plan**: the steps the session wrote itself with `report_plan`. Resolving
-  ticks the ones left, unless the item was dropped, and so does handing the item
-  over for a review.
+  the item, unless it is dropped, or handing it over for a review ticks what is
+  left, in that session's plan and in those of the sessions before it.
 - **Proven**: the files its copy changes (read from git, so an edit made by a
   shell script counts), a test run whose output shows the verdict, the landing,
   and a server deploy that succeeded. An app install counts once a deploy's output shows its job succeeded.

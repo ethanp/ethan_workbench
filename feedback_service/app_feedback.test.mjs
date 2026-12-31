@@ -220,6 +220,21 @@ test('resolving ticks what is left of the plan, and dropping does not', async ()
   assert.deepEqual(await planAfterResolving({ isDropped: true }), [['Fix it', true], ['Resolve', false]]);
 });
 
+test('resolving ticks the plan of a session another took over from', async () => {
+  const id = randomUUID();
+  await send(id);
+  const work = async (body) => {
+    await call('POST', `/feedback/${id}/start`);
+    await call('POST', `/feedback/${id}/plan`, { body });
+  };
+  await work({ steps: ['Fix it', 'Test it'], done: 1 });
+  await work({ steps: ['Test it'], done: 0 });
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } });
+
+  const { sessions } = await (await call('GET', `/feedback/${id}/work`)).json();
+  assert.deepEqual(sessions.flatMap(({ progress }) => progress.plan.map(({ doneAt }) => Boolean(doneAt))), [true, true, true]);
+});
+
 test('a session that hands over for review has finished its plan', async () => {
   const id = randomUUID();
   await send(id, { designFirst: true });

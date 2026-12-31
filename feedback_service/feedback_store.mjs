@@ -492,14 +492,18 @@ const reviewAnswered = (feedback, answer, answeredAt) => {
 };
 
 /**
- * A session that resolved feedback, or handed it to the user for a review, has
- * finished its part, whatever it last reported of its plan. So the steps left
- * are done when it ended, and no session has to spend a report saying so.
+ * Once feedback is resolved, or handed to the user for a review, no session on
+ * it until then has anything left to do, whatever it last reported of its plan:
+ * not the one that got it there, nor one it took over from. So the steps left
+ * are done when each ended, and no session has to spend a report saying so.
  */
 function withFinishedPlansTicked(feedback) {
+  const sessions = feedback.rounds.flatMap((round) => round.sessions);
+  const delivered = sessions.findLastIndex(({ end, isDropped }) => end === 'handedOver' || (end === 'resolved' && !isDropped));
+  const finished = new Set(sessions.slice(0, delivered + 1));
   const ticked = (session) => {
-    const { end, endedAt, isDropped, progress } = session;
-    if ((end !== 'resolved' && end !== 'handedOver') || isDropped || !progress?.plan?.some(({ doneAt }) => !doneAt)) return session;
+    const { endedAt, progress } = session;
+    if (!finished.has(session) || !progress?.plan?.some(({ doneAt }) => !doneAt)) return session;
     const plan = progress.plan.map((step) => ({ ...step, doneAt: step.doneAt ?? endedAt }));
     return { ...session, progress: { ...progress, plan } };
   };
