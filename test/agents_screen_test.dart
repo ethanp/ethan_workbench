@@ -10,15 +10,15 @@ import 'package:path/path.dart' as path;
 import 'package:workbench/agents/agent_progress.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_screen.dart';
-import 'package:workbench/commit/checkout_working_tree.dart';
+import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/commit/folder_diff_screen.dart';
-import 'package:workbench/commit/git_working_tree.dart';
 import 'package:workbench/feedback/feedback_changes.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
+import 'support/working_tree_samples.dart';
 
 const _appKey = ValueKey('app');
 
@@ -558,27 +558,8 @@ void main() {
   }
 
   testWidgets('a file of a session opens its diff', (tester) async {
-    late List<SessionFileChange> edited;
+    const filePath = 'lib/rest_timer.dart';
     await openAgentsScreen(tester, windowWidth: 1100, read: severalAgents);
-    final String financesRepo = path.join(
-      checkouts.flutterRoot.path,
-      'finances',
-    );
-    await tester.runAsync(() async {
-      final file = File(path.join(financesRepo, 'lib', 'rest_timer.dart'))
-        ..createSync(recursive: true)
-        ..writeAsStringSync('class RestTimer {\n  int seconds = 60;\n}\n');
-      for (final arguments in [
-        ['init', '-q'],
-        ['add', '.'],
-        ['-c', 'user.name=T', '-c', 'user.email=t@e.com', 'commit', '-qm', 'a'],
-      ]) {
-        await Process.run('git', arguments, workingDirectory: financesRepo);
-      }
-      file.writeAsStringSync('class RestTimer {\n  int seconds = 90;\n}\n');
-      edited = await GitWorkingTree.at(financesRepo).fileChangesSince('HEAD');
-    });
-    expect(edited, isNotEmpty);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(
       RepaintBoundary(
@@ -587,26 +568,26 @@ void main() {
           debugShowCheckedModeBanner: false,
           theme: ETheme.material3Dark,
           home: FolderDiffScreen(
-            folderDiff: CheckoutSessionDiff(
-              repoDiff: SessionRepoDiff(
-                gitRoot: financesRepo,
-                checkout: financesRepo,
-                base: 'HEAD',
-                files: edited,
-              ),
+            folderDiff: SampleDiff(
+              files: [
+                FileDiff.untracked(
+                  relativePath: filePath,
+                  contentLines: const [
+                    'class RestTimer {',
+                    '  int seconds = 90;',
+                    '}',
+                  ],
+                  isBinary: false,
+                ),
+              ],
             ),
-            openedFilePath: edited.first.path,
+            openedFilePath: filePath,
           ),
         ),
       ),
     );
-    for (var turn = 0; turn < 20; turn++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(find.textContaining(path.basename(edited.first.path)), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(path.basename(filePath)), findsWidgets);
     expect(tester.takeException(), isNull);
     await _savePicture(tester, 'session_diff');
   });

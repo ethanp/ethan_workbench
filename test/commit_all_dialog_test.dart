@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -12,11 +13,12 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/agents/agent_work.dart';
-import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/commit_all_dialog.dart';
 import 'package:workbench/commit/commit_message_writer.dart';
 import 'package:workbench/commit/git_working_tree.dart';
 import 'package:workbench/commit/repo_working_tree.dart';
+
+import 'support/working_tree_samples.dart';
 
 /// Set to write a picture of each reviewed state there.
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
@@ -28,14 +30,13 @@ void main() {
   setUp(() => workspace = Directory.systemTemp.createTempSync('commit_all_'));
   tearDown(() => workspace.deleteSync(recursive: true));
 
-  testWidgets('commits every repo, pushes the one with a remote, then closes', (
+  testWidgets('commits every repo with its own message, then closes', (
     tester,
   ) async {
-    final Directory books = _changedRepo(workspace, 'books');
-    final Directory infra = _changedRepo(workspace, 'infra');
-    final Directory remote = _bareRemote(workspace, books);
+    final books = _repo('books', hasPushRemote: true);
+    final infra = _repo('infra');
     await _openDialog(tester, [books, infra]);
-    await _pumpUntil(tester, () => _shows('2 of 2 repos'));
+    expect(_shows('2 of 2 repos'), isTrue);
     await _savePicture(tester, 'ready');
     await tester.enterText(
       find.widgetWithText(TextField, 'Change infra'),
@@ -44,37 +45,35 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.text('Commit all, push 1'));
-    await _pumpUntil(tester, () => !_dialogIsOpen);
+    await tester.pump();
+    books.succeed();
+    infra.succeed();
+    await tester.pumpAndSettle();
 
-    expect(_headSubject(books), 'Change books');
-    expect(_headSubject(infra), 'My own words');
-    expect(
-      _git(workspace, ['--git-dir=${remote.path}', 'log', '--pretty=%s', '-1']),
-      'Change books',
-    );
+    expect(_dialogIsOpen, isFalse);
+    expect(books.committedMessages, ['Change books']);
+    expect(infra.committedMessages, ['My own words']);
     expect(_shows('Open'), isTrue);
   });
 
   testWidgets('says whose unfinished changes a commit would take', (
     tester,
   ) async {
-    final Directory books = _changedRepo(workspace, 'books');
-    final Directory infra = _changedRepo(workspace, 'infra');
+    final booksFolder = path.join(workspace.path, 'books');
     AgentWork agent(String name, AgentState state) => AgentWork(
       sessionId: name,
       name: name,
       state: state,
-      changedFiles: [path.join(books.path, 'a.dart')],
+      changedFiles: [path.join(booksFolder, 'a.dart')],
     );
-    await _openDialog(
-      tester,
-      [books, infra],
-      agents: [
-        agent('Add shelves', AgentState.working),
-        agent('Fix covers', AgentState.finished),
-      ],
-    );
-    await _pumpUntil(tester, () => _shows('2 of 2 repos'));
+    final List<AgentWork> agents = [
+      agent('Add shelves', AgentState.working),
+      agent('Fix covers', AgentState.finished),
+    ];
+    await _openDialog(tester, [
+      _repo('books', unfinishedAgents: agents.unfinishedIn(booksFolder)),
+      _repo('infra'),
+    ]);
     await _savePicture(tester, 'unfinished_agent');
 
     expect(_shows('“Add shelves” is still working: 1 file here'), isTrue);
@@ -82,41 +81,44 @@ void main() {
   });
 
   testWidgets('an unticked repo is left alone', (tester) async {
-    final Directory books = _changedRepo(workspace, 'books');
-    final Directory infra = _changedRepo(workspace, 'infra');
+    final books = _repo('books');
+    final infra = _repo('infra');
     await _openDialog(tester, [books, infra]);
-    await _pumpUntil(tester, () => _shows('2 of 2 repos'));
     await tester.tap(find.byType(Checkbox).last);
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Commit all'));
-    await _pumpUntil(tester, () => !_dialogIsOpen);
+    await tester.pump();
+    books.succeed();
+    await tester.pumpAndSettle();
 
-    expect(_headSubject(books), 'Change books');
-    expect(_headSubject(infra), 'Initial');
+    expect(_dialogIsOpen, isFalse);
+    expect(books.committedMessages, hasLength(1));
+    expect(infra.committedMessages, isEmpty);
   });
 
   testWidgets('a failed push stays open and retries only the push', (
     tester,
   ) async {
-    final Directory books = _changedRepo(workspace, 'books');
-    final Directory infra = _changedRepo(workspace, 'infra');
-    final remotePath = path.join(workspace.path, 'remote.git');
-    _git(books, ['remote', 'add', 'origin', remotePath]);
+    final books = _repo('books', hasPushRemote: true);
+    final infra = _repo('infra');
     await _openDialog(tester, [books, infra]);
-    await _pumpUntil(tester, () => _shows('2 of 2 repos'));
     await tester.tap(find.text('Commit all, push 1'));
-    await _pumpUntil(tester, () => _shows('Push all'));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    books.fail('no remote', kind: RepoCommitFailureKind.committedNotPushed);
+    infra.succeed();
+    await tester.pumpAndSettle();
     await _savePicture(tester, 'push_failed');
 
     expect(_dialogIsOpen, isTrue);
-    expect(_headSubject(books), 'Change books');
-    expect(_headSubject(infra), 'Change infra');
-
-    _git(workspace, ['init', '--bare', remotePath]);
     await tester.tap(find.text('Push all'));
-    await _pumpUntil(tester, () => !_dialogIsOpen);
-    expect(_git(books, ['rev-list', '--count', 'HEAD']), '2');
+    await tester.pump();
+    books.succeed();
+    await tester.pumpAndSettle();
+
+    expect(_dialogIsOpen, isFalse);
+    expect(books.committedMessages, hasLength(1));
+    expect(books.pushRetryCount, 1);
+    expect(infra.committedMessages, hasLength(1));
   });
 
   for (final screen in [
@@ -126,10 +128,10 @@ void main() {
     testWidgets('each message can show its changes on ${screen.name}', (
       tester,
     ) async {
-      final Directory books = _changedRepo(workspace, 'books');
-      final Directory infra = _changedRepo(workspace, 'infra');
-      await _openDialog(tester, [books, infra], screen: screen);
-      await _pumpUntil(tester, () => _shows('2 of 2 repos'));
+      await _openDialog(tester, [
+        _repo('books'),
+        _repo('infra'),
+      ], screen: screen);
       expect(find.text('Show changes · 1 file'), findsNWidgets(2));
       expect(find.textContaining('class B {}'), findsNothing);
 
@@ -153,36 +155,37 @@ void main() {
   testWidgets('without the LLM a message can be written by hand', (
     tester,
   ) async {
-    final Directory books = _changedRepo(workspace, 'books');
-    await _openDialog(tester, [books], statusCode: 500);
-    await _pumpUntil(
-      tester,
-      () => _shows('1 without a message: write one or untick'),
-    );
+    final books = _repo('books', statusCode: 500);
+    await _openDialog(tester, [books]);
+    expect(_shows('1 without a message: write one or untick'), isTrue);
     expect(find.textContaining('LLM proxy failed (500)'), findsOneWidget);
     await _savePicture(tester, 'llm_failed');
     await tester.enterText(find.byType(TextField), 'By hand');
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Commit all'));
-    await _pumpUntil(tester, () => !_dialogIsOpen);
-    expect(_headSubject(books), 'By hand');
+    await tester.pump();
+    books.succeed();
+    await tester.pumpAndSettle();
+
+    expect(_dialogIsOpen, isFalse);
+    expect(books.committedMessages, ['By hand']);
   });
 
   testWidgets('closing while messages are being written commits nothing', (
     tester,
   ) async {
-    final Directory books = _changedRepo(workspace, 'books');
+    final reply = Completer<void>();
+    final books = _repo('books', replyAfter: reply.future);
     await _openDialog(tester, [books]);
+    expect(find.byType(CircularProgressIndicator), findsWidgets);
     await tester.tap(find.text('Close'));
-    await _pumpUntil(tester, () => !_dialogIsOpen);
-    for (var attempt = 0; attempt < 25; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 1));
-    }
+    await tester.pumpAndSettle();
+    reply.complete();
+    await tester.pumpAndSettle();
+
     expect(tester.takeException(), isNull);
-    expect(_headSubject(books), 'Initial');
+    expect(_dialogIsOpen, isFalse);
+    expect(books.committedMessages, isEmpty);
   });
 
   test('a conflicted repo refuses to commit its conflict markers', () async {
@@ -218,10 +221,8 @@ bool get _dialogIsOpen => find.byType(CommitAllDialog).evaluate().isNotEmpty;
 
 Future<void> _openDialog(
   WidgetTester tester,
-  List<Directory> repos, {
-  int statusCode = 200,
+  List<RepoWorkingTree> repos, {
   EScreenFixture? screen,
-  List<AgentWork> agents = const [],
 }) async {
   (screen ?? EScreenFixture.macWindow(width: 900, height: 640, pixelRatio: 1))
       .apply(tester);
@@ -232,17 +233,7 @@ Future<void> _openDialog(
         theme: ETheme.material3Dark,
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => CommitAllDialog.show(
-              context,
-              workingTrees: [
-                for (final repo in repos)
-                  CheckoutWorkingTree(
-                    gitRoot: repo.path,
-                    messageWriter: _writer(statusCode),
-                    unfinishedAgents: agents.unfinishedIn(repo.path),
-                  ),
-              ],
-            ),
+            onPressed: () => CommitAllDialog.show(context, workingTrees: repos),
             child: const Text('Open'),
           ),
         ),
@@ -250,47 +241,51 @@ Future<void> _openDialog(
     ),
   );
   await tester.tap(find.text('Open'));
+  // Not pumpAndSettle: a message still being written spins until it times out.
   await tester.pump();
   await tester.pump(const Duration(seconds: 1));
 }
 
 /// Replies `Change <repo>` to each repo's request.
-CommitMessageWriter _writer(int statusCode) => CommitMessageWriter(
-  llmProxy: LlmProxy(
-    resolveBaseUrl: () async => 'http://proxy.test',
-    appName: 'workbench',
-    appSecret: 'secret',
-    httpClient: MockClient((request) async {
-      final String? repoName = RegExp(r'Repository: (\w+)')
-          .firstMatch(request.body)
-          ?.group(1);
-      return http.Response(
-        jsonEncode({
-          'choices': [
-            {
-              'message': {
-                'content': jsonEncode({'message': 'Change $repoName'}),
-              },
-            },
-          ],
+CommitMessageWriter _writer(int statusCode, Future<void>? replyAfter) =>
+    CommitMessageWriter(
+      llmProxy: LlmProxy(
+        resolveBaseUrl: () async => 'http://proxy.test',
+        appName: 'workbench',
+        appSecret: 'secret',
+        httpClient: MockClient((request) async {
+          await replyAfter;
+          final String? repoName = RegExp(r'Repository: (\w+)')
+              .firstMatch(request.body)
+              ?.group(1);
+          return http.Response(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {
+                    'content': jsonEncode({'message': 'Change $repoName'}),
+                  },
+                },
+              ],
+            }),
+            statusCode,
+          );
         }),
-        statusCode,
-      );
-    }),
-  ),
-);
-
-/// Lets real git processes finish between frames; fails after about 10 seconds.
-Future<void> _pumpUntil(WidgetTester tester, bool Function() isReached) async {
-  for (var attempt = 0; attempt < 500; attempt++) {
-    if (isReached()) return;
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      ),
     );
-    await tester.pump(const Duration(milliseconds: 20));
-  }
-  fail('The expected Commit all state was never reached.');
-}
+
+ControlledWorkingTree _repo(
+  String name, {
+  bool hasPushRemote = false,
+  int statusCode = 200,
+  Future<void>? replyAfter,
+  List<AgentWork> unfinishedAgents = const [],
+}) => ControlledWorkingTree(
+  name: name,
+  hasPushRemote: hasPushRemote,
+  messageWriter: _writer(statusCode, replyAfter),
+  unfinishedAgents: unfinishedAgents,
+);
 
 Future<void> _savePicture(WidgetTester tester, String name) async {
   if (_reviewDir.isEmpty) return;
@@ -316,13 +311,6 @@ Directory _changedRepo(Directory workspace, String name) {
   _git(repo, ['commit', '-m', 'Initial']);
   source.writeAsStringSync('class A {}\nclass B {}\n');
   return repo;
-}
-
-Directory _bareRemote(Directory workspace, Directory repo) {
-  final remote = Directory(path.join(workspace.path, 'remote.git'));
-  _git(workspace, ['init', '--bare', remote.path]);
-  _git(repo, ['remote', 'add', 'origin', remote.path]);
-  return remote;
 }
 
 String _headSubject(Directory repo) => _git(repo, ['log', '-1', '--pretty=%s']);
