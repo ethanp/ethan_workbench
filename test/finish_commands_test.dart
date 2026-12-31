@@ -31,6 +31,8 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   @override
   Future<void> refreshRunningApps(List<String> landedFiles) async {}
   @override
+  Future<bool> restartDaemonRunning(List<String> landedFiles) async => true;
+  @override
   Future<void> resolve(
     ShippedChange change, {
     required String resolution,
