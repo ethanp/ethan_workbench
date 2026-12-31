@@ -429,10 +429,7 @@ void main() {
   });
 
   test('two different submissions for one repo do not both run', () async {
-    final hook = File(path.join(books.path, '.git/hooks/pre-commit'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('#!/bin/sh\nsleep 1\n');
-    Process.runSync('chmod', ['+x', hook.path]);
+    final heldCommit = _HeldCommit.of(books);
     _edit(books);
     final RemoteWorkingTree tree = phoneTree(reachService);
     final UncommittedChanges reviewed = await tree.readChanges();
@@ -441,11 +438,12 @@ void main() {
       reviewed: reviewed,
       onNotice: (_) {},
     );
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await heldCommit.started;
     await expectLater(
       tree.commitAll(message: 'Second', reviewed: reviewed, onNotice: (_) {}),
       throwsA(_failure(RepoCommitFailureKind.nothingCommitted)),
     );
+    heldCommit.release();
     await first;
     expect(_headSubject(books), 'First');
     expect(_commitCount(books), 2);
@@ -459,10 +457,7 @@ void main() {
     );
     addTearDown(restarting.dispose);
     service = restarting.buildHandler();
-    final hook = File(path.join(books.path, '.git/hooks/pre-commit'))
-      ..createSync(recursive: true)
-      ..writeAsStringSync('#!/bin/sh\nsleep 1\n');
-    Process.runSync('chmod', ['+x', hook.path]);
+    final heldCommit = _HeldCommit.of(books);
     _edit(books);
     final RemoteWorkingTree tree = phoneTree(reachService);
     final Future<void> commit = tree.commitAll(
@@ -470,8 +465,9 @@ void main() {
       reviewed: await tree.readChanges(),
       onNotice: (_) {},
     );
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    await heldCommit.started;
     expect(restarting.enqueueRestartAfterQueue(), isFalse);
+    heldCommit.release();
     await commit;
     await _until(() => restarts == 1);
     expect(_commitCount(books), 2);
@@ -538,6 +534,36 @@ Matcher _httpStatus(int statusCode) => isA<ServerRequestException>().having(
 
 Matcher _failure(RepoCommitFailureKind kind) =>
     isA<RepoCommitFailed>().having((failure) => failure.kind, 'kind', kind);
+
+/// A repo whose next commit waits in its pre-commit hook until [release], so a
+/// test acts while it is under way without sleeping. The hook gives up after
+/// 10 s, so a failed test leaves no process behind.
+class _HeldCommit._(final File _startedMarker, final File _releaseMarker) {
+  factory of(Directory repo) {
+    final hooks = path.join(repo.path, '.git/hooks');
+    final held = _HeldCommit._(
+      File(path.join(hooks, 'commit-started')),
+      File(path.join(hooks, 'commit-released')),
+    );
+    final hook = File(path.join(hooks, 'pre-commit'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '#!/bin/sh\n'
+        'touch "${held._startedMarker.path}"\n'
+        'for wait in \$(seq 500); do\n'
+        '  [ -e "${held._releaseMarker.path}" ] && exit 0\n'
+        '  sleep 0.02\n'
+        'done\n'
+        'exit 1\n',
+      );
+    Process.runSync('chmod', ['+x', hook.path]);
+    return held;
+  }
+
+  Future<void> get started => _until(_startedMarker.existsSync);
+
+  void release() => _releaseMarker.createSync();
+}
 
 Future<void> _until(bool Function() isReached) async {
   for (var attempt = 0; attempt < 250; attempt++) {
