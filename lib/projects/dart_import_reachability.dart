@@ -45,7 +45,10 @@ class DartImportReachability({
     while (pendingFilePaths.isNotEmpty) {
       final String filePath = pendingFilePaths.removeLast();
       if (!reachableFilePaths.add(filePath)) continue;
-      for (final String directiveUri in await _directiveUrisIn(filePath)) {
+      for (final String directiveUri in await hashMemo.directiveUrisIn(
+        filePath,
+        parse: _directiveUrisOf,
+      )) {
         final String? importedFilePath = _resolve(
           directiveUri,
           importingFilePath: filePath,
@@ -63,29 +66,15 @@ class DartImportReachability({
     return reachableFilePaths;
   }
 
-  Future<List<String>> _directiveUrisIn(String filePath) async {
-    final List<String>? cachedUris = hashMemo.directiveUrisByFile[filePath];
-    if (cachedUris != null) return cachedUris;
-    final List<String> directiveUris = [];
-    try {
-      final String source = utf8.decode(
-        await hashMemo.bytesFor(filePath),
-        allowMalformed: true,
-      );
-      for (final RegExpMatch directive in _directive.allMatches(source)) {
-        directiveUris.add(directive.group(1)!);
-        for (final RegExpMatch conditional in _conditionalUri.allMatches(
-          directive.group(2)!,
-        )) {
-          directiveUris.add(conditional.group(1)!);
-        }
-      }
-    } on FileSystemException {
-      // Imported file does not exist (generated file not built yet).
-    }
-    hashMemo.directiveUrisByFile[filePath] = directiveUris;
-    return directiveUris;
-  }
+  static List<String> _directiveUrisOf(String source) => [
+    for (final RegExpMatch directive in _directive.allMatches(source)) ...[
+      directive.group(1)!,
+      for (final RegExpMatch conditional in _conditionalUri.allMatches(
+        directive.group(2)!,
+      ))
+        conditional.group(1)!,
+    ],
+  ];
 
   String? _resolve(
     String directiveUri, {

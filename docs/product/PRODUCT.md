@@ -125,7 +125,7 @@ You changed a shared package and several apps now differ from what is installed.
 
 ## Light on the Mac while you watch
 
-Workbench can fill a large screen all day without keeping the GPU busy. Work in progress shows as a still mark or a bar that moves only when there is more to report, a log that follows its end shows no scrollbar until you scroll, and tabs you are not on animate nothing.
+Workbench can fill a large screen all day without keeping the GPU busy. Work in progress shows as a still mark or a bar that moves only when there is more to report, a log that follows its end shows no scrollbar until you scroll, and tabs you are not on animate nothing. The check for changed source, every 30 seconds, reads and hashes only what has been written since the last one.
 
 ## Housekeeping on the Mac
 

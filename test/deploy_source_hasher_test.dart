@@ -19,6 +19,35 @@ void main() {
     fixture.delete();
   });
 
+  test('what a check remembers follows every later write', () async {
+    final memory = UnchangedSourceMemory();
+    Future<String> rememberingHash() => DeploySourceHasher.sourceHash(
+      projectPath: fixture.appDirectory.path,
+      platform: DeployPlatform.macos,
+      memo: DeploySourceHashMemo(unchangedSources: memory),
+    );
+    // Only files that have been left alone for a while are remembered.
+    await Future<void>.delayed(const Duration(seconds: 4));
+    final String originalHash = await rememberingHash();
+    expect(await rememberingHash(), originalHash);
+
+    // The same length as before, so only the file's times tell them apart.
+    fixture.writeDirectSource(
+      fixture.directSource.replaceFirst('direct\n', 'DIRECT\n'),
+    );
+    final String editedHash = await rememberingHash();
+    expect(editedHash, isNot(originalHash));
+    expect(editedHash, await fixture.dartHash());
+
+    // A new import reaches a file the hash did not cover.
+    fixture.writeDirectSource("import 'unimported.dart';\n");
+    final String importingHash = await rememberingHash();
+    expect(importingHash, await fixture.dartHash());
+
+    fixture.writeAppFile('lib/added.dart', 'added\n');
+    expect(await rememberingHash(), isNot(importingHash));
+  });
+
   test('direct local dependency source changes the hash', () async {
     final String originalHash = await fixture.dartHash();
 
@@ -204,6 +233,10 @@ class _DeployHashFixture(final Directory fixtureDirectory) {
   /// [relativePath] starts at the app and may lead out of it.
   void writeAppFile(String relativePath, String contents) =>
       _writeFile(appDirectory, relativePath, contents);
+
+  String get directSource =>
+      File(path.join(directPackageDirectory.path, 'lib', 'direct.dart'))
+          .readAsStringSync();
 
   void writeDirectSource(String contents) {
     _writeFile(directPackageDirectory, 'lib/direct.dart', contents);

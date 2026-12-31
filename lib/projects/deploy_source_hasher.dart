@@ -96,6 +96,22 @@ abstract final class DeploySourceHasher() {
       memo: memo,
     );
     final hashMemo = memo ?? DeploySourceHashMemo();
+    return hashMemo.hashOfTarget(
+      target: '$projectPath::${platform.name}',
+      sourceFilePaths: sourceFilePaths,
+      computeHash: () => _hashOfContents(
+        projectPath: projectPath,
+        sourceFilePaths: sourceFilePaths,
+        hashMemo: hashMemo,
+      ),
+    );
+  }
+
+  static Future<String> _hashOfContents({
+    required String projectPath,
+    required List<String> sourceFilePaths,
+    required DeploySourceHashMemo hashMemo,
+  }) async {
     final bytes = BytesBuilder(copy: false);
     for (final filePath in sourceFilePaths) {
       try {
@@ -207,14 +223,54 @@ abstract final class DeploySourceHasher() {
 
   static bool isVolatileRelativePath(String relativePath) =>
       _volatileFileNames.contains(path.basename(relativePath)) ||
+      _isInVolatileFolder(relativePath);
+
+  static bool _isInVolatileFolder(String relativePath) =>
       path.split(relativePath).any(_volatilePathSegments.contains);
 }
 
-/// Reuses file lists and bytes across one evaluate-changes pass.
-class DeploySourceHashMemo() {
+/// What earlier evaluate-changes passes learned from files that have not been
+/// written since, so a later pass neither reads nor hashes them again. A file
+/// counts as unwritten while its size, modification time and status change
+/// time all hold.
+class UnchangedSourceMemory() {
+  final Map<String, _RememberedDirectives> _directivesByFile = {};
+  final Map<String, _RememberedHash> _hashByTarget = {};
+}
+
+class const _RememberedDirectives({
+  required final String stamp,
+  required final List<String> directiveUris,
+});
+
+class const _RememberedHash({
+  required final String fingerprint,
+  required final String sourceHash,
+});
+
+/// A file's size and times as one pass first saw them.
+class _FileStamp(FileStat stat) {
+  /// File times may be kept to the second, so a second write this soon after
+  /// the last one can leave the stamp as it was.
+  static const _settlingTime = Duration(seconds: 3);
+
+  final String value =
+      '${stat.size} ${stat.modified.microsecondsSinceEpoch} '
+      '${stat.changed.microsecondsSinceEpoch}';
+
+  /// Whether what is read under this stamp may be remembered for it.
+  final bool isSettled =
+      stat.type == FileSystemEntityType.file &&
+      DateTime.now().difference(stat.changed) > _settlingTime;
+}
+
+/// Reuses file lists and bytes across one evaluate-changes pass, and through
+/// [unchangedSources] what earlier passes learned.
+class DeploySourceHashMemo({final UnchangedSourceMemory? unchangedSources}) {
   final Map<String, List<String>> _filesByRoot = {};
   final Map<String, Uint8List> _bytesByFile = {};
-  final Map<String, List<String>> directiveUrisByFile = {};
+  final Map<String, List<String>> _directiveUrisByFile = {};
+  final Map<String, _FileStamp> _stampByFile = {};
 
   Future<Uint8List> bytesFor(String filePath) async {
     final cachedBytes = _bytesByFile[filePath];
@@ -222,6 +278,75 @@ class DeploySourceHashMemo() {
     final fileBytes = await File(filePath).readAsBytes();
     _bytesByFile[filePath] = fileBytes;
     return fileBytes;
+  }
+
+  // Taken before the file is read, so a write during the read changes the
+  // stamp the next pass sees.
+  _FileStamp _stampOf(String filePath) => _stampByFile.putIfAbsent(
+    filePath,
+    () => _FileStamp(FileStat.statSync(filePath)),
+  );
+
+  /// The import, export and part URIs [parse] finds in [filePath]; none for a
+  /// file that does not exist.
+  Future<List<String>> directiveUrisIn(
+    String filePath, {
+    required List<String> Function(String source) parse,
+  }) async {
+    final List<String>? passUris = _directiveUrisByFile[filePath];
+    if (passUris != null) return passUris;
+    final _FileStamp stamp = _stampOf(filePath);
+    final _RememberedDirectives? remembered =
+        unchangedSources?._directivesByFile[filePath];
+    if (remembered != null && remembered.stamp == stamp.value) {
+      return _directiveUrisByFile[filePath] = remembered.directiveUris;
+    }
+    List<String> directiveUris = const [];
+    try {
+      directiveUris = parse(
+        utf8.decode(await bytesFor(filePath), allowMalformed: true),
+      );
+    } on FileSystemException {
+      // Imported file does not exist (generated file not built yet).
+    }
+    if (stamp.isSettled) {
+      unchangedSources?._directivesByFile[filePath] = _RememberedDirectives(
+        stamp: stamp.value,
+        directiveUris: directiveUris,
+      );
+    }
+    return _directiveUrisByFile[filePath] = directiveUris;
+  }
+
+  /// [computeHash]'s answer for [sourceFilePaths], or the one remembered for
+  /// [target] when it covered these same files, none written since.
+  Future<String> hashOfTarget({
+    required String target,
+    required List<String> sourceFilePaths,
+    required Future<String> Function() computeHash,
+  }) async {
+    final UnchangedSourceMemory? memory = unchangedSources;
+    if (memory == null) return computeHash();
+    var allSettled = true;
+    final fingerprint = StringBuffer();
+    for (final filePath in sourceFilePaths) {
+      final _FileStamp stamp = _stampOf(filePath);
+      allSettled = allSettled && stamp.isSettled;
+      fingerprint.writeln('$filePath ${stamp.value}');
+    }
+    final String fingerprintText = fingerprint.toString();
+    final _RememberedHash? remembered = memory._hashByTarget[target];
+    if (remembered != null && remembered.fingerprint == fingerprintText) {
+      return remembered.sourceHash;
+    }
+    final String sourceHash = await computeHash();
+    if (allSettled) {
+      memory._hashByTarget[target] = _RememberedHash(
+        fingerprint: fingerprintText,
+        sourceHash: sourceHash,
+      );
+    }
+    return sourceHash;
   }
 
   Future<List<String>> filesUnder({
@@ -252,14 +377,28 @@ class DeploySourceHashMemo() {
           : [absoluteRoot];
     }
 
+    // Volatile folders (Pods, build output) are not walked at all: they hold
+    // far more files than the source around them.
+    if (DeploySourceHasher._isInVolatileFolder(relativeRoot)) return const [];
     final sourceFilePaths = <String>[];
-    await for (final entity in Directory(
-      absoluteRoot,
-    ).list(recursive: true, followLinks: false)) {
-      if (entity is! File) continue;
-      final relativePath = path.relative(entity.path, from: packageRoot);
-      if (DeploySourceHasher.isVolatileRelativePath(relativePath)) continue;
-      sourceFilePaths.add(path.normalize(entity.path));
+    final pendingFolders = <Directory>[Directory(absoluteRoot)];
+    while (pendingFolders.isNotEmpty) {
+      await for (final entity in pendingFolders.removeLast().list(
+        followLinks: false,
+      )) {
+        if (entity is Directory) {
+          if (!DeploySourceHasher._isInVolatileFolder(
+            path.basename(entity.path),
+          )) {
+            pendingFolders.add(entity);
+          }
+          continue;
+        }
+        if (entity is! File) continue;
+        final relativePath = path.relative(entity.path, from: packageRoot);
+        if (DeploySourceHasher.isVolatileRelativePath(relativePath)) continue;
+        sourceFilePaths.add(path.normalize(entity.path));
+      }
     }
     return sourceFilePaths;
   }

@@ -13,6 +13,9 @@ class WorkbenchProjectDirectory({
 }) {
   DeployLedger? _ledger;
 
+  /// Kept between change checks, which run every 30 seconds.
+  final _unchangedSources = UnchangedSourceMemory();
+
   void attachLedger(DeployLedger? ledger) {
     _ledger = ledger;
   }
@@ -42,7 +45,7 @@ class WorkbenchProjectDirectory({
     onProgress?.call(
       SourceChangesProgress(completed: 0, total: projects.length),
     );
-    final hashMemo = DeploySourceHashMemo();
+    final hashMemo = DeploySourceHashMemo(unchangedSources: _unchangedSources);
     final evaluatedProjects = <WorkbenchProject>[];
     for (var index = 0; index < projects.length; index++) {
       final project = projects[index];
