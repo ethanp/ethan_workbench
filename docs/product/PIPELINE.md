@@ -1,0 +1,73 @@
+# How work moves through the factory
+
+The factory exists to shorten the loop of building your apps: you notice
+something while using an app, and soon the change is on your devices and you
+are using it again. You send several of these and walk away. What makes the
+loop long is where to look: a stage with a fixed capacity that work queues
+behind, a step that takes longer than it usually does, or an item waiting for
+you.
+
+## From a message to an installed app
+
+Most work starts as feedback sent from inside an app.
+
+```mermaid
+flowchart LR
+  sent[Feedback sent] --> waiting[Waiting for a session]
+  waiting --> session[A session works and tests<br>in its own copy]
+  session <--> you[Waits for you]
+  session --> queue[Ships: release train queue]
+  queue --> check[Train checks the stack]
+  check -- fails --> session
+  check --> land[Lands on main]
+  land --> deploy[Deploy queue]
+  deploy --> installed[Installed]
+```
+
+Up to the release train, the unit is one piece of feedback. A session can
+hold several, each still its own item. From the train on, items travel
+together: they are checked as one stack, and each changed app deploys once
+with everything in it.
+
+| Stage | What moves it on | What can hold it | How many at once |
+| --- | --- | --- | --- |
+| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 sessions already working, factory paused, under 20 GB free, or a question about which session takes it | |
+| Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions; 2 timed test runs |
+| Waits for you | You answer, pick a design or approve a build | Only you | |
+| Release train | The waiting session that holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
+| Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
+| Installed | The session sees each deploy succeed and resolves the item | A failed deploy | |
+
+The details have their own homes:
+
+- [Which session an item gets](../../feedback_service/README.md#new-items-join-a-session-at-work)
+- [Design first](WORKFLOWS.md#pick-a-design-before-anything-is-built)
+- [What the train checks and sends back](../../feedback_service/README.md#the-release-train)
+- [When a deploy is held](RULES.md#when-a-deploy-is-held) and [which goes next](RULES.md#which-deploy-goes-next)
+- [Limits of the factory](RULES.md#what-the-factory-runs)
+
+An app that only takes a changed shared package deploys later, once no
+feedback session is working.
+
+## Work you start in Claude
+
+A session you open yourself works on main, not in a copy. There is no release
+train: you say when to commit and deploy, and its deploy joins the same deploy
+queue, held while another unfinished session has changes in what it builds.
+
+## What the factory knows about time
+
+An ETA or a chokepoint can only rest on what is recorded.
+
+| Stage | Recorded | Not recorded |
+| --- | --- | --- |
+| Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, running, shipping, waiting), its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Test runs | What each file and whole run took, for runs through the timing script; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
+| Release train | What each step took, in `.feedback_copies/.release_train/timings.jsonl` | Which items a step was for, and no screen reads it |
+| Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
+
+No screen follows one item from sent to installed with an expected time, or
+says which stage is the chokepoint. **Factory** shows processes and their
+load. **Agents** shows sessions, **Feedback** one item at a time and
+**Deploys** the deploy queue.

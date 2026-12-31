@@ -130,6 +130,12 @@ Once a day, and when it starts, the daemon deletes the Xcode simulator runtimes 
 
 Sessions that finish while others wait ship together: checked once, deployed once. [What ships together](RULES.md#what-ships-together)
 
+## Build your apps faster
+
+The factory is the point of the rest: an idea that comes to you while using an app should be in your hands again soon, with many of them under way at once. To shorten that loop you watch where work piles up, what is taking longer than usual and what waits for you, and then fix the factory itself, as **Slow checks** does for tests.
+
+[How work moves from a message to an installed app](PIPELINE.md), where it can queue and what is known about its time.
+
 ## Watch and stop the software factory
 
 Sessions, deploys, local runs, builds they leave behind and simulators all take the Mac's processor, memory and disk. The **Factory** tab, on the Mac and the phone, says whether the disk is nearly full or the load high, and lists who holds what. **Pause** starts nothing new and lets work finish. **Stop** ends one owner, and **Stop all work** ends everything but interactive sessions and Workbench itself. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
@@ -137,6 +143,7 @@ Sessions, deploys, local runs, builds they leave behind and simulators all take 
 ## Find a decision
 
 - What can it do, and where? [Features](FEATURES.md)
+- How does work get from an idea to my devices? [Pipeline](PIPELINE.md)
 - What does a word mean, and what is always true? [Domain](DOMAIN.md)
 - What happens when I press this, cancel it, or it fails? [Workflows](WORKFLOWS.md)
 - Where does this number, color or status come from? [Rules](RULES.md)

@@ -64,6 +64,7 @@ Unused build output, December 30, 2026: `node --test factory/build_sweep.test.mj
 | Layout | lib/projects/homescreen_layout.dart and row columns | workbench_row_composition_test, project_workbench_row_widths_test |
 | Command line and MCP | lib/cli, bin | workbench_cli_test, workbench_mcp_server_test, smoke_server_api_test |
 | Power | lib/power | None |
+| Pipeline stages and recorded times | feedback_service (start_sessions.mjs, session_router.mjs, session_progress.mjs, mac/feedback_copies/release_train.mjs), factory, lib/deploy | release_train.test.mjs, start_sessions_overlap.test.mjs |
 
 ## Inferred from source
 

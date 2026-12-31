@@ -5,6 +5,13 @@ These notes cover only what is specific to Workbench.
 
 The product's words are in the README (Ubiquitous language).
 
+## The factory shortens the loop
+
+Before changing feedback, sessions, the release train, the deploy queue or the
+Factory tab, read [how work moves](docs/product/PIPELINE.md): the stages, what
+holds each and what is recorded about its time. Keep it current in the same
+change.
+
 ## Agent work is observable
 
 See [See your agents work](docs/product/PRODUCT.md#see-your-agents-work) and
