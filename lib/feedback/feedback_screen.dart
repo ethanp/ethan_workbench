@@ -547,9 +547,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     final List<ReceivedFeedback> blocked = openBesidesQuestions.whereL(
       (feedback) => feedback.status == FeedbackStatus.blocked,
     );
+    final List<ReceivedFeedback> shipping = openBesidesQuestions.whereL(
+      (feedback) => feedback.status == FeedbackStatus.shipping,
+    );
     final List<ReceivedFeedback> underWay = openBesidesQuestions.whereL(
       (feedback) =>
-          !needsUser.contains(feedback) && !blocked.contains(feedback),
+          !needsUser.contains(feedback) &&
+          !shipping.contains(feedback) &&
+          !blocked.contains(feedback),
     );
     return EPullToRefresh(
       onRefresh: _loadQueue,
@@ -584,6 +589,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                 InboxSection(
                   title: 'Claude is on it · ${underWay.length}',
                   entries: underWay.mapL(entryOf),
+                ),
+                InboxSection(
+                  title: 'Shipping · ${shipping.length}',
+                  entries: shipping.mapL(entryOf),
                 ),
                 InboxSection(
                   title: 'Blocked · ${blocked.length}',

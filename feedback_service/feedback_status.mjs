@@ -156,6 +156,16 @@ export function statusOf(feedback, now) {
 }
 
 /**
+ * Whether the session has its change made and is committing, shipping and
+ * confirming it: it has run a command that ships since it last changed code.
+ * What it reads or runs after that, such as checking the deploys, is part of it.
+ */
+function isShipping(session) {
+  const last = session?.progress?.spans?.findLast(({ activity }) => ['changing', 'shipping'].includes(activity));
+  return last?.activity === 'shipping';
+}
+
+/**
  * Whether what the session on it runs may be cut off for a follow-up. Not while
  * it ships, which would leave a push or an install half done, and not before it
  * has read this item, when what runs is for another one.
@@ -279,6 +289,9 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     ...sent,
     conversation: withPickUps(sent.conversation, reviews.map(({ answeredAt }) => answeredAt)),
     status: blockedOn ? 'blocked' : status,
+    // Beside the status, not one of them: an app installed before this knows no
+    // more statuses, and would fail to read the whole list.
+    isShipping: status === 'working' && !session.isUnread && isShipping(session) ? true : undefined,
     blockedOn,
     sharedSession: sharedSessionOf(feedback, all),
     // For the Mac: what was decided about an item the user was asked about.

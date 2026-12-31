@@ -742,6 +742,25 @@ test('a stop still pending on an item its session has not read never stops that 
   assert.ok(requests.includes('POST /feedback/x/hand-back'));
 });
 
+test('feedback reads as shipping from a command that ships until code changes again', async () => {
+  const id = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`, { body: { claudeSession: 'abcd1234', isIsolated: true } });
+  const shippingAfter = async (activity) => {
+    await call('POST', `/feedback/${id}/progress`, { body: { step: 'Working', activity } });
+    const item = (await listed()).find((feedback) => feedback.id === id);
+    assert.equal(item.status, 'working');
+    return item.isShipping;
+  };
+  assert.equal(await shippingAfter('changing'), undefined);
+  assert.equal(await shippingAfter('running'), undefined);
+  assert.equal(await shippingAfter('shipping'), true);
+  // Waiting for the release train and checking the deploys are part of it.
+  assert.equal(await shippingAfter('reading'), true);
+  assert.equal(await shippingAfter('running'), true);
+  assert.equal(await shippingAfter('changing'), undefined);
+});
+
 test('a follow-up can interrupt the session, which the Mac stops and continues, though never while it ships', async () => {
   const [id, sharing] = [randomUUID(), randomUUID()];
   await send(id, { sentAt: '2026-12-24T18:00:00Z' });

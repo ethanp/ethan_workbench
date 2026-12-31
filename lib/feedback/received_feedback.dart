@@ -8,6 +8,9 @@ import 'session_progress.dart';
 enum FeedbackStatus({
   /// Whether nothing more happens until the user does something.
   final bool needsUser = false,
+
+  /// Whether a session is busy with it now.
+  final bool isAtWork = false,
 }) {
   /// The next session starts on it.
   waiting(),
@@ -15,7 +18,11 @@ enum FeedbackStatus({
   /// Ready for a session, but another item holds the queue: see
   /// [ReceivedFeedback.block].
   blocked(),
-  working(),
+  working(isAtWork: true),
+
+  /// Its session has the change made, and is committing, shipping and
+  /// confirming the deploys. The service calls this working, and flags it.
+  shipping(isAtWork: true),
 
   /// Its session ended without finishing it, and does not go on by itself.
   stopped(needsUser: true),
@@ -209,7 +216,9 @@ class const ReceivedFeedback({
     message: json['message'] as String,
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
-    status: FeedbackStatus.values.byName(json['status'] as String),
+    status: json['isShipping'] == true
+        ? FeedbackStatus.shipping
+        : FeedbackStatus.values.byName(json['status'] as String),
     hasScreenshot: json['hasScreenshot'] as bool,
     hasMarkedScreenshot: json['hasMarkedScreenshot'] as bool? ?? false,
     pictures: [

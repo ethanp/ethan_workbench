@@ -89,7 +89,7 @@ class const InboxEntry({
     appIcon: appIcon,
     stateLabel: feedback.status == FeedbackStatus.resolved
         ? null
-        : feedback.status == FeedbackStatus.working && deployEvidence.isNotEmpty
+        : feedback.status.isAtWork && deployEvidence.isNotEmpty
         ? deployEvidence
               .map(
                 (item) =>

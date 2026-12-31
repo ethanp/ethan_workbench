@@ -104,7 +104,7 @@ Problems lead. Here `books` has two: its last dump failed, and its restore check
 
 ![Feedback on the Mac](../../screenshots/feedback-mac.png)
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent, then when it was sent, started and resolved. A step not reached yet shows a dash. **Waiting** here means no session has started. A resolved row shows one short sentence on what changed in place of your message.
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent, then when it was sent, started and resolved. A step not reached yet shows a dash. **Waiting** here means no session has started. **Shipping** lists apart what has its change made and is being committed, deployed and confirmed; it goes back to in progress if Claude has to change code again. A resolved row shows one short sentence on what changed in place of your message.
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 

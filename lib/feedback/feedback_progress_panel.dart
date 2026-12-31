@@ -224,7 +224,8 @@ class const FeedbackProgressPanel({
       feedback.designFirstStep == DesignFirstStep.pick
           ? 'Pick a design under Needs you.'
           : 'Review what was built under Needs you.',
-    FeedbackStatus.working => 'A session has it, and has not reported a step.',
+    FeedbackStatus.working ||
+    FeedbackStatus.shipping => 'A session has it, and has not reported a step.',
     FeedbackStatus.stopped => 'No session could begin on it.',
     _ => 'Waiting for your Mac to start a Claude session.',
   };

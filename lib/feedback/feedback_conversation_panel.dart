@@ -83,7 +83,7 @@ class _FeedbackConversationPanelState()
               pictures: _picturesOf(message),
               // One wait for all that is unread, told under the latest.
               isWaitedOn:
-                  widget.feedback.status == FeedbackStatus.working &&
+                  widget.feedback.status.isAtWork &&
                   message.id == latestUnread?.id,
               feedback: widget.feedback,
               service: widget.service,

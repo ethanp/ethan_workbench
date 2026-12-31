@@ -56,11 +56,14 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       'This answers what Claude asked, and a session goes on from it.',
     FeedbackStatus.resolved =>
       'This reopens it, and a Claude session goes on from here.',
-    FeedbackStatus.working when widget.feedback.canInterrupt =>
+    FeedbackStatus.working || FeedbackStatus.shipping
+        when widget.feedback.canInterrupt =>
       _whatClaudeIsDoing,
-    FeedbackStatus.working when widget.feedback.progress?.isShipping ?? false =>
+    FeedbackStatus.shipping
+        when widget.feedback.progress?.isInShippingCommand ?? false =>
       'Claude is shipping, which is not cut off. It reads this once that ends.',
-    FeedbackStatus.working => 'Claude reads this at its next step.',
+    FeedbackStatus.working ||
+    FeedbackStatus.shipping => 'Claude reads this at its next step.',
     FeedbackStatus.stopped =>
       'A Claude session goes on from this within a few minutes.',
     FeedbackStatus.waiting ||

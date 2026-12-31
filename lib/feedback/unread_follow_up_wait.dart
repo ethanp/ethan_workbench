@@ -52,7 +52,7 @@ class _UnreadFollowUpWaitState() extends State<UnreadFollowUpWait> {
 
   String get _waitingFor {
     final FeedbackProgress? progress = widget.feedback.progress;
-    if (progress?.isShipping ?? false) {
+    if (progress?.isInShippingCommand ?? false) {
       return 'Not read yet. Claude reads it once it is done shipping.';
     }
     if (_isInterrupting) {

@@ -51,6 +51,7 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     FeedbackStatus.waiting ||
     FeedbackStatus.blocked ||
     FeedbackStatus.working ||
+    FeedbackStatus.shipping ||
     FeedbackStatus.stopped =>
       DesignFirstStep.values
           .where((step) => _shownAt(step).isNotEmpty)
@@ -170,7 +171,7 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     if (step == current && !isResolved) {
       if (step.isUsers) return 'Yours';
       return switch (feedback.status) {
-        FeedbackStatus.working => 'Now',
+        FeedbackStatus.working || FeedbackStatus.shipping => 'Now',
         FeedbackStatus.stopped => 'Stopped',
         _ => 'Waiting',
       };

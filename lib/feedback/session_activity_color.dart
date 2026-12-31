@@ -9,7 +9,7 @@ extension SessionActivityColor on SessionActivity {
     SessionActivity.reading => EColors.pending,
     SessionActivity.changing => EColors.accentGlow,
     SessionActivity.running => EColors.warning,
-    SessionActivity.shipping => EColors.success,
+    SessionActivity.shipping => EColors.shipping,
     SessionActivity.waiting => const Color(0xFFEC6FB0),
   };
 

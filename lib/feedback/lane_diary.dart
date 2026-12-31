@@ -28,7 +28,7 @@ class LaneDiary {
     final FeedbackProgress? live = feedback.block == null
         ? feedback.progress
         : null;
-    final DateTime liveEnd = feedback.status == FeedbackStatus.working
+    final DateTime liveEnd = feedback.status.isAtWork
         ? now
         : live?.stoppedAt ?? live?.updatedAt ?? now;
     for (final session in pastSessions) {

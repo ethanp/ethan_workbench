@@ -1835,6 +1835,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (device, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgets('what is shipping is listed apart from the work on $device', (
+      tester,
+    ) async {
+      final shipping = ReceivedFeedback(
+        id: 'shipping',
+        app: 'workbench',
+        message: 'Call it shipping',
+        summary: 'Items being shipped should have a group of their own.',
+        sentAt: ago(const Duration(hours: 1)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.shipping,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 50)),
+      );
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(received: [...received, shipping]),
+      );
+      final Finder shippingHeading = find.text('Shipping · 1'.toUpperCase());
+      expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+      expect(shippingHeading, findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text(shipping.summary!)).dy,
+        greaterThan(tester.getTopLeft(shippingHeading).dy),
+      );
+      expect(find.text('Shipping'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-shipping-$device');
+      await tester.tap(find.text(shipping.summary!));
+      await tester.pumpAndSettle();
+      expect(find.text('Shipping'), findsWidgets);
+      // On a wide window the other running item's row stays beside it.
+      expect(
+        find.text('In progress'),
+        device == 'mac' ? findsOneWidget : findsNothing,
+      );
+      await updateScreenshot(tester, 'feedback-shipping-open-$device');
+    });
+  }
+
   testWidgets('the phone leads with what is left to do, and opens one', (
     tester,
   ) async {

@@ -14,6 +14,7 @@ class FeedbackQueue({
       FeedbackStatus.review,
       FeedbackStatus.stopped,
       FeedbackStatus.working,
+      FeedbackStatus.shipping,
       FeedbackStatus.waiting,
       FeedbackStatus.blocked,
     ])

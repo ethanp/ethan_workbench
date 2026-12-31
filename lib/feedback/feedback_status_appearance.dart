@@ -7,6 +7,7 @@ extension FeedbackStatusAppearance on FeedbackStatus {
   String get label => switch (this) {
     FeedbackStatus.working => 'In progress',
     FeedbackStatus.review => 'Your review',
+    FeedbackStatus.shipping ||
     FeedbackStatus.waiting ||
     FeedbackStatus.blocked ||
     FeedbackStatus.stopped ||
@@ -16,6 +17,7 @@ extension FeedbackStatusAppearance on FeedbackStatus {
   EStatusTone get tone => switch (this) {
     FeedbackStatus.waiting => EStatusTone.pending,
     FeedbackStatus.working => EStatusTone.accent,
+    FeedbackStatus.shipping => EStatusTone.shipping,
     FeedbackStatus.blocked ||
     FeedbackStatus.stopped ||
     FeedbackStatus.review => EStatusTone.warning,

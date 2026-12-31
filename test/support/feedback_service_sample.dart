@@ -75,7 +75,11 @@ FeedbackService sampleFeedbackService({
                       'pastSessionCount': ?workRecords[feedback.id]?.length,
                       'status': isNewerThanApp?.call() ?? false
                           ? 'addedLater'
+                          : feedback.status == FeedbackStatus.shipping
+                          ? FeedbackStatus.working.name
                           : feedback.status.name,
+                      if (feedback.status == FeedbackStatus.shipping)
+                        'isShipping': true,
                       'hasScreenshot': feedback.hasScreenshot,
                       if (feedback.changeCounts case final counts?)
                         'changes': {
