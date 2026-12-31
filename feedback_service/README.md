@@ -152,7 +152,9 @@ build that waits for your review holds up everything else: other work would mix
 with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
 copy, and items no longer wait on each other. At most 4 feedback sessions then
 work at once, and none starts while the factory is paused or short of disk
-(`factory/factory_hold.mjs`). It is called as
+(`factory/factory_hold.mjs`). The limit is on taking up new work: a session keeps
+its place while it waits for the release train or a deploy, one that waits for
+you gives it up, and what you answer goes on at once, even past 4. It is called as
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
   The session is told that folder. An item that later gets a session of its own,
@@ -281,8 +283,9 @@ sessions at work.
 When you answer, `start_sessions.mjs` has it go on (`continued_session.mjs`) if it
 still runs, is not mid-turn, and last asked the model something under 55 minutes
 ago. Claude keeps what it has read cached for an hour after that, so going on is
-then much cheaper than a new session. Otherwise a new session starts. Going on
-counts as starting: it waits while the limit is reached or the factory is paused.
+then much cheaper than a new session. Otherwise a new session starts. Either way
+it does not wait for a place among the sessions at work, only while the factory
+is paused or short of disk.
 
 - The session is stopped with `claude stop`, and once its process has exited,
   continued with `claude --bg --resume`, under the same id. Before that the item is

@@ -204,7 +204,7 @@ export function queueOf(all, now) {
   // One the user is being asked about waits for that, and holds nothing up.
   const waiting = all.filter((feedback) => statusOf(feedback, now) === 'waiting' && !openRouting(feedback, now));
   // Work the user has looked at goes on before anything new.
-  const isReviewed = (feedback) => Boolean(buildReviewOf(feedback));
+  const isReviewed = (feedback) => Boolean(currentRound(feedback).reviews?.some(({ answeredAt }) => answeredAt));
   const inOrder = [...waiting.filter(isReviewed), ...waiting.filter((feedback) => !isReviewed(feedback))];
   const holders = all.filter((feedback) => holdsQueue(feedback, now));
   const holder = holders.find(isAwaitingBuildReview) ?? holders[0];

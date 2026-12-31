@@ -143,9 +143,9 @@ class const FactoryFloor({
     if (stage != PipelineStage.working) return heading;
     return Tooltip(
       message:
-          'At most ${report.feedbackSessionLimit} feedback sessions work at '
-          'once. Each takes a bay until its changes are resolved, and one can '
-          'hold several changes.',
+          'New work starts while fewer than ${report.feedbackSessionLimit} '
+          'feedback sessions are at work; what you answer goes on at once. '
+          'One session can hold several changes.',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

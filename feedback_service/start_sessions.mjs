@@ -15,10 +15,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { limits, reasonToHold } from '../factory/factory_hold.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
-import { isContinued, latestSessionOf, sessionNameOf, sessionToContinue, tellOfAnswer } from './continued_session.mjs';
+import { answeredReview, isContinued, latestSessionOf, sessionNameOf, sessionToContinue, tellOfAnswer } from './continued_session.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
-import { queuedSessionIds } from './mac/feedback_copies/release_train.mjs';
 import { lastModelRequestAt } from './token_usage.mjs';
 import { UnreportedStarts } from './unreported_starts.mjs';
 
@@ -193,7 +192,8 @@ async function continueSession(feedback, session, { request, stopSession, resume
  * `{ id, sessionId, state }`, or undefined. `resumeSession(session, prompt)`
  * continues a stopped one under the same id, and rejects if it cannot.
  * `stopSession(id)` resolves once it no longer runs, and rejects if it still does.
- * `claudeSessions()` resolves to all that Claude Code lists. `sessionToContinue(feedback,
+ * `claudeSessions()` resolves to all that Claude Code lists. `reasonNotToStart`
+ * takes what reasonNotToStartSession does. `sessionToContinue(feedback,
  * now)` resolves to the session that goes on with it, `{ id, sessionId, isIsolated }`, or null.
  */
 export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessions, claudeSessionWith, sessionToContinue, stopSession, resumeSession, removeSession, reasonNotToStart = async () => null, now = Date.now() }) {
@@ -250,7 +250,7 @@ export async function startNextSession({ request, startSession, chooseSession, s
     // A session of its own is always right, only dearer.
     console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
   }
-  const holdReason = await reasonNotToStart(new Set(open.map(({ claudeSession }) => claudeSession)));
+  const holdReason = await reasonNotToStart(new Set(open.map(({ claudeSession }) => claudeSession)), { isAnswer: Boolean(answeredReview(next)) });
   if (holdReason) {
     console.log(`${new Date().toISOString()} ${next.id} waits: ${holdReason}`);
     return null;
@@ -283,7 +283,8 @@ const startsWithinMs = 5 * 60_000;
 /**
  * Whether a session counts against the limit on those working at once. One just
  * started need not read as working yet; one blocked for longer waits for the
- * user and costs the Mac nothing. Claude Code can go on calling a session
+ * user and costs the Mac nothing. One waiting for the release train or a deploy
+ * keeps its place, as it goes on by itself. Claude Code can go on calling a session
  * `working` for hours after its last turn, so an idle one counts only while
  * `sessionsWithOpenItems`, the ids of those with unresolved feedback, has it.
  */
@@ -294,14 +295,17 @@ export function takesASlot(session, sessionsWithOpenItems, now) {
   return session.state !== 'blocked';
 }
 
-/** Why a session of its own cannot start now, or null. */
-async function reasonNotToStartSession(sessionsWithOpenItems) {
-  // One waiting for the release train costs the Mac nothing, so it does not count.
-  const queued = process.env.FEEDBACK_COPY_COMMAND ? await queuedSessionIds(requireEnv('FEEDBACK_SESSION_DIR')) : [];
-  const working = (await claudeSessions())
-    .filter((session) => takesASlot(session, sessionsWithOpenItems, Date.now()) && !queued.includes(session.sessionId));
-  if (working.length >= limits.workingFeedbackSessions) return `${working.length} feedback sessions are already working.`;
-  return reasonToHold();
+/**
+ * Why no session can start or go on now, or null. The limit on sessions at work
+ * is on taking up new work: what goes on from the user's answer (`isAnswer`)
+ * does not wait for a place, only for the factory's own holds.
+ */
+export async function reasonNotToStartSession(sessionsWithOpenItems, { isAnswer, sessions = claudeSessions, reasonFactoryHolds = reasonToHold }) {
+  if (!isAnswer) {
+    const working = (await sessions()).filter((session) => takesASlot(session, sessionsWithOpenItems, Date.now()));
+    if (working.length >= limits.workingFeedbackSessions) return `${working.length} feedback sessions are already working.`;
+  }
+  return reasonFactoryHolds();
 }
 
 /** Measured at 1 to 3 seconds. */

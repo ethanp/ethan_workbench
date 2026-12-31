@@ -185,10 +185,9 @@ void main() {
 
   FactoryReport reportWith(
     List<TestRun> testRuns, {
-    int sessionLimit = 4,
     Duration? usualRunningTrain,
   }) => FactoryReport(
-    feedbackSessionLimit: sessionLimit,
+    feedbackSessionLimit: 4,
     isPaused: false,
     holdReason: null,
     warnings: const [],
@@ -282,7 +281,6 @@ void main() {
     DeployQueue? deployQueue,
     ValueChanged<ETabBadge>? onTabBadgeChanged,
     List<TestRun> testRuns = const [testingFireChart],
-    int sessionLimit = 4,
     Duration? usualRunningTrain,
   }) async {
     screen.apply(tester);
@@ -296,7 +294,6 @@ void main() {
             projects,
             factoryReport: reportWith(
               testRuns,
-              sessionLimit: sessionLimit,
               usualRunningTrain: usualRunningTrain,
             ),
             deployHistory: deployHistory ?? history,
@@ -517,12 +514,16 @@ void main() {
       find.text('Merging: 1 stopped · one train at a time'),
       findsOneWidget,
     );
-    // A bay is free, so what waits is not stopped.
-    expect(find.textContaining('Waiting: '), findsNothing);
+    // The change on the next train keeps its bay, so none is free for what
+    // waits.
+    expect(
+      find.text('Waiting: 1 stopped · 4 of 4 sessions busy'),
+      findsOneWidget,
+    );
     expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
     expect(find.text('on the train · 4m'), findsOneWidget);
     expect(find.text('next train · 1m'), findsOneWidget);
-    expect(find.textContaining('3 of 4 session bays'), findsOneWidget);
+    expect(find.textContaining('4 of 4 session bays'), findsOneWidget);
     expect(find.text('your pick of 5 designs'), findsOneWidget);
     expect(
       find.textContaining('All but what needs you resolved'),
@@ -532,22 +533,16 @@ void main() {
     expect(find.text('183%'), findsOneWidget);
   });
 
-  testWidgets('waiting changes are stopped once every session is busy, and '
-      'full test slots nothing waits for stop nothing', (tester) async {
+  testWidgets('full test slots nothing waits for stop nothing', (tester) async {
     await openFactory(
       tester,
       screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-      sessionLimit: 3,
       testRuns: const [
         testingFireChart,
         TestRun(feedbackIds: [], isWaiting: false),
       ],
     );
 
-    expect(
-      find.text('Waiting: 1 stopped · 3 of 3 sessions busy'),
-      findsOneWidget,
-    );
     expect(find.textContaining('Testing: '), findsNothing);
   });
 
@@ -619,7 +614,7 @@ void main() {
       orderedEquals(downTheLine.map(top).toList()..sort()),
     );
     expect(find.text('1 stopped · one train at a time'), findsOneWidget);
-    expect(find.textContaining('sessions busy'), findsNothing);
+    expect(find.text('1 stopped · 4 of 4 sessions busy'), findsOneWidget);
     expect(find.textContaining('backed up'), findsNothing);
     expect(find.text('running long'), findsOneWidget);
     expect(find.text('your pick'), findsOneWidget);

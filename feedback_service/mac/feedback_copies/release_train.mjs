@@ -57,14 +57,6 @@ const fixMayTakeMs = 60 * 60 * 1000;
 
 const queueFolder = (codeRoot) => join(codeRoot, '.feedback_copies', '.release_train', 'queue');
 
-/** The Claude Code sessions that have nothing to do until a train takes them. */
-export async function queuedSessionIds(codeRoot) {
-  const folder = queueFolder(codeRoot);
-  const files = await readdir(folder).catch(() => []);
-  const entries = await Promise.all(files.map((file) => readJson(join(folder, file), {})));
-  return entries.map(({ sessionId }) => sessionId).filter(Boolean);
-}
-
 /** What the Factory needs of a check to say how long a train running it takes. */
 const estimatedBy = ({ kind, folder, label }) => ({ kind, folder, label });
 
@@ -239,7 +231,7 @@ export class ReleaseTrain {
     await mkdir(dirname(this.#queueFile(name)), { recursive: true });
     await rm(this.#resultFile(name), { force: true });
     await writeFile(this.#queueFile(name), JSON.stringify({
-      name, apps, heads, checks: checks.map(estimatedBy), sessionId: process.env.CLAUDE_CODE_SESSION_ID, queuedAt: new Date().toISOString(),
+      name, apps, heads, checks: checks.map(estimatedBy), queuedAt: new Date().toISOString(),
     }));
   }
 

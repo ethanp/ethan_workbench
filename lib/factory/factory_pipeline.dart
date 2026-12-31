@@ -231,13 +231,10 @@ class _PipelineReading({
   }
 
   /// Sessions taking one of the feedback session slots. One queued for the
-  /// release train costs the Mac nothing, so the starter does not count it.
+  /// release train goes on by itself, so it keeps its slot.
   late final int _workingSessionCount = feedback
       .where(
-        (item) =>
-            item.status.isAtWork &&
-            item.sharedSession == null &&
-            _riderOf(item) == null,
+        (item) => item.status.isAtWork && item.sharedSession == null,
       )
       .length;
 

@@ -22,7 +22,7 @@ export const latestSessionOf = (feedback, sessions) => sessions
 export const isContinued = ({ claudeSession, supersededSessions = [] }) => supersededSessions.includes(claudeSession);
 
 /** The answered review that waiting `feedback` goes on from, or undefined when it waits for another reason. */
-function answeredReview({ designFirst, claudeSession, reviews = [], conversation = [] }) {
+export function answeredReview({ designFirst, claudeSession, reviews = [], conversation = [] }) {
   const review = reviews.at(-1);
   if (!designFirst || claudeSession || !review?.answeredAt) return undefined;
   // Resolved and reopened since: what it goes on from is a follow-up.

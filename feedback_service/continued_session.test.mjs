@@ -10,7 +10,7 @@ import { sessionToContinue, tellOfAnswer } from './continued_session.mjs';
 import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { createFeedbackServer } from './server.mjs';
-import { startNextSession } from './start_sessions.mjs';
+import { reasonNotToStartSession, startNextSession } from './start_sessions.mjs';
 import { lastModelRequestAt } from './token_usage.mjs';
 
 const password = 'long shared password';
@@ -239,12 +239,37 @@ test('a pass that dies between stopping the session and waking it leaves one ses
   assert.deepEqual(kinds(), ['stop', 'new']);
 });
 
-test('a session that wakes takes a place among those at work, and waits for one', async () => {
+/** The starter's own holds, with every place among those at work taken. */
+const withFullPlaces = (holdReason = null) => (sessionsWithOpenItems, { isAnswer }) => reasonNotToStartSession(sessionsWithOpenItems, {
+  isAnswer,
+  sessions: async () => Array.from({ length: 4 }, (_, index) => ({ id: `busy${index}`, name: 'Feedback 1234abcd', state: 'working', status: 'busy', startedAt: now() })),
+  reasonFactoryHolds: async () => holdReason,
+});
+
+test('new feedback waits for a place among the sessions at work', async () => {
+  assert.equal(await pass({ reasonNotToStart: withFullPlaces() }), null);
+  assert.deepEqual(kinds(), []);
+});
+
+test('an answer goes on at once, however many sessions are at work', async () => {
   const asker = await designed();
   await answer('Two');
-  assert.equal(await pass({ reasonNotToStart: async () => '4 feedback sessions are already working.' }), null);
+  assert.equal((await pass({ reasonNotToStart: withFullPlaces() })).claudeSession, asker);
+});
+
+test('an answer still waits while the factory holds all work', async () => {
+  await designed();
+  await answer('Two');
+  assert.equal(await pass({ reasonNotToStart: withFullPlaces('The factory is paused.') }), null);
   assert.deepEqual(kinds(), []);
-  assert.equal((await pass()).claudeSession, asker);
+});
+
+test('an answered design pick goes on before feedback that came first', async () => {
+  await designed();
+  const earlier = randomUUID();
+  await request('PUT', `/feedback/${earlier}`, { app: 'workouts', message: 'Bigger timer', sentAt: '2026-12-01T18:00:00Z', platform: 'ios' });
+  await answer('Two');
+  assert.equal((await pass()).id, id);
 });
 
 test('feedback reopened after it was resolved gets a new session, however fresh the old one is', async () => {

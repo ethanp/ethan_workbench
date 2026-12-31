@@ -31,9 +31,9 @@ with everything in it.
 
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
-| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 sessions already working, factory paused, under 20 GB free, or a question about which session takes it | |
-| Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions; 2 timed test runs (feedback sessions cannot run a bare `flutter test`) |
-| Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you, then a place among the 4 sessions | |
+| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 sessions already working (those on the release train included), factory paused, under 20 GB free, or a question about which session takes it | |
+| Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (feedback sessions cannot run a bare `flutter test`) |
+| Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The waiting session that holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
 | Installed | The session waits with `workbench wait` for the deploys the train queued, then resolves the item | A failed deploy; one not over in 30 minutes, when the session stops waiting and says what holds it | |
