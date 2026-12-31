@@ -201,7 +201,7 @@ Targets asked for together (**Deploy N changed**, or several ids on the command 
 - A single request goes ahead of waiting batch targets, behind earlier single requests. A batch target that has waited 3 minutes is no longer passed.
 - A deploy you moved in the queue keeps its place.
 - A deploy whose app is being built by something else is passed over until the build is free, and keeps its place.
-- One deploy runs at a time. Two experimental settings of the daemon, off by default, change that: `WORKBENCH_STAGED_DEPLOYS=1` lets an install overlap the next build, and `WORKBENCH_DEPLOY_WORKERS=2` builds two apps at once.
+- One deploy runs at a time. Two experimental settings of the daemon, off by default, change that: `WORKBENCH_STAGED_DEPLOYS=1` lets an install overlap the next build, and `WORKBENCH_DEPLOY_WORKERS=2` builds two apps at once. Two builds are wanted only when CPU use is already low and nothing else is using it. Nothing checks that yet, so the second worker stays off.
 
 ## What Feedback says about an install
 
