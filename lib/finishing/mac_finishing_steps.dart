@@ -114,14 +114,15 @@ class MacFinishingSteps({
 
   @override
   Future<TrainOutcome> land(List<ShippedChange> changes) async {
-    for (final change in changes) {
-      final File unnoted = _unnotedOutcome(change);
-      if (unnoted.existsSync()) {
-        return TrainOutcome.fromJson(
-          jsonDecode(unnoted.readAsStringSync()) as Map<String, dynamic>,
-        );
-      }
-    }
+    final List<TrainOutcome> unnoted = [
+      for (final change in changes)
+        if (_unnotedOutcome(change).existsSync())
+          TrainOutcome.fromJson(
+            jsonDecode(_unnotedOutcome(change).readAsStringSync())
+                as Map<String, dynamic>,
+          ),
+    ];
+    if (unnoted.length == changes.length) return unnoted.first;
     // Any one of their ids ships all the copy holds.
     final result = await _run('/bin/bash', [
       _feedbackCopy,
@@ -141,14 +142,16 @@ class MacFinishingSteps({
       }
       throw FinishingInterrupted(why);
     }
-    final outcome = TrainOutcome.fromJson(
+    var outcome = TrainOutcome.fromJson(
       jsonDecode(answer) as Map<String, dynamic>,
     );
     if (outcome.isLanded) {
+      // What an earlier train landed with some of these is still to install.
+      outcome = outcome.including(unnoted);
       for (final change in changes) {
         _unnotedOutcome(change)
           ..createSync(recursive: true)
-          ..writeAsStringSync(answer);
+          ..writeAsStringSync(jsonEncode(outcome.toJson()));
       }
     }
     return outcome;

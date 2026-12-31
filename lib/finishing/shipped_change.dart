@@ -53,6 +53,21 @@ class const TrainOutcome({
   /// Deploys that have to wait for an open workout, such as `workouts ios`.
   final List<String> afterAnyWorkout = const [],
 }) {
+  /// This with what [earlier] trains left to do as well.
+  TrainOutcome including(List<TrainOutcome> earlier) {
+    List<String> all(List<String> Function(TrainOutcome outcome) of) => {
+      for (final outcome in [...earlier, this]) ...of(outcome),
+    }.toList();
+    return TrainOutcome(
+      isLanded: isLanded,
+      message: message,
+      files: all((outcome) => outcome.files),
+      jobIds: all((outcome) => outcome.jobIds),
+      notQueued: all((outcome) => outcome.notQueued),
+      afterAnyWorkout: all((outcome) => outcome.afterAnyWorkout),
+    );
+  }
+
   Map<String, Object?> toJson() => {
     'isShipped': isLanded,
     'message': message,
