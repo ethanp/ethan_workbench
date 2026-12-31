@@ -1,5 +1,4 @@
 {
-  "promptCacheTtl": "5m",
   "claudeMdExcludes": [
     "**/Active/AGENTS.md",
     "**/rules/leave-finished-work-uncommitted.md",
