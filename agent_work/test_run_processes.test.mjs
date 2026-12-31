@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -60,9 +61,10 @@ test('the run of a live runner is left alone, and ended once the runner is kille
 
   runner.kill('SIGKILL');
   await once(runner, 'exit');
-  assert.ok(await endAbandonedTestRuns() >= 2);
-  await until(() => !processIds.some(isRunning));
-  await assert.rejects(access(marker), { code: 'ENOENT' });
+  // Any test run on this Mac may end them first, and while it tries the
+  // marker's lock ours takes the run for a live one. So neither the first sweep
+  // nor its count is ours to rely on.
+  do await endAbandonedTestRuns(); while (processIds.some(isRunning) || existsSync(marker));
 });
 
 test('a process that only mentions the variable in its arguments is left alone', async (context) => {
