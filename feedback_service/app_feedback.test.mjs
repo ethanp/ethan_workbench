@@ -24,7 +24,7 @@ const startNextSession = ({ now = Date.now(), ...options }) => {
   clock = () => now;
   return startNextSessionOf({
     claudeSessionWith: async (id) => ({ id, state: 'working' }), chooseSession: async () => ({ session: null }),
-    removeSession: async () => {}, now, ...options,
+    claudeSessions: async () => [], sessionToContinue: async () => null, stopSession: async () => {}, removeSession: async () => {}, now, ...options,
   })
     .then((found) => found && found.id)
     .finally(() => { clock = Date.now; });
@@ -1676,14 +1676,18 @@ test('a session that handed over a review leaves the list once another has taken
     pictures: designs.map((label) => ({ label, option: label, data: png.toString('base64') })),
   } });
   const removed = [];
-  const watch = { removeSession: async (session) => { removed.push(session); }, state: 'blocked' };
+  const name = `Feedback ${id.slice(0, 8)}`;
+  const listing = (state) => async () => [{ id: shortId, name, state, startedAt: 1 }, ...(hasSecond ? [{ id: 'bbbb2222', name, state, startedAt: 2 }] : [])];
+  let hasSecond = false;
+  const watch = { removeSession: async (session) => { removed.push(session); }, state: 'blocked', claudeSessions: listing('blocked') };
   await pass(watch);
   assert.deepEqual(removed, [], 'nothing is picked yet');
 
   const [asked] = (await (await call('GET', '/questions')).json()).questions;
   await call('POST', `/questions/${id}/answer`, { body: { id: asked.id, answers: { 'Which?': 'B' } } });
   await pass({ ...watch, startSession: async () => ({ claudeSession: 'bbbb2222', isIsolated: true }) });
-  await pass({ ...watch, state: 'working' });
+  hasSecond = true;
+  await pass({ ...watch, state: 'working', claudeSessions: listing('working') });
   assert.deepEqual(removed, [], 'one in the middle of a turn is left to end it');
   await pass(watch);
   assert.deepEqual(removed, [shortId]);

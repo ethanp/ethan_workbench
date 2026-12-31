@@ -169,8 +169,8 @@ async function conversationBlocks({ conversation = [], status }, imageBlock) {
 }
 
 const handedOver =
-  'The user has it now, in Workbench. End your turn: when they answer, a new session goes on from there. ' +
-  'Leave the code as it is.';
+  'The user has it now, in Workbench. End your turn: when they answer, you are woken to go on, or a new ' +
+  'session does if that takes long. Leave the code as it is.';
 
 const idProperty = { type: 'string', description: 'Id from list_feedback.' };
 

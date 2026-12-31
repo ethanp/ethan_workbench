@@ -33,7 +33,7 @@ with everything in it.
 | --- | --- | --- | --- |
 | Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 sessions already working, factory paused, under 20 GB free, or a question about which session takes it | |
 | Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions; 2 timed test runs |
-| Waits for you | You answer, pick a design or approve a build | Only you | |
+| Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you, then a place among the 4 sessions | |
 | Release train | The waiting session that holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
 | Installed | The session sees each deploy succeed and resolves the item | A failed deploy | |

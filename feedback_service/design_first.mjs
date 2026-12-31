@@ -1,7 +1,8 @@
 // Feedback the user asked to see designed before it is built. It passes two
 // reviews: the user picks one of several designs, then says whether what was
 // built may ship. No session has to stay alive while a review is open: the
-// answer is kept with the feedback, and a new session goes on from it.
+// answer is kept with the feedback, and the session that asked goes on from it, or
+// a new one.
 import { buildReviewOf, openReview } from './feedback_status.mjs';
 
 export const designCount = 5;

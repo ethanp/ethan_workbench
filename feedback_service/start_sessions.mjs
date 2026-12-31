@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Finds a Claude Code session for each piece of feedback that waits for one: a
-// session already at work that it fits (see session_router.mjs), or a new one.
+// session already at work that it fits (see session_router.mjs), the one that asked
+// the review the user has answered (see continued_session.mjs), or a new one.
 // First stops those the user asked to have stopped, and interrupts those asked
 // to read a follow-up now. One pass over all that can
 // start now; see the README for when to run it and for its settings.
@@ -9,13 +10,16 @@ import { constants, existsSync } from 'node:fs';
 import { open, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { limits, reasonToHold } from '../factory/factory_hold.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
+import { isContinued, latestSessionOf, sessionNameOf, sessionToContinue, tellOfAnswer } from './continued_session.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { canJoin, chooseSession, joinableSessions } from './session_router.mjs';
 import { queuedSessionIds } from './mac/feedback_copies/release_train.mjs';
+import { lastModelRequestAt } from './token_usage.mjs';
 import { UnreportedStarts } from './unreported_starts.mjs';
 
 const run = promisify(execFile);
@@ -40,14 +44,11 @@ const windsUpWithinMs = 10 * 60 * 1000;
 
 export const stuckStep = 'Stuck before it began. It waits for you on the Mac';
 
-/** Workbench finds the feedback a question is about by this: what the session was started for. */
-const sessionNameOf = (feedback) => `Feedback ${feedback.id.slice(0, 8)}`;
-
 /**
  * Tells the service what a session cannot say itself: that it ended before it
  * did anything, waits at a prompt only the user can answer, or was cut off.
  */
-async function reportSilentSession(feedback, { request, claudeSessionWith, now }) {
+async function reportSilentSession(feedback, { request, claudeSessionWith, stopSession, now }) {
   const { id, status, claudeSession, sessionStartedAt, progress } = feedback;
   if (status !== 'working' || !claudeSession) return;
   if (feedback.isNewToSession) {
@@ -60,6 +61,12 @@ async function reportSilentSession(feedback, { request, claudeSessionWith, now }
   const hasBegun = progress && progress.step !== stuckStep;
   const quietSince = Date.parse(hasBegun ? progress.updatedAt : sessionStartedAt);
   if (now - quietSince < (hasBegun ? reportsEndWithinMs : beginsWithinMs)) return;
+  if (!hasBegun && isContinued(feedback)) {
+    // Over for certain before a new session gets the answer, so that only one acts on it.
+    await stopSession(claudeSession);
+    await request('POST', `/feedback/${id}/never-began`);
+    return;
+  }
   const session = await claudeSessionWith(claudeSession);
   const isOver = isOverIn(session);
   if (isOver && !hasBegun) {
@@ -118,22 +125,57 @@ async function interruptForFollowUp(feedback, sharing, { request, stopSession, r
 /**
  * Takes off Claude Code's list the sessions that are done for good: each handed
  * an item to the user for a review, and another session has since gone on with
- * it. One still in the middle of a turn, or with another item open, stays.
+ * it. One still in the middle of a turn, or with another item open, stays, and so
+ * does the last one of an item: it may have handed over more than once, and goes
+ * on when the user answers.
  */
-async function removeSupersededSessions(all, { claudeSessionWith, removeSession }) {
+async function removeSupersededSessions(all, { claudeSessions, removeSession }) {
   const stillNeeded = new Set(all.filter(({ status }) => status !== 'resolved').map(({ claudeSession }) => claudeSession));
-  const superseded = new Set(all.flatMap(({ supersededSessions = [] }) => supersededSessions));
+  const sessions = await claudeSessions();
+  const superseded = new Set(all.flatMap((feedback) => {
+    const latest = latestSessionOf(feedback, sessions);
+    return (feedback.supersededSessions ?? []).filter((claudeSession) => claudeSession !== latest?.id);
+  }));
   for (const claudeSession of superseded) {
     if (stillNeeded.has(claudeSession)) continue;
-    const session = await claudeSessionWith(claudeSession);
+    const session = sessions.find(({ id }) => id === claudeSession);
     if (!session || session.state === 'working') continue;
     await removeSession(claudeSession).catch((error) => console.error(`Could not remove ${claudeSession}: ${error.message}`));
   }
 }
 
 /**
+ * Has `session`, which asked the review the user answered, go on with `feedback`.
+ * Resolves to whether it did; when not, it is stopped, and a new one can start.
+ */
+async function continueSession(feedback, session, { request, stopSession, resumeSession }) {
+  const { id: claudeSession, isIsolated } = session;
+  try {
+    await stopSession(claudeSession);
+  } catch (error) {
+    // It has not been told of the answer, so a new session does not compete with it.
+    console.error(`Could not stop ${claudeSession} to continue it: ${error.message}`);
+    return false;
+  }
+  // Recorded before it is woken: should this pass end in between, the next ones find
+  // a session that never began, and not an answer that two sessions could take.
+  await request('POST', `/feedback/${feedback.id}/start`, { claudeSession, isIsolated });
+  try {
+    await resumeSession(session, tellOfAnswer(feedback));
+    return true;
+  } catch (error) {
+    console.error(`Could not continue ${claudeSession}: ${error.message}`);
+    // It may have begun all the same.
+    await stopSession(claudeSession);
+    await request('POST', `/feedback/${feedback.id}/never-began`);
+    return false;
+  }
+}
+
+/**
  * Finds a session for what comes next, and resolves to `{ id, claudeSession,
- * reason? }`, with the reason when that session was already at work, or to
+ * reason?, isContinued? }`, with the reason when that session was already at work,
+ * and `isContinued` when it goes on after a review it asked, or to
  * `{ id, isAsked: true }` when the user was asked which session takes it. Resolves
  * to null when nothing can start.
  *
@@ -145,11 +187,14 @@ async function removeSupersededSessions(all, { claudeSessionWith, removeSession 
  * that `other` has. `claudeSessionWith(id)` resolves to that session's
  * `{ id, sessionId, state }`, or undefined. `resumeSession(session, prompt)`
  * continues a stopped one under the same id, and rejects if it cannot.
+ * `stopSession(id)` resolves once it no longer runs, and rejects if it still does.
+ * `claudeSessions()` resolves to all that Claude Code lists. `sessionToContinue(feedback,
+ * now)` resolves to the session that goes on with it, `{ id, sessionId, isIsolated }`, or null.
  */
-export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessionWith, stopSession, resumeSession, removeSession, reasonNotToStart = async () => null, now = Date.now() }) {
+export async function startNextSession({ request, startSession, chooseSession, shareCopy, claudeSessions, claudeSessionWith, sessionToContinue, stopSession, resumeSession, removeSession, reasonNotToStart = async () => null, now = Date.now() }) {
   const feedbackWith = async (status) => (await (await request('GET', `/feedback?status=${status}`)).json()).feedback;
   const all = await feedbackWith('all');
-  await removeSupersededSessions(all, { claudeSessionWith, removeSession });
+  await removeSupersededSessions(all, { claudeSessions, removeSession });
   const open = all.filter(({ status }) => status !== 'resolved');
   // Items that share a session are interrupted by one stop and continue.
   const interrupted = new Set();
@@ -160,7 +205,10 @@ export async function startNextSession({ request, startSession, chooseSession, s
       interrupted.add(feedback.claudeSession);
       const sharing = open.filter(({ claudeSession }) => claudeSession === feedback.claudeSession);
       await interruptForFollowUp(feedback, sharing, { request, stopSession, resumeSession, claudeSessionWith });
-    } else await reportSilentSession(feedback, { request, claudeSessionWith, now });
+    } else {
+      await reportSilentSession(feedback, { request, claudeSessionWith, stopSession, now })
+        .catch((error) => console.error(`Could not settle ${feedback.id}: ${error.message}`));
+    }
   }
   const { feedback: next } = await (await request('GET', '/next')).json();
   if (!next) return null;
@@ -201,6 +249,10 @@ export async function startNextSession({ request, startSession, chooseSession, s
   if (holdReason) {
     console.log(`${new Date().toISOString()} ${next.id} waits: ${holdReason}`);
     return null;
+  }
+  const asker = await sessionToContinue(next, now);
+  if (asker && await continueSession(next, asker, { request, stopSession, resumeSession })) {
+    return { id: next.id, claudeSession: asker.id, isContinued: true };
   }
   const started = await startSession(next);
   await request('POST', `/feedback/${next.id}/start`, started);
@@ -247,8 +299,49 @@ async function reasonNotToStartSession(sessionsWithOpenItems) {
   return reasonToHold();
 }
 
-const stopSession = (claudeSession) =>
-  run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 });
+/** Measured at 1 to 3 seconds. */
+const exitsWithinMs = 20_000;
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolves once the session's process is gone, and rejects if it stays.
+ * `claude stop` returns before that, and until then `--resume` starts a copy of the
+ * session instead of continuing it.
+ */
+async function stopSession(claudeSession) {
+  const { pid } = (await claudeSessionWith(claudeSession)) ?? {};
+  await run(process.env.CLAUDE_BIN || 'claude', ['stop', claudeSession], { timeout: 30_000 }).catch((error) => {
+    // Refuses one that is over already.
+    if (pid) throw error;
+  });
+  const givesUpAt = Date.now() + exitsWithinMs;
+  while (pid && isRunning(pid)) {
+    if (Date.now() > givesUpAt) throw new Error('its process is still running');
+    await sleep(100);
+  }
+}
+
+/** Where Claude Code keeps the conversation of a session. */
+const transcriptOf = ({ cwd, sessionId }) =>
+  join(homedir(), '.claude/projects', cwd.replace(/[^A-Za-z0-9]/g, '-'), `${sessionId}.jsonl`);
+
+/** As startNextSession takes it. */
+async function askerOf(feedback, now) {
+  const session = await sessionToContinue(feedback, {
+    sessions: await claudeSessions(),
+    lastRequestAt: (listed) => lastModelRequestAt(transcriptOf(listed)),
+    now,
+  });
+  return session && { ...session, isIsolated: Boolean(process.env.FEEDBACK_COPY_COMMAND) };
+}
 
 /** Its conversation is kept: `claude --resume` still lists it. */
 const removeSession = (claudeSession) =>
@@ -431,15 +524,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       startSession: (feedback) => startOrReportSession(feedback, unreportedStarts),
       chooseSession: (feedback, sessions) => chooseSession(feedback, sessions, { claude }),
       shareCopy: (feedback, other) => runCopyCommand('join', feedback.id, other.id),
+      claudeSessions,
       claudeSessionWith,
+      sessionToContinue: askerOf,
       stopSession,
       resumeSession,
       removeSession,
       reasonNotToStart: reasonNotToStartSession,
     }))) {
-      const { id, claudeSession, reason, isAsked } = found;
+      const { id, claudeSession, reason, isAsked, isContinued: goesOn } = found;
       const did = isAsked ? `asked which session takes ${id}`
-        : reason ? `gave ${id} to session ${claudeSession}: ${reason}` : `started a session for ${id}`;
+        : reason ? `gave ${id} to session ${claudeSession}: ${reason}`
+        : goesOn ? `continued session ${claudeSession} on the answer to ${id}` : `started a session for ${id}`;
       console.log(`${new Date().toISOString()} ${did}`);
       if (claudeSession) await unreportedStarts.forget([id]);
     }

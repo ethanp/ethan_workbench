@@ -38,6 +38,25 @@ export async function modelCallsOf(transcriptPath) {
 }
 
 /**
+ * When the session itself, not a subagent of it, last had a reply from the model, in
+ * milliseconds; undefined when it never did. Claude Code writes some replies itself,
+ * such as after an error, which use nothing.
+ */
+export async function lastModelRequestAt(transcriptPath) {
+  for (const line of (await linesOf(transcriptPath)).reverse()) {
+    if (!line.includes('"usage"')) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue; // The last line may still be being written.
+    }
+    if (entry.type === 'assistant' && entry.message?.usage?.output_tokens > 0) return Date.parse(entry.timestamp);
+  }
+  return undefined;
+}
+
+/**
  * What the calls made from `since` on used together: input read for the first
  * time, context reread from the cache, and what was written. Undefined when
  * there are none, which says nothing was counted rather than nothing was used.

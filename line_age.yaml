@@ -4,6 +4,7 @@ user_code:
   Tests:
     - test
     - feedback_service/app_feedback.test.mjs
+    - feedback_service/continued_session.test.mjs
     - feedback_service/mac/feedback_copies/feedback_copy.test.mjs
     - tool
   Deploys:

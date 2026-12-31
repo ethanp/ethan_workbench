@@ -251,10 +251,27 @@ Whichever waiting session holds the train's lock ships everything queued
 
 ## Sessions that handed over
 
-A session that asks for a design or build review ends its turn, and Claude Code
-goes on listing it as waiting for you. Once another session has gone on with the
-item, the watcher takes the earlier one off that list (`claude rm`, which keeps
-the conversation), unless it is mid-turn or has another item open.
+A session that asks for a design or build review ends its turn and stays open,
+idle. It keeps its copy of the code and does not count against the limit on
+sessions at work.
+
+When you answer, `start_sessions.mjs` has it go on (`continued_session.mjs`) if it
+still runs, is not mid-turn, and last asked the model something under 55 minutes
+ago. Claude keeps what it has read cached for an hour after that, so going on is
+then much cheaper than a new session. Otherwise a new session starts. Going on
+counts as starting: it waits while the limit is reached or the factory is paused.
+
+- The session is stopped with `claude stop`, and once its process has exited,
+  continued with `claude --bg --resume`, under the same id. Before that the item is
+  recorded as its own, so no other pass starts one for it.
+- It is told only that you answered. It reads what, and which step is next, with
+  `get_feedback`.
+- If it does nothing for 2 minutes, or cannot be continued, it is stopped, and one
+  new session takes the item. A stopped session is not continued again.
+
+Once another session has gone on with the item, the watcher takes the earlier one
+off Claude Code's list (`claude rm`, which keeps the conversation), unless it is
+mid-turn or has another item open.
 
 ## Stop a session
 
@@ -285,9 +302,12 @@ session that cannot be continued reads as stopped, and a new one takes over.
 
 Feedback sent with `"designFirst": true` goes through two reviews. A session
 draws five designs and hands them over with the `review_designs` tool. Once you
-pick one, a new session builds it and shows the finished screens with
+pick one, a session builds it and shows the finished screens with
 `review_build`. It can resolve the item only after you answer **Ship it**; any
 other answer goes to a session as the changes to make.
+
+The session that asked goes on, so that it need not read everything again:
+[see below](#sessions-that-handed-over).
 
 Both reviews are listed at `GET /questions` under the feedback's own id, and are
 answered like any other question. They are kept on disk with the feedback, so no

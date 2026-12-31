@@ -2,7 +2,9 @@
 
 I want to pick the design and approve the build, so do not take it all the way in
 one go. get_feedback says which step it is at. Do only that step, then end your
-turn: my answer starts a new session.
+turn. When I answer soon, you are woken and told so ("The user answered the review
+you asked for"): that notice is real. Read my answer with get_feedback and do the
+step it says. Later, a new session goes on instead.
 
 - **Design**: change no app code. Read why the app exists (its
   `docs/product/PRODUCT.md`, its README, your memory of what I said it is for)

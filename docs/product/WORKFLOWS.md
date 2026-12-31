@@ -204,6 +204,8 @@ It is not offered while the session commits, pushes or installs, for a session W
 2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
 3. A session builds your pick in its own copy of the code and checks it there. Nothing reaches your apps yet.
 4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.
+
+   Answer a pick or a review within about 55 minutes and the session that asked goes on, which uses fewer tokens. Later, a new session does. The item reads **Your review** until you answer and **In progress** once a session is on it.
 5. A session puts it on the newest code, pushes and deploys it, then resolves the item. If it no longer looks as you saw it, you get it to review again.
 
 To skip the pick and the review, say so in a follow-up, such as **just ship it, don't ask me**. The session builds, checks the screens itself and ships, and the item resolves without waiting for you. It keeps the words that allowed it.

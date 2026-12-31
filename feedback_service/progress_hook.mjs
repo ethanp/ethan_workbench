@@ -20,6 +20,7 @@ import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, outputOf, testRunOf } from '../agent_work/command_evidence.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
+import { isContinued } from './continued_session.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { modelCallsOf, tokensOf } from './token_usage.mjs';
@@ -194,11 +195,12 @@ async function reportProgress() {
     : stepOf(event.tool_name, event.tool_input);
   const activity = isStop ? undefined : activityOf(event.tool_name, event.tool_input);
   const [all, modelCalls] = await Promise.all([itsFeedback(), modelCallsOf(event.transcript_path)]);
-  const reported = await Promise.all(all.filter(isWorkingOn).map(async ({ id, sessionStartedAt }) => (await report(id, 'progress', {
+  const reported = await Promise.all(all.filter(isWorkingOn).map(async (feedback) => (await report(feedback.id, 'progress', {
     step: step.slice(0, maxStepLength),
     ...said,
-    // What it was given while at work counts from then on, as its time does.
-    tokens: tokensOf(modelCalls, id === startedFor ? undefined : Date.parse(sessionStartedAt)),
+    // What it was given while at work, or went on with after a review, counts from
+    // then on, as its time does.
+    tokens: tokensOf(modelCalls, feedback.id === startedFor && !isContinued(feedback) ? undefined : Date.parse(feedback.sessionStartedAt)),
     ...(activity ? { activity } : {}),
     hasStopped,
   })).json()));
