@@ -218,13 +218,15 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     setState(() => _deployEvidence.value = evidence);
   }
 
-  /// Read only while the factory has something. A Mac that does not answer
-  /// leaves what the feedback service says, with no times that would go stale.
+  /// Read only while the factory has something, or a train last seen under way
+  /// may still be on screen. A Mac that does not answer leaves what the feedback service says, with no times that would go stale.
   Future<void> _loadShippingReading() async {
     final List<ReceivedFeedback> withFactory = [
       ...?_queue?.open.where((feedback) => feedback.isWithFactory),
     ];
-    if (withFactory.isEmpty || _isReadingShipping) return;
+    final bool wasUnderWay =
+        _trainBoards.value?.releaseTrain.isUnderWay ?? false;
+    if ((withFactory.isEmpty && !wasUnderWay) || _isReadingShipping) return;
     _isReadingShipping = true;
     ShippingReading? reading;
     try {
