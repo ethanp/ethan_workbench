@@ -153,5 +153,3 @@ The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) by
 - What does each screen show? [Screens](SCREENS.md)
 - Why does it work this way? [Decisions](DECISIONS.md)
 - What is still open or odd? [Backlog](BACKLOG.md)
-
-[Verification notes](../verification.md)
