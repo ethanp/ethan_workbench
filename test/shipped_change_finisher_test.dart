@@ -130,6 +130,10 @@ void main() {
       resolution: 'Fixed.',
       changeSummary: 'Fixed.',
     );
+    File('${codeRoot.path}/.feedback_copies/copy_0a1b2c3d/.complete')
+        .createSync(recursive: true);
+    Link('${codeRoot.path}/.feedback_copies/0a1b2c3d')
+        .createSync('copy_0a1b2c3d');
     final steps = MacFinishingSteps(
       codeRoot: codeRoot.path,
       feedbackService: FeedbackServiceClient.fromEnvironment(const {

@@ -223,8 +223,10 @@ class MacFinishingSteps({
 
   @override
   Future<void> migrate(ShippedChange change, String migrationPath) async {
-    final String copyName = _copyNameOf(change);
-    if (_owedLandings.isMigrated(copyName, migrationPath)) return;
+    final String? copyName = _copyNameOf(change);
+    if (copyName != null && _owedLandings.isMigrated(copyName, migrationPath)) {
+      return;
+    }
     // One a later commit renamed or dropped is still among what landed.
     if (!File(path.join(codeRoot, migrationPath)).existsSync()) {
       log('$migrationPath is no longer on main, so it is not applied.');
@@ -241,18 +243,29 @@ class MacFinishingSteps({
         cause: 'Migration failed',
       ),
     );
-    _owedLandings.noteMigrated(copyName, migrationPath);
+    if (copyName != null) {
+      _owedLandings.noteMigrated(copyName, migrationPath);
+    }
   }
 
   OwedLandings get _owedLandings =>
       OwedLandings(TrainQueue(FeedbackCopies(codeRoot).root).folder);
 
-  String _copyNameOf(ShippedChange change) =>
-      FeedbackCopies(codeRoot).copyNameOf(change.feedbackId);
+  /// Null once the copy is gone, and with it whatever it was owed.
+  String? _copyNameOf(ShippedChange change) {
+    try {
+      return FeedbackCopies(codeRoot).copyNameOf(change.feedbackId);
+    } on CannotLand {
+      return null;
+    }
+  }
 
   @override
-  Future<void> noteLandingFinished(ShippedChange change) async =>
-      _owedLandings.settle(_copyNameOf(change));
+  Future<void> noteLandingFinished(ShippedChange change) async {
+    if (_copyNameOf(change) case final String copyName) {
+      _owedLandings.settle(copyName);
+    }
+  }
 
   @override
   Future<void> waitForDeploys(List<String> jobIds) =>
