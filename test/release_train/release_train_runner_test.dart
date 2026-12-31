@@ -974,14 +974,17 @@ void main() {
 
   test('native code and new dependencies are built before landing, on their '
       'platform', () {
-    List<String> builds(String file) => [
-      for (final check in AffectedChecks.of(workspace.root, [file]).checks)
+    List<String> builds(String file, [List<String> asked = const []]) => [
+      for (final check in AffectedChecks.of(workspace.root, [
+        file,
+      ], asked: asked).checks)
         if (check.kind.isBuild) check.label,
     ];
     expect(builds('Flutter/app/macos/Runner/AppDelegate.swift'), [
       'flutter build macos in Flutter/app',
     ]);
-    expect(builds('Flutter/shared/pubspec.yaml'), [
+    expect(builds('Flutter/shared/pubspec.yaml'), isEmpty);
+    expect(builds('Flutter/shared/pubspec.yaml', ['app']), [
       'flutter build macos in Flutter/app',
       'flutter build ios in Flutter/app',
     ]);
@@ -995,10 +998,11 @@ void main() {
       'macos/keep': '',
     });
     List<String> builds(String ownChange) => [
-      for (final check in AffectedChecks.of(workspace.root, [
-        'Flutter/shared/shared.txt',
-        ownChange,
-      ]).checks)
+      for (final check in AffectedChecks.of(
+        workspace.root,
+        ['Flutter/shared/shared.txt', ownChange],
+        asked: ['app'],
+      ).checks)
         if (check.kind.isBuild) check.label,
     ];
     expect(builds('Flutter/other/pubspec.yaml'), [

@@ -310,8 +310,8 @@ Whichever waiting session holds the train's lock ships everything queued
    one of these with no such test file, and another shared package the change
    reaches, run just their smoke test, the one test tagged `smoke` (under 30
    seconds); and every
-   `node --test` in a repo whose scripts changed. An app is also built where
-   the change reaches
+   `node --test` in a repo whose scripts changed. An app that changed or was
+   named is also built where the change reaches
    [what goes into its native build](../docs/product/RULES.md#what-a-train-builds).
    Nothing lands while a check fails. The first item that breaks one goes back and the rest are checked
    again. When main fails it without them, the first item's session is told to

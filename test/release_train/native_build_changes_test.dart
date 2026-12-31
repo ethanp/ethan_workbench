@@ -76,10 +76,12 @@ void main() {
   List<String> builds(
     List<String> changed, {
     Set<String> unresolved = const {},
+    List<String> asked = const ['app'],
   }) => [
     for (final check in AffectedChecks.of(
       root.path,
       changed,
+      asked: asked,
       before: BeforeChange(
         textOf: (file) => earlier[file],
         unresolvedApps: unresolved,
@@ -121,6 +123,22 @@ void main() {
     lock({'path': '1.0.0', 'riverpod': '3.0.0'});
 
     expect(builds([sharedPubspec]), isEmpty);
+  });
+
+  test('an app that only takes the change and is not asked for is not built '
+      'or resolved', () {
+    publish('camera', '1.0.0', _pluginManifest);
+    lock({'path': '1.0.0', 'camera': '1.0.0'});
+
+    expect(builds([sharedPubspec], asked: []), isEmpty);
+    expect(
+      AffectedChecks.of(root.path, [sharedPubspec]).appsToResolve,
+      isEmpty,
+    );
+    // Its own change deploys it, so it is built.
+    expect(builds([sharedPubspec, 'Flutter/app/ios/keep'], asked: []), [
+      'build-ios',
+    ]);
   });
 
   test('a plugin added, upgraded or removed builds its platforms', () {

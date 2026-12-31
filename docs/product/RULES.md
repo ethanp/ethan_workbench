@@ -460,7 +460,7 @@ Feedback sessions do not land or deploy their own work: they ship it to the fact
 
 ### What a train builds
 
-An app is built for iPhone or Mac only when the change reaches what goes into that native build, in the app or a package it takes by path:
+Only an app the train deploys is built: one whose own code changed, or that the feedback came from. It is built for iPhone or Mac only when the change reaches what goes into that native build, in the app or a package it takes by path:
 
 | Change | Builds |
 |---|---|
@@ -469,6 +469,6 @@ An app is built for iPhone or Mac only when the change reaches what goes into th
 | The `flutter:` section or SDK limits of a `pubspec.yaml` | Both |
 | A Dart-only dependency, and all other Dart | Nothing |
 
-Where a `pubspec.yaml` or `pubspec.lock` changed, the train runs `flutter pub get` for each app it reaches and compares the lock file with the one committed before the change. Where it cannot tell (dependencies do not resolve, no committed lock file, a package no longer on disk), it builds. A build that fails for a reason this misses fails at deploy instead.
+Where a `pubspec.yaml` or `pubspec.lock` changed, the train runs `flutter pub get` for each of those apps and compares the lock file with the one committed before the change. Where it cannot tell (dependencies do not resolve, no committed lock file, a package no longer on disk), it builds. A build that fails for a reason this misses fails at deploy instead.
 
-Each changed app deploys once. An app that only takes a changed shared package is analyzed and not deployed, unless the feedback came from it: it gets the change with its next deploy. Each item then waits only for the deploys of [its own apps](DOMAIN.md#shipments): a deploy that fails, or an open workout, holds the items that reach that app and no other.
+Each changed app deploys once. An app that only takes a changed shared package is analyzed, and neither built nor deployed unless the feedback came from it: it gets the change with its next deploy, where a build it breaks shows up. Each item then waits only for the deploys of [its own apps](DOMAIN.md#shipments): a deploy that fails, or an open workout, holds the items that reach that app and no other.

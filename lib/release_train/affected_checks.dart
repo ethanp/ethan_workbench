@@ -14,6 +14,10 @@ class const AffectedApp({
   /// Changed itself, and not only through a shared package.
   required final bool hasOwnChange,
 }) {
+  /// Whether a landing deploys this app, given the project ids [asked] for: one
+  /// that only takes a changed shared package gets it with its next deploy.
+  bool isDeployedWith(List<String> asked) => hasOwnChange || asked.contains(id);
+
   /// The app [id] as the code at [root] has it, whether it changed or not.
   factory unchanged(String root, String id) => AffectedApp(
     id: id,
@@ -44,9 +48,9 @@ class const AffectedChecks({
   /// that imports cannot trace to tests (see [AffectedTests]). Those with no
   /// such test file, and another shared package, run only their smoke test,
   /// since every suite under a shared package holds a ship for many minutes,
-  /// and another app nothing more, as it is not deployed. An app is also built
-  /// for a platform whose native build the change reaches (see
-  /// [NativeBuildChanges]), judged against [before] and the dependencies
+  /// and another app nothing more, as it is not deployed. An app that is
+  /// deployed is also built for a platform whose native build the change reaches
+  /// (see [NativeBuildChanges]), judged against [before] and the dependencies
   /// resolved in [root].
   static AffectedChecks of(
     String root,
@@ -124,7 +128,7 @@ class const AffectedChecks({
     ];
     // Last, being the slowest.
     final List<String> appsToResolve = [];
-    for (final app in apps) {
+    for (final app in apps.where((app) => app.isDeployedWith(asked))) {
       // Another app's native code and dependencies are not in this one's build.
       final Set<String> builtFrom = {
         ..._withDependencies('Flutter/${app.id}', takes, {}),
@@ -171,7 +175,7 @@ class const AffectedChecks({
   /// an app it already installed. [root] holds the changed code.
   List<AffectedApp> appsToInstall(String root, List<String> asked) => [
     for (final app in apps)
-      if (app.hasOwnChange || asked.contains(app.id)) app,
+      if (app.isDeployedWith(asked)) app,
     for (final id in asked.toSet())
       if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(root, id),
   ];
