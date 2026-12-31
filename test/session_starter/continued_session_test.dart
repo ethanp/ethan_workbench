@@ -35,7 +35,10 @@ class ContinuingSteps extends FakeStarterSteps {
   /// What was asked of Claude Code, in order.
   final List<String> calls = [];
   DateTime? lastRequestAt;
-  bool isResumeLost = false;
+
+  /// Set, the next resume never returns, as when its pass dies in it, and
+  /// completes this.
+  Completer<void>? lostResume;
   int _sessions = 0;
 
   ClaudeSession sessionWith(String id) => listing!.withId(id)!;
@@ -84,7 +87,10 @@ class ContinuingSteps extends FakeStarterSteps {
 
   @override
   Future<void> resumeSession(ClaudeSession session, String prompt) async {
-    if (isResumeLost) return Completer<void>().future;
+    if (lostResume case final Completer<void> reached) {
+      reached.complete();
+      return Completer<void>().future;
+    }
     await super.resumeSession(session, prompt);
     calls.add('continue ${session.id}');
     change(session.id, state: 'working', status: 'busy', pid: 2);
@@ -372,14 +378,13 @@ void main() {
       'session to start', () async {
     await designed();
     await answer('Two');
-    steps.isResumeLost = true;
-    // Resuming never returns: the pass is gone.
+    final lostResume = Completer<void>();
+    steps.lostResume = lostResume;
     unawaited(pass());
-    while ((await item())['status'] != 'working') {
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
+    await lostResume.future;
+    expect((await item())['status'], 'working');
     steps
-      ..isResumeLost = false
+      ..lostResume = null
       ..calls.clear();
     expect(await pass(), isNull);
     expect(steps.kinds, isEmpty);
