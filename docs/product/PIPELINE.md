@@ -91,6 +91,11 @@ included. Code that does not compile keeps the old daemon running: the restart
 is dropped, `daemon.stdout.log` says why, and the next such landing asks again.
 A refusal known by the time the item resolves is said in its resolution.
 
+Work finished on main outside a feedback session joins at the release train,
+[handed over](WORKFLOWS.md#hand-over-work-done-on-main) as an item already
+built. While uncommitted files hold the train, **Needs you** says
+[which and whose](RULES.md#when-uncommitted-files-hold-the-train).
+
 ## A hung deploy step
 
 A step that is not a build, such as finding the iPhone or installing on it,

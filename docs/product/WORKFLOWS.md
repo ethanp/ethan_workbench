@@ -245,3 +245,21 @@ A screen with nothing loaded says why:
 | Workbench is restarting on the Mac. | Not running or cut off within 5 minutes of this device seeing Workbench being installed on the Mac |
 
 Once signed in, a [strip under every title](SCREENS.md#macbook-out-of-reach) says when the MacBook does not answer. What is already loaded stays visible below it, but may be old. Feedback does not need the Mac. It needs the home network or Tailscale.
+
+## Hand over work done on main
+
+A session you started yourself has finished a change in the checkouts on the Mac. It runs:
+
+```bash
+Flutter/workbench/scripts/workbench hand-over "Say the rest time in seconds" \
+  Flutter/workouts/lib/rest_timer.dart Flutter/workouts/test/rest_timer_test.dart
+```
+
+The summary is one sentence of at most 90 characters. Each changed file is named, deleted ones too. `--app <project id>` also installs an app that only a changed shared package reaches.
+
+1. The changes are committed on a branch, `handover/<id>`, in each repo they touch, and read back from it.
+2. A feedback item is filed, already built. No session starts for it.
+3. Only then do the files leave main. A file that changed meanwhile stays, and the command says so.
+4. The train checks, lands, deploys to the Mac and the iPhone, and resolves the item, as for any other. Handing over is your go-ahead for the iPhone. The branch is then deleted.
+
+Until it lands, main does not have the change, so what runs from the checkout (the daemon, the CLI, launchers) is without it. If the train sends it back, a new session takes it up from the branch.

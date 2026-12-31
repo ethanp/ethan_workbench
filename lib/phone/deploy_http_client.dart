@@ -12,6 +12,7 @@ import 'package:http/io_client.dart';
 import '../factory/factory_report.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
+import '../hand_over/held_checkout.dart';
 import '../agents/agent_work.dart';
 import '../feedback/feedback_deploy_evidence.dart';
 import '../plans/implementation_plan.dart';
@@ -591,6 +592,20 @@ class DeployServerClient({
   ];
   Future<FactoryTimelineRecord> fetchFactoryTimeline() async =>
       FactoryTimelineRecord.fromJson(await getJson('/factory/timeline'));
+
+  Future<List<HeldCheckout>> fetchHeldCheckouts() async => [
+    for (final checkout
+        in (await getJson('/factory/held-checkouts'))['checkouts']
+            as List<dynamic>)
+      HeldCheckout.fromJson(checkout as Map<String, dynamic>),
+  ];
+
+  Future<void> handOverCheckout(HeldCheckout checkout) => postJson(
+    '/factory/hand-over',
+    checkout.toJson(),
+    // Making the copy of the code takes a while.
+    timeout: const Duration(minutes: 5),
+  );
 
   Future<void> pauseFactory() => _postToFactory('pause');
 

@@ -983,6 +983,16 @@ class ReleaseTrainRunner(
         await _headOf(path.join(copies.codeRoot, range.repo)),
         landed.rider.heads[range.repo]!.head,
       ]);
+      // What it kept safe is on main now.
+      try {
+        await GitCheckout(path.join(copies.codeRoot, range.repo)).run([
+          'branch',
+          '-D',
+          FeedbackCopies.handOverBranchOf(landed.rider.name),
+        ]);
+      } on GitFailure {
+        // It was not handed over.
+      }
     }
     await copies.deleteBuildOutput(folder);
   }

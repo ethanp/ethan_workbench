@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as path;
 
+import 'exclusive_file_lock.dart';
 import 'git_checkout.dart';
 
 /// Something the session has to deal with, said so that it can.
@@ -113,6 +114,18 @@ class FeedbackCopies(
   static final _copyName = RegExp(r'^copy_[0-9a-f]{8}(_\d+)?$');
 
   String get root => path.join(codeRoot, '.feedback_copies');
+
+  /// Held while a hand-over makes a copy and files its item, and while copies
+  /// are pruned: between the two the copy is of no item yet.
+  Future<ExclusiveFileLock> takeHandOverLock() async {
+    await Directory(root).create(recursive: true);
+    return ExclusiveFileLock.take(path.join(root, '.hand_over.lock'));
+  }
+
+  /// Where the commits of a change handed over from main stay until a train has
+  /// landed them.
+  static String handOverBranchOf(String copyName) =>
+      'handover/${copyName.substring('copy_'.length, 'copy_12345678'.length)}';
 
   String folderOf(String id) {
     if (!_idPattern.hasMatch(id)) throw CannotLand('Not a feedback id: $id');

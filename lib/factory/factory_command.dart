@@ -4,6 +4,11 @@ import 'dart:isolate';
 import 'package:path/path.dart' as path;
 
 import '../checks/test_run_log.dart';
+import '../agents/agent_change_log.dart';
+import '../agents/open_agent_sessions.dart';
+import '../hand_over/held_checkout.dart';
+import '../hand_over/held_checkout_reader.dart';
+import '../release_train/feedback_copies.dart';
 import '../release_train/release_train_state.dart';
 import 'factory_control.dart';
 import 'factory_hold.dart';
@@ -61,6 +66,46 @@ class const FactoryCommand(
   Future<List<TestRun>> testRuns() async =>
       TestRunSlots(FactoryHold.onThisMac().folder)
           .underWay(path.dirname(path.dirname(workbenchRoot)));
+
+  Future<List<HeldCheckout>> heldCheckouts() {
+    final String claudeFolder = path.join(
+      Platform.environment['HOME']!,
+      '.claude',
+    );
+    return HeldCheckoutReader(
+      FeedbackCopies(path.dirname(path.dirname(workbenchRoot))),
+      openSessions: OpenAgentSessions(claudeFolder: claudeFolder),
+      changeLog: AgentChangeLog(folder: path.join(claudeFolder, 'agent-work')),
+    ).read();
+  }
+
+  /// Hands the files over as the user, by `workbench hand-over`: it runs under
+  /// `dart run`, with where the feedback service answers.
+  Future<void> handOver(HeldCheckout checkout) async {
+    final ProcessResult handOver = await Process.run(
+      path.join(workbenchRoot, 'scripts', 'workbench'),
+      [
+        'hand-over',
+        'Uncommitted edits in ${path.basename(checkout.repo)} that held the '
+            'train',
+        for (final file in checkout.files)
+          path.join(
+            path.dirname(path.dirname(workbenchRoot)),
+            checkout.repo,
+            file.file,
+          ),
+      ],
+      // Without a session the hand-over is the user's, whoever wrote the files.
+      environment: const {'CLAUDE_CODE_SESSION_ID': ''},
+    );
+    if (handOver.exitCode == 0) return;
+    throw ProcessException(
+      'workbench',
+      const ['hand-over'],
+      '${handOver.stderr}'.trim(),
+      handOver.exitCode,
+    );
+  }
 
   Future<void> pause() => _control.pause();
 

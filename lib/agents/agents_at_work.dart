@@ -8,6 +8,7 @@ import 'agent_change_log.dart';
 import 'agent_work.dart';
 import 'change_hook_check.dart';
 import 'deploy_requests.dart';
+import 'noted_tool_calls.dart';
 import 'open_agent_sessions.dart';
 
 const _log = ELogger('AgentsAtWork');
@@ -73,11 +74,9 @@ class AgentsAtWork({
       }
     }
     for (final MapEntry(key: file, value: writtenAt) in modifiedAt.entries) {
-      final String? writer = _lastWrite(
-        file,
-        writtenAt: writtenAt,
-        callsBySession: callsBySession,
-      )?.session;
+      final String? writer = NotedToolCalls(callsBySession)
+          .lastWriteOf(file, writtenAt: writtenAt)
+          ?.session;
       if (writer != null) {
         filesBySession.putIfAbsent(writer, () => {}).add(file);
       }
@@ -304,11 +303,9 @@ class AgentsAtWork({
     for (final file in uncommitted) {
       final FileStat stat = await FileStat.stat(file);
       if (stat.type == FileSystemEntityType.notFound) continue;
-      final _FileWrite<OpenAgentSession>? lastWrite = _lastWrite(
-        file,
-        writtenAt: stat.modified,
-        callsBySession: callsBySession,
-      );
+      final FileWrite<OpenAgentSession>? lastWrite = NotedToolCalls(
+        callsBySession,
+      ).lastWriteOf(file, writtenAt: stat.modified);
       if (lastWrite == null) continue;
       _noteChange(changedFiles[lastWrite.session]!, file, lastWrite.toolCall);
     }
@@ -324,35 +321,4 @@ class AgentsAtWork({
     if (noted != null && noted.isAfter(toolCall.startedAt)) return;
     changeBeganAt[file] = toolCall.startedAt;
   }
-
-  /// Sessions run commands at the same time, so several can cover the moment.
-  /// An edit of this very file settles it; otherwise the shortest command is
-  /// the likeliest, a long one being a build or a test run.
-  _FileWrite<Session>? _lastWrite<Session>(
-    String file, {
-    required DateTime writtenAt,
-    required Map<Session, List<AgentToolCall>> callsBySession,
-  }) {
-    _FileWrite<Session>? lastWrite;
-    for (final MapEntry(key: session, value: toolCalls)
-        in callsBySession.entries) {
-      for (final toolCall in toolCalls) {
-        if (!toolCall.wasRunningAt(writtenAt)) continue;
-        if (toolCall.editedFile == file) {
-          return _FileWrite(session: session, toolCall: toolCall);
-        }
-        if (toolCall.editedFile != null) continue;
-        if (lastWrite != null && toolCall.length >= lastWrite.toolCall.length) {
-          continue;
-        }
-        lastWrite = _FileWrite(session: session, toolCall: toolCall);
-      }
-    }
-    return lastWrite;
-  }
 }
-
-class const _FileWrite<Session>({
-  required final Session session,
-  required final AgentToolCall toolCall,
-});

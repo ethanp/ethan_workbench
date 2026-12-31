@@ -82,7 +82,8 @@ class const FeedbackProgressPanel({
   /// The factory's steps once it has this, and what a session does or did
   /// otherwise: a change sent back shows both.
   List<Widget> _whereItStands(FeedbackOutbox? outbox) => [
-    if (ShippingProgress.of(feedback, shippingReading) case final shipping?) ...[
+    if (ShippingProgress.of(feedback, shippingReading)
+        case final shipping?) ...[
       ShippingSteps(
         shipping: shipping,
         onReleaseTrainSelected: onReleaseTrainSelected,

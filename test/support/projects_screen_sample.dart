@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/hand_over/held_checkout.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/agents/agent_change_log.dart';
@@ -448,6 +449,8 @@ DeployTrigger sampleDeployTrigger(
   ),
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
+  List<HeldCheckout> heldCheckouts = const [],
+  Future<void> Function(HeldCheckout checkout)? handOverCheckout,
   bool isMacAsleep = false,
   AgentsAtWork? agentsAtWork,
   OpenAgents openAgents = const OpenAgents(agents: []),
@@ -508,6 +511,8 @@ DeployTrigger sampleDeployTrigger(
     fetchReleaseTrain: () async => factoryReport.releaseTrain,
     fetchTestRuns: () async => factoryReport.testRuns,
     fetchFactoryTimeline: () async => factoryTimeline,
+    fetchHeldCheckouts: () async => heldCheckouts,
+    handOverCheckout: handOverCheckout,
     pauseFactory: () async {},
     resumeFactory: () async {},
     stopFactory: ({ownerId}) async => stoppedOwnerIds?.add(ownerId),

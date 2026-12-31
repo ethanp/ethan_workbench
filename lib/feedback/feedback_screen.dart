@@ -6,6 +6,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../hand_over/held_checkout.dart';
+import '../hand_over/held_checkout_detail.dart';
 import '../app_identity.dart';
 import '../factory/factory_report.dart';
 import '../deploy/deploy_queue.dart';
@@ -101,6 +103,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   Timer? _questionPoll;
   List<OpenQuestion> _questions = const [];
 
+  final ValueNotifier<List<HeldCheckout>> _heldCheckouts = ValueNotifier(
+    const [],
+  );
+
   /// Answered here, and so hidden even if a poll that started earlier lists it.
   final Set<String> _answeredQuestionIds = {};
 
@@ -117,9 +123,11 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       unawaited(_loadQuestions());
       unawaited(_loadTestRuns());
       unawaited(_loadShippingReading());
+      unawaited(_loadHeldCheckouts());
     });
     unawaited(_loadQuestions());
     unawaited(_loadTestRuns());
+    unawaited(_loadHeldCheckouts());
     widget.feed.addListener(_showReceived);
     // The feed tells only of later answers, and may already hold one.
     if (widget.feed.received != null) scheduleMicrotask(_showReceived);
@@ -134,6 +142,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     _shippingReading.dispose();
     _trainBoards.dispose();
     _deployEvidence.dispose();
+    _heldCheckouts.dispose();
     super.dispose();
   }
 
@@ -158,6 +167,33 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     final queue = FeedbackQueue(received: received, testRuns: testRuns);
     _latestQueue.value = queue;
     setState(() => _queue = queue);
+  }
+
+  Future<void> _loadHeldCheckouts() async {
+    final fetch = widget.trigger.fetchHeldCheckouts;
+    if (fetch == null) return;
+    List<HeldCheckout> heldCheckouts;
+    try {
+      heldCheckouts = await fetch();
+    } catch (error) {
+      // A sleeping Mac is expected on the phone; what was seen stays.
+      _log.log('Could not load what holds the release train: $error');
+      return;
+    }
+    if (!mounted ||
+        listEquals(
+          [for (final checkout in heldCheckouts) checkout.signature],
+          [for (final checkout in _heldCheckouts.value) checkout.signature],
+        )) {
+      return;
+    }
+    setState(() => _heldCheckouts.value = heldCheckouts);
+    _reportOpenCount();
+  }
+
+  Future<void> _handOver(HeldCheckout checkout) async {
+    await widget.trigger.handOverCheckout!(checkout);
+    await _loadHeldCheckouts();
   }
 
   void _showReceived() {
@@ -317,7 +353,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   }
 
   void _reportOpenCount() {
-    final int count = _questions.length + _openBesidesQuestions.length;
+    final int count =
+        _questions.length +
+        _openBesidesQuestions.length +
+        _heldCheckouts.value.length;
     if (count == _openCount) return;
     _openCount = count;
     widget.onOpenCountChanged?.call(count);
@@ -455,7 +494,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   }
 
   Widget _loaded(FeedbackQueue queue) {
-    if (queue.isEmpty && _questions.isEmpty) {
+    if (queue.isEmpty && _questions.isEmpty && _heldCheckouts.value.isEmpty) {
       return EEmptyState(
         titleStyle: InboxText.heading,
         messageStyle: InboxText.message,
@@ -471,12 +510,18 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     }
     // An answered question drops out, which moves on to the next one.
     final String? selectedId = _selectedId;
+    final bool isItemSelected =
+        selectedId != null && queue.find(selectedId) != null;
+    final HeldCheckout? selectedCheckout = _heldCheckoutWith(selectedId);
     final OpenQuestion? question =
         _questionWith(selectedId) ??
-        (selectedId != null && queue.find(selectedId) != null
+        (isItemSelected || selectedCheckout != null
             ? null
             : _questions.firstOrNull);
-    final ReceivedFeedback? feedback = question != null
+    final HeldCheckout? checkout = question != null || isItemSelected
+        ? null
+        : selectedCheckout ?? _heldCheckouts.value.firstOrNull;
+    final ReceivedFeedback? feedback = question != null || checkout != null
         ? null
         : (selectedId == null ? null : queue.find(selectedId)) ??
               queue.open.firstOrNull ??
@@ -490,7 +535,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       ),
       left: _inbox(
         queue,
-        selectedId: question?.id ?? feedback?.id,
+        selectedId: question?.id ?? checkout?.entryId ?? feedback?.id,
         onEntrySelected: _showEntry,
       ),
       right: EPageScrollView(
@@ -503,6 +548,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                     question,
                     onAnswered: (answers) => _answer(question, answers),
                   )
+                : checkout != null
+                ? _heldCheckoutDetail(checkout)
                 : feedback == null
                 ? const SizedBox.shrink()
                 : _feedbackDetail(feedback),
@@ -514,6 +561,26 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   OpenQuestion? _questionWith(String? id) =>
       _questions.where((question) => question.id == id).firstOrNull;
+
+  HeldCheckout? _heldCheckoutWith(String? entryId) => _heldCheckouts.value
+      .where((checkout) => checkout.entryId == entryId)
+      .firstOrNull;
+
+  Widget _heldCheckoutDetail(HeldCheckout checkout) => HeldCheckoutDetail(
+    key: ValueKey(checkout.entryId),
+    checkout: checkout,
+    appIcon: _iconsByApp[checkout.repoName],
+    onHandOver: _handOver,
+  );
+
+  /// Follows the polls, and says when nothing holds the train there any more.
+  Widget _liveHeldCheckoutDetail(String entryId) => ValueListenableBuilder(
+    valueListenable: _heldCheckouts,
+    builder: (_, _, _) => switch (_heldCheckoutWith(entryId)) {
+      final HeldCheckout checkout => _heldCheckoutDetail(checkout),
+      null => const Text('Nothing holds the train here now.'),
+    },
+  );
 
   Widget _questionDetail(
     OpenQuestion question, {
@@ -624,6 +691,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       );
     } else if (feedback != null) {
       unawaited(_showEntryScreen(_liveFeedbackDetail(feedback)));
+    } else if (_heldCheckoutWith(id) != null) {
+      unawaited(_showEntryScreen(_liveHeldCheckoutDetail(id)));
     }
   }
 
@@ -687,7 +756,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_questions.isEmpty && openBesidesQuestions.isEmpty) ...[
+            if (_questions.isEmpty &&
+                openBesidesQuestions.isEmpty &&
+                _heldCheckouts.value.isEmpty) ...[
               Text('Nothing needs you', style: InboxText.heading),
               ELayout.vSpace.md,
             ],
@@ -698,8 +769,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onBeforeAfterSelected: _showBeforeAfter,
               sections: [
                 InboxSection(
-                  title: 'Needs you ${_questions.length + itemsIn(needsUser)}',
+                  title:
+                      'Needs you ${_questions.length + _heldCheckouts.value.length + itemsIn(needsUser)}',
                   entries: [
+                    for (final checkout in _heldCheckouts.value)
+                      InboxEntry.ofHeldCheckout(
+                        checkout,
+                        appIcon: _iconsByApp[checkout.repoName],
+                      ),
                     for (final question in _questions)
                       InboxEntry.ofQuestion(
                         question,

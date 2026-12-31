@@ -89,11 +89,22 @@ void main() {
 
   test('a failure in a bundle is said of the file it is in', () {
     final List<Map<String, Object?>> events = [
-      {'type': 'suite', 'suite': {'id': 0, 'path': '/app/test/bundle_test.dart'}},
-      {'type': 'group', 'group': {'id': 1, 'suiteID': 0, 'name': ''}},
+      {
+        'type': 'suite',
+        'suite': {'id': 0, 'path': '/app/test/bundle_test.dart'},
+      },
       {
         'type': 'group',
-        'group': {'id': 2, 'suiteID': 0, 'parentID': 1, 'name': 'test/a_test.dart'},
+        'group': {'id': 1, 'suiteID': 0, 'name': ''},
+      },
+      {
+        'type': 'group',
+        'group': {
+          'id': 2,
+          'suiteID': 0,
+          'parentID': 1,
+          'name': 'test/a_test.dart',
+        },
       },
       {
         'type': 'testStart',

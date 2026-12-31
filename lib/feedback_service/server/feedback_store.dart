@@ -87,6 +87,7 @@ class FeedbackStore(final String root) {
     Uint8List? screenshot,
     Uint8List? markedScreenshot,
     List<AttachedPicture> pictures = const [],
+    Map<String, Object?> firstRound = const {},
   }) async {
     final String id = feedback.text('id')!;
     if (await find(id) != null) return;
@@ -108,7 +109,7 @@ class FeedbackStore(final String root) {
         ...feedback,
         if (kept.isNotEmpty) 'pictures': kept,
         'rounds': [
-          {'sessions': <Map<String, dynamic>>[]},
+          {'sessions': <Map<String, dynamic>>[], ...firstRound},
         ],
       }),
     );

@@ -118,6 +118,22 @@ The question holding up the most steps comes first, and among equals the one wai
 
 The row names the number when it is more than 1.
 
+A checkout whose uncommitted files the release train waits on is listed too, on the Mac and the phone, while the Mac answers. [Its rules](#when-uncommitted-files-hold-the-train)
+
+## When uncommitted files hold the train
+
+The train will not land a change on a file that has uncommitted changes on the Mac. **Needs you** then shows one entry for each such checkout, saying how many items wait. It goes once the files are out of the way.
+
+| The entry lists | Rule |
+| --- | --- |
+| Files | Those a waiting item also changes, and any other uncommitted file there by a writer of one of them, so that handing over does not split a change |
+| Writer | A session only when its own edit is the latest write and no other session edited the file since its last commit. A change made by a shell command, such as `sed` or `git apply`, reads **Unknown writer** |
+| Still working | A session that wrote to the file has not finished its turn |
+
+**Hand over to the train** moves the listed files to a branch and files them as [an item already built](WORKFLOWS.md#hand-over-work-done-on-main). It asks first while a writer is still working. Nothing is discarded from there.
+
+`workbench hand-over` run by a session is stricter: it refuses a file that another session edited since its last commit, or whose latest change it cannot trace to the caller. It takes a whole file, never some of its lines. A change another session made earlier with a shell command cannot be seen.
+
 ## What line age counts
 
 | Repo has `line_age.yaml` | Counts | Grouped by |

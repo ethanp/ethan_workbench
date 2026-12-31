@@ -37,6 +37,7 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 
 - For work that began as feedback, **Feedback** answers it: its item shows where it stands, the plan and what is installed.
 - For any other session, **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
+- When the release train waits on uncommitted files, **Needs you** names them and who wrote them, and hands them over to the train at one press. A session that finished work on main hands it over itself. [How](WORKFLOWS.md#hand-over-work-done-on-main)
 - Feedback given to a session already at work names the item that session is on, links to it and says why it went there. When that is unsure, **Needs you** asks which session takes it.
 - An item that cannot be done before another is **blocked** on it, with why. A session records that, or you do with **Block on another**. It gets a session by itself once the other is resolved, and **Unblock** lets it go sooner.
 - When one item's work moves into another's, the two are listed as **One piece of work**, with one page, one plan and one Factory card. Each step of the plan is marked with the item it serves. **Split them** gives the second its own session again. [How](SCREENS.md#one-piece-of-work)

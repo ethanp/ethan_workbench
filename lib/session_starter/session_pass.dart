@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import '../release_train/exclusive_file_lock.dart';
 import '../release_train/feedback_copies.dart';
 import 'session_starter.dart';
 import 'unreported_starts.dart';
@@ -58,14 +59,21 @@ class SessionPass({
 
   /// Removes the copies of feedback that is done with.
   Future<void> _pruneCopies() async {
-    final DateTime now = DateTime.now();
-    final List<String> removed = await copies.prune([
-      for (final item in await starter.feedbackWith('all'))
-        if (!item.isResolved ||
-            (item.resolvedAt != null &&
-                now.difference(item.resolvedAt!) < _windsUpWithin))
-          item.id,
-    ]);
+    // Before the list is read, so that a hand-over's item is on it.
+    final ExclusiveFileLock handOverLock = await copies.takeHandOverLock();
+    final List<String> removed;
+    try {
+      final DateTime now = DateTime.now();
+      removed = await copies.prune([
+        for (final item in await starter.feedbackWith('all'))
+          if (!item.isResolved ||
+              (item.resolvedAt != null &&
+                  now.difference(item.resolvedAt!) < _windsUpWithin))
+            item.id,
+      ]);
+    } finally {
+      await handOverLock.release();
+    }
     for (final name in removed) {
       starter.log('Removed $name');
     }

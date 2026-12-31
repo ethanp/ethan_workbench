@@ -375,6 +375,13 @@ Once another session has gone on with the item, the watcher takes the earlier on
 off Claude Code's list (`claude rm`, which keeps the conversation), unless it is
 mid-turn or has another item open.
 
+## Work handed over from main
+
+`workbench hand-over` (`lib/hand_over`) makes a copy for a new item, commits the
+named files there, keeps them on a `handover/<id>` branch, and files the item
+with `POST /feedback/<id>/hand-over`, which saves it already shipped, so no
+session is started for it. [What you see](../docs/product/WORKFLOWS.md#hand-over-work-done-on-main)
+
 ## Stop a session
 
 `POST /feedback/<id>/stop` asks for the session on an item to be stopped. The

@@ -62,6 +62,10 @@
 //   POST /feedback/<uuid>/ship         { apps, resolution, ... } a committed
 //                                      change left to the factory, under a new
 //                                      shipment id; reopens resolved feedback
+//   POST /feedback/<uuid>/hand-over    { app, message, apps, resolution,
+//                                      changeSummary } files a new item that is
+//                                      already built and committed in its copy,
+//                                      so it goes straight to the factory
 //   POST /feedback/<uuid>/landed       { shipmentId, outcome },
 //   POST /feedback/<uuid>/stalled      { shipmentId, reason } and
 //   POST /feedback/<uuid>/send-back    { shipmentId, reason, cause? } are the
@@ -471,6 +475,64 @@ class FeedbackServer({
       );
     }
     return {'id': filing.id, 'added': filing.added};
+  }
+
+  /// Saved as shipped in one write: an item that stood open for a moment would
+  /// get a session to build what is built.
+  Future<Map<String, dynamic>> _receiveHandedOver(
+    HttpRequest request,
+    String id,
+  ) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? app = body['app'];
+    final Object? message = body['message'];
+    final Object? apps = body['apps'];
+    final Object? resolution = body['resolution'];
+    final Object? changeSummary = body['changeSummary'];
+    if (app is! String ||
+        app.trim().isEmpty ||
+        app.length > _maxAppNameLength ||
+        message is! String ||
+        message.trim().isEmpty ||
+        message.length > _maxMessageLength ||
+        apps is! List ||
+        !apps.every((each) => each is String && each.isNotEmpty) ||
+        resolution is! String ||
+        resolution.trim().isEmpty ||
+        changeSummary is! String ||
+        changeSummary.trim().isEmpty ||
+        changeSummary.trim().length > _maxChangeSummaryLength) {
+      throw const FeedbackRefusal(
+        400,
+        'A hand-over needs app, message, apps, resolution and a changeSummary '
+        'of at most $_maxChangeSummaryLength characters',
+      );
+    }
+    if (await store.find(id) != null) {
+      throw FeedbackRefusal(409, 'There is already feedback $id');
+    }
+    final String at = now().asServiceTime;
+    await store.save(
+      {
+        'id': id,
+        'app': app,
+        'message': message,
+        'sentAt': at,
+        'platform': 'MCP',
+        'hasScreenshot': false,
+      },
+      firstRound: {
+        'shipment': {
+          'at': at,
+          'apps': apps,
+          'resolution': resolution.trim(),
+          'changeSummary': changeSummary.trim(),
+        },
+      },
+    );
+    _arrivals.note();
+    log('[$app] feedback $id handed over, already built');
+    return await _servedWithId(id) ?? const {};
   }
 
   Future<void> _requireFeedback(String id) async {
@@ -1021,6 +1083,9 @@ class FeedbackServer({
     }
     if (method == 'GET') return _answerReading(request, id, part);
     if (method != 'POST') throw const FeedbackRefusal(404, 'Not found');
+    if (part == 'hand-over') {
+      return _sendJson(request, await _receiveHandedOver(request, id));
+    }
     await _act(request, id, part);
     return _sendJson(request, await _servedWithId(id) ?? const {});
   }

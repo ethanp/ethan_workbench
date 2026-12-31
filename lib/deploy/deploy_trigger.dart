@@ -9,6 +9,7 @@ import '../projects/workbench_project.dart';
 import '../factory/factory_report.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
+import '../hand_over/held_checkout.dart';
 import 'deploy.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
@@ -44,6 +45,11 @@ class const DeployTrigger({
   required final Future<ReleaseTrain> Function() fetchReleaseTrain,
   required final Future<List<TestRun>> Function() fetchTestRuns,
   required final Future<FactoryTimelineRecord> Function() fetchFactoryTimeline,
+
+  /// The checkouts whose uncommitted files the release train waits on, and
+  /// handing one's files over to it. Absent where neither is offered.
+  final Future<List<HeldCheckout>> Function()? fetchHeldCheckouts,
+  final Future<void> Function(HeldCheckout checkout)? handOverCheckout,
   required final Future<void> Function() pauseFactory,
   required final Future<void> Function() resumeFactory,
   required final Future<void> Function({String? ownerId}) stopFactory,

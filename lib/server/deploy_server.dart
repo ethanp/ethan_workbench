@@ -161,6 +161,8 @@ class DeployServer({
     fetchReleaseTrain: _factoryCommand.releaseTrain,
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,
+    fetchHeldCheckouts: _factoryCommand.heldCheckouts,
+    handOverCheckout: _factoryCommand.handOver,
     pauseFactory: _factoryCommand.pause,
     resumeFactory: _factoryCommand.resume,
     stopFactory: _factoryCommand.stop,

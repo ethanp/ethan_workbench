@@ -73,8 +73,10 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | progress | What a feedback session has shown so far: its own **plan**, its **diary** (how its time went and what it said, each sentence with its time) and the **tokens** it used. Nothing guesses how far along it is |
 | work record | The progress of every earlier session on a piece of feedback, kept after it is resolved, so slow or token-heavy sessions can be looked into |
 | design first | Feedback I want to see designed before it is built. Its steps: **design** (a session draws five), **pick** (I choose), **build**, **review** (I look at the finished screens), **ship**. A follow-up of mine saying to ship without review waives the pick and the review; the session resolves by quoting it |
+| hand-over | Sending finished, uncommitted changes in the checkouts under `Active/` to the release train as feedback that is already built: `workbench hand-over`, or the button on a held checkout. [How](docs/product/WORKFLOWS.md#hand-over-work-done-on-main) |
+| held checkout | A checkout whose uncommitted files the release train waits on, listed under **Needs you** |
 | With the factory | Feedback its session has shipped and the factory has yet to resolve. Its chip names the Factory stage, and a line says where it is: waiting for a release train, the check the train runs, what is installing. One sent back says what failed until a session takes it |
-| Needs you / Claude is on it | The Feedback tab's working sections: open questions and stopped feedback, then feedback a session or the factory has or will take, only what no question is already asking about. The tab's badge counts both |
+| Needs you / Claude is on it | The Feedback tab's working sections: open questions, held checkouts and stopped feedback, then feedback a session or the factory has or will take, only what no question is already asking about. The tab's badge counts both |
 | steps held up | How many of a session's steps wait for an answer. Needs you lists the question holding up the most first, then the one waiting longest |
 | rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
 

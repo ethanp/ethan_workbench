@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/hand_over/held_checkout.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/feedback/feedback_status_chip.dart';
 import 'package:workbench/feedback/changed_lines_button.dart';
@@ -183,6 +184,8 @@ void main() {
 
     /// Items the Mac is running tests for.
     List<String> testingIds = const [],
+    List<HeldCheckout> heldCheckouts = const [],
+    Future<void> Function(HeldCheckout checkout)? handOverCheckout,
   }) async {
     screen.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
@@ -208,6 +211,8 @@ void main() {
           feed: ReceivedFeedbackFeed(service),
           trigger: sampleDeployTrigger(
             checkouts.projects,
+            heldCheckouts: heldCheckouts,
+            handOverCheckout: handOverCheckout,
             factoryReport: FactoryReport(
               isPaused: false,
               holdReason: null,
@@ -341,6 +346,69 @@ void main() {
     ('mac-tall', EScreenFixture.macWindow(width: 1255, height: 1200)),
   ].drawnThisRun) {
     final bool isPhone = !name.startsWith('mac');
+
+    testWidgets('what holds the train needs you, and is handed over ($name)', (
+      tester,
+    ) async {
+      final held = HeldCheckout(
+        repo: 'Flutter/workbench',
+        waitingItemCount: 5,
+        waitingSince: ago(const Duration(minutes: 64)),
+        files: const [
+          HeldFile(
+            file: 'lib/finishing/shipped_change_finisher.dart',
+            writer: 'Why the train is stuck',
+            isBeingWritten: true,
+            blocksTrain: true,
+          ),
+          HeldFile(
+            file: 'lib/release_train/release_train_runner.dart',
+            writer: null,
+            isBeingWritten: false,
+            blocksTrain: true,
+          ),
+          HeldFile(
+            file: 'test/shipped_change_finisher_test.dart',
+            writer: 'Why the train is stuck',
+            isBeingWritten: true,
+            blocksTrain: false,
+          ),
+        ],
+      );
+      final handedOver = <HeldCheckout>[];
+      final List<int> openCounts = await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(received: received),
+        heldCheckouts: [held],
+        handOverCheckout: (checkout) async => handedOver.add(checkout),
+      );
+
+      expect(openCounts.last, 4);
+      expect(find.textContaining('5 items wait'), findsWidgets);
+      if (isPhone) {
+        await updateScreenshot(tester, 'held-train-list-iphone');
+        await tester.tap(find.textContaining('5 items wait'));
+        await tester.pumpAndSettle();
+        await tester.loadImages();
+      }
+      expect(find.text('Unknown writer'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'held-train-$name');
+
+      // A session is mid-edit, so it asks first.
+      await tester.tap(find.text('Hand over to the train'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wait'));
+      await tester.pumpAndSettle();
+      expect(handedOver, isEmpty);
+
+      await tester.tap(find.text('Hand over to the train'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hand over anyway'));
+      await tester.pumpAndSettle();
+      expect(handedOver.single.files, held.files);
+    });
 
     testWidgets('one tap answers, then the next question shows ($name)', (
       tester,

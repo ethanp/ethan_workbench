@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../hand_over/held_checkout.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'changed_lines_button.dart';
 import 'feedback_before_after.dart';
@@ -21,7 +22,8 @@ import 'received_feedback.dart';
 import 'shipping_progress.dart';
 import 'shipping_steps.dart';
 
-/// One thing in the inbox: a session's question or a piece of feedback.
+/// One thing in the inbox: a session's question, a checkout that holds the
+/// release train or a piece of feedback.
 class const InboxEntry({
   required final String id,
   required final String title,
@@ -84,6 +86,22 @@ class const InboxEntry({
       isAwaitingAnswer: true,
     );
   }
+
+  factory ofHeldCheckout(
+    HeldCheckout checkout, {
+    required Uint8List? appIcon,
+  }) => InboxEntry(
+    id: checkout.entryId,
+    title: checkout.repoName,
+    summary:
+        '${checkout.title}: '
+        '${checkout.files.map((file) => file.file.split('/').last).join(', ')}',
+    moment: checkout.waitingSince,
+    appIcon: appIcon,
+    currentStep: checkout.isBeingWritten
+        ? 'Still being written · ${checkout.writersCaption}'
+        : checkout.writersCaption,
+  );
 
   factory ofFeedback(
     ReceivedFeedback feedback, {

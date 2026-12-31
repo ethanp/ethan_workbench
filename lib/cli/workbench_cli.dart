@@ -10,6 +10,7 @@ import 'daemon_launch_agent.dart';
 import 'daemon_lifecycle.dart';
 import 'deploy_commands.dart';
 import 'finish_commands.dart';
+import 'hand_over_commands.dart';
 import 'local_run_commands.dart';
 import 'workbench_daemon_client.dart';
 import 'workbench_package.dart';
@@ -23,6 +24,7 @@ class WorkbenchCli({
   required final BuildLockCommands buildLockCommands,
   required final AgentCommands agentCommands,
   required final FinishCommands finishCommands,
+  required final HandOverCommands handOverCommands,
   required final DaemonLifecycle daemonLifecycle,
 }) {
   static const usage = '''
@@ -40,6 +42,7 @@ Usage: workbench <command>
   agents [projectId] [--wait]
   plans [apply <event.json>]
   finish
+  hand-over "<what changed>" <changed file>... [--app <project id>]...
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
@@ -73,6 +76,12 @@ Usage: workbench <command>
         writeLine: stdout.writeln,
       ),
       finishCommands: FinishCommands(
+        workbenchPackage: workbenchPackage,
+        writeLine: stdout.writeln,
+        environment: Platform.environment,
+        httpClient: http.Client(),
+      ),
+      handOverCommands: HandOverCommands(
         workbenchPackage: workbenchPackage,
         writeLine: stdout.writeln,
         environment: Platform.environment,
@@ -131,6 +140,8 @@ Usage: workbench <command>
         await agentCommands.run(rest);
       case 'finish':
         await finishCommands.finishShippedChanges();
+      case 'hand-over':
+        await handOverCommands.run(rest);
       case 'plans':
         await _plans(rest);
       case 'run':

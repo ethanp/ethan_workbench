@@ -2,5 +2,11 @@
 # Agent entry for the workbench daemon CLI.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export WORKBENCH_CALLED_FROM="$PWD"
 cd "$ROOT"
+if [[ "${1:-}" == hand-over ]]; then
+  # It files feedback, so it needs where the service answers.
+  ACTIVE_ROOT="$(cd "$ROOT/../.." && pwd)"
+  source "$ROOT/feedback_service/mac/feedback-env.sh"
+fi
 exec /opt/homebrew/share/flutter/bin/dart run bin/workbench.dart "$@"
