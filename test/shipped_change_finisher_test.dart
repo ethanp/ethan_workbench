@@ -3,6 +3,7 @@ import 'package:path/path.dart' as path;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/finishing/finishing_steps.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/finishing/shipped_change_finisher.dart';
@@ -15,6 +16,7 @@ class _RecordedSteps implements FinishingSteps {
     this.failingStep,
     this.interruptedStep,
     this.supersededStep,
+    this.holdReason,
   });
 
   final TrainOutcome outcome;
@@ -23,6 +25,8 @@ class _RecordedSteps implements FinishingSteps {
   final String? failingStep;
   final String? interruptedStep;
   final String? supersededStep;
+  String? holdReason;
+  TrainOutcome? noted;
   final List<String> done = [];
   final List<String> causes = [];
 
@@ -36,17 +40,25 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<TrainOutcome> land(List<ShippedChange> changes) async => outcome;
   @override
-  Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) =>
-      _step('note landed');
+  Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) {
+    noted = outcome;
+    return _step('note landed');
+  }
+
+  @override
+  Future<String?> reasonNotToDeploy() async => holdReason;
+  @override
+  Future<String?> queueDeploy(UnqueuedDeploy deploy) async {
+    await _step('queue ${deploy.appId} ${deploy.platform.name}');
+    return '${deploy.platform.name} job';
+  }
+
   @override
   Future<void> migrate(String migrationPath) => _step('migrate');
   @override
   Future<void> deployServer() => _step('server');
   @override
   Future<void> waitForDeploys(List<String> jobIds) => _step('wait');
-  @override
-  Future<void> deploy({required String appId, required String platform}) =>
-      _step('deploy $appId $platform');
   @override
   Future<bool> installWorkoutsOnPhone() async {
     await _step('workouts');
@@ -202,12 +214,16 @@ void main() {
       const TrainOutcome(
         isLanded: true,
         message: 'On main',
-        notQueued: ['books macos (the daemon is down)'],
+        notQueued: [
+          UnqueuedDeploy(appId: 'books', platform: DeployPlatform.macos),
+        ],
       ),
     );
     expect(await _finished(steps), [
       'note landed',
-      'deploy books macos',
+      'queue books macos',
+      'note landed',
+      'wait',
       'refresh',
       'daemon',
       'resolve: Fixed.',
@@ -271,5 +287,68 @@ void main() {
       'resolve: Fixed. The daemon could not be restarted and still runs the '
       'old code.',
     );
+  });
+
+  const unqueued = TrainOutcome(
+    isLanded: true,
+    message: 'On main',
+    notQueued: [
+      UnqueuedDeploy(appId: 'workbench', platform: DeployPlatform.macos),
+    ],
+  );
+
+  test('a held factory leaves the deploys pending, then queues them', () async {
+    final steps = _RecordedSteps(unqueued, holdReason: 'Paused.');
+    expect(await _finished(steps), ['note landed']);
+
+    // The next pass reads what was noted, by way of the service.
+    steps
+      ..holdReason = null
+      ..done.clear();
+    await ShippedChangeFinisher(steps: steps, log: (_) {}).finish([
+      ShippedChange(
+        feedbackId: 'a',
+        apps: const ['workbench'],
+        resolution: 'Fixed.',
+        changeSummary: 'Fixed.',
+        landed: TrainOutcome.fromJson(steps.noted!.toJson()),
+      ),
+    ]);
+    expect(steps.done, [
+      'queue workbench macos',
+      'note landed',
+      'wait',
+      'refresh',
+      'daemon',
+      'resolve: Fixed.',
+    ]);
+    expect(steps.noted!.notQueued, isEmpty);
+    expect(steps.noted!.jobIds, ['macos job']);
+  });
+
+  test('a deploy refused while nothing holds the factory is retried', () async {
+    final steps = _RecordedSteps(
+      unqueued,
+      interruptedStep: 'queue workbench macos',
+    );
+    expect(await _finished(steps), [
+      'note landed',
+      'note landed',
+      'daemon',
+      'stall: These deploys could not be queued: workbench macos '
+          '(queue workbench macos cut off).',
+    ]);
+  });
+
+  test('a held factory leaves the Workouts iPhone install pending', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(
+        isLanded: true,
+        message: 'On main',
+        afterAnyWorkout: ['workouts ios'],
+      ),
+      holdReason: 'Paused.',
+    );
+    expect(await _finished(steps), ['note landed']);
   });
 }

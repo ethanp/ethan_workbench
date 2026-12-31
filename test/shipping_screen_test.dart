@@ -11,6 +11,7 @@ import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
+import 'package:workbench/finishing/shipped_change.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -41,6 +42,16 @@ void main() {
   );
 
   final received = [
+    feedback(
+      'eeeeeeee',
+      'Keep deploys pending while paused',
+      landed: const LandedShipment(
+        notQueued: [
+          UnqueuedDeploy(appId: 'workbench', platform: DeployPlatform.macos),
+          UnqueuedDeploy(appId: 'workbench', platform: DeployPlatform.ios),
+        ],
+      ),
+    ),
     feedback('aaaaaaaa', 'Utilization should be a line chart'),
     feedback('bbbbbbbb', 'Port the rest from Node to Dart'),
     feedback(
@@ -182,7 +193,24 @@ void main() {
             ),
             findsOneWidget,
           );
+          expect(
+            find.text('On main · install held by the factory'),
+            findsWidgets,
+          );
           await rendered.capture('shipping_list_$name');
+          await tester.tap(
+            find.text('Keep deploys pending while paused').first,
+          );
+          await rendered.settle();
+          expect(
+            find.textContaining('workbench on Mac, workbench on iPhone'),
+            findsOneWidget,
+          );
+          await rendered.capture('shipping_item_held_$name');
+          if (name == 'phone') {
+            await tester.pageBack();
+            await rendered.settle();
+          }
           await tester.tap(find.text('Show what each test file took').first);
           await rendered.settle();
           expect(find.textContaining('Mac installed'), findsOneWidget);

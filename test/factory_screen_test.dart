@@ -20,6 +20,7 @@ import 'package:workbench/factory/factory_timeline.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/session_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
@@ -52,6 +53,7 @@ void main() {
     /// Its session ended: the factory has it.
     DateTime? shippedAt,
     bool isShipmentLanded = false,
+    List<UnqueuedDeploy> notQueued = const [],
 
     /// Its turn for a session.
     int? queuePosition,
@@ -64,7 +66,7 @@ void main() {
         : JointWorkLink(withId: joinedTo, at: ago(5)),
     shippedAt: shippedAt,
     queuePosition: queuePosition,
-    landed: isShipmentLanded ? const LandedShipment() : null,
+    landed: isShipmentLanded ? LandedShipment(notQueued: notQueued) : null,
     baySession:
         shippedAt != null ||
             joinedTo != null ||
@@ -708,6 +710,31 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('183%'), findsOneWidget);
+  });
+
+  testWidgets('a landed change with a deploy still to queue says so', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+      feedback: [
+        item(
+          'held0001',
+          'books',
+          'Shelf counts',
+          shippedAt: ago(5),
+          isShipmentLanded: true,
+          notQueued: const [
+            UnqueuedDeploy(appId: 'books', platform: DeployPlatform.macos),
+          ],
+        ),
+      ],
+    );
+    expect(
+      find.text('✓ landed\nMac · not queued\nthen: refresh, resolve'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('items worked as one share a card and take one bay', (

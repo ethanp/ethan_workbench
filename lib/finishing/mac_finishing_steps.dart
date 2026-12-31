@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../factory/factory_hold.dart';
 import '../feedback_service/feedback_service_client.dart';
+import '../release_train/mac_train_steps.dart';
 import '../server/daemon_code.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
@@ -186,6 +188,19 @@ class MacFinishingSteps({
   }
 
   @override
+  Future<String?> reasonNotToDeploy() => FactoryHold.onThisMac().reason();
+
+  @override
+  Future<String?> queueDeploy(UnqueuedDeploy deploy) async {
+    try {
+      return await MacTrainSteps(codeRoot)
+          .deploy(deploy.appId, deploy.platform.name);
+    } on Exception catch (error) {
+      throw FinishingInterrupted('$error');
+    }
+  }
+
+  @override
   Future<void> deployServer() => _succeed('/bin/bash', [
     'infra/deploy.sh',
     '--up',
@@ -208,15 +223,6 @@ class MacFinishingSteps({
       _deployAndWait(['wait', ...jobIds]);
 
   @override
-  Future<void> deploy({required String appId, required String platform}) =>
-      _deployAndWait([
-        'deploy',
-        appId,
-        if (platform == 'macos') '--macos',
-        '--wait',
-      ]);
-
-  @override
   Future<bool> installWorkoutsOnPhone() async {
     final agents = await _run(_workbench, ['agents', 'workouts', '--wait']);
     if (agents.exitCode != 0) {
@@ -235,7 +241,7 @@ class MacFinishingSteps({
         'Could not tell whether a workout is open.',
       );
     }
-    await deploy(appId: 'workouts', platform: 'ios');
+    await _deployAndWait(['deploy', 'workouts', '--wait']);
     return true;
   }
 

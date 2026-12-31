@@ -182,6 +182,8 @@ class const ShippingProgress({
     ShippingReading? reading,
   ) {
     final List<String> afterWorkout = [
+      if (landed.notQueued.isNotEmpty)
+        'Queued once the factory takes new work: ${landed.notQueued.map((deploy) => '${deploy.appId} on ${deploy.platform.deployTargetLabel}').join(', ')}',
       if (landed.afterAnyWorkout.isNotEmpty)
         'Workouts goes on the iPhone once no workout is open',
     ];
@@ -219,7 +221,9 @@ class const ShippingProgress({
       return ShippingProgress(
         handedOverAt: feedback.shippedAt,
         step: ShippingStep.install,
-        line: 'On main · finishing',
+        line: landed.notQueued.isEmpty
+            ? 'On main · finishing'
+            : 'On main · install held by the factory',
         details: [if (installed.isNotEmpty) installed, ...afterWorkout],
         share: share,
       );

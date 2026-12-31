@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
 
+import '../finishing/shipped_change.dart';
 import '../agents/agent_progress.dart';
 import '../agents/agent_work.dart';
 import '../deploy/deploy_duration_estimate.dart';
@@ -740,6 +741,11 @@ class _PipelineReading({
           if (deploy.doneBy != null) left(deploy),
         ].join(' · '),
     ];
+    final List<String> unqueuedLines = {
+      for (final item in landed)
+        for (final deploy in item.landed?.notQueued ?? const <UnqueuedDeploy>[])
+          '${deploy.platform.deployTargetLabel} · not queued',
+    }.toList();
     final List<String> briefJobLines = [
       for (final deploy in deploys)
         '${deploy.job.platform.deployTargetLabel}, '
@@ -751,7 +757,7 @@ class _PipelineReading({
       resolvedBy: _deployDoneBy(app),
       stage: PipelineStage.deploying,
       isStopped:
-          deploys.isNotEmpty &&
+          (deploys.isNotEmpty || unqueuedLines.isNotEmpty) &&
           deploys.every(
             (deploy) =>
                 !deploy.isOngoing &&
@@ -763,9 +769,14 @@ class _PipelineReading({
       detail: [
         if (landed.isNotEmpty) '✓ landed',
         ...jobLines,
+        ...unqueuedLines,
         if (landed.isNotEmpty) 'then: refresh, resolve',
       ].join('\n'),
-      brief: briefJobLines.isEmpty ? 'finishing' : briefJobLines.join('\n'),
+      brief: briefJobLines.isNotEmpty
+          ? briefJobLines.join('\n')
+          : unqueuedLines.isEmpty
+          ? 'finishing'
+          : 'install held',
     );
   }
 

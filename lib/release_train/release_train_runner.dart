@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:path/path.dart' as path;
 
+import '../deploy/deploy_platform.dart';
 import '../finishing/shipped_change.dart';
 import 'affected_checks.dart';
 import 'check_failure.dart';
@@ -74,9 +75,13 @@ class const _QueuedDeploy({
 class const _Shipment(final List<_QueuedDeploy> deploys) {
   List<String> get jobIds => [for (final deploy in deploys) ?deploy.jobId];
 
-  List<String> get notQueued => [
+  List<UnqueuedDeploy> get notQueued => [
     for (final deploy in deploys)
-      if (deploy.failure != null) '${deploy.target} (${deploy.failure})',
+      if (deploy.failure != null)
+        UnqueuedDeploy(
+          appId: deploy.appId,
+          platform: DeployPlatform.values.byName(deploy.platform),
+        ),
   ];
 
   List<String> get afterAnyWorkout => [
@@ -89,12 +94,15 @@ class const _Shipment(final List<_QueuedDeploy> deploys) {
       for (final deploy in deploys)
         if (deploy.failure == null && !deploy.waitsForAnyWorkout) deploy.target,
     ];
+    final List<String> refused = [
+      for (final deploy in deploys)
+        if (deploy.failure != null) '${deploy.target} (${deploy.failure})',
+    ];
     return [
       if (queued.isNotEmpty) 'Queued to deploy: ${queued.join(', ')}.',
       if (jobIds.isNotEmpty)
         'Wait for them with `Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}`, not a loop of your own.',
-      if (notQueued.isNotEmpty)
-        'Could not queue, so deploy these yourself: ${notQueued.join(', ')}.',
+      if (refused.isNotEmpty) 'Not queued yet: ${refused.join(', ')}.',
       if (afterAnyWorkout.isNotEmpty)
         'Deploy yourself, waiting for any open workout: ${afterAnyWorkout.join(', ')}.',
     ].join(' ');

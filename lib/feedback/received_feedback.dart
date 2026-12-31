@@ -1,3 +1,4 @@
+import '../finishing/shipped_change.dart';
 import 'design_first_step.dart';
 import 'feedback_changes.dart';
 import 'feedback_message.dart';
@@ -79,11 +80,18 @@ class const LandedShipment({
   /// The deploys the train queued.
   final List<String> jobIds = const [],
 
+  /// Deploys the factory has yet to queue, being held.
+  final List<UnqueuedDeploy> notQueued = const [],
+
   /// Deploys held back for an open workout, such as `workouts ios`.
   final List<String> afterAnyWorkout = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => LandedShipment(
     jobIds: (json['jobIds'] as List<dynamic>? ?? const []).cast<String>(),
+    notQueued: [
+      for (final deploy in json['notQueued'] as List<dynamic>? ?? const [])
+        UnqueuedDeploy.fromJson(deploy as Map<String, dynamic>),
+    ],
     afterAnyWorkout: (json['afterAnyWorkout'] as List<dynamic>? ?? const [])
         .cast<String>(),
   );

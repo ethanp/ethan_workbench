@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/feedback_service/feedback_service_client.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/release_train/mac_load.dart';
 import 'package:workbench/release_train/affected_checks.dart';
@@ -781,7 +782,13 @@ void main() {
             : await jobFor(appId, platform),
       );
       expect(outcomes[0].notQueued, isEmpty);
-      expect(outcomes[1].notQueued, ['other ios (FormatException: refused)']);
+      expect(outcomes[1].notQueued, const [
+        UnqueuedDeploy(appId: 'other', platform: DeployPlatform.ios),
+      ]);
+      expect(
+        outcomes[1].message,
+        contains('Not queued yet: other ios (FormatException: refused).'),
+      );
       expect(outcomes[1].jobIds, isEmpty);
     });
 

@@ -1,3 +1,5 @@
+import '../deploy/deploy_platform.dart';
+
 /// A change a session committed and handed to the factory, as the feedback
 /// service serves it.
 class const ShippedChange({
@@ -47,15 +49,15 @@ class const TrainOutcome({
   /// The deploys it queued.
   final List<String> jobIds = const [],
 
-  /// Deploys it could not queue, such as `books ios (reason)`.
-  final List<String> notQueued = const [],
+  /// Deploys it could not queue, which the factory has yet to.
+  final List<UnqueuedDeploy> notQueued = const [],
 
   /// Deploys that have to wait for an open workout, such as `workouts ios`.
   final List<String> afterAnyWorkout = const [],
 }) {
   /// This with what [earlier] trains left to do as well.
   TrainOutcome including(List<TrainOutcome> earlier) {
-    List<String> all(List<String> Function(TrainOutcome outcome) of) => {
+    List<T> all<T>(List<T> Function(TrainOutcome outcome) of) => {
       for (final outcome in [...earlier, this]) ...of(outcome),
     }.toList();
     return TrainOutcome(
@@ -68,13 +70,31 @@ class const TrainOutcome({
     );
   }
 
+  /// Whether finishing it starts a deploy, which a held factory refuses.
+  bool get hasDeploysToQueue =>
+      notQueued.isNotEmpty || afterAnyWorkout.isNotEmpty;
+
+  /// This outcome once more of its deploys are in the queue.
+  TrainOutcome withQueued({
+    required List<String> jobIds,
+    required List<UnqueuedDeploy> notQueued,
+  }) => TrainOutcome(
+    isLanded: isLanded,
+    message: message,
+    cause: cause,
+    files: files,
+    jobIds: jobIds,
+    notQueued: notQueued,
+    afterAnyWorkout: afterAnyWorkout,
+  );
+
   Map<String, Object?> toJson() => {
     'isShipped': isLanded,
     'message': message,
     'cause': ?cause,
     'files': files,
     'jobIds': jobIds,
-    'notQueued': notQueued,
+    'notQueued': [for (final deploy in notQueued) deploy.toJson()],
     'afterAnyWorkout': afterAnyWorkout,
   };
 
@@ -87,8 +107,33 @@ class const TrainOutcome({
       cause: json['cause'] as String?,
       files: list('files'),
       jobIds: list('jobIds'),
-      notQueued: list('notQueued'),
+      notQueued: [
+        for (final deploy in json['notQueued'] as List<dynamic>? ?? const [])
+          UnqueuedDeploy.fromJson(deploy as Map<String, dynamic>),
+      ],
       afterAnyWorkout: list('afterAnyWorkout'),
     );
   }
+}
+
+/// A landed app still to be put in the deploy queue for one platform.
+class const UnqueuedDeploy({
+  required final String appId,
+  required final DeployPlatform platform,
+}) {
+  factory fromJson(Map<String, dynamic> json) => UnqueuedDeploy(
+    appId: json['appId'] as String,
+    platform: DeployPlatform.values.byName(json['platform'] as String),
+  );
+
+  Map<String, Object?> toJson() => {'appId': appId, 'platform': platform.name};
+
+  @override
+  bool operator ==(Object other) =>
+      other is UnqueuedDeploy &&
+      other.appId == appId &&
+      other.platform == platform;
+
+  @override
+  int get hashCode => Object.hash(appId, platform);
 }

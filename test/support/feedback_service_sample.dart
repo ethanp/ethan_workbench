@@ -158,6 +158,10 @@ FeedbackService sampleFeedbackService({
                           if (feedback.landed case final landed?)
                             'landed': {
                               'jobIds': landed.jobIds,
+                              'notQueued': [
+                                for (final deploy in landed.notQueued)
+                                  deploy.toJson(),
+                              ],
                               'afterAnyWorkout': landed.afterAnyWorkout,
                             },
                         },

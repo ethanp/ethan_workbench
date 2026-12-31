@@ -13,10 +13,13 @@ abstract interface class FinishingSteps {
   /// Records that [change] landed and what is left to do for it.
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome);
 
-  Future<void> deployServer();
+  /// Why the factory starts no deploy now, or null.
+  Future<String?> reasonNotToDeploy();
 
-  /// Queues one deploy the train could not, and waits for it.
-  Future<void> deploy({required String appId, required String platform});
+  /// Puts [deploy] in the deploy queue and resolves to its job's id, if told.
+  Future<String?> queueDeploy(UnqueuedDeploy deploy);
+
+  Future<void> deployServer();
 
   /// Applies one new migration, by its path under `Active/`.
   Future<void> migrate(String migrationPath);

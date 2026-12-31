@@ -31,6 +31,9 @@ the change, deploys and resolves it. What is wrong with the change goes back to
 Waiting with the reason, for a new session. When the factory itself fails, such
 as the daemon or the feedback service not answering, the change stays shipped
 and is retried; one that keeps failing shows under Needs you as Factory stuck.
+While the factory is paused or short of disk, a landed change with a deploy still
+to queue is not sent back either: it stays in Deploying, reads **install held by
+the factory**, and a later pass queues its deploys and resolves it.
 Shipping an item that is already resolved reopens it. One finisher works on a
 copy of the code at a time, and its waits for deploys sit out a restart of the
 daemon.
@@ -49,7 +52,7 @@ from one copy of the code are the exception, and are delivered together.
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
+| Installed | The factory queues any deploy the train could not, applies new migrations, deploys the server if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration or deploy, which sends it back to Waiting | |
 
 The details have their own homes:
 
