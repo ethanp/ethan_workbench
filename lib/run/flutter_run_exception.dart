@@ -56,7 +56,7 @@ class const FlutterRunException({
     return parts.sublist(parts.length - 3).join('/');
   }
 
-  /// Clipboard payload shaped for pasting into a Cursor chat prompt.
+  /// Clipboard payload shaped for pasting into an agent chat prompt.
   String get promptText {
     final lines = <String>[];
     if (library != null && library!.isNotEmpty) {

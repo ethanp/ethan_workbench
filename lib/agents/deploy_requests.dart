@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 
 const _log = ELogger('DeployRequests');
 
@@ -23,7 +23,7 @@ class DeployRequests({
 }) {
   static Future<File> fileOnThisMac() async => File(
     path.join(
-      (await WorkbenchCursorDirs.supportOrWorkbench()).path,
+      (await WorkbenchStateFolder.directory()).path,
       'deploy_requests.json',
     ),
   );

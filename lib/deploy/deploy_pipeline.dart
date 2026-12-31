@@ -74,7 +74,7 @@ class DeployPipeline {
     for (var worker = 0; worker < 2; worker++) {
       final console = DeployConsole(
         onJobUpdated: _emitJob,
-        mirrorToCursor: worker == 0,
+        mirrorsToDisk: worker == 0,
       );
       late final ActiveDeploySlot slot;
       slot = ActiveDeploySlot(

@@ -1,25 +1,16 @@
 import 'dart:async';
-
-import 'package:ethan_utils/ethan_utils.dart';
-
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:path/path.dart' as path;
-
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 import 'deploy_install_retry.dart';
 import 'deploy_job.dart';
 import 'deploy_log_error_summary.dart';
 
-/// Mirrors the live/last-failed deploy log for Cursor to read on disk.
-///
-/// Writes under:
-/// - `{workbench}/.workbench/` when that package root can be resolved
-/// - application support `cursor/` (always), as a fallback path
+/// Mirrors the live/last-failed deploy log into [WorkbenchStateFolder] to be
+/// read from disk.
 ///
 /// Prefer [lastFailedLogFileName] when debugging a finished failure.
-abstract final class DeployCursorMirror() {
+abstract final class DeployMirror() {
   static const logFileName = 'current_deploy.log';
   static const statusFileName = 'current_deploy_status.json';
   static const lastFailedLogFileName = 'last_failed_deploy.log';
@@ -49,26 +40,13 @@ abstract final class DeployCursorMirror() {
   /// Clear live log and write the starting status for a new deploy.
   static Future<void> beginJob(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, logFileName)),
-        '',
-      );
-    }
+    await WorkbenchStateFolder.write(logFileName, '');
     await writeStatus(job, projectPath: projectPath);
   }
 
   static Future<void> appendLog(String chunk) async {
     if (chunk.isEmpty) return;
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, logFileName)),
-        chunk,
-        append: true,
-      );
-    }
+    await WorkbenchStateFolder.write(logFileName, chunk, append: true);
   }
 
   /// Status sidecar (no full log — see [logFileName]).
@@ -97,35 +75,23 @@ abstract final class DeployCursorMirror() {
     String? projectPath,
     int? generation,
   }) async {
-    final writeGeneration = generation ?? _statusGeneration;
-    await WorkbenchCursorDirs.ensureResolved();
-    if (writeGeneration != _statusGeneration) return;
-    final encoded = const JsonEncoder.withIndent('  ')
-        .convert(_statusPayload(job, projectPath: projectPath));
-    for (final directory in WorkbenchCursorDirs.directories) {
-      if (writeGeneration != _statusGeneration) return;
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, statusFileName)),
-        encoded,
-      );
-    }
+    if (generation != null && generation != _statusGeneration) return;
+    await WorkbenchStateFolder.write(
+      statusFileName,
+      const JsonEncoder.withIndent('  ')
+          .convert(_statusPayload(job, projectPath: projectPath)),
+    );
   }
 
   /// Rewrite the live log from an in-memory job (e.g. after reclaim).
   static Future<void> seedJob(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, logFileName)),
-        job.log,
-      );
-    }
+    await WorkbenchStateFolder.write(logFileName, job.log);
     await writeStatus(job, projectPath: projectPath);
   }
 
   /// Flush status and, on failure, write the job's full in-memory log to the
-  /// stable last-failed paths Cursor should open first. The in-memory log is
+  /// stable last-failed paths to open first. The in-memory log is
   /// authoritative; the live log file is not reused for this.
   static Future<void> finalize(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
@@ -133,7 +99,6 @@ abstract final class DeployCursorMirror() {
     await _writeInstallRetryLog(job);
     if (job.status != DeployJobStatus.failed) return;
 
-    await WorkbenchCursorDirs.ensureResolved();
     final failedStatus = const JsonEncoder.withIndent('  ').convert(
       _statusPayload(
         job,
@@ -141,30 +106,19 @@ abstract final class DeployCursorMirror() {
         logFileOverride: lastFailedLogFileName,
       ),
     );
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, lastFailedLogFileName)),
-        job.log,
-      );
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, lastFailedStatusFileName)),
-        failedStatus,
-      );
-    }
+    await WorkbenchStateFolder.write(lastFailedLogFileName, job.log);
+    await WorkbenchStateFolder.write(lastFailedStatusFileName, failedStatus);
   }
 
   static Future<void> _writeInstallRetryLog(DeployJob job) async {
     final retries = DeployInstallRetry.allIn(job.log);
     if (retries.isEmpty) return;
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, lastInstallRetryLogFileName)),
-        '${job.projectName} (${job.platform.name}) at '
-        '${DateTime.now().toIso8601String()}\n\n'
-        '${DeployInstallRetry.asFileText(retries)}',
-      );
-    }
+    await WorkbenchStateFolder.write(
+      lastInstallRetryLogFileName,
+      '${job.projectName} (${job.platform.name}) at '
+      '${DateTime.now().toIso8601String()}\n\n'
+      '${DeployInstallRetry.asFileText(retries)}',
+    );
   }
 
   static void _beginStatusGeneration() {
@@ -218,9 +172,6 @@ abstract final class DeployCursorMirror() {
           'For a failed deploy, read $lastFailedLogFileName (or errorTail / '
           'failureHint in $lastFailedStatusFileName) before the full log. '
           'While a deploy is running, use $logFileName.',
-      'mirrorDirectories': WorkbenchCursorDirs.directories.mapL(
-        (directory) => directory.path,
-      ),
     };
   }
 }

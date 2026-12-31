@@ -1,21 +1,15 @@
 import 'dart:async';
-
-import 'package:ethan_utils/ethan_utils.dart';
-
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 import 'local_run_key.dart';
 import 'local_run_state.dart';
 
-/// Mirrors live local-run logs for Cursor (and other tools) to read on disk.
-///
-/// Writes under `{workbench}/.workbench/local_runs/` and the application
-/// support `cursor/local_runs/` fallback.
-abstract final class LocalRunCursorMirror() {
+/// Mirrors live local-run logs into [WorkbenchStateFolder] for coding agents
+/// and other tools to read from disk.
+abstract final class LocalRunMirror() {
   static final Map<LocalRunKey, Timer> _statusDebounce = {};
   static final Map<LocalRunKey, LocalRunState> _pendingStatus = {};
 
@@ -25,29 +19,16 @@ abstract final class LocalRunCursorMirror() {
   static String statusRelativePath(LocalRunKey runKey) =>
       path.join('local_runs', '${runKey.fileName}_status.json');
 
-  /// Resolve mirror directories once (workspace `.workbench` + app support).
-  static Future<void> ensureResolved() => WorkbenchCursorDirs.ensureResolved();
-
-  static Future<void> clearLog(LocalRunKey runKey) async {
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, logRelativePath(runKey))),
-        '',
-      );
-    }
-  }
+  static Future<void> clearLog(LocalRunKey runKey) =>
+      WorkbenchStateFolder.write(logRelativePath(runKey), '');
 
   static Future<void> appendLog(LocalRunKey runKey, String chunk) async {
     if (chunk.isEmpty) return;
-    await WorkbenchCursorDirs.ensureResolved();
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, logRelativePath(runKey))),
-        chunk,
-        append: true,
-      );
-    }
+    await WorkbenchStateFolder.write(
+      logRelativePath(runKey),
+      chunk,
+      append: true,
+    );
   }
 
   /// Debounced status sidecar (no full log — see [logRelativePath]).
@@ -66,7 +47,6 @@ abstract final class LocalRunCursorMirror() {
     LocalRunKey runKey,
     LocalRunState state,
   ) async {
-    await WorkbenchCursorDirs.ensureResolved();
     final flutterException = state.flutterException;
     final payload = <String, Object?>{
       'kind': 'local_run',
@@ -90,16 +70,10 @@ abstract final class LocalRunCursorMirror() {
           'assertion': flutterException.assertion,
           'promptText': flutterException.promptText,
         },
-      'mirrorDirectories': WorkbenchCursorDirs.directories.mapL(
-        (directory) => directory.path,
-      ),
     };
-    final encoded = const JsonEncoder.withIndent('  ').convert(payload);
-    for (final directory in WorkbenchCursorDirs.directories) {
-      await WorkbenchCursorDirs.writeSafely(
-        File(path.join(directory.path, statusRelativePath(runKey))),
-        encoded,
-      );
-    }
+    await WorkbenchStateFolder.write(
+      statusRelativePath(runKey),
+      const JsonEncoder.withIndent('  ').convert(payload),
+    );
   }
 }

@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:workbench/cursor/workbench_cursor_dirs.dart';
-import 'package:workbench/deploy/deploy_cursor_mirror.dart';
+import 'package:workbench/workbench_state/workbench_state_folder.dart';
+import 'package:workbench/deploy/deploy_mirror.dart';
 import 'package:workbench/deploy/deploy_install_retry.dart';
 import 'package:workbench/deploy/deploy_install_retry_notice.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -99,14 +99,14 @@ void main() {
       File(path.join(fakePackageRoot.path, 'pubspec.yaml'))
           .writeAsStringSync('name: workbench\n');
       Directory.current = fakePackageRoot;
-      WorkbenchCursorDirs.resetForTest();
-      DeployCursorMirror.resetForTest();
+      WorkbenchStateFolder.resetForTest();
+      DeployMirror.resetForTest();
     });
 
     tearDown(() async {
-      DeployCursorMirror.resetForTest();
+      DeployMirror.resetForTest();
       Directory.current = originalWorkingDirectory;
-      WorkbenchCursorDirs.resetForTest();
+      WorkbenchStateFolder.resetForTest();
       if (await fakePackageRoot.exists()) {
         await fakePackageRoot.delete(recursive: true);
       }
@@ -115,7 +115,7 @@ void main() {
     test(
       'a deploy that succeeded after a retry still keeps the error',
       () async {
-        await DeployCursorMirror.finalize(
+        await DeployMirror.finalize(
           _job(_retriedThenWorked, DeployJobStatus.succeeded),
           projectPath: '/tmp/viant_ios',
         );
@@ -124,7 +124,7 @@ void main() {
           path.join(
             fakePackageRoot.path,
             '.workbench',
-            DeployCursorMirror.lastInstallRetryLogFileName,
+            DeployMirror.lastInstallRetryLogFileName,
           ),
         );
         expect(retryLog.existsSync(), isTrue);
@@ -135,7 +135,7 @@ void main() {
             path.join(
               fakePackageRoot.path,
               '.workbench',
-              DeployCursorMirror.statusFileName,
+              DeployMirror.statusFileName,
             ),
           ).readAsStringSync(),
         ) as Map<String, dynamic>;
@@ -150,7 +150,7 @@ void main() {
     test(
       'a deploy with no retry writes no retry file or status entry',
       () async {
-        await DeployCursorMirror.finalize(
+        await DeployMirror.finalize(
           _job(_workedFirstTime, DeployJobStatus.succeeded),
           projectPath: '/tmp/viant_ios',
         );
@@ -160,7 +160,7 @@ void main() {
             path.join(
               fakePackageRoot.path,
               '.workbench',
-              DeployCursorMirror.lastInstallRetryLogFileName,
+              DeployMirror.lastInstallRetryLogFileName,
             ),
           ).existsSync(),
           isFalse,

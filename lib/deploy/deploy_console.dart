@@ -4,13 +4,13 @@ import 'dart:io';
 import '../sync/deploy_ledger.dart';
 import '../tooling/build_log_chatter.dart';
 import 'deploy_checklist.dart';
-import 'deploy_cursor_mirror.dart';
+import 'deploy_mirror.dart';
 import 'deploy_job.dart';
 
-/// Live deploy console: line buffer, checklist phases, Cursor mirror, ledger.
+/// Live deploy console: line buffer, checklist phases, disk mirror, ledger.
 class DeployConsole({
   required final void Function(DeployJob job) onJobUpdated,
-  final bool mirrorToCursor = true,
+  final bool mirrorsToDisk = true,
 }) {
   DeployJob? _job;
   String? _projectPath;
@@ -33,7 +33,7 @@ class DeployConsole({
     _ledger = ledger;
   }
 
-  /// Bind a fresh job for a new run and kick off Cursor/ledger side effects.
+  /// Bind a fresh job for a new run and kick off mirror/ledger side effects.
   void begin(DeployJob job, {required String projectPath}) {
     _cancelJobSnapshot();
     _job = job;
@@ -42,8 +42,8 @@ class DeployConsole({
     _logCharsAtLastFlush = 0;
     _cancelLedgerFlush();
     onJobUpdated(job);
-    if (mirrorToCursor) {
-      unawaited(DeployCursorMirror.beginJob(job, projectPath: projectPath));
+    if (mirrorsToDisk) {
+      unawaited(DeployMirror.beginJob(job, projectPath: projectPath));
     }
     unawaited(_ledger?.recordRunStarted(job));
   }
@@ -57,8 +57,8 @@ class DeployConsole({
     _logCharsAtLastFlush = job.log.length;
     _cancelLedgerFlush();
     onJobUpdated(job);
-    if (mirrorToCursor) {
-      unawaited(DeployCursorMirror.seedJob(job, projectPath: projectPath));
+    if (mirrorsToDisk) {
+      unawaited(DeployMirror.seedJob(job, projectPath: projectPath));
     }
     unawaited(flushLedgerProgress());
   }
@@ -66,8 +66,8 @@ class DeployConsole({
   /// Status / checklist update without new log text.
   void updateStatusWithoutNewLog(DeployJob job) {
     _publishJobNow(job);
-    if (mirrorToCursor) {
-      DeployCursorMirror.scheduleStatus(job, projectPath: _projectPath);
+    if (mirrorsToDisk) {
+      DeployMirror.scheduleStatus(job, projectPath: _projectPath);
     }
     if (!job.status.isTerminal) {
       scheduleLedgerFlush();
@@ -94,8 +94,8 @@ class DeployConsole({
     _cancelLedgerFlush();
     _job = job;
     onJobUpdated(job);
-    if (mirrorToCursor) {
-      await DeployCursorMirror.finalize(job, projectPath: _projectPath);
+    if (mirrorsToDisk) {
+      await DeployMirror.finalize(job, projectPath: _projectPath);
     }
   }
 
@@ -197,9 +197,9 @@ class DeployConsole({
     if (currentJob == null) return;
     final updatedJob = currentJob.copyWith(log: currentJob.log + chunk);
     _job = updatedJob;
-    if (mirrorToCursor) {
-      unawaited(DeployCursorMirror.appendLog(chunk));
-      DeployCursorMirror.scheduleStatus(updatedJob, projectPath: _projectPath);
+    if (mirrorsToDisk) {
+      unawaited(DeployMirror.appendLog(chunk));
+      DeployMirror.scheduleStatus(updatedJob, projectPath: _projectPath);
     }
     scheduleLedgerFlush();
     final listeners = _logListeners[currentJob.jobId];

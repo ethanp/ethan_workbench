@@ -3,7 +3,7 @@ class const LocalRunKey({
   required final String projectId,
   required final String deviceKey,
 }) {
-  /// Filesystem-safe fragment for persistence and Cursor mirror names.
+  /// Filesystem-safe fragment for persistence and mirrored file names.
   String get fileName =>
       '${_asFilesystemSafe(projectId)}__${_asFilesystemSafe(deviceKey)}';
 

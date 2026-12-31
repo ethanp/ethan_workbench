@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'local_run_cursor_mirror.dart';
+import 'local_run_mirror.dart';
 import 'local_run_key.dart';
 import 'local_run_state.dart';
 
@@ -27,7 +27,7 @@ class LocalRunProgress({required final LocalRunKey runKey}) {
   void clearLog() {
     _log.clear();
     _cancelLogSnapshot();
-    unawaited(LocalRunCursorMirror.clearLog(runKey));
+    unawaited(LocalRunMirror.clearLog(runKey));
     _publish(_current.copyWith(log: ''));
   }
 
@@ -38,7 +38,7 @@ class LocalRunProgress({required final LocalRunKey runKey}) {
 
   void appendLog(String chunk) {
     _log.write(chunk);
-    unawaited(LocalRunCursorMirror.appendLog(runKey, chunk));
+    unawaited(LocalRunMirror.appendLog(runKey, chunk));
     _scheduleLogSnapshot();
   }
 
@@ -105,7 +105,7 @@ class LocalRunProgress({required final LocalRunKey runKey}) {
 
   void _publish(LocalRunState state) {
     _current = state;
-    LocalRunCursorMirror.scheduleStatus(runKey, state);
+    LocalRunMirror.scheduleStatus(runKey, state);
     if (!_closed) {
       _changes.add(state);
     }

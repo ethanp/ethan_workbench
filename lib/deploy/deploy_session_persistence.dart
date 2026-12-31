@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 import 'deploy_job.dart';
 
 /// On-disk snapshot of the active deploy, by which a restarted daemon reclaims
@@ -42,25 +42,23 @@ const _log = ELogger('DeploySessionPersistence');
 class DeploySessionPersistence({final int worker = 0}) {
   DeploySessionPersistence forWorker(int worker) =>
       worker == 0 ? this : DeploySessionPersistence(worker: worker);
-  Future<Directory> _supportDirectory() =>
-      WorkbenchCursorDirs.supportOrWorkbench();
 
   Future<File> _sessionFile() async {
-    final supportDirectory = await _supportDirectory();
+    final stateFolder = await WorkbenchStateFolder.directory();
     final name = worker == 0
         ? 'active_deploy_session.json'
         : 'active_deploy_session_$worker.json';
-    return File(path.join(supportDirectory.path, name));
+    return File(path.join(stateFolder.path, name));
   }
 
   Future<String> exitCodePathFor(String jobId) async {
-    final supportDirectory = await _supportDirectory();
-    return path.join(supportDirectory.path, 'deploy_exit_$jobId.txt');
+    final stateFolder = await WorkbenchStateFolder.directory();
+    return path.join(stateFolder.path, 'deploy_exit_$jobId.txt');
   }
 
   Future<String> logPathFor(String jobId) async {
-    final supportDirectory = await _supportDirectory();
-    return path.join(supportDirectory.path, 'deploy_log_$jobId.txt');
+    final stateFolder = await WorkbenchStateFolder.directory();
+    return path.join(stateFolder.path, 'deploy_log_$jobId.txt');
   }
 
   Future<DeploySessionRecord?> read() async {
@@ -76,8 +74,8 @@ class DeploySessionPersistence({final int worker = 0}) {
   }
 
   Future<File> _waitQueueFile() async {
-    final supportDirectory = await _supportDirectory();
-    return File(path.join(supportDirectory.path, 'waiting_deploys.json'));
+    final stateFolder = await WorkbenchStateFolder.directory();
+    return File(path.join(stateFolder.path, 'waiting_deploys.json'));
   }
 
   /// The deploys waiting to begin, kept apart from the active one: held

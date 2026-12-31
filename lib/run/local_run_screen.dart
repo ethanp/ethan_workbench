@@ -305,7 +305,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
       child: _exceptionDetails(flutterException),
     );
     final copyButton = IconButton(
-      tooltip: 'Copy for Cursor',
+      tooltip: 'Copy for an agent',
       onPressed: () => unawaited(_copyExceptionPrompt()),
       icon: const Icon(Icons.copy_rounded),
       color: EColors.danger,
@@ -365,7 +365,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     if (flutterException == null) return;
     await Clipboard.setData(ClipboardData(text: flutterException.promptText));
     if (!mounted) return;
-    context.textSnackBar('Copied for Cursor');
+    context.textSnackBar('Copied for an agent');
   }
 
   Widget _actions() {

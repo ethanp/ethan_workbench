@@ -14,7 +14,7 @@ import '../deploy/earlier_deploys.dart';
 
 /// Persists deploy runs/state into the synced PowerSync ledger.
 class DeployLedger(final PowerSyncDatabase _powerSync) {
-  /// Keep synced logs bounded — Cursor should prefer the on-disk mirror.
+  /// Keep synced logs bounded — agents should prefer the on-disk mirror.
   static const maxSyncedLogChars = 150000;
 
   Future<void> recordRunStarted(DeployJob job) => _writeRun(job);

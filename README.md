@@ -34,6 +34,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | no change / cancelled | How a deploy can end besides succeeded and failed: it found nothing changed and installed nothing, it built the app but the iPhone was not home (not on iPhone, a success), or a person stopped it |
 | install step | The deploy step that puts the built app on the iPhone or into /Applications |
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
+| state folder | `.workbench/` in the Workbench checkout: the deploy and local run logs and status that coding agents read, and what Workbench saves to read back |
 | ledger | PowerSync `deploy_runs`: the past deploys on the Deploys screen (not the live queue) |
 | local run | One `flutter run` the daemon owns for a project on a device (`macos`, `meSim`, `iphone`) |
 | reload / restart / rebuild | The three ways to apply a code change to a local run, lightest first. **Reload** hot-reloads changed code (`r`); **restart** hot-restarts the app and resets its state (`R`); **rebuild** stops and runs `flutter run` again for native, `pubspec.yaml`, and pod changes. CLI: `workbench run reload|restart|rebuild` |

@@ -1,4 +1,4 @@
-/// Pulls Cursor-friendly failure hints from a deploy console log.
+/// Pulls agent-friendly failure hints from a deploy console log.
 abstract final class DeployLogErrorSummary() {
   static final _errorLine = RegExp(
     r'(✗|error:|exception|failed|fatal|BUILD FAILED|Command failed|'
@@ -16,7 +16,7 @@ abstract final class DeployLogErrorSummary() {
     caseSensitive: false,
   );
 
-  /// Short one-line hint for status JSON / Cursor prompts: the specific error,
+  /// Short one-line hint for status JSON / agent prompts: the specific error,
   /// else whatever the log closes with. Null only for an empty log.
   static String? failureHint(String log) {
     final String? specific = specificError(log);

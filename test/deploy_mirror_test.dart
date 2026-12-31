@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:workbench/cursor/workbench_cursor_dirs.dart';
-import 'package:workbench/deploy/deploy_cursor_mirror.dart';
+import 'package:workbench/workbench_state/workbench_state_folder.dart';
+import 'package:workbench/deploy/deploy_mirror.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,14 +18,14 @@ void main() {
     File(path.join(fakePackageRoot.path, 'pubspec.yaml'))
         .writeAsStringSync('name: workbench\n');
     Directory.current = fakePackageRoot;
-    WorkbenchCursorDirs.resetForTest();
-    DeployCursorMirror.resetForTest();
+    WorkbenchStateFolder.resetForTest();
+    DeployMirror.resetForTest();
   });
 
   tearDown(() async {
-    DeployCursorMirror.resetForTest();
+    DeployMirror.resetForTest();
     Directory.current = originalWorkingDirectory;
-    WorkbenchCursorDirs.resetForTest();
+    WorkbenchStateFolder.resetForTest();
     if (await fakePackageRoot.exists()) {
       await fakePackageRoot.delete(recursive: true);
     }
@@ -38,7 +38,7 @@ void main() {
     final deadline = DateTime.now().add(const Duration(seconds: 10));
     Map<String, dynamic>? status;
     while (status == null && DateTime.now().isBefore(deadline)) {
-      DeployCursorMirror.scheduleStatus(
+      DeployMirror.scheduleStatus(
         _job(DeployJobStatus.running),
         projectPath: '/tmp/viant_ios',
       );
@@ -51,12 +51,12 @@ void main() {
   });
 
   test('a finished status is not overwritten by an earlier write', () async {
-    DeployCursorMirror.scheduleStatus(
+    DeployMirror.scheduleStatus(
       _job(DeployJobStatus.running),
       projectPath: '/tmp/viant_ios',
     );
     await Future<void>.delayed(const Duration(milliseconds: 160));
-    await DeployCursorMirror.finalize(
+    await DeployMirror.finalize(
       _job(DeployJobStatus.succeeded),
       projectPath: '/tmp/viant_ios',
     );
@@ -82,11 +82,7 @@ DeployJob _job(DeployJobStatus status) {
 
 Future<Map<String, dynamic>?> _readStatus(Directory packageRoot) async {
   final statusFile = File(
-    path.join(
-      packageRoot.path,
-      '.workbench',
-      DeployCursorMirror.statusFileName,
-    ),
+    path.join(packageRoot.path, '.workbench', DeployMirror.statusFileName),
   );
   if (!statusFile.existsSync()) return null;
   try {

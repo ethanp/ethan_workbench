@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 import 'local_run_key.dart';
 
 /// On-disk record of an active `flutter run` so workbench hot restart can reclaim it.
@@ -58,8 +58,8 @@ const _log = ELogger('LocalRunPersistence');
 
 class LocalRunPersistence() {
   Future<Directory> _directory() async {
-    final supportDirectory = await WorkbenchCursorDirs.supportOrWorkbench();
-    return Directory(path.join(supportDirectory.path, 'active_local_runs'));
+    final stateFolder = await WorkbenchStateFolder.directory();
+    return Directory(path.join(stateFolder.path, 'active_local_runs'));
   }
 
   Future<File> _fileFor(LocalRunKey runKey) async {
@@ -68,8 +68,8 @@ class LocalRunPersistence() {
   }
 
   Future<File> _legacyFile() async {
-    final supportDirectory = await WorkbenchCursorDirs.supportOrWorkbench();
-    return File(path.join(supportDirectory.path, 'active_local_run.json'));
+    final stateFolder = await WorkbenchStateFolder.directory();
+    return File(path.join(stateFolder.path, 'active_local_run.json'));
   }
 
   Future<void> migrateLegacyIfNeeded() async {

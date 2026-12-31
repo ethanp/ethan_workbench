@@ -33,7 +33,6 @@ user_code:
     - deploy.rb
     - xcodebuild_error_capture.rb
     - lib/tooling
-    - lib/cursor
     - lib/ui/widgets/deploy_*
     - lib/screens/job_screen.dart
     - lib/build
@@ -59,6 +58,8 @@ user_code:
     - lib/code
     - lib/line_age
   Programmatic interface:
+    - lib/workbench_state
+    - lib/cursor
     - lib/cli
     - lib/server
     - lib/agent

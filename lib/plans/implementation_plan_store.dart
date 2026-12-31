@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import '../cursor/workbench_cursor_dirs.dart';
+import '../workbench_state/workbench_state_folder.dart';
 import 'implementation_plan.dart';
 
 class const PlanConflict(final String message) implements Exception;
@@ -12,7 +12,7 @@ class const PlanConflict(final String message) implements Exception;
 /// lock serializes daemon writers and survives competing daemon processes.
 class ImplementationPlanStore(final Future<Directory> Function() _directory) {
   factory onThisMac() =>
-      ImplementationPlanStore(WorkbenchCursorDirs.supportOrWorkbench);
+      ImplementationPlanStore(WorkbenchStateFolder.directory);
 
   static Future<void> _pendingWrite = Future<void>.value();
 
