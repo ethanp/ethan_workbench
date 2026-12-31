@@ -58,7 +58,7 @@ queue, held while another unfinished session has changes in what it builds.
 
 ## What the factory knows about time
 
-An ETA or a chokepoint can only rest on what is recorded.
+An ETA or a holdup can only rest on what is recorded.
 
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
 **Factory** follows each change from sent to resolved: a station per stage, the
-[chokepoint](RULES.md#which-stage-is-the-chokepoint) lit, when each change
+[stages stopping changes](RULES.md#where-changes-are-stopped) lit, when each change
 [should be resolved](RULES.md#resolved-by) and what each
 [session bay](RULES.md#session-bays) turned out. **Agents** shows sessions,
 **Feedback** one item at a time and **Deploys** the deploy queue.

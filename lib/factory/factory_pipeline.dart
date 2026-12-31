@@ -43,6 +43,17 @@ class const ClaudeAction({
   required final String duration,
 });
 
+/// Changes that cannot move on from a [stage] until a limit frees up.
+class const PipelineHoldup({
+  required final PipelineStage stage,
+  required final int count,
+
+  /// The limit that stops them, such as `2 of 2 test slots taken`.
+  required final String reason,
+}) {
+  String get caption => '$count stopped · $reason';
+}
+
 /// One change, or one app's deploy, as it stands in a [stage].
 class const PipelineCard({
   required final PipelineStage stage,
@@ -62,6 +73,9 @@ class const PipelineCard({
 
   /// Nothing moves it until the user does something.
   final bool needsUser = false,
+
+  /// It cannot move on until a limit of the pipeline frees up.
+  final bool isStopped = false,
 
   /// It has been in its stage longer than usual.
   final bool isSlow = false,
@@ -83,22 +97,16 @@ class const PipelineCard({
   final MergeTrain? mergeTrain,
 });
 
-/// The factory as a pipeline: every change in flight by stage, the stage
-/// holding the most up, and estimates from what past work took.
+/// The factory as a pipeline: every change in flight by stage, where changes
+/// are stopped, and estimates from what past work took.
 class const FactoryPipeline({
   /// By app, but for deploys, which are in the order the queue takes them.
   required final List<PipelineCard> cards,
   required final Map<PipelineStage, String> stageCaptions,
-  required final PipelineStage? chokepoint,
+
+  /// In pipeline order; empty while every change can move on.
+  required final List<PipelineHoldup> holdups,
   required final String headline,
-  required final String chokepointNote,
-
-  /// Why the [chokepoint] is one, short enough to sit beside its name.
-  required final String? chokepointFigure,
-
-  /// The headline and the line under it over the one-line pipeline.
-  required final String lineHeadline,
-  required final String lineSummary,
 
   /// What each session bay has had over the past day.
   required final FactoryTimeline timeline,
@@ -126,6 +134,9 @@ class const FactoryPipeline({
     now: now,
   ).read();
 
+  PipelineHoldup? holdupAt(PipelineStage stage) =>
+      holdups.where((holdup) => holdup.stage == stage).firstOrNull;
+
   static String clock(DateTime time) =>
       DateFormat('h:mm').format(time.toLocal());
 
@@ -141,14 +152,6 @@ class const _QueuedDeploy({
   required final DeployJob job,
   required final bool isOngoing,
   required final DateTime? doneBy,
-});
-
-/// The stage holding the most up.
-class const _Chokepoint({
-  required final PipelineStage stage,
-  required final int heldUpCount,
-  required final String reason,
-  required final String figure,
 });
 
 class _PipelineReading({
@@ -196,36 +199,19 @@ class _PipelineReading({
     cardsByStage[PipelineStage.deploying]!.sort(
       (left, right) => left.queuePosition.compareTo(right.queuePosition),
     );
-    final int workingSessions = inFlight
-        .where(
-          (item) =>
-              item.status == FeedbackStatus.working &&
-              item.sharedSession == null,
-        )
-        .length;
-    final _Chokepoint? chokepoint = _chokepoint(cardsByStage, workingSessions);
     return FactoryPipeline(
-      cards: [for (final stage in PipelineStage.values) ...cardsByStage[stage]!],
-      stageCaptions: _stageCaptions(cardsByStage, workingSessions),
-      chokepoint: chokepoint?.stage,
+      cards: [
+        for (final stage in PipelineStage.values) ...cardsByStage[stage]!,
+      ],
+      stageCaptions: _stageCaptions(cardsByStage),
+      holdups: _holdups(cardsByStage),
       headline: _headline(cards),
-      chokepointNote: chokepoint == null
-          ? 'Nothing is queuing.'
-          : '${chokepoint.stage.title} is the chokepoint: ${chokepoint.reason}.',
-      chokepointFigure: chokepoint?.figure,
-      lineHeadline: cards.isEmpty
-          ? 'Nothing is in flight'
-          : chokepoint == null
-          ? 'Nothing is queuing'
-          : '${chokepoint.stage.title} is backed up',
-      lineSummary: _lineSummary(cards, chokepoint?.stage),
       timeline: FactoryTimeline.from(
         feedback: feedback,
         expectedBy: {
           for (final MapEntry(key: id, value: card) in cardOfItem.entries)
             id: ?card.resolvedBy,
-          for (final item in landed)
-            item.id: ?_deployDoneBy(item.app),
+          for (final item in landed) item.id: ?_deployDoneBy(item.app),
         },
         trainBoardedAt: {
           for (final item in inFlight) item.id: ?_riderOf(item)?.queuedAt,
@@ -234,11 +220,31 @@ class _PipelineReading({
         iconOf: _iconOf,
         now: now,
       ),
-      workingSessionCount: workingSessions,
+      workingSessionCount: _workingSessionCount,
       runningTrainLength: _trainLength,
       usualTrainLength: report.usualTrain,
     );
   }
+
+  /// Sessions taking one of the feedback session slots. One queued for the
+  /// release train costs the Mac nothing, so the starter does not count it.
+  late final int _workingSessionCount = feedback
+      .where(
+        (item) =>
+            item.status.isAtWork &&
+            item.sharedSession == null &&
+            _riderOf(item) == null,
+      )
+      .length;
+
+  /// Why no session starts on anything waiting; null while one can.
+  late final String? _reasonNoSessionStarts = report.isPaused
+      ? 'intake is closed'
+      : report.holdReason != null
+      ? 'disk is nearly full'
+      : _workingSessionCount >= report.feedbackSessionLimit
+      ? '$_workingSessionCount of ${report.feedbackSessionLimit} sessions busy'
+      : null;
 
   static String _appOf(String projectId) => projectId.split('/').first;
 
@@ -248,7 +254,7 @@ class _PipelineReading({
   }
 
   bool _isLanded(ReceivedFeedback item) =>
-      item.status == FeedbackStatus.working && item.progress?.landedAt != null;
+      item.status.isAtWork && item.progress?.landedAt != null;
 
   TrainRider? _riderOf(ReceivedFeedback item) => report.trainRiders
       .where(
@@ -264,42 +270,45 @@ class _PipelineReading({
       final Duration? usual = _usualItem(before: now);
       final DateTime? resolvedBy = usual == null ? null : now.add(usual);
       return PipelineCard(
-          app: item.app,
-          iconPngBytes: _iconOf(item.app),
-          resolvedBy: resolvedBy,
-          stage: PipelineStage.waiting,
-          titles: [title],
-          detail: item.status == FeedbackStatus.blocked
-              ? 'behind another item'
-              : report.holdReason != null
-              ? 'factory is holding'
-              : 'for a session',
-          brief: item.status == FeedbackStatus.blocked
-              ? 'behind another'
-              : report.holdReason != null
-              ? 'held'
-              : resolvedBy == null
-              ? 'queued'
-              : '~${FactoryPipeline.clock(resolvedBy)}',
+        app: item.app,
+        iconPngBytes: _iconOf(item.app),
+        resolvedBy: resolvedBy,
+        stage: PipelineStage.waiting,
+        titles: [title],
+        isStopped:
+            _reasonNoSessionStarts != null ||
+            item.status == FeedbackStatus.blocked,
+        detail: item.status == FeedbackStatus.blocked
+            ? 'behind another item'
+            : report.holdReason != null
+            ? 'factory is holding'
+            : 'for a session',
+        brief: item.status == FeedbackStatus.blocked
+            ? 'behind another'
+            : report.holdReason != null
+            ? 'held'
+            : resolvedBy == null
+            ? 'queued'
+            : '~${FactoryPipeline.clock(resolvedBy)}',
       );
     }
     if (item.status.needsUser) {
       return PipelineCard(
-          app: item.app,
-          iconPngBytes: _iconOf(item.app),
-          stage: PipelineStage.working,
-          titles: [title],
-          detail: item.status == FeedbackStatus.stopped
-              ? 'stopped: needs you'
-              : item.designFirstStep == DesignFirstStep.pick
-              ? 'your pick of 5 designs'
-              : 'your approval to ship',
-          brief: item.status == FeedbackStatus.stopped
-              ? 'stopped'
-              : item.designFirstStep == DesignFirstStep.pick
-              ? 'your pick'
-              : 'your OK',
-          needsUser: true,
+        app: item.app,
+        iconPngBytes: _iconOf(item.app),
+        stage: PipelineStage.working,
+        titles: [title],
+        detail: item.status == FeedbackStatus.stopped
+            ? 'stopped: needs you'
+            : item.designFirstStep == DesignFirstStep.pick
+            ? 'your pick of 5 designs'
+            : 'your approval to ship',
+        brief: item.status == FeedbackStatus.stopped
+            ? 'stopped'
+            : item.designFirstStep == DesignFirstStep.pick
+            ? 'your pick'
+            : 'your OK',
+        needsUser: true,
       );
     }
     final Duration? usual = _usualItem(before: startedAt ?? now);
@@ -356,6 +365,7 @@ class _PipelineReading({
               progress.stepStartedAt ?? progress.updatedAt,
             ),
       isSlow: isSlow,
+      isStopped: testRun?.isWaiting ?? false,
       isUntimed: resolvedBy == null,
     );
   }
@@ -402,6 +412,8 @@ class _PipelineReading({
           '${FactoryPipeline.lengthCaption(length)}',
       // The one-line pipeline heads each train instead.
       brief: '',
+      // With no train under way, the next one leaves at once.
+      isStopped: !rider.isOnTrain && report.trainStartedAt != null,
       isSlow: rider.isOnTrain && _isTrainSlow,
     );
   }
@@ -561,6 +573,14 @@ class _PipelineReading({
       iconPngBytes: _iconOf(app),
       resolvedBy: _deployDoneBy(app),
       stage: PipelineStage.deploying,
+      isStopped:
+          deploys.isNotEmpty &&
+          deploys.every(
+            (deploy) =>
+                !deploy.isOngoing &&
+                (deploy.job.hold != null ||
+                    _deploys.any((other) => other.isOngoing)),
+          ),
       titles: landed.isEmpty ? ['Deploy $app'] : [...landed.map(_titleOf)],
       queuePosition: deploys.isEmpty ? -1 : _deploys.indexOf(deploys.first),
       detail: jobLines.isEmpty ? 'on main, finishing' : jobLines.join('\n'),
@@ -623,12 +643,11 @@ class _PipelineReading({
   /// What each stage has room for, and what is in it.
   Map<PipelineStage, String> _stageCaptions(
     Map<PipelineStage, List<PipelineCard>> cardsByStage,
-    int workingSessions,
   ) => {
     PipelineStage.waiting:
         '${cardsByStage[PipelineStage.waiting]!.length} in line',
     PipelineStage.working:
-        '$workingSessions of ${report.feedbackSessionLimit} session bays in use',
+        '$_workingSessionCount of ${report.feedbackSessionLimit} session bays in use',
     PipelineStage.testing: [
       '${report.takenTestSlotCount} of ${report.testSlotCount} test slots',
       if (_waitingTestRunCount > 0) '$_waitingTestRunCount waiting',
@@ -656,63 +675,38 @@ class _PipelineReading({
   int get _waitingTestRunCount =>
       report.testRuns.where((testRun) => testRun.isWaiting).length;
 
-  /// The stage with the most held up at its limit, the later one on a tie.
-  _Chokepoint? _chokepoint(
+  List<PipelineHoldup> _holdups(
     Map<PipelineStage, List<PipelineCard>> cardsByStage,
-    int workingSessions,
-  ) {
-    final int waiting = cardsByStage[PipelineStage.waiting]!.length;
-    final int testing = cardsByStage[PipelineStage.testing]!.length;
-    final int onTrain = _countOn(MergeTrain.running, cardsByStage);
-    final int nextTrain = _countOn(MergeTrain.next, cardsByStage);
-    final int queued = _deploys.where((deploy) => !deploy.isOngoing).length;
-    final bool areSessionsFull = workingSessions >= report.feedbackSessionLimit;
-    final List<_Chokepoint> heldUp = [
-      if (waiting > 0 && (areSessionsFull || report.holdReason != null))
-        _Chokepoint(
-          stage: PipelineStage.waiting,
-          heldUpCount: waiting,
-          reason: report.holdReason == null
-              ? 'every session is busy, and $waiting ${_are(waiting)} queued'
-              : 'the factory is starting nothing new',
-          figure: report.holdReason == null ? 'sessions full' : 'held',
+  ) => [
+    for (final MapEntry(key: stage, value: cards) in cardsByStage.entries)
+      if (cards.any((card) => card.isStopped))
+        PipelineHoldup(
+          stage: stage,
+          count: cards
+              .where((card) => card.isStopped)
+              .fold(0, (total, card) => total + card.titles.length),
+          reason: _reasonStoppedAt(stage),
         ),
-      if (testing > 0 &&
-          (_waitingTestRunCount > 0 ||
-              report.takenTestSlotCount >= report.testSlotCount))
-        _Chokepoint(
-          stage: PipelineStage.testing,
-          heldUpCount: testing,
-          reason: 'every test slot is taken',
-          figure: 'every slot taken',
-        ),
-      if (nextTrain > 0 || _isTrainSlow)
-        _Chokepoint(
-          stage: PipelineStage.merging,
-          heldUpCount: _isTrainSlow ? onTrain + nextTrain : nextTrain,
-          reason: _isTrainSlow
-              ? 'the train is taking longer than usual, with $onTrain on it'
-              : '${report.trainStartedAt == null ? '' : 'one train runs at a time, and '}'
-                    '$nextTrain ${nextTrain == 1 ? 'change waits' : 'changes wait'} '
-                    'for the next one',
-          figure: _isTrainSlow ? 'train is slow' : '$nextTrain waiting',
-        ),
-      if (queued > 0)
-        _Chokepoint(
-          stage: PipelineStage.deploying,
-          heldUpCount: queued,
-          reason:
-              'one deploy runs at a time, and $queued ${_are(queued)} queued',
-          figure: '$queued queued',
-        ),
-    ];
-    if (heldUp.isEmpty) return null;
-    return heldUp.reduce(
-      (worst, next) => next.heldUpCount >= worst.heldUpCount ? next : worst,
-    );
-  }
+  ];
 
-  static String _are(int count) => count == 1 ? 'is' : 'are';
+  /// A test run that waits for a slot stands under Testing.
+  String _reasonStoppedAt(PipelineStage stage) => switch (stage) {
+    PipelineStage.waiting =>
+      _reasonNoSessionStarts ??
+          (feedback.any((item) => item.block?.isAwaitingReview ?? false)
+              ? 'behind a build you have to review'
+              : 'behind another item'),
+    PipelineStage.testing =>
+      report.takenTestSlotCount >= report.testSlotCount
+          ? '${report.testSlotCount} of ${report.testSlotCount} test slots taken'
+          : 'the release train is testing',
+    PipelineStage.merging => 'one train at a time',
+    PipelineStage.deploying =>
+      queue.waiting.every((job) => job.hold != null)
+          ? 'held for another session'
+          : 'one deploy at a time',
+    PipelineStage.working => throw StateError('No change stops in working'),
+  };
 
   String _headline(List<PipelineCard> cards) {
     if (cards.isEmpty) return 'Nothing is in flight';
@@ -731,31 +725,5 @@ class _PipelineReading({
       return 'What can be timed resolved by $by';
     }
     return 'Every change resolved by $by';
-  }
-
-  String _lineSummary(List<PipelineCard> cards, PipelineStage? chokepoint) {
-    if (cards.isEmpty) return '';
-    final int yours = cards.where((card) => card.needsUser).length;
-    final Iterable<DateTime> estimates = cards
-        .map((card) => card.resolvedBy)
-        .nonNulls;
-    final bool isEverythingElseMoving =
-        chokepoint != null &&
-        cards.any((card) => card.stage != chokepoint) &&
-        report.holdReason == null &&
-        !report.isPaused;
-    return [
-      if (isEverythingElseMoving) 'Everything else moves.',
-      if (estimates.isEmpty)
-        yours == 0
-            ? 'No estimate yet.'
-            : '$yours ${yours == 1 ? 'change waits' : 'changes wait'} for you.'
-      else
-        '${yours > 0
-            ? 'All but yours'
-            : cards.any((card) => card.isUntimed)
-            ? 'All that can be timed'
-            : 'All'} resolved by ~${FactoryPipeline.clock(estimates.reduce(_later))}.',
-    ].join(' ');
   }
 }

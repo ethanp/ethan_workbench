@@ -267,9 +267,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
           appBar: EAppHeader(
             eyebrow: AppIdentity.displayName,
             title: 'Factory',
-            actions: [
-              if (isOneLine && _report != null) _processesLink(),
-            ],
+            actions: [if (isOneLine && _report != null) _processesLink()],
           ),
           body: _body(isOneLine: isOneLine),
         );
@@ -319,9 +317,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   }
 
   List<Widget> _line(FactoryPipeline pipeline, FactoryReport report) => [
-    Text(pipeline.lineHeadline, style: FactoryText.lineHeadline),
-    if (pipeline.lineSummary.isNotEmpty)
-      Text(pipeline.lineSummary, style: FactoryText.lineSummary),
+    Text(pipeline.headline, style: FactoryText.lineHeadline),
     ..._problems(report, style: FactoryText.lineSummary),
     Row(
       children: [
@@ -336,9 +332,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         Switch(
           value: !report.isPaused,
           activeTrackColor: EColors.success,
-          onChanged: _isActing
-              ? null
-              : (_) => unawaited(_togglePause(report)),
+          onChanged: _isActing ? null : (_) => unawaited(_togglePause(report)),
         ),
       ],
     ),
@@ -354,7 +348,11 @@ class _FactoryScreenState() extends State<FactoryScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(pipeline.headline, style: FactoryText.headline),
-              Text(pipeline.chokepointNote, style: FactoryText.summary),
+              for (final holdup in pipeline.holdups)
+                Text(
+                  '${holdup.stage.title}: ${holdup.caption}',
+                  style: FactoryText.summary,
+                ),
               ..._problems(report, style: FactoryText.summary),
             ],
           ),
@@ -366,9 +364,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     FactoryFloor(
       pipeline: pipeline,
       report: report,
-      onIntakeToggled: _isActing
-          ? null
-          : () => unawaited(_togglePause(report)),
+      onIntakeToggled: _isActing ? null : () => unawaited(_togglePause(report)),
       onDeploysSelected: _showDeploysScreen,
     ),
   ];

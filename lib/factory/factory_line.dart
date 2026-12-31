@@ -9,7 +9,7 @@ import 'factory_pipeline.dart';
 import 'factory_style.dart';
 
 /// The pipeline as one line down a narrow screen: the stages in order, each
-/// change under the stage it is at, and the chokepoint boxed.
+/// change under the stage it is at, and each stage that stops changes boxed.
 class const FactoryLine({
   super.key,
   required final FactoryPipeline pipeline,
@@ -51,7 +51,7 @@ class const FactoryLine({
             mergeTrain: card.mergeTrain,
           ),
     ];
-    final bool isChokepoint = stage == pipeline.chokepoint;
+    final PipelineHoldup? holdup = pipeline.holdupAt(stage);
     return Stack(
       children: [
         if (stage != PipelineStage.values.last)
@@ -65,11 +65,11 @@ class const FactoryLine({
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _node(stage, changes.length, isFilled: isChokepoint),
+            _node(stage, changes.length, isFilled: holdup != null),
             const SizedBox(width: _gapAfterNode),
             Expanded(
-              child: isChokepoint
-                  ? _chokepointBox(stage, changes)
+              child: holdup != null
+                  ? _holdupBox(stage, changes)
                   : Padding(
                       padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
                       child: _stageBody(stage, changes),
@@ -101,7 +101,7 @@ class const FactoryLine({
     );
   }
 
-  Widget _chokepointBox(PipelineStage stage, List<_StageChange> changes) {
+  Widget _holdupBox(PipelineStage stage, List<_StageChange> changes) {
     return Padding(
       padding: const EdgeInsets.only(bottom: ELayout.spaceMd),
       child: Container(
@@ -122,7 +122,7 @@ class const FactoryLine({
   }
 
   Widget _stageBody(PipelineStage stage, List<_StageChange> changes) {
-    final bool isChokepoint = stage == pipeline.chokepoint;
+    final PipelineHoldup? holdup = pipeline.holdupAt(stage);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -132,9 +132,9 @@ class const FactoryLine({
           spacing: ELayout.spaceSm,
           children: [
             Text(stage.title, style: FactoryText.lineStage),
-            if (isChokepoint)
+            if (holdup != null)
               Text(
-                pipeline.chokepointFigure!,
+                holdup.caption,
                 style: FactoryText.lineBrief.copyWith(color: stage.color),
               ),
             if (stage == PipelineStage.deploying) _deploysLink(),

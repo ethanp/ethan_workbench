@@ -47,7 +47,7 @@ enum UtilizationZone({
 }) {
   spare(abovePercent: 0, rangeCaption: 'under 100%'),
   target(abovePercent: 100, rangeCaption: '100–200%'),
-  overloaded(abovePercent: 200, rangeCaption: '200%+');
+  overloaded(abovePercent: 200, rangeCaption: '200%+'),
 }
 
 /// What `factory status --json` reports.
@@ -55,6 +55,7 @@ class const FactoryReport({
   required final bool isPaused,
   required final String? holdReason,
   required final List<String> warnings,
+
   /// Processes running or waiting for a core, averaged over the past minute.
   required final double load,
   required final int coreCount,

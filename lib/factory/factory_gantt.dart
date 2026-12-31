@@ -71,7 +71,10 @@ class const FactoryGantt({
       spacing: ELayout.spaceMd,
       runSpacing: ELayout.spaceXs,
       children: [
-        Text('What each session bay turned out', style: FactoryText.sectionTitle),
+        Text(
+          'What each session bay turned out',
+          style: FactoryText.sectionTitle,
+        ),
         Wrap(
           spacing: ELayout.spaceMd,
           children: [

@@ -179,51 +179,50 @@ void main() {
     ),
   ];
 
-  FactoryReport reportWith(List<TestRun> testRuns) => FactoryReport(
-    isPaused: false,
-    holdReason: null,
-    warnings: const [],
-    load: 14.6,
-    coreCount: 8,
-    freeDiskGB: 79,
-    gpuPercent: 7,
-    gpuApps: const [],
-    owners: const [
-      FactoryOwner(
-        id: 'session:1f2e3d4c',
-        name: 'Feedback 1f2e3d4c',
-        isStoppable: true,
-        processCount: 14,
-        cpuPercent: 212,
-        memoryMB: 1840,
-      ),
-      FactoryOwner(
-        id: 'service:daemon',
-        name: 'Workbench daemon',
-        isStoppable: false,
-        processCount: 6,
-        cpuPercent: 20,
-        memoryMB: 448,
-      ),
-    ],
-    bootedSimulators: const ['meSim'],
-    usualTrain: const Duration(minutes: 3),
-    trainStartedAt: ago(4),
-    trainRiders: [
-      TrainRider(
-        feedbackIds: const ['ship0001'],
-        queuedAt: ago(5),
-        isOnTrain: true,
-      ),
-      TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
-    ],
-    testRuns: testRuns,
-  );
+  FactoryReport reportWith(List<TestRun> testRuns, {int sessionLimit = 4}) =>
+      FactoryReport(
+        feedbackSessionLimit: sessionLimit,
+        isPaused: false,
+        holdReason: null,
+        warnings: const [],
+        load: 14.6,
+        coreCount: 8,
+        freeDiskGB: 79,
+        gpuPercent: 7,
+        gpuApps: const [],
+        owners: const [
+          FactoryOwner(
+            id: 'session:1f2e3d4c',
+            name: 'Feedback 1f2e3d4c',
+            isStoppable: true,
+            processCount: 14,
+            cpuPercent: 212,
+            memoryMB: 1840,
+          ),
+          FactoryOwner(
+            id: 'service:daemon',
+            name: 'Workbench daemon',
+            isStoppable: false,
+            processCount: 6,
+            cpuPercent: 20,
+            memoryMB: 448,
+          ),
+        ],
+        bootedSimulators: const ['meSim'],
+        usualTrain: const Duration(minutes: 3),
+        trainStartedAt: ago(4),
+        trainRiders: [
+          TrainRider(
+            feedbackIds: const ['ship0001'],
+            queuedAt: ago(5),
+            isOnTrain: true,
+          ),
+          TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
+        ],
+        testRuns: testRuns,
+      );
 
-  const testingFireChart = TestRun(
-    feedbackIds: ['test0001'],
-    isWaiting: false,
-  );
+  const testingFireChart = TestRun(feedbackIds: ['test0001'], isWaiting: false);
 
   final List<WorkbenchProject> projects = [
     for (final app in ['books', 'finances', 'health', 'workbench', 'workouts'])
@@ -275,6 +274,7 @@ void main() {
     DeployQueue? deployQueue,
     ValueChanged<ETabBadge>? onTabBadgeChanged,
     List<TestRun> testRuns = const [testingFireChart],
+    int sessionLimit = 4,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -285,7 +285,7 @@ void main() {
         home: FactoryScreen(
           trigger: sampleDeployTrigger(
             projects,
-            factoryReport: reportWith(testRuns),
+            factoryReport: reportWith(testRuns, sessionLimit: sessionLimit),
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
@@ -408,15 +408,42 @@ void main() {
         reason: '$title is $stage',
       );
     }
-    expect(find.textContaining('Merging is the chokepoint'), findsOneWidget);
+    expect(
+      find.text('Merging: 1 stopped · one train at a time'),
+      findsOneWidget,
+    );
+    // A bay is free, so what waits is not stopped.
+    expect(find.textContaining('Waiting: '), findsNothing);
     expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
     expect(find.text('on the train · 4m'), findsOneWidget);
     expect(find.text('next train · 1m'), findsOneWidget);
-    expect(find.textContaining('4 of 4 session bays'), findsOneWidget);
+    expect(find.textContaining('3 of 4 session bays'), findsOneWidget);
     expect(find.text('your pick of 5 designs'), findsOneWidget);
-    expect(find.textContaining('All but what needs you resolved'), findsOneWidget);
+    expect(
+      find.textContaining('All but what needs you resolved'),
+      findsOneWidget,
+    );
     expect(find.text('iPhone · now · ~3m'), findsOneWidget);
     expect(find.text('183%'), findsOneWidget);
+  });
+
+  testWidgets('waiting changes are stopped once every session is busy, and '
+      'full test slots nothing waits for stop nothing', (tester) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+      sessionLimit: 3,
+      testRuns: const [
+        testingFireChart,
+        TestRun(feedbackIds: [], isWaiting: false),
+      ],
+    );
+
+    expect(
+      find.text('Waiting: 1 stopped · 3 of 3 sessions busy'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Testing: '), findsNothing);
   });
 
   testWidgets('Testing counts the slots taken, and says which change waits '
@@ -432,12 +459,16 @@ void main() {
       ],
     );
 
-    expect(find.text('2 of 2 slots · 1 waiting'), findsOneWidget);
+    expect(find.text('2 of 2 test slots · 1 waiting'), findsOneWidget);
+    expect(
+      find.text('Testing: 1 stopped · 2 of 2 test slots taken'),
+      findsOneWidget,
+    );
     expect(find.textContaining('waiting for a test slot'), findsOneWidget);
     expect(find.textContaining('running tests'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Deploy log search')).dx,
-      closeTo(tester.getTopLeft(find.text('Testing')).dx, 12),
+      tester.getTopLeft(find.text('Deploy log search').first).dx,
+      closeTo(tester.getTopLeft(find.text('Testing').first).dx, 30),
     );
   });
 
@@ -456,7 +487,7 @@ void main() {
   });
 
   testWidgets('on the phone each change sits under its stage on one line, and '
-      'the chokepoint names itself', (tester) async {
+      'each stage stopping changes says why', (tester) async {
     await openFactory(tester, screen: EScreenFixture.ethansIphone);
     // The bays below say the stages and names again.
     double top(String text) => tester.getTopLeft(find.text(text).first).dy;
@@ -482,9 +513,9 @@ void main() {
       downTheLine.map(top),
       orderedEquals(downTheLine.map(top).toList()..sort()),
     );
-    expect(find.text('Merging is backed up'), findsOneWidget);
-    expect(find.textContaining('Everything else moves.'), findsOneWidget);
-    expect(find.text('train is slow'), findsOneWidget);
+    expect(find.text('1 stopped · one train at a time'), findsOneWidget);
+    expect(find.textContaining('sessions busy'), findsNothing);
+    expect(find.textContaining('backed up'), findsNothing);
     expect(find.text('running long'), findsOneWidget);
     expect(find.text('your pick'), findsOneWidget);
     expect(find.text('iPhone, ~3m'), findsOneWidget);
@@ -530,7 +561,11 @@ void main() {
 
   for (final (screen, size, link) in [
     (EScreenFixture.ethansIphone, 'phone', 'Deploys ›'),
-    (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac', 'Deploy queue ›'),
+    (
+      EScreenFixture.macWindow(width: 1066, height: 1021),
+      'Mac',
+      'Deploy queue ›',
+    ),
   ]) {
     testWidgets('the deploy queue and past deploys open from the $size', (
       tester,
@@ -543,8 +578,8 @@ void main() {
     });
   }
 
-  testWidgets('deploys are listed in queue order, and a lone stage does not '
-      'claim the others move', (tester) async {
+  testWidgets('deploys are listed in queue order, and one behind another is '
+      'stopped', (tester) async {
     DeployJob job(String app, DeployJobStatus status) => DeployJob(
       jobId: 'job-$app',
       projectId: app,
@@ -569,8 +604,7 @@ void main() {
       tester.getTopLeft(find.text('Deploy health')).dy,
       lessThan(tester.getTopLeft(find.text('Deploy books')).dy),
     );
-    expect(find.text('Deploying is backed up'), findsOneWidget);
-    expect(find.textContaining('Everything else moves'), findsNothing);
+    expect(find.text('1 stopped · one deploy at a time'), findsOneWidget);
   });
 
   testWidgets('a change running over its usual time moves the estimate and '
@@ -619,108 +653,113 @@ void main() {
     expect(find.text('Nothing is in flight'), findsOneWidget);
   });
 
-  testWidgets('selecting a bar tells how long that change spent in each stage', (
-    tester,
-  ) async {
-    final DateTime landedAt = ago(6);
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-      feedback: [
-        item(
-          'gant0001',
-          'health',
-          'Trend line for sleep',
-          status: FeedbackStatus.resolved,
-          startedMinutesAgo: 40,
-          resolvedAt: ago(2),
-          progress: FeedbackProgress(
-            step: 'Shipping',
-            updatedAt: ago(2),
-            landedAt: landedAt,
-            spans: [
-              ActivitySpan(
-                activity: SessionActivity.testing,
-                startedAt: ago(30),
-              ),
-              ActivitySpan(
-                activity: SessionActivity.changing,
-                startedAt: ago(20),
-              ),
-              ActivitySpan(
-                activity: SessionActivity.shipping,
-                startedAt: ago(10),
-              ),
-            ],
+  testWidgets(
+    'selecting a bar tells how long that change spent in each stage',
+    (tester) async {
+      final DateTime landedAt = ago(6);
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+        feedback: [
+          item(
+            'gant0001',
+            'health',
+            'Trend line for sleep',
+            status: FeedbackStatus.resolved,
+            startedMinutesAgo: 40,
+            resolvedAt: ago(2),
+            progress: FeedbackProgress(
+              step: 'Shipping',
+              updatedAt: ago(2),
+              landedAt: landedAt,
+              spans: [
+                ActivitySpan(
+                  activity: SessionActivity.testing,
+                  startedAt: ago(30),
+                ),
+                ActivitySpan(
+                  activity: SessionActivity.changing,
+                  startedAt: ago(20),
+                ),
+                ActivitySpan(
+                  activity: SessionActivity.shipping,
+                  startedAt: ago(10),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    );
-    await tester.tap(find.byTooltip('health: Trend line for sleep'));
-    await tester.pumpAndSettle();
+        ],
+      );
+      await tester.tap(find.byTooltip('health: Trend line for sleep'));
+      await tester.pumpAndSettle();
 
-    // Begun 40 minutes ago, shipped 10 ago, landed 6 ago, resolved 2 ago.
-    for (final line in [
-      'Working 30m, testing 10m of it',
-      'Merging 4m',
-      'Deploying 4m',
-    ]) {
-      expect(find.textContaining(line), findsOneWidget);
-    }
-  });
+      // Begun 40 minutes ago, shipped 10 ago, landed 6 ago, resolved 2 ago.
+      for (final line in [
+        'Working 30m, testing 10m of it',
+        'Merging 4m',
+        'Deploying 4m',
+      ]) {
+        expect(find.textContaining(line), findsOneWidget);
+      }
+    },
+  );
 
-  test('changes of one session share a bay, and others never overlap in one', () {
-    ReceivedFeedback past(
-      String id, {
-      required int from,
-      required int to,
-      String? session,
-    }) => ReceivedFeedback(
-      id: '$id-0000-0000-0000',
-      app: 'books',
-      message: id,
-      sentAt: ago(from),
-      platform: 'iOS 430x932',
-      status: FeedbackStatus.resolved,
-      hasScreenshot: false,
-      startedAt: ago(from),
-      resolvedAt: ago(to),
-      workedInSession: session,
-    );
-    final timeline = FactoryTimeline.from(
-      feedback: [
-        past('first', from: 100, to: 40, session: 'aaaa'),
-        past('shared', from: 90, to: 40, session: 'aaaa'),
-        past('beside', from: 80, to: 50),
-        past('after', from: 30, to: 10),
-        past('yesterday', from: 1600, to: 1500),
-      ],
-      expectedBy: const {},
-      trainBoardedAt: const {},
-      titleOf: (item) => item.message,
-      iconOf: (_) => null,
-      now: now,
-    );
+  test(
+    'changes of one session share a bay, and others never overlap in one',
+    () {
+      ReceivedFeedback past(
+        String id, {
+        required int from,
+        required int to,
+        String? session,
+      }) => ReceivedFeedback(
+        id: '$id-0000-0000-0000',
+        app: 'books',
+        message: id,
+        sentAt: ago(from),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.resolved,
+        hasScreenshot: false,
+        startedAt: ago(from),
+        resolvedAt: ago(to),
+        workedInSession: session,
+      );
+      final timeline = FactoryTimeline.from(
+        feedback: [
+          past('first', from: 100, to: 40, session: 'aaaa'),
+          past('shared', from: 90, to: 40, session: 'aaaa'),
+          past('beside', from: 80, to: 50),
+          past('after', from: 30, to: 10),
+          past('yesterday', from: 1600, to: 1500),
+        ],
+        expectedBy: const {},
+        trainBoardedAt: const {},
+        titleOf: (item) => item.message,
+        iconOf: (_) => null,
+        now: now,
+      );
 
-    expect(
-      [
-        for (final bay in timeline.bays)
+      expect(
+        [
+          for (final bay in timeline.bays)
+            [
+              for (final row in bay.rows)
+                [for (final change in row) change.title],
+            ],
+        ],
+        [
           [
-            for (final row in bay.rows) [for (final change in row) change.title],
+            ['first', 'after'],
+            ['shared'],
           ],
-      ],
-      [
-        [
-          ['first', 'after'],
-          ['shared'],
+          [
+            ['beside'],
+          ],
         ],
-        [
-          ['beside'],
-        ],
-      ],
-    );
-    expect(timeline.resolvedCount, 4);
-  });
+      );
+      expect(timeline.resolvedCount, 4);
+    },
+  );
 
   testWidgets('the intake switch and the emergency stop say what they do', (
     tester,

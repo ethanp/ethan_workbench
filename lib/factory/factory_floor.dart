@@ -51,7 +51,11 @@ class const FactoryFloor({
     );
   }
 
-  Widget _box({required Widget child, required Color border, double width = 1}) {
+  Widget _box({
+    required Widget child,
+    required Color border,
+    double width = 1,
+  }) {
     return Container(
       constraints: const BoxConstraints(minHeight: _shortestStation),
       padding: const EdgeInsets.all(8),
@@ -109,10 +113,10 @@ class const FactoryFloor({
             left.mergeTrain!.index.compareTo(right.mergeTrain!.index),
       );
     }
-    final bool isChokepoint = stage == pipeline.chokepoint;
+    final bool isStopping = pipeline.holdupAt(stage) != null;
     return _box(
-      border: stage.color.withValues(alpha: isChokepoint ? 1 : 0.45),
-      width: isChokepoint ? 2 : 1,
+      border: stage.color.withValues(alpha: isStopping ? 1 : 0.45),
+      width: isStopping ? 2 : 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: ELayout.spaceXs,

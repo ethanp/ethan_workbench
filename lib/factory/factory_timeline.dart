@@ -129,7 +129,9 @@ class const FactoryTimeline({
       from: hourOf(first),
       to: hourOf(last).add(const Duration(hours: 1)),
       now: now,
-      resolvedCount: changes.where((change) => change.resolvedAt != null).length,
+      resolvedCount: changes
+          .where((change) => change.resolvedAt != null)
+          .length,
     );
   }
 
@@ -185,7 +187,9 @@ class const FactoryTimeline({
         if (span.activity == SessionActivity.testing &&
             span.startedAt.isBefore(working.to))
           // A span lasts until the next begins.
-          if ((index + 1 < spans.length ? spans[index + 1].startedAt : working.to)
+          if ((index + 1 < spans.length
+                  ? spans[index + 1].startedAt
+                  : working.to)
               case final endedAt when endedAt.isAfter(working.from))
             TimelineSpan(
               from: span.startedAt.isBefore(working.from)

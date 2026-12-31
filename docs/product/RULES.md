@@ -331,9 +331,16 @@ The usual time is the median, from a session's start to the item resolved, of th
 
 Once an estimate is a minute or more past the first one given, the start plus the usual time, the change also says **was** and that first time.
 
-## Which stage is the chokepoint
+## Where changes are stopped
 
-The stage holding the most changes at its limit; the later stage on a tie. Waiting counts when every session is busy or the factory is starting nothing, Testing when every test slot is taken, Merging with changes waiting for the next train or the running one past its usual time, Deploying by the deploys queued. With none of these, nothing is queuing.
+Factory lights a stage only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.
+
+| Stage | When | It says |
+| --- | --- | --- |
+| Waiting | Every feedback session slot is taken (one queued for the release train takes none), intake is closed or the disk is nearly full, or another item holds the queue | `4 of 4 sessions busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
+| Testing | A feedback session's test run waits for a slot | `2 of 2 test slots taken` or `the release train is testing` |
+| Merging | A change waits for the next train while one is under way | `one train at a time` |
+| Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
 
 ## What ships together
 
