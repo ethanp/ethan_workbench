@@ -622,20 +622,15 @@ void main() {
     expect(timesChecked('flutter analyze in Flutter/other'), 2);
   });
 
-  test('an app under a changed shared package deploys only once the Mac is '
-      'idle', () async {
+  test('an app under a changed shared package is not deployed unless asked '
+      'for', () async {
     await copies.make(first);
     workspace.write(inCopy(first, 'Flutter/shared/shared.txt'), 'two\n');
     workspace.commit(inCopy(first, 'Flutter/shared'), 'shared');
-    final release = runner();
-    expect(
-      (await release.ship(first)).message,
-      contains('once the Mac is idle: app'),
-    );
+    expect((await runner().ship(first)).isLanded, isTrue);
     expect(deployed, isEmpty);
-    await release.deployDeferred();
+    await runner().ship(first, apps: ['app']);
     expect(deployed, ['app macos', 'app ios']);
-    expect(workspace.exists('$train/deferred.json'), isFalse);
   });
 
   test('shipping again queues the app asked for, though nothing is left to '
@@ -696,8 +691,14 @@ void main() {
       'Flutter/app/test/app_test.dart',
       "testWidgets('opens', opens, tags: 'smoke');",
     );
-    expect(labels(), [...analyses, 'smoke test in Flutter/app']);
+    // An app that is not deployed runs no smoke test; a shared package does.
+    expect(labels(), analyses);
     expect(labels(['app']), [...analyses, 'flutter test in Flutter/app']);
+    workspace.repo('Flutter/middle', {
+      'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
+      'test/middle_test.dart': "test('works', works, tags: 'smoke');",
+    });
+    expect(labels(), contains('smoke test in Flutter/middle'));
   });
 
   test('native code and new dependencies are built before landing, on their '

@@ -388,4 +388,4 @@ Factory lights a stage only where a change cannot move on until a limit frees up
 
 Feedback sessions do not land or deploy their own work: they ship it to the factory and end. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and built where native code or dependencies changed. Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to Waiting with what failed, for a new session, and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
 
-Each changed app deploys once. An app that only takes a changed shared package deploys once no feedback session is working, unless the feedback came from it.
+Each changed app deploys once. An app that only takes a changed shared package is analyzed and not deployed, unless the feedback came from it: it gets the change with its next deploy.

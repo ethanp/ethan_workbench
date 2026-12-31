@@ -12,12 +12,6 @@ class const AffectedApp({
   /// Changed itself, and not only through a shared package.
   required final bool hasOwnChange,
 }) {
-  factory fromJson(Map<String, dynamic> json) => AffectedApp(
-    id: json['id'] as String,
-    platforms: (json['platforms'] as List<dynamic>).cast<String>(),
-    hasOwnChange: json['hasOwnChange'] as bool? ?? false,
-  );
-
   /// The app [id] as the code at [root] has it, whether it changed or not.
   factory unchanged(String root, String id) => AffectedApp(
     id: id,
@@ -28,12 +22,6 @@ class const AffectedApp({
     ],
     hasOwnChange: false,
   );
-
-  Map<String, Object> toJson() => {
-    'id': id,
-    'platforms': platforms,
-    'hasOwnChange': hasOwnChange,
-  };
 }
 
 /// Which checks to run and which apps to deploy for a set of changed files.
@@ -43,8 +31,9 @@ class const AffectedChecks({
 }) {
   /// [changed] are paths under [root]. Each package reached is analyzed. Those
   /// changed themselves and the apps [asked] for (project ids) run their whole
-  /// suite; the others only their smoke test, since every suite under a shared
-  /// package holds a ship for many minutes. An app is also built for a platform
+  /// suite. Another shared package runs only its smoke test, since every suite
+  /// under a shared package holds a ship for many minutes, and another app
+  /// nothing more, as it is not deployed. An app is also built for a platform
   /// whose native code or dependencies changed.
   static AffectedChecks of(
     String root,
@@ -89,6 +78,7 @@ class const AffectedChecks({
           check(TrainCheckKind.test, folder),
       for (final folder in ordered)
         if (!tested.contains(folder) &&
+            !_isApp(root, folder) &&
             smokeTestFiles(path.join(root, folder)).isNotEmpty)
           check(TrainCheckKind.smoke, folder),
       for (final folder in tree.nodeTestFoldersReachedBy(changed))
@@ -134,6 +124,13 @@ class const AffectedChecks({
     }
     return AffectedChecks(checks: checks, apps: apps);
   }
+
+  static bool _isApp(String root, String folder) =>
+      folder.startsWith('Flutter/') &&
+      AffectedApp.unchanged(
+        root,
+        folder.substring('Flutter/'.length),
+      ).platforms.isNotEmpty;
 
   /// The test files of the package in [folder] with a test tagged `smoke`: the
   /// one short test that stands for the suite when only what is under it

@@ -264,10 +264,9 @@ Whichever waiting session holds the train's lock ships everything queued
    of it, or touches a file with unfinished edits under `Active/`.
 2. The stack is checked once, two packages at a time: `flutter analyze` in every
    package the change reaches, after `build_runner` where one uses it,
-   `flutter test` in the packages that changed and the apps the items named; an
-   app that only takes a changed shared package runs just its smoke test, the
-   one test tagged `smoke` (under 30 seconds; give a new app one),
-   and every
+   `flutter test` in the packages that changed and the apps the items named;
+   another shared package the change reaches runs just its smoke test, the
+   one test tagged `smoke` (under 30 seconds); and every
    `node --test` in a repo whose scripts changed. A change under `ios/` or
    `macos/`, or to a `pubspec.yaml`, also builds the apps it reaches for that
    platform. Nothing lands while a check

@@ -80,6 +80,10 @@ class const _Deploys({
 /// that fails and then passes on the same code is flaky: feedback is filed to
 /// get it fixed, and the riders go on (see [FlakyTests]).
 ///
+/// Only an app whose own code changed, or that a rider asks for, is deployed.
+/// One that just takes a changed shared package is analyzed, and gets the
+/// change with its next deploy.
+///
 /// Nothing lands while a check fails. When main itself fails one, the first
 /// rider is sent to fix it and the rest wait in the queue until it has. One
 /// that no train has tried since is tried once first, in case it brings the
@@ -140,11 +144,10 @@ class ReleaseTrainRunner(
   late final JsonLines _passes = JsonLines(
     path.join(queue.folder, 'passed_checks.jsonl'),
   );
-  File get _deferredFile => File(path.join(queue.folder, 'deferred.json'));
 
   /// Queues what the copy of [id] has committed and resolves once a train has
-  /// taken it. [apps] are the project ids to deploy at once even if only a
-  /// shared package changed under them.
+  /// taken it. [apps] are the project ids to deploy even if only a shared
+  /// package changed under them.
   Future<TrainOutcome> ship(String id, {List<String> apps = const []}) async {
     final String name = copies.copyNameOf(id);
     await _join(name, apps);
@@ -952,52 +955,21 @@ class ReleaseTrainRunner(
     await copies.deleteBuildOutput(folder);
   }
 
-  List<AffectedApp> _deferred() => _deferredFile.existsSync()
-      ? [
-          for (final app
-              in jsonDecode(_deferredFile.readAsStringSync()) as List<dynamic>)
-            AffectedApp.fromJson(app as Map<String, dynamic>),
-        ]
-      : [];
-
-  /// Deploys the apps whose own code changed and those asked for; the rest that
-  /// a shared package reaches wait for the Mac to be idle. One asked for
+  /// Deploys the apps whose own code changed and those asked for. One asked for
   /// deploys even when nothing changed under it, so that shipping again retries
   /// a failed deploy; Workbench skips an app it already installed.
   Future<_Deploys> _deployFor(
     String folder,
     List<String> changed,
     List<String> asked,
-  ) async {
+  ) {
     final List<AffectedApp> apps = AffectedChecks.of(folder, changed).apps;
-    final List<AffectedApp> now = [
+    return _deployEach([
       for (final app in apps)
         if (app.hasOwnChange || asked.contains(app.id)) app,
       for (final id in asked.toSet())
         if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(folder, id),
-    ];
-    final Set<String> nowIds = {for (final app in now) app.id};
-    final List<AffectedApp> later = [
-      for (final app in apps)
-        if (!nowIds.contains(app.id)) app,
-    ];
-    final Map<String, AffectedApp> deferred = {
-      for (final app in [..._deferred(), ...later]) app.id: app,
-    }..removeWhere((id, _) => nowIds.contains(id));
-    _deferredFile.writeAsStringSync(
-      jsonEncode([for (final app in deferred.values) app.toJson()]),
-    );
-    final _Deploys deploys = await _deployEach(now);
-    return _Deploys(
-      said: [
-        if (deploys.said.isNotEmpty) deploys.said,
-        if (later.isNotEmpty)
-          'Deploys once the Mac is idle: ${later.map((app) => app.id).join(', ')}.',
-      ].join(' '),
-      jobIds: deploys.jobIds,
-      notQueued: deploys.notQueued,
-      afterAnyWorkout: deploys.afterAnyWorkout,
-    );
+    ]);
   }
 
   Future<_Deploys> _deployEach(List<AffectedApp> apps) async {
@@ -1035,18 +1007,5 @@ class ReleaseTrainRunner(
       notQueued: failed,
       afterAnyWorkout: yours,
     );
-  }
-
-  /// The deploys that shared changes left for later, unless a train has riders
-  /// on the way.
-  Future<void> deployDeferred() async {
-    final List<AffectedApp> deferred = _deferred();
-    if (queue.riders().any((rider) => rider.waitingFor == null) ||
-        deferred.isEmpty ||
-        await holdReason() != null) {
-      return;
-    }
-    _deferredFile.deleteSync();
-    _log((await _deployEach(deferred)).said);
   }
 }

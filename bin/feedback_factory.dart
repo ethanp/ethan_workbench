@@ -37,7 +37,6 @@ const _usage = '''Usage: feedback_factory <command>
   start-sessions               one pass of the session starter
   await-arrival [count]        returns once something arrives, or after a minute
   ship <id> [<app>...]         queues what the copy committed and waits for a train
-  deploy-deferred              deploys what shared changes left for an idle Mac
   make <id> | join <id> <other id> | check <id> | check-committed <id>
   changes <id> <since> [<earlier commits, as JSON>]
   changes-so-far <id> <since> [<earlier commits, as JSON>]
@@ -89,7 +88,6 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
       ),
       unreportedStarts: unreportedStarts,
       copies: copies,
-      deployDeferred: releaseTrain.deployDeferred,
       lockFile: path.join(home, '.feedback-start-sessions.lock'),
     ).run();
   }
@@ -250,8 +248,6 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
         // The last line, for the factory to read.
         stdout.writeln(jsonEncode(outcome.toJson()));
         if (!outcome.isLanded) exitCode = 1;
-      case ('deploy-deferred', []):
-        await releaseTrain.deployDeferred();
       case ('make', [final id]):
         stdout.writeln(await copies.make(id));
       case ('join', [final id, final other]):

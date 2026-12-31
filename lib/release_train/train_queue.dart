@@ -16,7 +16,7 @@ class const QueuedRider({
   /// The copy's name.
   required final String name,
 
-  /// Project ids to deploy at once even if only a shared package changed.
+  /// Project ids to deploy even if only a shared package changed.
   required final List<String> apps,
 
   /// By repo.

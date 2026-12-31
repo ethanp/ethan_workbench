@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import '../release_train/feedback_copies.dart';
-import 'claude_session.dart';
 import 'session_starter.dart';
 import 'unreported_starts.dart';
 
@@ -10,9 +9,6 @@ class SessionPass({
   required final SessionStarter starter,
   required final UnreportedStarts unreportedStarts,
   required final FeedbackCopies copies,
-
-  /// The deploys that shared changes left for an idle Mac.
-  required final Future<void> Function() deployDeferred,
 
   /// The file locked while a pass runs.
   required final String lockFile,
@@ -58,13 +54,6 @@ class SessionPass({
       }
     }
     await _pruneCopies();
-    final List<ClaudeSession> sessions = await starter.steps.claudeSessions();
-    final bool isIdle = !sessions.any(
-      (session) =>
-          (session.name?.startsWith('Feedback ') ?? false) &&
-          session.state == 'working',
-    );
-    if (isIdle) await deployDeferred();
   }
 
   /// Removes the copies of feedback that is done with.
