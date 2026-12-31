@@ -15,7 +15,7 @@ import 'daemon_code.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
 import '../agents/changes_since_install.dart';
-import '../feedback/feedback_reading.dart';
+import '../feedback/received_feedback.dart';
 import '../agents/deploy_holds.dart';
 import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
@@ -60,7 +60,12 @@ class DeployServer({
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
       changesSinceInstall: ChangesSinceInstall(
         agentsAtWork: _agentsAtWork,
-        fetchFeedback: () => FeedbackReading(_feedbackService).fetchReceived(),
+        fetchFeedback: () async => [
+          for (final feedback
+              in (await _feedbackService.get('/feedback?status=all'))['feedback']
+                  as List<dynamic>)
+            ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
+        ],
       ),
       deployHolds: DeployHolds(agentsAtWork: _agentsAtWork),
       reasonNotToStart: _factoryCommand.reasonNotToStart,
