@@ -64,10 +64,10 @@ class const SessionChanges({
   required final String? title,
   required final int fileCount,
 
-  /// Another session's work that was not done when the deploy began, so that
-  /// it may have gone out half finished. Never true of the session that asked
-  /// for the deploy.
-  required final bool wasUnfinished,
+  /// Another session, still at work when the deploy began, had edits in what
+  /// was built that it had neither committed nor asked to ship, so it may have
+  /// gone out half done. Never true of the session that asked for the deploy.
+  required final bool hadUncommittedEdits,
 
   /// The subject of each commit made since the install that holds this
   /// session's changes, oldest first. Empty when none of them were committed.
@@ -77,7 +77,8 @@ class const SessionChanges({
     sessionId: json['sessionId'] as String,
     title: json['title'] as String?,
     fileCount: json['fileCount'] as int,
-    wasUnfinished: json['wasUnfinished'] as bool,
+    // The stored name stays, so that older records and apps still read.
+    hadUncommittedEdits: json['wasUnfinished'] as bool,
     // Deploys recorded before subjects were kept have none.
     commitSubjects: (json['commitSubjects'] as List<dynamic>? ?? const [])
         .cast<String>(),
@@ -87,16 +88,18 @@ class const SessionChanges({
     'sessionId': sessionId,
     'title': title,
     'fileCount': fileCount,
-    'wasUnfinished': wasUnfinished,
+    'wasUnfinished': hadUncommittedEdits,
     'commitSubjects': commitSubjects,
   };
 
-  /// A sentence for each change: its commit's subject. The session's name
-  /// stands in while nothing of it is committed.
+  /// A sentence for each change: its commit's subject. While nothing of it is
+  /// committed, [title] stands in: its feedback item's headline, else the
+  /// session's name.
   List<String> get whatChanged =>
       commitSubjects.isEmpty ? [title ?? 'A closed session'] : commitSubjects;
 
-  /// `Show sleep stages in the chart (not finished)`.
+  /// `Show sleep stages in the chart (uncommitted edits)`.
   String get whatChangedAndDoubt =>
-      '${whatChanged.join('; ')}${wasUnfinished ? ' (not finished)' : ''}';
+      '${whatChanged.join('; ')}'
+      '${hadUncommittedEdits ? ' (uncommitted edits)' : ''}';
 }

@@ -132,7 +132,7 @@ class const AgentWork({
 
   /// Whether [sessionId] has to wait for this session before it deploys what
   /// both changed.
-  bool blocks(String sessionId) =>
+  bool blocks(String? sessionId) =>
       state.isUnfinished &&
       changedFiles.any((file) => !readyFiles.contains(file)) &&
       this.sessionId != sessionId;

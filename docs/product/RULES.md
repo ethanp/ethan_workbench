@@ -205,7 +205,7 @@ When a deploy begins, Workbench takes the app's source files that changed since 
 | It was last written while a session's command ran | That session too |
 | Neither | **No known session**: by hand, by another tool, or before recording began |
 
-- A session is **not finished** if it was working or waiting for an answer, even if its part of this app was done. The one that asked for the deploy never is.
+- A change is tagged **uncommitted edits** if its session was working or waiting for an answer and had edits in what was built that it had neither committed nor asked to ship. The one that asked for the deploy never is.
 - Deleted files are not counted.
 - **Install again** holds what the build it installs held.
 - An app's first known deploy says only who asked for it.

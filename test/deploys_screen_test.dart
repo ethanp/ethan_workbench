@@ -71,7 +71,7 @@ void main() {
     sessionId: 'sleep',
     title: 'Feedback 1a2b3c4d',
     fileCount: 6,
-    wasUnfinished: false,
+    hadUncommittedEdits: false,
     commitSubjects: [
       'Draw each night of sleep as its stages instead of one solid bar',
     ],
@@ -80,7 +80,7 @@ void main() {
     sessionId: 'cards',
     title: 'Redesign the cards every app uses, and their empty states',
     fileCount: 1,
-    wasUnfinished: true,
+    hadUncommittedEdits: true,
   );
   const changesByApp = {
     'health': DeployedChanges(
@@ -236,10 +236,8 @@ void main() {
     expect(find.text('2 of 14 deploys failed'), findsOneWidget);
     expect(find.text('No physical iPhone connected'), findsOneWidget);
     // Named once for finances, though it went to both platforms.
-    expect(
-      find.textContaining('and their empty states (not finished)'),
-      findsNWidgets(2),
-    );
+    expect(find.textContaining('and their empty states'), findsNWidgets(2));
+    expect(find.text('uncommitted edits'), findsNWidgets(2));
     expect(
       find.textContaining('each night of sleep as its stages'),
       findsOneWidget,
@@ -374,15 +372,16 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(
+      find.textContaining(
         'Draw each night of sleep as its stages instead of one solid bar'
         '  6 files',
       ),
       findsOneWidget,
     );
     expect(find.textContaining('Feedback 1a2b3c4d'), findsNothing);
-    expect(find.textContaining('1 file  not finished then'), findsOneWidget);
-    expect(find.text('No known session  2 files'), findsOneWidget);
+    expect(find.textContaining('and their empty states  1 file'), findsOneWidget);
+    expect(find.text('uncommitted edits'), findsOneWidget);
+    expect(find.textContaining('No known session  2 files'), findsOneWidget);
     expectNoTextCutOff(tester);
     await updateScreenshot(tester, 'job-whose-changes-iphone');
   });

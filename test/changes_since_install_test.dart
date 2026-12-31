@@ -15,6 +15,7 @@ import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deployed_changes.dart';
 import 'package:workbench/deploy/earlier_deploys.dart';
+import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
 /// Real files, with the notes the hook keeps, in a temp folder.
@@ -23,6 +24,7 @@ void main() {
   late String claudeFolder;
   late WorkbenchProject books;
   late List<String> logLines;
+  late List<ReceivedFeedback> feedback;
   final now = DateTime.now();
 
   DateTime minutesAgo(int minutes) => now.subtract(Duration(minutes: minutes));
@@ -35,14 +37,14 @@ void main() {
     return file.path;
   }
 
-  void openSession(String id, {required String status}) {
+  void openSession(String id, {required String status, String? name}) {
     File(path.join(claudeFolder, 'sessions', '$id.json'))
       ..createSync(recursive: true)
       ..writeAsStringSync(
         jsonEncode({
           'pid': id.hashCode,
           'sessionId': id,
-          'name': 'Session $id',
+          'name': name ?? 'Session $id',
           'status': status,
         }),
       );
@@ -72,6 +74,7 @@ void main() {
     Deploy? deploy,
   }) =>
       ChangesSinceInstall(
+        fetchFeedback: () async => feedback,
         agentsAtWork: AgentsAtWork(
           openSessions: OpenAgentSessions(
             claudeFolder: claudeFolder,
@@ -115,6 +118,7 @@ void main() {
       platforms: const {DeployPlatform.macos},
     );
     logLines = [];
+    feedback = [];
     write('pubspec.yaml', ago: 600);
     File(path.join(books.path, 'pubspec.yaml'))
         .writeAsStringSync('name: books\n');
@@ -186,6 +190,7 @@ void main() {
     () async {
       openSession('shipper', status: 'busy');
       openSession('other', status: 'busy');
+      git(['init', '-q']);
       // Before the install, so not new.
       noteCall('other', ago: 90, editedFile: write('lib/old.dart', ago: 90));
       noteCall('shipper', ago: 30, editedFile: write('lib/a.dart', ago: 30));
@@ -206,7 +211,7 @@ void main() {
         },
         {
           'Session shipper': 2,
-          'Session other (not finished)': 1,
+          'Session other (uncommitted edits)': 1,
           'A closed session': 1,
         },
       );
@@ -221,6 +226,50 @@ void main() {
       );
     },
   );
+
+  test('tags only work that is neither committed nor asked for', () async {
+    openSession('committed', status: 'busy');
+    openSession('idle', status: 'idle');
+    openSession('editing', status: 'busy');
+    git(['init', '-q']);
+    noteCall('committed', ago: 30, editedFile: write('lib/a.dart', ago: 30));
+    git(['add', 'lib']);
+    git(['commit', '-qm', 'Sort the shelf by author']);
+    noteCall('idle', ago: 20, editedFile: write('lib/b.dart', ago: 20));
+    noteCall('editing', ago: 10, editedFile: write('lib/c.dart', ago: 10));
+
+    final DeployedChanges changes = (await read([installed(ago: 60)]))!;
+
+    expect(
+      {
+        for (final session in changes.sessions)
+          session.sessionId: session.hadUncommittedEdits,
+      },
+      {'committed': false, 'idle': false, 'editing': true},
+    );
+  });
+
+  test('a feedback session is named by its item', () async {
+    openSession('fixing', status: 'busy', name: 'Feedback 9d062b42');
+    noteCall('fixing', ago: 10, editedFile: write('lib/a.dart', ago: 10));
+    feedback = [
+      ReceivedFeedback.fromJson({
+        'id': '9d062b42-0000-0000-0000-000000000000',
+        'app': 'books',
+        'platform': 'macOS',
+        'screen': 'Shelf',
+        'sentAt': now.toUtc().toIso8601String(),
+        'hasScreenshot': false,
+        'message': 'the shelf is out of order',
+        'status': 'waiting',
+        'summary': 'The shelf should sort by author.',
+      }),
+    ];
+
+    final DeployedChanges changes = (await read([installed(ago: 60)]))!;
+
+    expect(changes.whatChanged, ['The shelf should sort by author.']);
+  });
 
   test('is unknown for the first install', () async {
     write('lib/a.dart', ago: 5);

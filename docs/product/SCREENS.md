@@ -86,7 +86,7 @@ The phone has the same order on one page: queue, latest batch in full, then earl
 
 ![Deploys on the Mac with nothing in the queue](../../screenshots/deploys-mac.png)
 
-The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. Under an app is a sentence for each change new in that version, in amber if its session was not finished. A batch joins the list once it holds more than the ongoing deploy.
+The newest batch is selected. Failures come first, with a reason and an action, then every app by platform with how long each took. **Install again** skips the build, and **Deploy again** does not. **No change** and cancelled deploys are gray, not failures. A build the iPhone did not get is green with a crossed-out phone and reads **Away**. Under an app is a gray bullet for each change new in that version, with an orange **uncommitted edits** tag where it may have gone out half done. A batch joins the list once it holds more than the ongoing deploy.
 
 Each row in the list shows its apps by icon. Hover over one, or press and hold it on the phone, for its name. An app without an icon shows its name instead, and `+3` counts apps that do not fit.
 

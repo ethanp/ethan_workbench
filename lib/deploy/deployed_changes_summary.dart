@@ -23,86 +23,131 @@ class const DeployedChangesSummary({
         if (changes != null && !changes.isEmpty) ...[
           ELayout.vSpace.xs,
           Text('New since the installed version', style: _style.muted),
-          for (final session in changes.sessions) ...[
-            ELayout.vSpace.xs,
-            _line(
-              session.whatChanged.join('\n'),
-              session.fileCount,
-              doubt: session.wasUnfinished ? 'not finished then' : null,
+          for (final session in changes.sessions)
+            for (final (index, sentence) in session.whatChanged.indexed)
+              _ChangeBullet(
+                sentence,
+                // Counted once a session, not once a commit of it.
+                fileCount: index == 0 ? session.fileCount : null,
+                hadUncommittedEdits: session.hadUncommittedEdits,
+              ),
+          for (final commit in changes.otherCommits)
+            _ChangeBullet(commit.subject, fileCount: commit.fileCount),
+          if (changes.otherFileCount > 0)
+            _ChangeBullet(
+              'No known session',
+              fileCount: changes.otherFileCount,
             ),
-          ],
-          for (final commit in changes.otherCommits) ...[
-            ELayout.vSpace.xs,
-            _line(commit.subject, commit.fileCount),
-          ],
-          if (changes.otherFileCount > 0) ...[
-            ELayout.vSpace.xs,
-            _line('No known session', changes.otherFileCount),
-          ],
         ],
       ],
     );
   }
-
-  Widget _line(String what, int fileCount, {String? doubt}) => Text.rich(
-    TextSpan(
-      text: what,
-      children: [
-        TextSpan(
-          text: fileCount == 1 ? '  1 file' : '  $fileCount files',
-          style: _style.muted,
-        ),
-        if (doubt != null)
-          TextSpan(
-            text: '  $doubt',
-            style: const TextStyle(color: EColors.warning),
-          ),
-      ],
-    ),
-    style: _style,
-  );
 }
 
 /// Under an app in a batch: what is new in it.
 class const DeployedChangeSentences._({
-  /// Whether each change may have gone out half finished.
-  required final Map<String, bool> _unfinishedBySentence,
+  /// Whether each change went out with uncommitted edits behind it.
+  required final Map<String, bool> _uncommittedBySentence,
 }) extends StatelessWidget {
   /// Null when no change is known by a sentence. A change in the deploys of
-  /// both platforms is listed once, as unfinished if it was in either.
+  /// both platforms is listed once, tagged if it was in either.
   static DeployedChangeSentences? of(Iterable<DeployedChanges> changes) {
-    final unfinishedBySentence = <String, bool>{};
+    final uncommittedBySentence = <String, bool>{};
     for (final deployed in changes) {
       for (final sentence in deployed.whatChanged) {
-        unfinishedBySentence.putIfAbsent(sentence, () => false);
+        uncommittedBySentence.putIfAbsent(sentence, () => false);
       }
       for (final session in deployed.sessions) {
-        if (!session.wasUnfinished) continue;
+        if (!session.hadUncommittedEdits) continue;
         for (final sentence in session.whatChanged) {
-          unfinishedBySentence[sentence] = true;
+          uncommittedBySentence[sentence] = true;
         }
       }
     }
-    return unfinishedBySentence.isEmpty
+    return uncommittedBySentence.isEmpty
         ? null
-        : DeployedChangeSentences._(unfinishedBySentence: unfinishedBySentence);
+        : DeployedChangeSentences._(
+            uncommittedBySentence: uncommittedBySentence,
+          );
   }
 
   @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final MapEntry(key: sentence, value: hadUncommittedEdits)
+          in _uncommittedBySentence.entries)
+        _ChangeBullet(sentence, hadUncommittedEdits: hadUncommittedEdits),
+    ],
+  );
+}
+
+/// One change as a gray bullet, tagged when it may have gone out half done.
+class const _ChangeBullet(
+  final String sentence, {
+
+  /// Null where files are not counted.
+  final int? fileCount,
+  final bool hadUncommittedEdits = false,
+}) extends StatelessWidget {
+  @override
   Widget build(BuildContext context) {
-    final TextStyle style = EText.body.small.muted.copyWith(height: 1.3);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final MapEntry(key: sentence, value: wasUnfinished)
-            in _unfinishedBySentence.entries)
-          Text(
-            wasUnfinished ? '$sentence (not finished)' : sentence,
-            style: wasUnfinished
-                ? style.copyWith(color: EColors.warning)
-                : style,
+    final TextStyle style = EText.body.small.muted.copyWith(height: 1.4);
+    return Padding(
+      padding: const EdgeInsets.only(top: ELayout.spaceXs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('\u2022', style: style),
+          ELayout.hSpace.sm,
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: sentence,
+                children: [
+                  if (fileCount case final count?)
+                    TextSpan(
+                      text: count == 1 ? '  1 file' : '  $count files',
+                      style: TextStyle(
+                        color: EColors.textMuted.withValues(alpha: 0.65),
+                      ),
+                    ),
+                  if (hadUncommittedEdits) ...const [
+                    TextSpan(text: '  '),
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: _UncommittedEditsTag(),
+                    ),
+                  ],
+                ],
+              ),
+              style: style,
+            ),
           ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+/// Smaller and flatter than a status chip, so it stays inside its sentence.
+class const _UncommittedEditsTag() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: EColors.warningSoft,
+      borderRadius: BorderRadius.all(Radius.circular(4)),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Text(
+        'uncommitted edits',
+        style: EText.body.small.copyWith(
+          color: EColors.warning,
+          fontSize: EText.body.small.fontSize! * 0.84,
+          height: 1.35,
+        ),
+      ),
+    ),
+  );
 }
