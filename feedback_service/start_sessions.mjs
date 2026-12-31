@@ -81,7 +81,12 @@ async function reportSilentSession(feedback, { request, claudeSessionWith, stopS
   }
 }
 
-const isOverIn = (session) => !session || ['done', 'failed', 'stopped'].includes(session.state);
+/**
+ * Claude Code calls a session `done` once its turn ends, also while the background
+ * work that will resume it still runs: it reads as `busy` for as long as that does.
+ */
+const isOverIn = (session) => !session || ['failed', 'stopped'].includes(session.state)
+  || (session.state === 'done' && session.status !== 'busy');
 
 /**
  * Stops the session the user asked to have stopped, and tells the service once

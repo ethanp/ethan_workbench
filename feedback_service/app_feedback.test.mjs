@@ -1236,6 +1236,21 @@ test('a session that was cut off reads as stopped, and as working again when it 
   assert.equal(await status(), 'working');
 });
 
+test('a session waiting on its background work has not ended', async () => {
+  const id = randomUUID();
+  await send(id);
+  const request = feedbackClient({ urls: baseUrl, password });
+  const pass = (minutes, session) => startNextSession({
+    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
+  });
+  await pass(0);
+  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Waiting on its background work' } });
+  await pass(30, { id: 'abc', state: 'done', status: 'busy' });
+  assert.equal((await listed())[0].status, 'working');
+  await pass(30, { id: 'abc', state: 'done', status: 'idle' });
+  assert.equal((await listed())[0].status, 'stopped');
+});
+
 test('sessions with copies of their own hold nothing up', async () => {
   const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
   await send(first, { sentAt: '2026-12-24T18:00:00Z' });
