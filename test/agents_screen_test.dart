@@ -483,15 +483,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 200)),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      for (final image in tester.widgetList<Image>(find.byType(Image))) {
-        await tester.runAsync(
-          () => precacheImage(
-            image.image,
-            tester.element(find.byType(Navigator).first),
-          ),
-        );
-      }
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.loadImages();
       expect(find.text('rest_timer.dart  new'), findsOneWidget);
       expect(find.text('lib/timer/'), findsOneWidget);
       expect(find.textContaining('I lose the timer up here.'), findsOneWidget);

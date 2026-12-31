@@ -10,6 +10,7 @@
 //    "files": [{"file": "test/shelf_test.dart", "ms": 900,
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
 // While it runs, ~/.claude/test-times/running/<pid> exists.
+// A test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
 //
 // lib/checks/test_run_log.dart reads them.
 import { spawn } from 'node:child_process';
@@ -18,6 +19,7 @@ import { homedir, loadavg, tmpdir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { reasonToHold } from '../factory/factory_hold.mjs';
 import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
+import { watchForStuckTest } from './stuck_test_watch.mjs';
 
 const keptFor = 7 * 24 * 60 * 60 * 1000;
 const listedSlowest = 3;
@@ -77,9 +79,14 @@ await writeFile(runningMarker, '');
 const startedAt = Date.now();
 const loadAtStart = loadavg()[0];
 const exitCode = await new Promise((done) => {
-  spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
+  const testRun = spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
     stdio: 'inherit',
-  }).on('close', (code) => done(code ?? 1));
+  });
+  const endStuckTestWatch = watchForStuckTest({ testRun, reportPath });
+  testRun.on('close', (code) => {
+    endStuckTestWatch();
+    done(code ?? 1);
+  });
 });
 const endedAt = Date.now();
 // The busier of the two, as the one-minute load lags behind what starts.

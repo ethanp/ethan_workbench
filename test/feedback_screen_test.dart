@@ -294,17 +294,6 @@ void main() {
     ],
   };
 
-  /// Lets the pictures' bytes be decoded, which needs real async work.
-  Future<void> decodePictures(WidgetTester tester) async {
-    await tester.pump(const Duration(milliseconds: 50));
-    for (final element in find.byType(Image).evaluate().toList()) {
-      await tester.runAsync(
-        () => precacheImage((element.widget as Image).image, element),
-      );
-    }
-    await tester.pump();
-  }
-
   /// Waits for work that reads files or calls the server, which takes real
   /// time and far longer on a busy machine, until [isDone].
   Future<void> pumpUntil(WidgetTester tester, bool Function() isDone) async {
@@ -434,7 +423,8 @@ void main() {
         await tester.tap(find.textContaining('3 pictures'));
         await tester.pumpAndSettle();
       }
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.text('Your screenshot'), findsOneWidget);
       expect(find.byType(Image), findsAtLeast(3));
       expect(tester.takeException(), isNull);
@@ -560,7 +550,8 @@ void main() {
         await tester.tap(find.textContaining('Which design should be built?'));
         await tester.pumpAndSettle();
       }
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       for (final (index, MapEntry(key: design, value: idea))
           in designs.entries.indexed) {
         expect(find.text('${index + 1} · $design'), findsOneWidget);
@@ -617,7 +608,8 @@ void main() {
           onAnswerPosted: (answer) => posted.add(answer.body),
         ),
       );
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.text('The design you picked'), findsOneWidget);
       expect(find.text('Say what to change first'), findsOneWidget);
       await updateScreenshot(tester, 'design-review-mac');
@@ -735,7 +727,8 @@ void main() {
         await tester.tap(find.text(designFirstRequest.message));
         await tester.pumpAndSettle();
       }
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       // The build has nothing to show yet, so the pick is what is open.
       expect(find.text('WHAT YOU WERE SHOWN AT PICK'), findsOneWidget);
       expect(find.text('✓ 2 · Balance first'), findsOneWidget);
@@ -749,7 +742,8 @@ void main() {
 
       await tester.tap(find.text('Design'));
       await tester.pump();
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.text('WHAT YOU WERE SHOWN AT DESIGN'), findsOneWidget);
       expect(find.text('✓ 2 · Balance first'), findsNothing);
       for (final idea in designs.values) {
@@ -806,7 +800,8 @@ void main() {
 
     await tester.tap(find.text('Pick'));
     await tester.pump();
-    await decodePictures(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.loadImages();
     expect(find.text('✓ 2 · Balance first'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -901,7 +896,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
 
       expect(
         find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
@@ -1068,7 +1064,8 @@ void main() {
       );
       await tester.tap(find.text(history.message).first);
       await tester.pumpAndSettle();
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       await tester.ensureVisible(find.byType(DiaryLanes));
       await tester.pumpAndSettle();
 
@@ -1339,7 +1336,8 @@ void main() {
         await tester.tap(find.textContaining('Which session should fix'));
         await tester.pumpAndSettle();
       }
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
 
       expect(find.text('Where should this go?'), findsOneWidget);
       expect(find.textContaining('it gets its own session.'), findsOneWidget);
@@ -1595,7 +1593,8 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
       }
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       // The screenshot and the pasted picture it was sent with, then the one
       // said since.
       expect(find.byTooltip('Enlarge the screenshot'), findsNWidgets(3));
@@ -1660,7 +1659,8 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'follow-up-$name');
 
@@ -1859,7 +1859,8 @@ void main() {
     await tester.tap(find.text(waitingLongest.message));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
-    await decodePictures(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.loadImages();
     // Where it was seen, without the sender's screen size.
     expect(find.text('iOS'), findsOneWidget);
     expect(find.textContaining('430x932'), findsNothing);
@@ -1872,7 +1873,8 @@ void main() {
     expect(find.textContaining(' ago'), findsNothing);
     await tester.tap(find.byType(ScreenshotThumbnail));
     await tester.pumpAndSettle();
-    await decodePictures(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.loadImages();
     final Finder enlarged = find.byType(QuestionPictureViewer);
     expect(
       tester
@@ -1913,7 +1915,8 @@ void main() {
 
       await tester.tap(find.text(waitingLongest.message));
       await tester.pump();
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expectNothingElseCutOff(tester);
       await tester.pump(const Duration(seconds: 1));
       await updateScreenshot(tester, 'feedback-mac');
@@ -2018,7 +2021,8 @@ void main() {
           },
         ),
       );
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.byType(ChangedLinesButton), findsNWidgets(3));
       expect(find.byType(FeedbackBeforeAfterThumbnails), findsNWidgets(2));
       expectNothingElseCutOff(tester);
@@ -2035,7 +2039,8 @@ void main() {
       await tester.tap(find.byType(FeedbackBeforeAfterThumbnails).first);
       await tester.pump();
       await tester.pump(const Duration(seconds: 1));
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-diffs-compare-$name');
@@ -2044,7 +2049,8 @@ void main() {
 
       await tester.tap(find.text(shown[1].changeSummary!));
       await tester.pumpAndSettle();
-      await decodePictures(tester);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
       expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
       expect(find.widgetWithText(TextButton, 'Before / after'), findsOneWidget);
       expectNothingElseCutOff(tester);

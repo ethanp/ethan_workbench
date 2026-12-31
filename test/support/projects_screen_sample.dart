@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/factory/factory_report.dart';
@@ -290,17 +291,7 @@ class SampleCheckouts(final Directory flutterRoot) {
       of: find.byType(ProjectAppIconTile),
       matching: find.byType(Image),
     );
-    final providers = tester
-        .widgetList<Image>(icons)
-        .map((widget) => widget.image)
-        .toSet();
-    final BuildContext context = tester.element(find.byType(Navigator).first);
-    await tester.runAsync(
-      () => Future.wait([
-        for (final provider in providers) precacheImage(provider, context),
-      ]),
-    );
-    await tester.pump();
+    await tester.loadImages();
     final decoded = tester.widgetList<RawImage>(
       find.descendant(of: icons, matching: find.byType(RawImage)),
     );

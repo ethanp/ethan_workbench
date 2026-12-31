@@ -35,15 +35,11 @@ void main() {
 
       expect(
         plist,
-        contains(
-          '<key>WORKBENCH_STAGED_DEPLOYS</key>\n    <string>1</string>',
-        ),
+        contains('<key>WORKBENCH_STAGED_DEPLOYS</key>\n    <string>1</string>'),
       );
       expect(
         plist,
-        contains(
-          '<key>WORKBENCH_DEPLOY_WORKERS</key>\n    <string>2</string>',
-        ),
+        contains('<key>WORKBENCH_DEPLOY_WORKERS</key>\n    <string>2</string>'),
       );
     });
 
