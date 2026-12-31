@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { constants, existsSync } from 'node:fs';
+import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -146,9 +146,37 @@ test('a fix for main does not let another rider break it again', async () => {
   commit('Flutter/app', 'broke main');
   await commitInCopy(first, 'b.txt', 'mended\n');
   await commitInCopy(second, 'c.txt', 'broken\n');
-  const shipped = await Promise.all([train().ship(first), train().ship(second)]);
+  // Both in one train, the breaking one first, where it hides the fix.
+  const folder = join(root, '.feedback_copies/.release_train');
+  await mkdir(join(folder, 'queue'), { recursive: true });
+  const lock = await open(join(folder, 'lock'), constants.O_RDWR | constants.O_CREAT | 0x20);
+  const queued = async (name) => {
+    while (!existsSync(join(folder, 'queue', `${name}.json`))) await new Promise((done) => setTimeout(done, 10));
+  };
+  const breaking = train().ship(second);
+  await queued('copy_1a1b2c3d');
+  const fixing = train().ship(first);
+  await queued('copy_0a1b2c3d');
+  await lock.close();
+  const shipped = await Promise.all([fixing, breaking]);
   assert.deepEqual(shipped.map(({ isShipped }) => isShipped), [true, false]);
   assert.equal(existsSync(join(root, 'Flutter/app/c.txt')), false);
+});
+
+test('a fix that joins while main is found broken ships without waiting', async () => {
+  await write('Flutter/app/b.txt', 'broken\n');
+  commit('Flutter/app', 'broke main');
+  await commitInCopy(first, 'b.txt', 'mended\n');
+  await commitInCopy(second, 'c.txt', 'second\n');
+  let fix;
+  const told = await train(async () => {
+    if (fix) return;
+    fix = train().ship(first);
+    const queued = join(root, '.feedback_copies/.release_train/queue/copy_0a1b2c3d.json');
+    while (!existsSync(queued)) await new Promise((done) => setTimeout(done, 10));
+  }).ship(second);
+  assert.match(told.message, /fails on main itself/);
+  assert.equal((await fix).isShipped, true);
 });
 
 test('a check that passes when tried again records the commits that landed', async () => {

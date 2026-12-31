@@ -10,7 +10,8 @@
 //   release_train.mjs deploy-deferred        deploys what shared changes left for an idle Mac
 //
 // Nothing lands while a check fails. When main itself fails one, the first rider
-// is sent to fix it and the rest wait in the queue until it has.
+// is sent to fix it and the rest wait in the queue until it has. One that no
+// train has tried since is tried once first, in case it brings the fix.
 import { execFile } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
 import { appendFile, mkdir, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
@@ -43,6 +44,9 @@ export async function queuedSessionIds(codeRoot) {
   const entries = await Promise.all(files.map((file) => readJson(join(folder, file), {})));
   return entries.map(({ sessionId }) => sessionId).filter(Boolean);
 }
+
+/** One time a rider joined the queue: shipping again makes another. */
+const queuing = ({ name, queuedAt }) => `${name} ${queuedAt}`;
 
 /** Builds are left to run alone; other checks go two packages at a time. */
 const packagesAtOnce = 2;
@@ -115,11 +119,17 @@ export class ReleaseTrain {
 
   #brokenFile = () => join(this.folder, 'broken_main.json');
 
-  /** Whether main still fails a check and the one sent to fix it has not come back. */
-  async #isWaitingForFix() {
+  /** What is known of main failing a check, while main has not moved and a fix may still come. */
+  async #brokenMain() {
     const broken = await readJson(this.#brokenFile(), null);
+    return broken !== null && Date.now() - broken.at < fixMayTakeMs && broken.mains === await this.#mains() ? broken : null;
+  }
+
+  /** Whether the one sent to fix main is still out and nothing queued could be a fix. */
+  async #isWaitingForFix() {
+    const broken = await this.#brokenMain();
     return broken !== null && !existsSync(this.#queueFile(broken.fixer))
-      && Date.now() - broken.at < fixMayTakeMs && broken.mains === await this.#mains();
+      && (await this.#queued()).every((rider) => broken.tried.includes(queuing(rider)));
   }
 
   async #mains() {
@@ -199,7 +209,7 @@ export class ReleaseTrain {
       riders = train.stacked.map(({ rider }) => rider);
       if (riders.length === 0) return;
       const failure = await this.#failureOf(train);
-      if (failure?.isOnMain) return this.#sendToFixMain(riders[0], failure.check);
+      if (failure?.isOnMain) return this.#sendToFixMain(riders, failure.check);
       if (failure) {
         await this.#answer(failure.rider, false, `Not shipped: ${failure.check.label} fails with your commits and passes without them. ` +
           'Run it in your copy after `git rebase` onto main, fix, commit and ship again.');
@@ -277,8 +287,19 @@ export class ReleaseTrain {
     return pending.filter((file) => files.includes(file));
   }
 
-  async #sendToFixMain(fixer, check) {
-    await writeFile(this.#brokenFile(), JSON.stringify({ label: check.label, fixer: fixer.name, mains: await this.#mains(), at: Date.now() }));
+  /**
+   * Sends the first rider to fix main. The others are not yet tried: one of them
+   * may hold the fix, hidden in this train under a rider that fails the check too.
+   */
+  async #sendToFixMain(riders, check) {
+    const broken = await this.#brokenMain();
+    if (broken && !riders.some(({ name }) => name === broken.fixer)) {
+      return writeFile(this.#brokenFile(), JSON.stringify({ ...broken, tried: riders.map(queuing) }));
+    }
+    const [fixer] = riders;
+    await writeFile(this.#brokenFile(), JSON.stringify({
+      label: check.label, fixer: fixer.name, mains: await this.#mains(), at: Date.now(), tried: [],
+    }));
     await this.#answer(fixer, false, `Not shipped: ${check.label} fails on main itself, so nothing can ship until it passes. ` +
       'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.');
   }

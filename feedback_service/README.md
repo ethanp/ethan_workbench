@@ -228,7 +228,9 @@ Whichever waiting session holds the train's lock ships everything queued
    platform. Nothing lands while a check
    fails. The first item that breaks one goes back and the rest are checked
    again. When main fails it without them, the first item's session is told to
-   fix main and the others wait in the queue, for up to an hour. A check that
+   fix main and the others wait in the queue, for up to an hour. One that no
+   train has tried since main broke is tried once, in case it brings the fix.
+   A node test is stopped after a minute. A check that
    fails only once does not make the others run again: what passed stays passed
    while the same commits are stacked on the same main.
 3. It lands and is pushed. If main moved meanwhile, it is stacked and checked

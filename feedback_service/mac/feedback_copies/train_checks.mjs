@@ -140,7 +140,7 @@ async function generate(cwd) {
 const commandOf = ({ kind }, codeRoot, cwd) => ({
   analyze: ['/opt/homebrew/bin/flutter', ['analyze', '--no-fatal-infos']],
   test: ['/opt/homebrew/bin/node', [join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs')]],
-  node: ['/opt/homebrew/bin/node', ['--test', ...cwd.tests]],
+  node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...cwd.tests]],
   // In the mode a deploy builds, so that it fails here if it would fail there.
   'build-macos': ['/opt/homebrew/bin/flutter', ['build', 'macos', '--profile']],
   'build-ios': ['/opt/homebrew/bin/flutter', ['build', 'ios', '--release', '--no-codesign', '--no-tree-shake-icons']],
