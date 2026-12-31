@@ -704,6 +704,27 @@ void main() {
     expect(builds('Flutter/app/a.txt'), isEmpty);
   });
 
+  test("an app is not built for another app's native code or "
+      'dependencies', () {
+    workspace.repo('Flutter/other', {
+      'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
+      'macos/keep': '',
+    });
+    List<String> builds(String ownChange) => [
+      for (final check in AffectedChecks.of(workspace.root, [
+        'Flutter/shared/shared.txt',
+        ownChange,
+      ]).checks)
+        if (check.kind.isBuild) check.label,
+    ];
+    expect(builds('Flutter/other/pubspec.yaml'), [
+      'flutter build macos in Flutter/other',
+    ]);
+    expect(builds('Flutter/other/macos/keep'), [
+      'flutter build macos in Flutter/other',
+    ]);
+  });
+
   test('documents and node scripts inside a package do not check or deploy the '
       'app', () {
     workspace.write('Flutter/app/scripts_service/service.mjs', '');

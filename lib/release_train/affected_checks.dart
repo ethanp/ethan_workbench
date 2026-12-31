@@ -109,8 +109,16 @@ class const AffectedChecks({
     ];
     // Last, being the slowest.
     for (final app in apps) {
+      // Another app's native code and dependencies are not in this one's build.
+      final Set<String> builtFrom = {
+        ..._withDependencies('Flutter/${app.id}', takes, {}),
+      };
+      final List<String> changedInBuild = [
+        for (final file in changed)
+          if (builtFrom.contains(_homeOf(file, packages.contains))) file,
+      ];
       for (final platform in app.platforms) {
-        final bool isNativelyChanged = changed.any(
+        final bool isNativelyChanged = changedInBuild.any(
           (file) =>
               file.split('/').contains(platform) ||
               file.endsWith('pubspec.yaml'),
