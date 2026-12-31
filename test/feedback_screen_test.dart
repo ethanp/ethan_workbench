@@ -1992,7 +1992,8 @@ void main() {
       await updateScreenshot(tester, 'feedback-stages-$device');
       await tester.tap(find.text(merging.summary!).first);
       await tester.pumpAndSettle();
-      expect(find.text('The factory is putting it on main.'), findsOneWidget);
+      expect(find.text('Handed to the factory'), findsOneWidget);
+      expect(find.text('Release train checks'), findsOneWidget);
       expect(
         find.text('A session has it, and has not reported a step.'),
         findsNothing,

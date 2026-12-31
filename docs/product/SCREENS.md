@@ -122,7 +122,7 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 Each section is a card of rows: what is asked or wanted, the app and how long ago, and a chip for how it stands, or a check once resolved. Everything reads in the serif; code, diffs and commands stay monospace.
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows your message, **Progress**, then under **Sent with it** the pictures and when it was sent, started and resolved. **Waiting** here means no session has started. **Shipping** lists apart what has its change made and is being committed, deployed and confirmed; it goes back to in progress if Claude has to change code again. A resolved row shows one short sentence on what changed in place of your message.
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows your message, **Progress**, then under **Sent with it** the pictures and when it was sent, started and resolved. **Waiting** here means no session has started. What a session has shipped stays here: its chip names the Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 
