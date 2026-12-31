@@ -186,6 +186,8 @@ One repo sends at most 4,000 lines at first. The files past that open with **Sho
 
 The gauge averages chip power over 15 seconds and is full at 20 W. **No throttling** means the Mac is not being slowed. Light, Heavy, Severe and Sleeping to cool are rising limits, and `Throttling 30%` means speed is capped at 70%. `power n/a` means the reading failed, often because the one-time permission script was not run.
 
+The sampler behind the gauge ends when Workbench does, however it ends. Opening Workbench also ends any sampler left behind earlier.
+
 ## Defaults
 
 | Item | Default |
