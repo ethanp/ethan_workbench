@@ -458,8 +458,10 @@ export class FeedbackCopies {
     const index = await gitIn(copy)('rev-parse', '--path-format=absolute', '--git-path', 'index');
     const scratchIndex = `${index}.snapshot-${process.pid}`;
     try {
-      // A copy of the index, so that unchanged files are not read again.
-      await cp(index, scratchIndex);
+      // A copy of the index, so that unchanged files are not read again. It keeps
+      // the index's time: git rereads a file no older than its index, and would
+      // otherwise miss a same-size edit made just after a checkout.
+      await cp(index, scratchIndex, { preserveTimestamps: true });
       const git = gitIn(copy, { GIT_INDEX_FILE: scratchIndex });
       await git('add', '--all');
       return await git('commit-tree', await git('write-tree'), '-p', 'HEAD', '-m', 'Unlanded, for a feedback diff');
