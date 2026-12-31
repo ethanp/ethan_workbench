@@ -339,6 +339,9 @@ class ReleaseTrainRunner(
           'step': step,
           'seconds': seconds,
           'load': max(loadAtStart, oneMinuteLoad()),
+          // All an estimate can know beforehand: replaying one against `load`
+          // would hand it the load the step itself went on to cause.
+          'loadAtStart': loadAtStart,
           if (outcome case final bool passed) 'passed': passed,
           ...noted,
         },

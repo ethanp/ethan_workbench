@@ -893,11 +893,16 @@ void main() {
     ).ship(first);
     expect(outcome.isLanded, isTrue);
     expect(most, 2);
-    final steps = [
+    final records = [
       for (final line
           in workspace.read('$train/timings.jsonl').trim().split('\n'))
-        (jsonDecode(line) as Map)['step'],
+        jsonDecode(line) as Map,
     ];
+    // The train's own line follows its steps'.
+    for (final step in records.take(records.length - 1)) {
+      expect(step['loadAtStart'], lessThanOrEqualTo(step['load'] as num));
+    }
+    final steps = [for (final record in records) record['step']];
     expect(
       steps,
       containsAll([

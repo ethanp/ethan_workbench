@@ -354,6 +354,8 @@ A running or waiting train is timed by what it checks, so one that changes a sha
 - A check that a recent pass stands for is not counted.
 - A waiting train checks what its riders need between them.
 
+These headline times do not adjust for how busy the Mac is. The time until the running train lands, and each test file's range, come from past runs at a load like now's. Scaling every estimate by the load was replayed on Dec 31, 2026 knowing only the load before each started, and did no better: median error 34% against 35% on 39 checks, 44% against 37% on 14 whole trains, and 48% against 49% on 8,570 test file runs. Each step records the load at its start (`loadAtStart`) as well as the higher of start and end (`load`), so a later replay need not guess it.
+
 When that cannot be said, the usual time of any train stands in. The Factory shows the running train's usual time, else the waiting one's, else that of any train. A running train past its own usual time is slow.
 
 ## Resolved by
