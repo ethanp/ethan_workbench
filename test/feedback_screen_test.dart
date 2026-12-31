@@ -1293,6 +1293,86 @@ void main() {
       );
     });
 
+    testWidgets('a waiting item is blocked on another, then unblocked '
+        '($name)', (tester) async {
+      final blocker = ReceivedFeedback(
+        id: 'dart-port',
+        app: 'workbench',
+        message: 'Port the feedback service to Dart.',
+        sentAt: ago(const Duration(minutes: 40)),
+        platform: 'macOS 1440x900',
+        status: FeedbackStatus.waiting,
+        hasScreenshot: false,
+      );
+      ReceivedFeedback cleanup({FeedbackBlock? block}) => ReceivedFeedback(
+        id: 'node-cleanup',
+        app: 'workbench',
+        message: 'Delete the two old Node files.',
+        sentAt: ago(const Duration(minutes: 35)),
+        platform: 'macOS 1440x900',
+        status: block == null ? FeedbackStatus.waiting : FeedbackStatus.blocked,
+        hasScreenshot: false,
+        block: block,
+      );
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [blocker, cleanup()],
+          onBlockPosted: (request) =>
+              posted.add('${request.url.path} ${request.body}'),
+        ),
+      );
+      await tester.tap(find.text(cleanup().message).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Block on another'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, blocker.message));
+      await tester.enterText(
+        find.byType(TextField).last,
+        'The new server has to be on main first.',
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-block-dialog-$name');
+      await tester.tap(find.widgetWithText(TextButton, 'Block'));
+      await tester.pumpAndSettle();
+      expect(posted.single, startsWith('/feedback/node-cleanup/block '));
+      expect(posted.single, contains('"onId":"dart-port"'));
+
+      await tester.pumpWidget(const SizedBox());
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [
+            blocker,
+            cleanup(
+              block: const FeedbackBlock(
+                blockerId: 'dart-port',
+                isAwaitingReview: false,
+                aheadCount: 0,
+                reason: 'The new server has to be on main first.',
+              ),
+            ),
+          ],
+          onBlockPosted: (request) => posted.add(request.url.path),
+        ),
+      );
+      await tester.tap(find.text(cleanup().message).first);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('The new server has to be on main first.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-blocked-on-item-$name');
+      await tester.tap(find.text('Unblock'));
+      await tester.pumpAndSettle();
+      expect(posted.last, '/feedback/node-cleanup/unblock');
+    });
+
     testWidgets('an item of unsure place asks which session takes it, and one '
         'tap answers ($name)', (tester) async {
       final unplaced = ReceivedFeedback(

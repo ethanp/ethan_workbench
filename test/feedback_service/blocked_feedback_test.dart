@@ -1,0 +1,165 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/feedback_service_process.dart';
+
+const _waiting = '11111111-1111-4111-8111-111111111111';
+const _blocker = '22222222-2222-4222-8222-222222222222';
+const _third = '33333333-3333-4333-8333-333333333333';
+
+void main() {
+  late FeedbackServiceProcess service;
+
+  setUp(() async {
+    service = await FeedbackServiceProcess.start();
+    await service.send(_waiting);
+    await service.send(_blocker, {'sentAt': '2026-12-24T19:00:00Z'});
+    await service.send(_third, {'sentAt': '2026-12-24T20:00:00Z'});
+  });
+  tearDown(() => service.stop());
+
+  Future<void> post(
+    String id,
+    String action, [
+    Map<String, Object?> body = const {},
+  ]) async {
+    final response = await service.call('POST', '/feedback/$id/$action', body);
+    expect(response.statusCode, 200, reason: response.body);
+  }
+
+  Future<String> refusal(
+    String id,
+    String action, [
+    Map<String, Object?> body = const {},
+  ]) async {
+    final response = await service.call('POST', '/feedback/$id/$action', body);
+    expect(response.statusCode, 409, reason: response.body);
+    return (jsonDecode(response.body) as Map)['error'] as String;
+  }
+
+  Future<void> block(String id, String onId) =>
+      post(id, 'block', {'onId': onId, 'reason': 'Needs that first'});
+
+  Future<Object?> statusOf(String id) async =>
+      (await service.item(id))['status'];
+
+  Future<Object?> next() async =>
+      ((await service.served('/next'))['feedback'] as Map?)?['id'];
+
+  Future<void> resolve(String id, {bool isDropped = false}) =>
+      post(id, 'resolve', {'resolution': 'Done.', 'isDropped': isDropped});
+
+  test(
+    'a blocked item ends its session, holds no bay and is passed over',
+    () async {
+      await post(_waiting, 'start', {'claudeSession': 's-1111'});
+
+      await block(_waiting, _blocker);
+
+      final Map<String, dynamic> blocked = await service.item(_waiting);
+      expect(blocked['status'], 'blocked');
+      expect(blocked['blockedOn'], {
+        'id': _blocker,
+        'reason': 'Needs that first',
+        'isAwaitingReview': false,
+        'aheadCount': 0,
+      });
+      expect(blocked['holdsBay'], isNull);
+      expect(blocked['claudeSession'], isNull);
+      // Its session held the shared checkout, and no longer holds the queue.
+      expect(await next(), _blocker);
+      expect(
+        await refusal(_waiting, 'start'),
+        contains('blocked on $_blocker'),
+      );
+
+      // That session's turn ending does not make it read as stopped.
+      await post(_waiting, 'progress', {'step': 'Done', 'hasStopped': true});
+      expect(await statusOf(_waiting), 'blocked');
+    },
+  );
+
+  for (final bool isDropped in [false, true]) {
+    test(
+      'it waits for a session again once the other is '
+      '${isDropped ? 'dropped' : 'resolved'}, and stays so if that reopens',
+      () async {
+        await block(_waiting, _blocker);
+
+        await resolve(_blocker, isDropped: isDropped);
+
+        expect(await statusOf(_waiting), 'waiting');
+        expect((await service.item(_waiting))['blockedOn'], isNull);
+        expect(await next(), _waiting);
+        await service.call('PUT', '/feedback/$_blocker/follow-ups/$_third', {
+          'text': 'Once more',
+          'sentAt': '2026-12-25T10:00:00Z',
+        });
+        expect(await statusOf(_blocker), 'waiting');
+        expect(await statusOf(_waiting), 'waiting');
+      },
+    );
+  }
+
+  test('one the user had stopped goes on by itself once unblocked', () async {
+    await post(_waiting, 'start', {'claudeSession': 's-1111'});
+    await post(_waiting, 'stop');
+    await post(_waiting, 'stopped');
+    expect(await statusOf(_waiting), 'stopped');
+
+    await block(_waiting, _blocker);
+    await post(_waiting, 'unblock');
+
+    expect(await statusOf(_waiting), 'waiting');
+  });
+
+  test('a block that would never lift is refused', () async {
+    expect(
+      await refusal(_waiting, 'block', {'onId': _waiting, 'reason': 'x'}),
+      contains('itself'),
+    );
+    await block(_waiting, _blocker);
+    await block(_blocker, _third);
+    expect(
+      await refusal(_third, 'block', {'onId': _waiting, 'reason': 'x'}),
+      contains('itself'),
+    );
+    expect(
+      await refusal(_third, 'block', {'onId': 'gone', 'reason': 'x'}),
+      contains('no item'),
+    );
+    await resolve(_third);
+    expect(
+      await refusal(_blocker, 'block', {'onId': _third, 'reason': 'x'}),
+      contains('resolved already'),
+    );
+  });
+
+  test('the user cannot block what a session is at work on', () async {
+    await post(_waiting, 'start', {'claudeSession': 's-1111'});
+
+    expect(
+      await refusal(_waiting, 'block', {
+        'onId': _blocker,
+        'reason': 'x',
+        'byUser': true,
+      }),
+      contains('stop it first'),
+    );
+    expect(await statusOf(_waiting), 'working');
+  });
+
+  test('a blocked item takes no part in joint work', () async {
+    await block(_waiting, _blocker);
+
+    expect(
+      await refusal(_waiting, 'join', {'withId': _third}),
+      contains('unblock'),
+    );
+    expect(
+      await refusal(_third, 'join', {'withId': _waiting}),
+      contains('blocked'),
+    );
+  });
+}

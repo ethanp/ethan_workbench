@@ -504,6 +504,47 @@ class FeedbackMcpServer({
       run: _join,
     ),
     _tool(
+      'block_feedback',
+      'Record that an item cannot be done until another one is resolved, when '
+          'you find that out or the user says so. It reads as blocked, takes no '
+          'session and holds no bay, and waits for a session again by itself '
+          'once the other is resolved or dropped. Its session is over: commit '
+          'nothing of it, take its changes out of a copy that other items ship '
+          'from, and do nothing more for it.',
+      properties: {
+        'id': _idProperty,
+        'onId': {
+          'type': 'string',
+          'description': 'Id of the unresolved item it waits for.',
+        },
+        'reason': {
+          'type': 'string',
+          'maxLength': 200,
+          'description': 'Why it has to wait, in a sentence the user reads.',
+        },
+      },
+      required: ['id', 'onId', 'reason'],
+      run: (arguments) async {
+        await feedbackService.post('${_pathOf(arguments['id'])}/block', {
+          'onId': arguments['onId'],
+          'reason': arguments['reason'],
+        });
+        return McpToolResult.text(
+          'Blocked on ${arguments['onId']}. Do nothing more for it; end your '
+          'turn once you have no other item.',
+        );
+      },
+    ),
+    _tool(
+      'unblock_feedback',
+      'Take back the block on an item, so it waits for a session again. Only '
+          'when the user says to, or the block was recorded by mistake.',
+      run: (arguments) async {
+        await feedbackService.post('${_pathOf(arguments['id'])}/unblock', {});
+        return McpToolResult.text('Unblocked. It waits for a session.');
+      },
+    ),
+    _tool(
       'split_feedback',
       'Take an item out of the work it was joined to, when that will not deliver '
           'it: it gets a session of its own. Leave nothing of it in what you ship.',

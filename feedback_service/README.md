@@ -106,7 +106,7 @@ what each item's `status` is, so nothing else has to work it out:
 | `status` | Means |
 |---|---|
 | `waiting` | A session starts on it next |
-| `blocked` | Ready for a session, but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
+| `blocked` | [Waits for another item](#an-item-blocked-on-another), or is ready for a session but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
 | `working` | A session is on it |
 | `review` | Waits for you to pick a design or approve a build |
 | `stopped` | The user stopped its session or took the item back, or it ended without resolving it, or three in a row never began. A follow-up starts a new one |
@@ -148,6 +148,20 @@ the session at its next tool call, or wakes it as it stops, until it has read th
 item with `get_feedback`. It can return an item that does not fit with
 `hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if
 it is no longer at work, after 10 minutes in any case.
+
+### An item blocked on another
+
+`POST /feedback/:id/block` `{ onId, reason }` (the `block_feedback` tool, or
+**Block on another** in the app) records that the item cannot be done until
+`onId` is resolved. It reads **blocked**, with `onId` and the reason in
+`blockedOn`, its session is over, it holds no bay and none is started for it.
+Resolving or dropping `onId` takes the block away, and it waits for a session
+again; reopening `onId` later does not bring the block back.
+`POST /feedback/:id/unblock` (`unblock_feedback`, or **Unblock**) does so by hand.
+
+Refused: an unknown or resolved `onId`, one that waits on this item itself, an
+item that is joint work, shipped or in review, and, from the app, one a session
+is at work on. A blocked item cannot be started, joined, shipped or reviewed.
 
 ### One item's work moving to another
 

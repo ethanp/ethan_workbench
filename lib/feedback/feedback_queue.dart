@@ -55,6 +55,10 @@ class FeedbackQueue({
     return block == null ? null : find(block.blockerId);
   }
 
+  /// The items [feedback] could be blocked on.
+  List<ReceivedFeedback> blockCandidatesFor(ReceivedFeedback feedback) =>
+      open.whereL((other) => other.id != feedback.id);
+
   /// The other item of the session that has [feedback], when it was already at
   /// work when given it.
   ReceivedFeedback? sessionmateOf(ReceivedFeedback feedback) {

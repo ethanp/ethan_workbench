@@ -548,6 +548,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     appIcon: _iconsByApp[feedback.app],
     stage: _queue?.stageOf(_queue?.jointWorkOf(feedback)?.lead ?? feedback),
     blocker: _queue?.blockerOf(feedback),
+    blockCandidates: _queue?.blockCandidatesFor(feedback) ?? const [],
     sessionmate: _queue?.sessionmateOf(feedback),
     jointWork: _queue?.jointWorkOf(feedback),
     onFeedbackSelected: _showItem,

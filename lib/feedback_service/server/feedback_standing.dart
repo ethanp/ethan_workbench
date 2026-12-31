@@ -72,6 +72,7 @@ extension FeedbackStanding on StoredFeedback {
         routing != null &&
         routing['answeredAt'] == null &&
         !isResolved &&
+        currentRound.block == null &&
         currentRound.sessions.isEmpty &&
         !isFollowedUp &&
         now.difference(DateTime.parse(routing.text('askedAt')!)) <
@@ -101,6 +102,8 @@ extension FeedbackStanding on StoredFeedback {
       currentRound.sessions.every((session) => session.end == 'neverBegan');
 
   /// waiting   for a session to start on it
+  /// blocked   on another item, until that one is resolved. Items held up only
+  ///           by the queue are served as blocked too, but stand here as waiting
   /// working   a session is on it, or the factory is finishing what one shipped
   /// stopped   its session ended without finishing, or the user stopped it or
   ///           took it back, and only the user can say how to go on
@@ -109,6 +112,7 @@ extension FeedbackStanding on StoredFeedback {
   FeedbackStatus statusAt(DateTime now) {
     final List<FeedbackSession> sessions = currentRound.sessions;
     if (isResolved) return FeedbackStatus.resolved;
+    if (currentRound.block != null) return FeedbackStatus.blocked;
     if (openReview != null) return FeedbackStatus.review;
     // Also with an unread follow-up: the factory sends it back when it gets
     // there.
@@ -334,15 +338,40 @@ extension FeedbackStanding on StoredFeedback {
     return {'cause': sentBack['cause'], 'reason': sentBack['reason']};
   }
 
+  /// Whether it is blocked on [otherId], directly or through what it is blocked
+  /// on.
+  bool waitsOn(String otherId, List<StoredFeedback> all) {
+    final String? blockerId = currentRound.block?['onId'] as String?;
+    if (blockerId == null) return false;
+    if (blockerId == otherId) return true;
+    return all
+            .firstWhereOrNull((feedback) => feedback.id == blockerId)
+            ?.waitsOn(otherId, all) ??
+        false;
+  }
+
+  /// The block someone recorded on it, as it is served, or null.
+  Map<String, dynamic>? get _servedRecordedBlock {
+    final Map<String, dynamic>? block = currentRound.block;
+    if (block == null) return null;
+    return {
+      'id': block['onId'],
+      'reason': block['reason'],
+      'isAwaitingReview': false,
+      'aheadCount': 0,
+    };
+  }
+
   /// As it is served: what was sent and said, and where the current round
   /// stands. `status` is that of [statusAt], or `blocked` for what waits behind
-  /// another item. [all] is every piece of feedback, which `sharedSession` is
-  /// found in.
+  /// another item: [queueBlock] when the queue holds it up. [all] is every piece
+  /// of feedback, which `sharedSession` is found in.
   Map<String, dynamic> served({
     required DateTime now,
-    Map<String, dynamic>? blockedOn,
+    Map<String, dynamic>? queueBlock,
     List<StoredFeedback> all = const [],
   }) {
+    final Map<String, dynamic>? blockedOn = _servedRecordedBlock ?? queueBlock;
     final List<FeedbackSession> sessions = currentRound.sessions;
     final Map<String, dynamic>? result = currentRound.result;
     final Map<String, dynamic>? joint = currentRound.joint;

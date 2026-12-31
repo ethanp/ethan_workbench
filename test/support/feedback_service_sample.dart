@@ -30,6 +30,7 @@ FeedbackService sampleFeedbackService({
   void Function(http.Request cancel)? onFollowUpUnsent,
   void Function(http.Request stop)? onStopPosted,
   void Function(http.Request split)? onSplitPosted,
+  void Function(http.Request block)? onBlockPosted,
   void Function(http.Request interrupt)? onInterruptPosted,
 
   /// What a picture kept with a review or message is, by its file name.
@@ -53,6 +54,8 @@ FeedbackService sampleFeedbackService({
           )
         : request.url.path.endsWith('/stop')
         ? _takeStop(request, onStopPosted)
+        : request.url.path.endsWith('block')
+        ? _takeStop(request, onBlockPosted)
         : request.url.path.endsWith('/split')
         ? _takeStop(request, onSplitPosted)
         : request.url.path.endsWith('/interrupt')
@@ -140,6 +143,7 @@ FeedbackService sampleFeedbackService({
                           'id': block.blockerId,
                           'isAwaitingReview': block.isAwaitingReview,
                           'aheadCount': block.aheadCount,
+                          'reason': ?block.reason,
                         },
                       if (feedback.baySession case final baySession?) ...{
                         'holdsBay': true,

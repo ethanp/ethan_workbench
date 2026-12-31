@@ -3,6 +3,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'block_feedback_button.dart';
 import 'design_first_steps.dart';
 import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
@@ -28,6 +29,9 @@ class const FeedbackProgressPanel({
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
+
+  /// The unresolved items this one could be blocked on.
+  final List<ReceivedFeedback> blockCandidates = const [],
 
   /// The other item of the session that has this one, when they share it.
   final ReceivedFeedback? sessionmate,
@@ -131,7 +135,28 @@ class const FeedbackProgressPanel({
                 ],
               ],
             ),
+            if (_canBlock) ...[ELayout.vSpace.xs, _blockButton()],
           ],
+  );
+
+  /// Only what no session is on: one at work would go on, unaware.
+  bool get _canBlock =>
+      const [
+        FeedbackStatus.waiting,
+        FeedbackStatus.stopped,
+      ].contains(feedback.status) &&
+      feedback.joint == null &&
+      jointWork == null &&
+      blockCandidates.isNotEmpty;
+
+  Widget _blockButton() => Align(
+    alignment: Alignment.centerRight,
+    child: BlockFeedbackButton(
+      key: ValueKey(('block', feedback.id)),
+      feedback: feedback,
+      candidates: blockCandidates,
+      service: service,
+    ),
   );
 
   Widget _currentAction() {
@@ -211,16 +236,32 @@ class const FeedbackProgressPanel({
       style: InboxText.rowTitle.copyWith(color: EColors.warning),
     ),
     _feedbackLink(block.blockerId, blocker),
-    Text(
-      [
-        block.isAwaitingReview
-            ? 'This one starts by itself once that has shipped.'
-            : 'That one works in the shared code, so this one starts by itself '
-                  'when it is done or waits for you.',
-        if (block.aheadCount > 0) '${block.aheadCount} more will go first.',
-      ].join(' '),
-      style: InboxText.meta,
-    ),
+    if (block.reason case final reason?) ...[
+      Text(reason, style: InboxText.detail),
+      Text(
+        'This one starts by itself once that is resolved.',
+        style: InboxText.meta,
+      ),
+      ELayout.vSpace.sm,
+      Align(
+        alignment: Alignment.centerRight,
+        child: UnblockFeedbackButton(
+          key: ValueKey(('unblock', feedback.id)),
+          feedback: feedback,
+          service: service,
+        ),
+      ),
+    ] else
+      Text(
+        [
+          block.isAwaitingReview
+              ? 'This one starts by itself once that has shipped.'
+              : 'That one works in the shared code, so this one starts by '
+                    'itself when it is done or waits for you.',
+          if (block.aheadCount > 0) '${block.aheadCount} more will go first.',
+        ].join(' '),
+        style: InboxText.meta,
+      ),
   ];
 
   /// [linked] is null when the app has not got that item.

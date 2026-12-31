@@ -11,8 +11,11 @@ String _localTime(Object? served) =>
 extension ToldFeedback on Map<String, dynamic> {
   String get _statusLine => switch (this['status']) {
     'waiting' => 'Waiting for a session',
-    'blocked' =>
-      'Waiting behind ${(this['blockedOn'] as Map<String, dynamic>)['id']}',
+    'blocked' => switch (this['blockedOn'] as Map<String, dynamic>) {
+      {'id': final Object id, 'reason': final Object reason} =>
+        'Blocked on $id until it is resolved: $reason',
+      final block => 'Waiting behind ${block['id']}',
+    },
     'working' => 'In progress since ${_localTime(this['startedAt'])}',
     'stopped' =>
       this['takenBackAt'] != null

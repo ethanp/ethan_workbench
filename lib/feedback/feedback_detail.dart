@@ -39,6 +39,7 @@ class const FeedbackDetail({
 
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
+  final List<ReceivedFeedback> blockCandidates = const [],
 
   /// The other item of the session that has this one, when they share it.
   final ReceivedFeedback? sessionmate,
@@ -160,6 +161,7 @@ class const FeedbackDetail({
     jointWork: jointWork,
     service: service,
     blocker: blocker,
+    blockCandidates: blockCandidates,
     sessionmate: sessionmate,
     onFeedbackSelected: onFeedbackSelected,
     shippingReading: shippingReading,

@@ -43,6 +43,10 @@
 //   POST /feedback/<uuid>/join         { withId, reason? } from now on worked
 //                                      on as one with that item, by its session
 //   POST /feedback/<uuid>/split        { byUser? } back to a session of its own
+//   POST /feedback/<uuid>/block        { onId, reason, byUser? } it waits until
+//                                      the item onId is resolved: its session is
+//                                      over, and it takes no other until then
+//   POST /feedback/<uuid>/unblock      it waits for a session again
 //   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress_record.dart
@@ -569,7 +573,7 @@ class FeedbackServer({
       for (final feedback in all)
         feedback.served(
           now: time,
-          blockedOn: queue.blockedOn[feedback.id],
+          queueBlock: queue.blockedOn[feedback.id],
           all: all,
         ),
     ];
@@ -606,6 +610,9 @@ class FeedbackServer({
     }
     if (joining.isResolved || other.isResolved) {
       refuse('Both items must be unresolved');
+    }
+    if (other.currentRound.block != null) {
+      refuse('${other.id} is blocked, so nobody would do the work: unblock it');
     }
     final Map<String, dynamic>? otherJoint = other.currentRound.joint;
     if (otherJoint != null) {
@@ -1087,11 +1094,21 @@ class FeedbackServer({
       'changes',
       'join',
       'split',
+      'block',
+      'unblock',
     ].contains(action)) {
       throw const FeedbackRefusal(404, 'Not found');
     }
     final StoredFeedback? feedback = await store.find(id);
     if (feedback == null) throw FeedbackRefusal(404, 'No feedback $id');
+    final String? blockerId = feedback.currentRound.block?['onId'] as String?;
+    if (blockerId != null &&
+        const ['start', 'join', 'review', 'ship'].contains(action)) {
+      throw FeedbackRefusal(
+        409,
+        'It is blocked on $blockerId: unblock it first',
+      );
+    }
     switch (action) {
       case 'start':
         await _start(request, feedback);
@@ -1112,6 +1129,14 @@ class FeedbackServer({
         await _join(request, feedback);
       case 'split':
         await _split(request, feedback);
+      case 'block':
+        await _block(request, feedback);
+      case 'unblock':
+        if (blockerId == null) {
+          throw const FeedbackRefusal(409, 'It is not blocked');
+        }
+        await store.unblock(id);
+        _arrivals.note();
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
       case 'changes':
@@ -1307,6 +1332,48 @@ class FeedbackServer({
       _checkedJoin(feedback, other, await store.all()),
       (reason as String?)?.trim(),
     );
+    _arrivals.note();
+  }
+
+  Future<void> _block(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? onId = body['onId'];
+    final Object? reason = body['reason'];
+    if (onId is! String || reason is! String || reason.trim().isEmpty) {
+      throw const FeedbackRefusal(
+        400,
+        'onId must name an item, and reason must say why it waits',
+      );
+    }
+    Never refuse(String why) => throw FeedbackRefusal(409, why);
+    final List<StoredFeedback> all = await store.all();
+    final StoredFeedback? blocker = all.firstWhereOrNull(
+      (other) => other.id == onId,
+    );
+    if (blocker == null) refuse('There is no item $onId to block it on');
+    if (blocker.id == feedback.id || blocker.waitsOn(feedback.id, all)) {
+      refuse('That would make it wait on itself');
+    }
+    if (blocker.isResolved) refuse('$onId is resolved already');
+    if (feedback.isResolved) refuse('Already resolved');
+    final Map<String, dynamic>? joint = feedback.currentRound.joint;
+    if (joint != null) {
+      refuse('It is worked as one with ${joint['withId']}: split it first');
+    }
+    if (all.joinedTo(feedback.id).isNotEmpty) {
+      refuse('Others are worked as one with it: split them first');
+    }
+    if (feedback.currentRound.shipment != null) {
+      refuse('The factory already has it');
+    }
+    if (feedback.openReview != null) {
+      refuse('It waits for the user to answer its review');
+    }
+    // Its session would go on with it, unaware.
+    if (body['byUser'] == true && feedback.holdsBay(now())) {
+      refuse('A session is at work on it: stop it first');
+    }
+    await store.block(feedback.id, onId: blocker.id, reason: reason.trim());
     _arrivals.note();
   }
 

@@ -38,6 +38,7 @@ You want to know who is stuck on you, who is still going, and who is done, witho
 - For work that began as feedback, **Feedback** answers it: its item shows where it stands, the plan and what is installed.
 - For any other session, **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
 - Feedback given to a session already at work names the item that session is on, links to it and says why it went there. When that is unsure, **Needs you** asks which session takes it.
+- An item that cannot be done before another is **blocked** on it, with why. A session records that, or you do with **Block on another**. It gets a session by itself once the other is resolved, and **Unblock** lets it go sooner.
 - When one item's work moves into another's, the two are listed as **One piece of work**, with one page, one plan and one Factory card. Each step of the plan is marked with the item it serves. **Split them** gives the second its own session again. [How](SCREENS.md#one-piece-of-work)
 - A session that handed you designs or a build to review goes on once you answer. It leaves Claude Code's list only when another session took over. Its conversation is kept.
 - Each session in **Agents** shows how far it is: the step of its plan it is on, how its last tests went, and what it committed and installed. [What each is based on](RULES.md#how-far-a-session-is)

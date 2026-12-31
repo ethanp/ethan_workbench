@@ -72,6 +72,13 @@ Each item still has to be right by itself:
   take its changes out of the copy so that the others can ship.
 - When you ask me something, say which item it is about.
 
+## An item that has to wait for another
+
+When an item cannot be done until another one is resolved, record it with
+`block_feedback` rather than asking me or stopping. Commit nothing of it, take
+its changes out of the copy, and end your turn once you have no other item. It
+gets a session again by itself once the other is resolved.
+
 ## One item's work moving to another
 
 When an item's work moves to another session, or you take another's on, record

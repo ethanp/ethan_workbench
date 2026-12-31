@@ -17,11 +17,16 @@ class const FeedbackBlock({
 
   /// How many other blocked items get a session first.
   required final int aheadCount,
+
+  /// Why, when someone recorded that it waits for that item to be resolved;
+  /// null when only the queue holds it up.
+  final String? reason,
 }) {
   factory fromJson(Map<String, dynamic> json) => FeedbackBlock(
     blockerId: json['id'] as String,
     isAwaitingReview: json['isAwaitingReview'] as bool,
     aheadCount: json['aheadCount'] as int,
+    reason: json['reason'] as String?,
   );
 }
 

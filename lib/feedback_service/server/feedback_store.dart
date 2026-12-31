@@ -271,6 +271,36 @@ class FeedbackStore(final String root) {
   Future<void> split(String id) =>
       _update(id, (feedback) => feedback.withCurrentRound({'joint': null}));
 
+  /// It waits until [onId] is resolved, and its session, if it has one, is over.
+  /// One the user had stopped or taken back goes on by itself then, too.
+  Future<void> block(
+    String id, {
+    required String onId,
+    required String reason,
+  }) => _update(id, (feedback) {
+    final List<Map<String, dynamic>> sessions = feedback.sessionsEnded(
+      'blocked',
+    );
+    return feedback.withCurrentRound({
+      'block': {
+        'onId': onId,
+        'at': DateTime.now().asServiceTime,
+        'reason': reason,
+      },
+      'routing': null,
+      'sessions': [
+        for (final (index, session) in sessions.indexed)
+          index == sessions.length - 1 &&
+                  const ['stoppedByUser', 'takenBack'].contains(session['end'])
+              ? session.patched({'end': 'blocked'})
+              : session,
+      ],
+    });
+  });
+
+  Future<void> unblock(String id) =>
+      _update(id, (feedback) => feedback.withCurrentRound({'block': null}));
+
   /// Asks the user which session takes it: see [StoredFeedback].
   Future<void> askRouting(
     String id, {
@@ -974,6 +1004,7 @@ class FeedbackStore(final String root) {
             ),
             'earlierResult': null,
             'shipment': null,
+            'block': null,
             'result': resolved,
           })
           .withFinishedPlansTicked
@@ -982,6 +1013,9 @@ class FeedbackStore(final String root) {
             if (changes == null && isNeverLanded) 'changes': null,
           });
     });
+    for (final other in await all()) {
+      if (other.currentRound.block?['onId'] == id) await unblock(other.id);
+    }
   }
 
   /// Keeps the diff of unresolved feedback as it stands, or none for null. That

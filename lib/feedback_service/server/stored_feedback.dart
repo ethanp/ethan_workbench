@@ -7,10 +7,14 @@ import 'stored_json.dart';
 /// Feedback is worked on in rounds. The first begins when it is sent, and each
 /// follow-up on a resolved item begins another. A round is what happened in it:
 ///
-///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, result?,
-///       earlierResult? }
+///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, block?,
+///       result?, earlierResult? }
 ///
 /// `sentBack` is what the factory last gave back: `{ at, cause, reason }`.
+///
+/// `block` says the item waits for another to be resolved, `{ onId, at, reason
+/// }`. It has no session meanwhile. Resolving that other item, or itself, takes
+/// the block away, so one is there only while it holds.
 ///
 /// `shipment` is what the session that shipped it left for the factory: `{ at,
 /// apps, resolution, changeSummary, preApprovalQuote?, before?, after?,
@@ -54,6 +58,7 @@ import 'stored_json.dart';
 /// session. `end` is why it never will:
 ///   resolved     it closed the feedback
 ///   joined       the item became one work with another, whose session does it
+///   blocked      the item was blocked on another
 ///   handedOver   it asked the user for a review
 ///   shipped      it left a finished change to the factory
 ///   neverBegan   it ended, or was given up on, before it did anything
@@ -158,6 +163,7 @@ extension type const FeedbackRound(Map<String, dynamic> json)
   Map<String, dynamic>? get shipment => json.object('shipment');
   Map<String, dynamic>? get sentBack => json.object('sentBack');
   Map<String, dynamic>? get joint => json.object('joint');
+  Map<String, dynamic>? get block => json.object('block');
   Map<String, dynamic>? get result => json.object('result');
   Map<String, dynamic>? get earlierResult => json.object('earlierResult');
 }
