@@ -285,7 +285,8 @@ class SampleCheckouts(final Directory flutterRoot) {
 
   void delete() => flutterRoot.parent.deleteSync(recursive: true);
 
-  /// Decodes every app icon so a golden shows them on its first frame.
+  /// Decodes every app icon, and waits for the name tints sampled from them, so
+  /// a golden shows both.
   Future<void> precacheIcons(WidgetTester tester) async {
     final icons = find.descendant(
       of: find.byType(ProjectAppIconTile),
@@ -297,6 +298,20 @@ class SampleCheckouts(final Directory flutterRoot) {
     );
     expect(decoded, isNotEmpty);
     expect(decoded.every((image) => image.image != null), isTrue);
+    var isEveryNameTinted = false;
+    Future.wait([
+      for (final tile in tester.widgetList<ProjectAppIconTile>(
+        find.byType(ProjectAppIconTile),
+      ))
+        if (tile.iconPngBytes case final bytes?)
+          ProjectAppIconTile.titleColor(bytes),
+    ]).then((_) => isEveryNameTinted = true);
+    // Sampling hands over between the engine, which needs real time, and the
+    // test's fake clock, which only a pump advances.
+    while (!isEveryNameTinted) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+    }
   }
 }
 
