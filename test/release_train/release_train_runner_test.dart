@@ -64,6 +64,7 @@ late List<TrainCheckKind> checked;
 late List<FlakyTest> filed;
 late List<String> failedSuites;
 late List<String> said;
+late Set<String> urgentIds;
 
 /// Fails the test check while any file in the app says "broken".
 FailedRun? readingTheApp(TrainCheck check, String folder) {
@@ -115,6 +116,7 @@ ReleaseTrainRunner runner({
   fileFailedSuite: ({required heading, required app, required message}) async =>
       failedSuites.add(message),
   holdReason: () async => null,
+  urgentFeedbackIds: () async => urgentIds,
   writeLine: writeLine ?? said.add,
   // Not this Mac's, which may be busy.
   macLoad: macLoad ?? () => calmMac,
@@ -180,6 +182,7 @@ void main() {
     filed = [];
     failedSuites = [];
     said = [];
+    urgentIds = {};
     workspace.repo('Flutter/app', {
       'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
       'a.txt': 'one\n',
@@ -270,6 +273,20 @@ void main() {
     expect(heldWhenQueued, [
       'Flutter/app/$migration',
       'Flutter/app/$migration',
+    ]);
+  });
+
+  test('an urgent item takes the next train alone, and the rest the one '
+      'after', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    await commitInCopy(second, 'b.txt', 'second\n');
+    urgentIds = {second};
+    await shippedInOneTrain([first, second]);
+    expect(workspace.read('Flutter/app/a.txt'), 'first\n');
+    expect(workspace.read('Flutter/app/b.txt'), 'second\n');
+    expect(said.where((line) => line.startsWith('Shipping ')), [
+      'Shipping copy_${second.substring(0, 8)}',
+      'Shipping copy_${first.substring(0, 8)}',
     ]);
   });
 
@@ -1140,6 +1157,7 @@ void main() {
           required message,
         }) async => throw const FeedbackServiceFailure('unreachable'),
         holdReason: () async => null,
+        urgentFeedbackIds: () async => const {},
         writeLine: said.add,
       );
       await expectLater(

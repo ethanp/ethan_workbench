@@ -43,6 +43,10 @@ on main (`.release_train/owed_landings`). Shipping the copy again, after a
 finisher was cut off or a change was sent back, therefore applies its
 migrations, server deploy and installs even though nothing new lands.
 
+An [urgent item](../../feedback_service/README.md#urgent-items) cuts the line
+at both ends: it takes a bay at once, stopping the session least far along when
+all are held, and ships on a release train of its own.
+
 The unit is one piece of feedback. A session can hold several, each still
 its own item. The release train only carries and lands: what travels on it is
 checked as one stack, and each app it reaches deploys once with everything in

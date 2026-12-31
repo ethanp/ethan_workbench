@@ -63,6 +63,13 @@ extension FeedbackReading on FeedbackService {
   Future<void> stopSession(String feedbackId) =>
       request('POST', '/feedback/$feedbackId/stop');
 
+  Future<void> setUrgent(String feedbackId, {required bool isUrgent}) =>
+      request(
+        'POST',
+        '/feedback/$feedbackId/urgent',
+        body: jsonEncode({'urgent': isUrgent}),
+      );
+
   /// Takes [feedbackId] out of the work it was joined to, so that it gets a
   /// session of its own, and tells the session at work on the other.
   Future<void> splitFeedback(String feedbackId) => request(

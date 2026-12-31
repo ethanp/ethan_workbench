@@ -24,6 +24,7 @@ import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
 import 'shipping_progress.dart';
+import 'urgent_feedback_button.dart';
 
 /// One piece of feedback in full, with its screenshot and what became of it.
 class const FeedbackDetail({
@@ -78,6 +79,12 @@ class const FeedbackDetail({
             isFactoryStuck: _worked.stuckShipment != null,
           ),
           actions: [
+            if (feedback.status != FeedbackStatus.resolved)
+              UrgentFeedbackButton(
+                key: ValueKey(('urgent', feedback.id)),
+                feedback: feedback,
+                service: service,
+              ),
             FeedbackFixButtons(
               feedback: feedback,
               service: service,

@@ -37,6 +37,15 @@ String tellOfAnswer(ServedFeedback feedback) =>
     'Write a plan for that step with report_plan, do only that step as your instructions say, then end your turn.'
     '\n\nFeedback id: ${feedback.id}';
 
+/// What a session is told when it goes on after it was stopped to make room for
+/// an urgent item.
+String tellOfResume(ServedFeedback feedback, List<String> itemIds) =>
+    'You were stopped to give your work slot to an urgent item, and you go on now, in the same copy of the code. Whatever '
+    'command was running was cut off: check what it left, a git lock file or half-written change included, before you run it '
+    'again. Read each item with the feedback MCP\'s get_feedback for anything said since, then carry on with the job. It is '
+    'on: ${itemIds.join(', ')}'
+    '\n\nFeedback id: ${feedback.id}';
+
 /// What a session is told when it is continued after being interrupted. The
 /// progress hook knows by the id line that the user did not type it.
 String tellOfInterrupt(ServedFeedback feedback, List<String> unreadIds) =>

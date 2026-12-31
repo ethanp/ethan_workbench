@@ -97,6 +97,8 @@ FeedbackService sampleFeedbackService({
                         },
                       'designFirstStep': ?feedback.designFirstStep?.name,
                       'canStop': feedback.canStop,
+                      'urgent': feedback.isUrgent,
+                      'bumpedFor': ?feedback.stoppedForFeedbackId,
                       'canInterrupt': feedback.canInterrupt,
                       'interruptRequestedAt': ?_utcOrNull(
                         feedback.interruptRequestedAt,

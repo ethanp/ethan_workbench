@@ -21,6 +21,7 @@ import 'open_question.dart';
 import 'received_feedback.dart';
 import 'shipping_progress.dart';
 import 'shipping_steps.dart';
+import 'urgent_feedback_button.dart';
 
 /// One thing in the inbox: a session's question, a checkout that holds the
 /// release train or a piece of feedback.
@@ -39,6 +40,7 @@ class const InboxEntry({
 
   /// A checkout whose uncommitted files the release train waits on.
   final bool isHoldingTrain = false,
+  final bool isUrgent = false,
 
   /// What its session is doing now.
   final String? currentStep,
@@ -126,6 +128,7 @@ class const InboxEntry({
     summary: feedback.headline,
     moment: feedback.resolvedAt ?? feedback.sentAt,
     appIcon: appIcon,
+    isUrgent: feedback.isUrgent,
     chip: feedback.status == FeedbackStatus.resolved
         ? null
         : FeedbackStatusChip(
@@ -149,6 +152,8 @@ class const InboxEntry({
         ? 'You stopped it'
         : feedback.takenBackAt != null
         ? 'You took it back'
+        : feedback.stoppedForFeedbackId != null
+        ? 'Stopped for an urgent item · goes on first'
         : feedback.status.isAtWork && deployEvidence.isNotEmpty
         ? deployEvidence
               .map(
@@ -187,6 +192,7 @@ class const InboxEntry({
     summary: summary,
     moment: moment,
     appIcon: appIcon,
+    isUrgent: isUrgent,
     chip: chip,
     isAwaitingAnswer: isAwaitingAnswer,
     isHoldingTrain: isHoldingTrain,
@@ -384,7 +390,22 @@ class const InboxList({
           spacing: ELayout.spaceSm,
           children: [
             Flexible(
-              child: Text('${entry.title} · $when', style: InboxText.meta),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (entry.isUrgent)
+                      TextSpan(
+                        text: 'Urgent · ',
+                        style: InboxText.meta.copyWith(
+                          color: UrgentFeedbackButton.color,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    TextSpan(text: '${entry.title} · $when'),
+                  ],
+                ),
+                style: InboxText.meta,
+              ),
             ),
             if (entry.beforeAfter case final beforeAfter?)
               FeedbackBeforeAfterThumbnails(

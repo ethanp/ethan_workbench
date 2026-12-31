@@ -78,6 +78,23 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
           message: message,
         ),
     holdReason: factoryHold.reason,
+    urgentFeedbackIds: () async {
+      try {
+        return {
+          for (final item
+              in (await feedbackService.get(
+                    '/feedback?status=open',
+                  ))['feedback']
+                  as List<dynamic>)
+            if ((item as Map<String, dynamic>)['urgent'] == true)
+              item['id'] as String,
+        };
+      } on FeedbackServiceFailure catch (failure) {
+        // The train still runs; only the urgent order is lost.
+        stdout.writeln('Could not ask what is urgent: ${failure.message}');
+        return const {};
+      }
+    },
   );
 
   late final UnreportedStarts unreportedStarts = UnreportedStarts(

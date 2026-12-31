@@ -104,6 +104,7 @@ class FeedbackMcpServer({
       'platform': 'MCP',
       'ownSession': true,
       'designFirst': ?arguments['designFirst'],
+      'urgent': ?arguments['urgent'],
       'pictures': await Future.wait([
         for (final file
             in arguments['picturePaths'] as List<dynamic>? ?? const [])
@@ -454,6 +455,10 @@ class FeedbackMcpServer({
         'designFirst': {
           'type': 'boolean',
           'description': 'True only when the user wants to pick a design before anything is built.',
+        },
+        'urgent': {
+          'type': 'boolean',
+          'description': 'True only when the user calls it urgent: it takes a work slot at once, stopping other work when all are held, and ships on a release train of its own.',
         },
       },
       required: ['app', 'message'],

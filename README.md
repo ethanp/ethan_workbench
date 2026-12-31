@@ -24,6 +24,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | factory | Everything that works for you on this Mac: sessions, deploys, local runs, their builds and simulators, and the services that start them |
 | intake | The switch in front of the factory's pipeline. Closed, nothing new starts: no feedback session, timed test run or deploy |
 | session bay | One of the places for a feedback session at work |
+| urgent | An item I want ahead of all else. It takes a session bay at once and ships on a release train of its own |
+| bumped | A session stopped to free its bay for an urgent item. It keeps its conversation and copy, and goes on first once a bay is free |
 | resolved | Installed and its feedback closed: the end of a change's time in the factory |
 | shipment | What a session hands the factory for one item. It owns the apps that item reaches and their deploys, and is installed when those succeed ([shipments](docs/product/DOMAIN.md#shipments)) |
 | utilization | The processor's load as a percentage of its cores |

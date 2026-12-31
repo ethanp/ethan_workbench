@@ -47,8 +47,20 @@ Future<List<JoinableSession>> joinableSessions(
   Future<bool> Function(String claudeSession) isAtWork,
 ) async {
   final Map<String, List<ServedFeedback>> bySession = {};
+  // An urgent item's session takes on nothing more, which would slow it.
+  final Set<String?> urgent = {
+    for (final item in open)
+      if (item.isUrgent) ...[
+        item.claudeSession,
+        open
+            .where((other) => other.id == item.jointWithId)
+            .firstOrNull
+            ?.claudeSession,
+      ],
+  };
   for (final item in open) {
-    if (item.claudeSession case final String claudeSession) {
+    if (item.claudeSession case final String claudeSession
+        when !urgent.contains(claudeSession)) {
       bySession.putIfAbsent(claudeSession, () => []).add(item);
     }
   }

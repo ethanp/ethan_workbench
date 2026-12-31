@@ -67,7 +67,9 @@ class const FinishCommands({
 
     final Set<String> copiesAtWork = {
       for (final item in served)
-        if (item['holdsBay'] == true) copyOf(item),
+        // A session stopped for an urgent item has its work there too.
+        if (item['holdsBay'] == true || item['bumpedSession'] != null)
+          copyOf(item),
     };
     final Map<String, List<ShippedChange>> byCopy = {};
     for (final item in served) {

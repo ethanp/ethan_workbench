@@ -27,7 +27,7 @@ class FakeStarterSteps implements StarterSteps {
 
   String? picks;
   ClaudeSession? asker;
-  String? holdReason;
+  String? held;
 
   /// When each session's conversation last got something, by its id.
   final Map<String, DateTime> conversationAt = {};
@@ -116,8 +116,5 @@ class FakeStarterSteps implements StarterSteps {
   ) async => asker;
 
   @override
-  Future<String?> reasonNotToStart(
-    Set<String?> sessionsWithOpenItems, {
-    required bool isAnswer,
-  }) async => holdReason;
+  Future<String?> holdReason() async => held;
 }

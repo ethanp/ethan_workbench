@@ -63,6 +63,8 @@ import 'stored_json.dart';
 ///   blocked      the item was blocked on another
 ///   handedOver   it asked the user for a review
 ///   shipped      it left a finished change to the factory
+///   bumped       it was stopped to free its bay for an urgent item, which
+///                `bumpedFor` names; the same session goes on once one is free
 ///   neverBegan   it ended, or was given up on, before it did anything
 ///   replaced     another session took the feedback over, or it was stopped for
 ///                another item it shared
@@ -97,6 +99,24 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   FeedbackRound get currentRound => rounds.last;
 
   bool get isResolved => currentRound.result != null;
+
+  /// The user wants it done ahead of all else: it takes a session bay at once
+  /// and ships on a release train of its own.
+  bool get isUrgent => currentRound.isUrgent && !isResolved;
+
+  /// Whether it, or an item of [all] worked as one with it, is urgent.
+  bool isUrgentWork(List<StoredFeedback> all) =>
+      isUrgent ||
+      all.any(
+        (other) => other.isUrgent && other.currentRound.joint?['withId'] == id,
+      );
+
+  /// The session that was stopped to free its bay for an urgent item, and has
+  /// yet to go on with this one; null when none was.
+  FeedbackSession? get bumpedSession {
+    final FeedbackSession? last = currentRound.sessions.lastOrNull;
+    return !isResolved && last?.end == 'bumped' ? last : null;
+  }
 
   /// The session that has it, or null when none does.
   FeedbackSession? get openSession {
@@ -161,6 +181,7 @@ extension type const FeedbackRound(Map<String, dynamic> json)
   List<FeedbackSession> get sessions =>
       json.objects('sessions') as List<FeedbackSession>;
   List<Map<String, dynamic>> get reviews => json.objects('reviews');
+  bool get isUrgent => json['urgent'] == true;
   Map<String, dynamic>? get routing => json.object('routing');
   Map<String, dynamic>? get shipment => json.object('shipment');
   Map<String, dynamic>? get sentBack => json.object('sentBack');

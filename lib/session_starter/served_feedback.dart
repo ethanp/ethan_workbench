@@ -23,6 +23,16 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   bool get isOwnSession => json['ownSession'] == true;
   bool get hasHadSession => json['hasHadSession'] == true;
   bool get isNewToSession => json['isNewToSession'] == true;
+  bool get isUrgent => json['urgent'] == true;
+
+  /// The session that was stopped to free its bay for an urgent item, and is
+  /// the one to go on with this.
+  String? get bumpedSession => json['bumpedSession'] as String?;
+  bool get holdsBay => json['holdsBay'] == true;
+
+  /// The item whose session does this one's work, when they are worked as one.
+  String? get jointWithId =>
+      (json['joint'] as Map<String, dynamic>?)?['withId'] as String?;
   bool get isStopRequested => json['stopRequestedAt'] != null;
   bool get isInterruptDue => json['isInterruptDue'] == true;
 

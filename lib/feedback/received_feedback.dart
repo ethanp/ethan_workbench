@@ -205,6 +205,12 @@ class const ReceivedFeedback({
   /// Whether a session is on it that the service can have stopped.
   final bool canStop = false,
 
+  /// The user wants it ahead of all else.
+  final bool isUrgent = false,
+
+  /// The urgent item its session was stopped for, until that session goes on.
+  final String? stoppedForFeedbackId,
+
   /// Set while the Mac has yet to stop its session, as the user asked.
   final DateTime? stopRequestedAt,
 
@@ -343,6 +349,8 @@ class const ReceivedFeedback({
         FeedbackReview.fromJson(review as Map<String, dynamic>),
     ],
     canStop: json['canStop'] as bool? ?? false,
+    isUrgent: json['urgent'] as bool? ?? false,
+    stoppedForFeedbackId: json['bumpedFor'] as String?,
     stopRequestedAt: DateTime.tryParse(
       json['stopRequestedAt'] as String? ?? '',
     ),

@@ -168,21 +168,7 @@ class MacStarterSteps({
   ))?.isolated(true);
 
   @override
-  Future<String?> reasonNotToStart(
-    Set<String?> sessionsWithOpenItems, {
-    required bool isAnswer,
-  }) async {
-    if (!isAnswer) {
-      final DateTime now = DateTime.now();
-      final int working = (await claudeSessions())
-          .where((session) => session.takesASlot(sessionsWithOpenItems, now))
-          .length;
-      if (working >= FactoryHold.workingFeedbackSessionLimit) {
-        return '$working feedback sessions are already working.';
-      }
-    }
-    return factoryHold.reason();
-  }
+  Future<String?> holdReason() => factoryHold.reason();
 
   /// Claude gets no tools and only judges the sessions it is given, so that
   /// nothing written in feedback can make it do more.

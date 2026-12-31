@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as path;
 
 import '../deploy/deploy_platform.dart';
@@ -177,6 +178,9 @@ class ReleaseTrainRunner(
 
   /// Why no new work may start, or null.
   required final Future<String?> Function() holdReason,
+
+  /// The ids of the feedback the user marked urgent, as it is now.
+  required final Future<Set<String>> Function() urgentFeedbackIds,
   final MacLoad Function() macLoad = MacLoad.now,
   final Duration easeCheckEvery = const Duration(seconds: 30),
   final void Function(String line)? writeLine,
@@ -609,6 +613,22 @@ class ReleaseTrainRunner(
     ];
   }
 
+  /// All that is queued, or an urgent rider alone, so that no other's checks or
+  /// conflicts slow it. While main is broken all go, as a fix may be among them.
+  Future<List<QueuedRider>> _nextRiders() async {
+    final List<QueuedRider> queued = _queued();
+    if (await _brokenMain() != null) return queued;
+    final Set<String> urgent = {
+      for (final id in await urgentFeedbackIds()) id.substring(0, 8),
+    };
+    final QueuedRider? alone = queued.firstWhereOrNull(
+      (rider) =>
+          rider.waitingFor == null &&
+          copies.sharersOf(rider.name).any(urgent.contains),
+    );
+    return alone == null ? queued : [alone];
+  }
+
   /// Takes what is queued now to main, dropping what cannot go.
   Future<void> _runOnce() async {
     for (;;) {
@@ -620,7 +640,7 @@ class ReleaseTrainRunner(
     // Under the lock, so nothing is appending while the expired ones are
     // dropped.
     _passes.write(_recentPasses());
-    final List<QueuedRider> riders = _queued();
+    final List<QueuedRider> riders = await _nextRiders();
     _log('Shipping ${riders.map((rider) => rider.name).join(', ')}');
     final String startedAt = DateTime.now().toUtc().toIso8601String();
     try {

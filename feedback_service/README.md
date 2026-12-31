@@ -296,6 +296,7 @@ what passes on rerun is filed as flaky.
 A session commits in its copy and runs `feedback-copy.sh ship`, which waits.
 Whichever waiting session holds the train's lock ships everything queued
 (`lib/release_train/release_train_runner.dart`); what arrives meanwhile goes next.
+An [urgent item](#urgent-items) goes alone.
 
 1. Each item's commits are stacked on main in a staging copy, which takes the
    `.env` files and real-data snapshots from `Active/` again. One that conflicts
@@ -415,6 +416,25 @@ An item given to a session at work, which has yet to read it (`sharedSession.isU
 is taken back instead. The service does that at once, without the Mac: the session
 goes on with its other items, and the item reads `stopped`, with `takenBackAt`, until a
 follow-up gives it a session of its own.
+
+## Urgent items
+
+An item is urgent when it is sent with `urgent: true` (the apps' composer and
+the MCP `send_feedback`), or once `POST /feedback/<id>/urgent {"urgent": true}`
+says so (**Make urgent** in Workbench). The mark lasts until it resolves.
+
+- It is first in the queue, and gets a session of its own. That session is not
+  given other items.
+- When all bays are held, the session starter stops the session on other than
+  urgent work that is least far along: fewest steps of its plan done, those that
+  only wait or ship after all others. Its items read `waiting` with
+  `bumpedSession`, its copy and conversation are kept, and it goes on, with the
+  same plan, when a bay is free, ahead of new work. A command it was running is
+  cut off, and it is told to check what that left.
+- Urgent items never stop each other: with every bay urgent, the next one waits.
+- Once shipped, it takes the next release train alone. A train under way
+  finishes first. While main fails its checks, all that is queued goes together,
+  since a fix may be among them.
 
 ## Interrupt a session for a follow-up
 

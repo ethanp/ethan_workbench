@@ -135,6 +135,12 @@ Workbench can fill a large screen all day without keeping the GPU busy. Work in 
 
 Once a day, and when it starts, the daemon deletes the Xcode simulator runtimes nothing runs on. [Which ones it keeps](RULES.md#unused-simulator-runtimes)
 
+## Jump the line
+
+Mark feedback **Urgent** when you send it, or **Make urgent** on it later, and
+it starts at once, stopping the session least far along if every bay is held,
+and ships on a release train of its own. The stopped one goes on where it was.
+
 ## Feedback ships in batches
 
 Sessions that finish while others wait ship together: checked once, deployed once. [What ships together](RULES.md#what-ships-together)

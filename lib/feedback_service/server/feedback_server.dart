@@ -423,6 +423,7 @@ class FeedbackServer({
         if (body['designFirst'] == true) 'designFirst': true,
         if (body['ownSession'] == true) 'ownSession': true,
       },
+      firstRound: {if (body['urgent'] == true) 'urgent': true},
       screenshot: screenshot,
       markedScreenshot: markedScreenshot,
       pictures: attached,
@@ -1171,6 +1172,9 @@ class FeedbackServer({
       'split',
       'block',
       'unblock',
+      'urgent',
+      'bump',
+      'resume-bumped',
     ].contains(action)) {
       throw const FeedbackRefusal(404, 'Not found');
     }
@@ -1216,6 +1220,30 @@ class FeedbackServer({
         }
         await store.unblock(id, onId: onId as String?);
         _arrivals.note();
+      case 'urgent':
+        final Object? isUrgent = (await _readJson(request))['urgent'];
+        if (isUrgent is! bool) {
+          throw const FeedbackRefusal(400, 'urgent must be true or false');
+        }
+        if (feedback.isResolved) {
+          throw const FeedbackRefusal(409, 'Already resolved');
+        }
+        await store.setUrgent(id, isUrgent: isUrgent);
+        _arrivals.note();
+      case 'bump':
+        final Object? forId = (await _readJson(request))['forId'];
+        if (!_isText(forId)) {
+          throw const FeedbackRefusal(400, 'forId is required');
+        }
+        if (feedback.openSession?.claudeSession == null) {
+          throw const FeedbackRefusal(409, 'No session on it can be stopped');
+        }
+        await store.bump(id, forId: forId as String);
+      case 'resume-bumped':
+        if (feedback.bumpedSession == null) {
+          throw const FeedbackRefusal(409, 'No session was stopped on it');
+        }
+        await store.resumeBumped(id);
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
       case 'changes':

@@ -4,14 +4,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
-import 'package:workbench/factory/factory_hold.dart';
-import 'package:workbench/release_train/feedback_copies.dart';
 import 'package:workbench/session_starter/claude_session.dart';
 import 'package:workbench/session_starter/continued_session.dart';
-import 'package:workbench/session_starter/mac_starter_steps.dart';
 import 'package:workbench/session_starter/served_feedback.dart';
 import 'package:workbench/session_starter/session_starter.dart';
-import 'package:workbench/session_starter/unreported_starts.dart';
 
 import '../support/fake_starter_steps.dart';
 import '../support/feedback_service_process.dart';
@@ -115,47 +111,6 @@ class ContinuingSteps extends FakeStarterSteps {
 }
 
 /// The Mac's own limit on sessions at work, with every place taken.
-class _FullMac extends MacStarterSteps {
-  _FullMac(String? holdReason)
-    : super(
-        environment: const {},
-        copies: FeedbackCopies('/none'),
-        factoryHold: _Holding(holdReason),
-        unreportedStarts: const UnreportedStarts('/none'),
-        log: (_) {},
-      );
-
-  @override
-  Future<List<ClaudeSession>> claudeSessions() async => [
-    for (
-      var place = 0;
-      place < FactoryHold.workingFeedbackSessionLimit;
-      place++
-    )
-      ClaudeSession(
-        id: 'busy$place',
-        name: 'Feedback 1234abcd',
-        state: 'working',
-        status: 'busy',
-        startedAt: DateTime.now().millisecondsSinceEpoch,
-      ),
-  ];
-}
-
-class _Holding(final String? holdReason) implements FactoryHold {
-  @override
-  Future<String?> reason({double? freeGB}) async => holdReason;
-
-  @override
-  String get folder => '/none';
-
-  @override
-  bool get isPaused => false;
-
-  @override
-  File get pauseFile => File('/none/paused');
-}
-
 Future<StartedWork?> pass() async {
   service.setClockAhead(passed);
   return SessionStarter(
@@ -396,23 +351,8 @@ void main() {
     expect(steps.kinds, ['stop', 'new']);
   });
 
-  test('new feedback waits for a place among the sessions at work, and an '
-      'answer does not', () async {
-    expect(
-      await _FullMac(null).reasonNotToStart({}, isAnswer: false),
-      '${FactoryHold.workingFeedbackSessionLimit} feedback sessions are '
-      'already working.',
-    );
-    expect(await _FullMac(null).reasonNotToStart({}, isAnswer: true), isNull);
-    expect(
-      await _FullMac('The factory is paused.')
-          .reasonNotToStart({}, isAnswer: true),
-      'The factory is paused.',
-    );
-  });
-
   test('a pass starts nothing while there is a reason not to', () async {
-    steps.holdReason = 'The factory is paused.';
+    steps.held = 'The factory is paused.';
     expect(await pass(), isNull);
     expect(steps.calls, isEmpty);
   });

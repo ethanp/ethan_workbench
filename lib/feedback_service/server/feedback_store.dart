@@ -376,6 +376,62 @@ class FeedbackStore(final String root) {
     }),
   );
 
+  /// Marks its current round urgent, or no longer. A session that was given it
+  /// while at work on something else, and has yet to read it, gives it up: an
+  /// urgent item gets a session of its own.
+  Future<void> setUrgent(String id, {required bool isUrgent}) => _update(
+    id,
+    (feedback) => feedback.withCurrentRound({
+      'urgent': isUrgent ? true : null,
+      if (isUrgent && (feedback.openSession?.isUnread ?? false))
+        'sessions': feedback.sessionsEnded('handedBack'),
+    }),
+  );
+
+  /// Its session is being stopped to free a bay for [forId]. One that had yet
+  /// to read it just gives it up.
+  Future<void> bump(String id, {required String forId}) => _update(
+    id,
+    (feedback) => feedback.openSession == null
+        ? feedback
+        : feedback.withCurrentRound({
+            'sessions': feedback.openSession!.isUnread
+                ? feedback.sessionsEnded('handedBack')
+                : feedback.sessionsEnded('bumped', marks: {'bumpedFor': forId}),
+          }),
+  );
+
+  /// The session that was stopped for an urgent item goes on with it. Its plan
+  /// carries over; what it did before stays with the stretch that ended, so that
+  /// the wait does not count as work.
+  Future<void> resumeBumped(String id) {
+    final String at = DateTime.now().asServiceTime;
+    return _update(id, (feedback) {
+      final FeedbackSession? bumped = feedback.bumpedSession;
+      if (bumped == null) return feedback;
+      return feedback.withCurrentRound({
+        'sessions': [
+          ...feedback.currentRound.sessions.map((session) => session.json),
+          {
+            'startedAt': at,
+            for (final field in const [
+              'claudeSession',
+              'isIsolated',
+              'hasJoined',
+              'joinReason',
+            ])
+              field: ?bumped.json[field],
+            'progress': {
+              'plan': ?bumped.progress?['plan'],
+              'step': 'Going on after making room for an urgent item',
+              'updatedAt': at,
+            },
+          },
+        ],
+      });
+    });
+  }
+
   /// The session it was given to while at work on something else does not take
   /// it. One the user no longer wanted there waits for them, not for another
   /// session.

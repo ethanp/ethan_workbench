@@ -1,3 +1,7 @@
+import 'package:collection/collection.dart';
+
+import '../factory/factory_hold.dart';
+import '../feedback/feedback_status.dart';
 import '../feedback_service/feedback_service_client.dart';
 import 'claude_session.dart';
 import 'continued_session.dart';
@@ -42,13 +46,9 @@ abstract interface class StarterSteps {
     DateTime now,
   );
 
-  /// Why no session can start or go on now, or null. The limit on sessions at
-  /// work is on taking up new work: what goes on from the user's answer does not
-  /// wait for a place.
-  Future<String?> reasonNotToStart(
-    Set<String?> sessionsWithOpenItems, {
-    required bool isAnswer,
-  });
+  /// Why the factory lets no session start or go on now, however many work, or
+  /// null.
+  Future<String?> holdReason();
 }
 
 /// What one start came to. With [isAsked] the user was asked which session
@@ -59,9 +59,13 @@ class const StartedWork({
   final String? reason,
   final bool isContinued = false,
   final bool isAsked = false,
+  final bool isResumedAfterBump = false,
 }) {
   String get logLine {
     if (isAsked) return 'asked which session takes $feedbackId';
+    if (isResumedAfterBump) {
+      return 'resumed session $claudeSession on $feedbackId';
+    }
     if (reason != null) {
       return 'gave $feedbackId to session $claudeSession: $reason';
     }
@@ -115,6 +119,150 @@ class SessionStarter({
   Future<ClaudeSession?> _sessionWith(String claudeSession) async =>
       (await steps.claudeSessions()).withId(claudeSession);
 
+  /// Those of [sessions] that hold one of the factory's session bays.
+  List<ClaudeSession> _working(
+    List<ClaudeSession> sessions,
+    List<ServedFeedback> open,
+    DateTime now,
+  ) {
+    final Set<String?> withOpenItems = {
+      for (final item in open) item.claudeSession,
+    };
+    return [
+      for (final session in sessions)
+        if (session.takesASlot(withOpenItems, now)) session,
+    ];
+  }
+
+  /// Why [next] cannot start now, or null. The limit on sessions at work is on
+  /// taking up new work: what goes on from the user's answer does not wait for a
+  /// place.
+  Future<String?> _reasonNotToStart(
+    ServedFeedback next,
+    List<ServedFeedback> open,
+    DateTime now,
+  ) async {
+    if (next.answeredReview == null) {
+      final int working = _working(
+        await steps.claudeSessions(),
+        open,
+        now,
+      ).length;
+      if (working >= FactoryHold.workingFeedbackSessionLimit) {
+        return '$working feedback sessions are already working.';
+      }
+    }
+    return steps.holdReason();
+  }
+
+  /// Stops sessions on other than urgent work until [urgent] has a bay, the
+  /// least far along first: fewest steps of its plan done, and one that only
+  /// waits or ships after all that are not. None is stopped when that would not
+  /// free a bay, or while the factory holds new work.
+  Future<void> _makeRoomFor(
+    ServedFeedback urgent,
+    List<ServedFeedback> open,
+    DateTime now,
+  ) async {
+    if (urgent.answeredReview != null || await steps.holdReason() != null) {
+      return;
+    }
+    final List<ClaudeSession> working = _working(
+      await steps.claudeSessions(),
+      open,
+      now,
+    );
+    final int tooMany =
+        working.length - FactoryHold.workingFeedbackSessionLimit + 1;
+    if (tooMany <= 0) return;
+    final List<_BumpCandidate> candidates = [];
+    for (final session in working) {
+      final List<ServedFeedback> its = [
+        for (final item in open)
+          if (item.claudeSession == session.id) item,
+      ];
+      final bool isUrgentWork = open.any(
+        (item) =>
+            item.isUrgent &&
+            (item.claudeSession == session.id ||
+                its.any((mine) => mine.id == item.jointWithId)),
+      );
+      if (its.isEmpty ||
+          isUrgentWork ||
+          its.any((item) => !item.holdsBay || item.isStopRequested)) {
+        continue;
+      }
+      candidates.add(_BumpCandidate(session, its));
+    }
+    if (candidates.length < tooMany) return;
+    candidates.sort();
+    for (final candidate in candidates.take(tooMany)) {
+      await _bump(candidate, forId: urgent.id);
+    }
+  }
+
+  Future<void> _bump(_BumpCandidate bumped, {required String forId}) async {
+    final String claudeSession = bumped.session.id;
+    // Recorded first: a session stopped with its items still reading as at work
+    // would be taken to have ended without finishing.
+    for (final item in bumped.items) {
+      await _tell(item, 'bump', {'forId': forId});
+    }
+    try {
+      await steps.stopSession(claudeSession);
+      log('Stopped session $claudeSession to make room for urgent $forId');
+    } on Exception catch (error) {
+      log('Could not stop $claudeSession for urgent $forId: $error');
+      for (final item in bumped.items) {
+        if (!item.isNewToSession) await _tell(item, 'resume-bumped');
+      }
+    }
+  }
+
+  /// Has the session that was stopped for an urgent item go on with all it had,
+  /// [next] among them.
+  Future<StartedWork?> _resumeBumped(
+    ServedFeedback next,
+    List<ServedFeedback> open,
+  ) async {
+    final String claudeSession = next.bumpedSession!;
+    final List<ServedFeedback> its = [
+      for (final item in open)
+        if (item.bumpedSession == claudeSession &&
+            item.status == FeedbackStatus.waiting)
+          item,
+    ];
+    // Recorded before it is woken, as in _continueSession.
+    for (final item in its) {
+      await _tell(item, 'resume-bumped');
+    }
+    try {
+      final ClaudeSession? session = await _sessionWith(claudeSession);
+      if (session == null) {
+        throw const FeedbackServiceFailure('Claude Code no longer lists it');
+      }
+      await steps.stopSession(claudeSession);
+      await steps.resumeSession(
+        session,
+        tellOfResume(next, [for (final item in its) item.id]),
+      );
+    } on Exception catch (error) {
+      log('Could not continue $claudeSession: $error');
+      for (final item in its) {
+        await _tell(item, 'progress', {
+          'step': 'Stopped for an urgent item, and its session could not be continued',
+          'hasStopped': true,
+        });
+      }
+    }
+    return StartedWork(
+      feedbackId: next.id,
+      claudeSession: claudeSession,
+      isContinued: true,
+      isResumedAfterBump: true,
+    );
+  }
+
   /// Stops the sessions that are finished with their work and have been quiet
   /// for 10 minutes. Each keeps its conversation, and can be continued.
   Future<void> stopFinishedSessions({DateTime? now}) async {
@@ -150,22 +298,28 @@ class SessionStarter({
     final Object? served = (await feedbackService.get('/next'))['feedback'];
     if (served == null) return null;
     final next = ServedFeedback(served as Map<String, dynamic>);
-    try {
-      final StartedWork? joined = await _joinSessionAtWork(next);
-      if (joined != null) return joined;
-    } on Exception catch (error) {
-      // A session of its own is always right, only dearer.
-      log('Could not give ${next.id} to a session at work: $error');
+    // An urgent item gets a session of its own, and one that was stopped goes
+    // back to its own.
+    if (!next.isUrgent && next.bumpedSession == null) {
+      try {
+        final StartedWork? joined = await _joinSessionAtWork(next);
+        if (joined != null) return joined;
+      } on Exception catch (error) {
+        // A session of its own is always right, only dearer.
+        log('Could not give ${next.id} to a session at work: $error');
+      }
     }
-    final String? holdReason = await steps.reasonNotToStart({
-      for (final item in open) item.claudeSession,
-    }, isAnswer: next.answeredReview != null);
+    // As they stand now, not as before what was just settled.
+    final List<ServedFeedback> atWork = await feedbackWith('open');
+    if (next.isUrgent) await _makeRoomFor(next, atWork, passAt);
+    final String? holdReason = await _reasonNotToStart(next, atWork, passAt);
     if (holdReason != null) {
       log(
         '${DateTime.now().toUtc().toIso8601String()} ${next.id} waits: $holdReason',
       );
       return null;
     }
+    if (next.bumpedSession != null) return _resumeBumped(next, atWork);
     final ClaudeSession? asker = await steps.sessionToContinue(next, passAt);
     if (asker != null && await _continueSession(next, asker)) {
       return StartedWork(
@@ -329,7 +483,7 @@ class SessionStarter({
   Future<void> _removeSupersededSessions(List<ServedFeedback> all) async {
     final Set<String?> stillNeeded = {
       for (final item in all)
-        if (!item.isResolved) item.claudeSession,
+        if (!item.isResolved) ...[item.claudeSession, item.bumpedSession],
     };
     final List<ClaudeSession> sessions = await steps.claudeSessions();
     final Set<String> superseded = {
@@ -430,5 +584,41 @@ class SessionStarter({
       }
     }
     return null;
+  }
+}
+
+/// A session that an urgent item may have stopped. The first to be stopped
+/// sorts first.
+class const _BumpCandidate(
+  final ClaudeSession session,
+  final List<ServedFeedback> items,
+) implements Comparable<_BumpCandidate> {
+  /// Whether all it does now is wait or ship, which is nearly done.
+  bool get _isWindingUp {
+    final Map<String, dynamic>? latest = maxBy([
+      for (final item in items) ?item.progress,
+    ], (progress) => progress['updatedAt'] as String? ?? '');
+    final Object? activity =
+        (latest?['spans'] as List<dynamic>?)?.lastOrNull is Map
+        ? ((latest!['spans'] as List<dynamic>).last as Map)['activity']
+        : null;
+    return activity == 'waiting' || activity == 'shipping';
+  }
+
+  int get _doneStepCount => [
+    for (final item in items)
+      for (final step
+          in item.progress?['plan'] as List<dynamic>? ?? const <dynamic>[])
+        if ((step as Map)['doneAt'] != null) step,
+  ].length;
+
+  @override
+  int compareTo(_BumpCandidate other) {
+    if (_isWindingUp != other._isWindingUp) return _isWindingUp ? 1 : -1;
+    final int byDone = _doneStepCount.compareTo(other._doneStepCount);
+    // Of two as far along, the later one has spent less.
+    return byDone != 0
+        ? byDone
+        : (other.session.startedAt ?? 0).compareTo(session.startedAt ?? 0);
   }
 }

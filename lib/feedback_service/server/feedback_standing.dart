@@ -72,6 +72,8 @@ extension FeedbackStanding on StoredFeedback {
         routing != null &&
         routing['answeredAt'] == null &&
         !isResolved &&
+        // An urgent item gets a session of its own without asking.
+        !isUrgent &&
         currentRound.blockers.isEmpty &&
         currentRound.sessions.isEmpty &&
         !isFollowedUp &&
@@ -433,6 +435,8 @@ extension FeedbackStanding on StoredFeedback {
         ? session?.interruptRequestedAt
         : null;
     final List<String> superseded = _supersededSessions;
+    // Whatever it stands as since, its work is still with that session.
+    final FeedbackSession? bumped = bumpedSession;
     final int pastSessionCount = pastSessions(status).length;
     final StoredFeedback itemOfWork = joint == null
         ? this
@@ -493,6 +497,10 @@ extension FeedbackStanding on StoredFeedback {
       'hasHadSession': sessions.isEmpty ? null : true,
       'isNewToSession': session?.json['isUnread'],
       'claudeSession': session?.claudeSession,
+      'urgent': isUrgent ? true : null,
+      // Stopped to free its bay for an urgent item: that session goes on.
+      'bumpedSession': bumped?.claudeSession,
+      'bumpedFor': bumped?.json['bumpedFor'],
       // Which session slot it took, also once resolved: items sharing one took
       // no other.
       'workedInSession': itemOfWork._workedInSession,
@@ -625,13 +633,23 @@ class const FeedbackQueue._({
             feedback.openRouting(now) == null)
           feedback,
     ];
-    // Work the user has looked at goes on before anything new.
-    bool isReviewed(StoredFeedback feedback) => feedback.currentRound.reviews
-        .any((review) => review['answeredAt'] != null);
-    final List<StoredFeedback> inOrder = [
-      ...waiting.where(isReviewed),
-      ...waiting.where((feedback) => !isReviewed(feedback)),
-    ];
+    // Urgent items first. Then work the user has looked at, then work a session
+    // was stopped in the middle of, before anything new.
+    int rankOf(StoredFeedback feedback) {
+      if (feedback.isUrgentWork(all)) return 0;
+      if (feedback.currentRound.reviews.any(
+        (review) => review['answeredAt'] != null,
+      )) {
+        return 1;
+      }
+      return feedback.bumpedSession == null ? 3 : 2;
+    }
+
+    final List<StoredFeedback> inOrder = [...waiting];
+    mergeSort(
+      inOrder,
+      compare: (left, right) => rankOf(left).compareTo(rankOf(right)),
+    );
     final List<StoredFeedback> holders = [
       for (final feedback in all)
         if (feedback._holdsQueue(now)) feedback,

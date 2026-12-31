@@ -366,6 +366,8 @@ class const FeedbackProgressPanel({
     FeedbackStatus.working ||
     FeedbackStatus.shipping => 'A session has it, and has not reported a step.',
     FeedbackStatus.stopped => 'No session could begin on it.',
+    _ when feedback.stoppedForFeedbackId != null =>
+      'Stopped for an urgent item. Its session goes on when a slot frees.',
     _ => 'Waiting for your Mac to start a Claude session.',
   };
 }

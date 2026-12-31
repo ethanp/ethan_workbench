@@ -367,6 +367,8 @@ Stop ends background sessions, deploys, local runs, unowned processes and, for a
 
 No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 3 hold a bay, and a test run while 2 are under way (1 while memory is short).
 
+An [urgent item](../../feedback_service/README.md#urgent-items) does not wait for a bay: when all 3 are held, the session on other than urgent work that is least far along is stopped, and goes on once a bay is free.
+
 The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish. New feedback waits until fewer than 3 are. The deploy queue already bounds builds.
 
 ## An overloaded Mac
