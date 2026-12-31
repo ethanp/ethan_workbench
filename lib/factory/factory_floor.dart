@@ -118,15 +118,7 @@ class const FactoryFloor({
         spacing: ELayout.spaceXs,
         children: [
           _stationHeading(stage),
-          for (final (index, card) in cards.indexed) ...[
-            if (card.mergeTrain != null &&
-                (index == 0 || cards[index - 1].mergeTrain != card.mergeTrain))
-              Text(
-                card.mergeTrain!.heading,
-                style: FactoryText.note.copyWith(color: stage.color),
-              ),
-            _ChangeCard(card: card),
-          ],
+          for (final card in cards) _ChangeCard(card: card),
           ..._freeCapacity(stage, cards),
         ],
       ),
