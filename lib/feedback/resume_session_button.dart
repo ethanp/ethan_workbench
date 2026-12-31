@@ -77,7 +77,7 @@ class _ResumeSessionButtonState() extends State<ResumeSessionButton> {
           child: Text(
             _sendingNote!,
             textAlign: TextAlign.end,
-            style: EText.error,
+            style: InboxText.error,
           ),
         ),
     ],

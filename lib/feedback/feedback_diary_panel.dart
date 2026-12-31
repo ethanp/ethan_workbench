@@ -49,13 +49,12 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
     return Padding(
       padding: const EdgeInsets.only(top: ELayout.spaceMd),
       child: InboxPanel(
+        heading: 'Diary',
         padding: const EdgeInsets.all(ELayout.spaceMd),
         child: SelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('DIARY', style: InboxText.sectionLabel),
-              ELayout.vSpace.xs,
               _legend(diary.totals),
               ELayout.vSpace.md,
               DiaryLanes(

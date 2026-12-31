@@ -25,7 +25,10 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    your checks (a test render is enough) as `afterScreenshotPath`, and a
    `beforeScreenshotPath` if the screenshot sent with the feedback does not
    already show the problem. Attach none of Viant or Tagger. Then end your turn.
-   Ask me whatever you have to ask before this.
+   Ask me whatever you have to ask before this. The last sentence of a question
+   is shown as the question and what comes before it as background, so end with
+   what you are asking. Its card already sits under this item: do not repeat the
+   item's id or title in it.
    The factory does the rest: it lands your commits, deploys the server and the
    apps, refreshes running apps, waits out an open workout and resolves the item.
    Do not push, deploy or wait for any of it. If it cannot finish, the item comes

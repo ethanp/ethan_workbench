@@ -58,7 +58,7 @@ class const FeedbackProgressPanel({
         service: service,
         status: feedback.status == FeedbackStatus.resolved
             ? null
-            : _statusBand(outbox),
+            : _panel([_statusBand(outbox)]),
         sessionSoFar: progress == null
             ? null
             : _panel([_sessionSoFar(progress)]),
@@ -66,11 +66,15 @@ class const FeedbackProgressPanel({
     }
     return _panel([
       _statusBand(outbox),
-      if (progress != null) ...[ELayout.vSpace.md, _sessionSoFar(progress)],
-    ]);
+      if (progress != null) ...[
+        const Divider(height: ELayout.spaceXl, color: EColors.border),
+        _sessionSoFar(progress),
+      ],
+    ], heading: 'Progress');
   }
 
-  Widget _panel(List<Widget> children) => InboxPanel(
+  Widget _panel(List<Widget> children, {String? heading}) => InboxPanel(
+    heading: heading,
     padding: const EdgeInsets.all(ELayout.spaceMd),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,41 +89,34 @@ class const FeedbackProgressPanel({
     jointWork: jointWork,
   );
 
-  Widget _statusBand(FeedbackOutbox? outbox) => Container(
-    padding: const EdgeInsets.all(ELayout.spaceMd),
-    decoration: const BoxDecoration(
-      color: EColors.surfaceRaised,
-      borderRadius: BorderRadius.all(Radius.circular(8)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: feedback.block != null
-          ? _blocked(feedback.block!)
-          : [
-              Row(
-                children: [
-                  Expanded(
-                    child: feedback.isUnreadBySession
-                        ? _givenToSessionAtWork()
-                        : _currentAction(),
+  Widget _statusBand(FeedbackOutbox? outbox) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: feedback.block != null
+        ? _blocked(feedback.block!)
+        : [
+            Row(
+              children: [
+                Expanded(
+                  child: feedback.isUnreadBySession
+                      ? _givenToSessionAtWork()
+                      : _currentAction(),
+                ),
+                if (feedback.status == FeedbackStatus.stopped &&
+                    outbox != null) ...[
+                  ELayout.hSpace.sm,
+                  ResumeSessionButton(
+                    key: ValueKey(('resume', feedback.id)),
+                    feedback: feedback,
+                    outbox: outbox,
                   ),
-                  if (feedback.status == FeedbackStatus.stopped &&
-                      outbox != null) ...[
-                    ELayout.hSpace.sm,
-                    ResumeSessionButton(
-                      key: ValueKey(('resume', feedback.id)),
-                      feedback: feedback,
-                      outbox: outbox,
-                    ),
-                  ],
-                  if (feedback.canStop || feedback.stopRequestedAt != null) ...[
-                    ELayout.hSpace.sm,
-                    StopSessionButton(feedback: feedback, service: service),
-                  ],
                 ],
-              ),
-            ],
-    ),
+                if (feedback.canStop || feedback.stopRequestedAt != null) ...[
+                  ELayout.hSpace.sm,
+                  StopSessionButton(feedback: feedback, service: service),
+                ],
+              ],
+            ),
+          ],
   );
 
   Widget _currentAction() {

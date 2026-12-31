@@ -1,5 +1,4 @@
 import 'package:ethan_sync/ethan_sync.dart';
-import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'feedback_reading.dart';
@@ -51,7 +50,7 @@ class _UnsendFollowUpButtonState() extends State<UnsendFollowUpButton> {
         onPressed: _isUnsending ? null : _unsend,
         child: Text(_isUnsending ? 'Unsending' : 'Unsend'),
       ),
-      if (_failure != null) Text(_failure!, style: EText.error),
+      if (_failure != null) Text(_failure!, style: InboxText.error),
     ],
   );
 }

@@ -120,7 +120,9 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 ![Feedback on the Mac](../../screenshots/feedback-mac.png)
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. The detail shows what you sent, then when it was sent, started and resolved. A step not reached yet shows a dash. **Waiting** here means no session has started. **Shipping** lists apart what has its change made and is being committed, deployed and confirmed; it goes back to in progress if Claude has to change code again. A resolved row shows one short sentence on what changed in place of your message.
+Each section is a card of rows: what is asked or wanted, the app and how long ago, and a chip for how it stands, or a check once resolved. Everything reads in the serif; code, diffs and commands stay monospace.
+
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows your message, **Progress**, then under **Sent with it** the pictures and when it was sent, started and resolved. **Waiting** here means no session has started. **Shipping** lists apart what has its change made and is being committed, deployed and confirmed; it goes back to in progress if Claude has to change code again. A resolved row shows one short sentence on what changed in place of your message.
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 
@@ -174,7 +176,7 @@ While a session works on the item, that line is its latest step, and there are t
 
 ![A question with pictures to choose from](../../screenshots/feedback-pictures-mac.png)
 
-A question shows what you originally asked and the options side by side. **Choose** sends that answer at once. Type in **Something else** if none fits.
+A question is one card: what you originally asked and what led up to the question, small, then its last sentence on a line of its own, then the answers as rows, the session's recommendation marked. Tapping a row sends it; **Something else…**, the last row, takes your own words. Answers shown as pictures stand side by side, each with **Choose**. **Add a note without answering**, under the card, sends a follow-up instead.
 
 ![Where new feedback should go, on the Mac](../../screenshots/feedback-routing-mac.png)
 

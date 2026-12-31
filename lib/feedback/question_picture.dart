@@ -84,7 +84,7 @@ class const QuestionPictureImage({
     future: picture.png,
     builder: (context, png) {
       if (png.hasError) {
-        return Text('The picture did not load.', style: EText.caption);
+        return Text('The picture did not load.', style: InboxText.meta);
       }
       if (!png.hasData) {
         return const Center(
@@ -195,6 +195,7 @@ class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
                 children: [
                   for (final (index, picture) in widget.pictures.indexed)
                     ChoiceChip(
+                      labelStyle: InboxText.detail,
                       label: Text(picture.label),
                       selected: index == _shown,
                       onSelected: (_) => setState(() => _shown = index),

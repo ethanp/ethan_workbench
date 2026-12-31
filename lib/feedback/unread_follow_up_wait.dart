@@ -85,7 +85,7 @@ class _UnreadFollowUpWaitState() extends State<UnreadFollowUpWait> {
           widget.unsendButton,
         ],
       ),
-      if (_failure != null) Text(_failure!, style: EText.error),
+      if (_failure != null) Text(_failure!, style: InboxText.error),
     ],
   );
 }

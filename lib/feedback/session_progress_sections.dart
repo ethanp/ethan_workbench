@@ -69,8 +69,8 @@ class const SessionPlanSection({
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '${jointWork == null ? "CLAUDE'S PLAN" : 'ONE PLAN'}  ·  '
-          '$doneCount OF ${plan.length} DONE',
+          '${jointWork == null ? "Claude's plan" : 'One plan'}  ·  '
+          '$doneCount of ${plan.length} done',
           style: InboxText.sectionLabel,
         ),
         for (final planStep in plan)
@@ -123,7 +123,7 @@ class const SessionSpendSection({
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        isOver ? 'TIME AND TOKENS' : 'TOKENS',
+        isOver ? 'Time and tokens' : 'Tokens',
         style: InboxText.sectionLabel,
       ),
       if (isOver && progress.spans.isNotEmpty) ..._timeRibbon(),

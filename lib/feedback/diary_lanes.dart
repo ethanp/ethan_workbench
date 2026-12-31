@@ -244,6 +244,7 @@ class _RenderDiaryLanes(var LaneDiary _diary, var TextScaler _textScaler)
   }
 
   void _paintLaneNames(Canvas canvas, _LaneColumns columns) {
+    double afterPreviousName = 0;
     for (final (name, centerX) in [
       ('You', columns.youLaneX),
       ('Claude', columns.claudeLaneX),
@@ -253,8 +254,11 @@ class _RenderDiaryLanes(var LaneDiary _diary, var TextScaler _textScaler)
         textDirection: TextDirection.ltr,
         textScaler: _textScaler,
       )..layout();
-      // Kept inside the panel where the lane hugs its edge.
-      painter.paint(canvas, Offset(max(0, centerX - painter.width / 2), 0));
+      // Kept inside the panel where the lane hugs its edge, and clear of the
+      // other name where the lanes are close.
+      final double left = max(afterPreviousName, centerX - painter.width / 2);
+      painter.paint(canvas, Offset(left, 0));
+      afterPreviousName = left + painter.width + ELayout.spaceSm;
       painter.dispose();
     }
   }

@@ -290,11 +290,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       eyebrow: AppIdentity.displayName,
       title: 'Feedback',
     ),
-    body: EPageScrollView(child: _onPanel(detail)),
+    body: EPageScrollView(child: detail),
   );
-
-  Widget _onPanel(Widget detail) =>
-      InboxPanel(padding: const EdgeInsets.all(ELayout.spaceLg), child: detail);
 
   /// Answering one question on its own screen moves on to the next, and closes
   /// the screen after the last.
@@ -337,12 +334,15 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       }
       return widget.feed.loadError is FeedbackServiceUnreachable
           ? EEmptyState(
+              titleStyle: InboxText.heading,
+              messageStyle: InboxText.message,
               icon: Icons.cloud_off_rounded,
               title: "Can't reach the home server",
               message:
                   'Feedback is kept there. It answers on the home Wi-Fi '
                   'or over Tailscale.',
               action: FilledButton(
+                style: FilledButton.styleFrom(textStyle: InboxText.rowTitle),
                 onPressed: () => unawaited(widget.feed.refresh()),
                 child: const Text('Try again'),
               ),
@@ -375,6 +375,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   Widget _loaded(FeedbackQueue queue) {
     if (queue.isEmpty && _questions.isEmpty) {
       return EEmptyState(
+        titleStyle: InboxText.heading,
+        messageStyle: InboxText.message,
         icon: Icons.inbox_rounded,
         title: 'No feedback yet',
         message:
@@ -415,15 +417,13 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 780),
             child: question != null
-                ? _onPanel(
-                    _questionDetail(
-                      question,
-                      onAnswered: (answers) => _answer(question, answers),
-                    ),
+                ? _questionDetail(
+                    question,
+                    onAnswered: (answers) => _answer(question, answers),
                   )
                 : feedback == null
                 ? const SizedBox.shrink()
-                : _onPanel(_feedbackDetail(feedback)),
+                : _feedbackDetail(feedback),
           ),
         ),
       ),
@@ -602,7 +602,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_questions.isEmpty && openBesidesQuestions.isEmpty) ...[
-              Text('Nothing needs you', style: EText.title),
+              Text('Nothing needs you', style: InboxText.heading),
               ELayout.vSpace.md,
             ],
             InboxList(
@@ -612,8 +612,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onBeforeAfterSelected: _showBeforeAfter,
               sections: [
                 InboxSection(
-                  title:
-                      'Needs you · ${_questions.length + itemsIn(needsUser)}',
+                  title: 'Needs you ${_questions.length + itemsIn(needsUser)}',
                   entries: [
                     for (final question in _questions)
                       InboxEntry.ofQuestion(
@@ -625,11 +624,11 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                   ],
                 ),
                 InboxSection(
-                  title: 'Claude is on it · ${itemsIn(underWay)}',
+                  title: 'Claude is on it ${itemsIn(underWay)}',
                   entries: underWay.mapL(groupOf),
                 ),
                 InboxSection(
-                  title: 'Blocked · ${itemsIn(blocked)}',
+                  title: 'Blocked ${itemsIn(blocked)}',
                   entries: blocked.mapL(groupOf),
                 ),
                 InboxSection(

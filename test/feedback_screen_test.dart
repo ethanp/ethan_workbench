@@ -357,7 +357,7 @@ void main() {
         ),
       );
       expect(openCounts.last, 5);
-      expect(find.text('Needs you · 2'.toUpperCase()), findsOneWidget);
+      expect(find.text('Needs you 2'), findsOneWidget);
       if (isPhone) {
         await updateScreenshot(tester, 'feedback-questions-$name');
         await tester.tap(find.text('Where should the rest timer go?'));
@@ -374,7 +374,10 @@ void main() {
         contains('"Where should the rest timer go?":"Floating"'),
       );
       expect(openCounts.last, 4);
-      expect(find.text('Your answer', findRichText: true), findsOneWidget);
+      expect(
+        find.text('Type your answer…', findRichText: true),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -437,7 +440,7 @@ void main() {
         ),
       );
       // The feedback being asked about is listed once, as its question.
-      expect(find.text('Claude is on it · 1'.toUpperCase()), findsNothing);
+      expect(find.text('Claude is on it 1'), findsNothing);
       if (isPhone) {
         await tester.tap(find.textContaining('3 pictures'));
         await tester.pumpAndSettle();
@@ -470,7 +473,7 @@ void main() {
     expect(find.text(started.message), findsNothing);
     await tester.tap(find.text(started.summary!));
     await tester.pumpAndSettle();
-    expect(find.text("CLAUDE'S PLAN  ·  2 OF 4 DONE"), findsOneWidget);
+    expect(find.text("Claude's plan  ·  2 of 4 done"), findsOneWidget);
     // What the panels say can be selected and copied.
     expect(
       SelectionContainer.maybeOf(
@@ -746,7 +749,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.loadImages();
       // The build has nothing to show yet, so the pick is what is open.
-      expect(find.text('WHAT YOU WERE SHOWN AT PICK'), findsOneWidget);
+      expect(find.text('What you were shown at Pick'), findsOneWidget);
       expect(find.text('✓ 2 · Balance first'), findsOneWidget);
       expect(find.text('5 · Rolling next'), findsOneWidget);
       expect(
@@ -760,7 +763,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.loadImages();
-      expect(find.text('WHAT YOU WERE SHOWN AT DESIGN'), findsOneWidget);
+      expect(find.text('What you were shown at Design'), findsOneWidget);
       expect(find.text('✓ 2 · Balance first'), findsNothing);
       for (final idea in designs.values) {
         expect(find.text(idea), findsOneWidget);
@@ -918,7 +921,7 @@ void main() {
         find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
         findsOneWidget,
       );
-      expect(find.text("CLAUDE'S PLAN  ·  2 OF 3 DONE"), findsNWidgets(2));
+      expect(find.text("Claude's plan  ·  2 of 3 done"), findsNWidgets(2));
       expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
       expect(find.text('Tokens not counted'), findsOneWidget);
       expect(
@@ -928,17 +931,17 @@ void main() {
       // Nothing in a past session still reads as going on.
       expect(find.text('now'), findsNothing);
       expect(
-        tester.getTopLeft(find.text('WORK RECORD')).dy,
-        greaterThan(tester.getTopLeft(find.text('RESULT')).dy),
+        tester.getTopLeft(find.text('Work record')).dy,
+        greaterThan(tester.getTopLeft(find.text('Result')).dy),
       );
       expect(
         tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
-        greaterThan(tester.getTopLeft(find.text('WORK RECORD')).dy),
+        greaterThan(tester.getTopLeft(find.text('Work record')).dy),
       );
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-work-record-$name');
 
-      await tester.tap(find.text('WORK RECORD'));
+      await tester.tap(find.text('Work record'));
       await tester.pumpAndSettle();
       expect(find.text('Tokens not counted'), findsNothing);
       // The diary is not part of the record.
@@ -1269,8 +1272,8 @@ void main() {
         service: sampleFeedbackService(received: [blocker, blocked]),
       );
       expect(find.widgetWithText(FeedbackStatusChip, 'Waiting'), findsWidgets);
-      expect(find.text('BLOCKED · 1'), findsOneWidget);
-      expect(find.text('NEEDS YOU · 1'), findsOneWidget);
+      expect(find.text('Blocked 1'), findsOneWidget);
+      expect(find.text('Needs you 1'), findsOneWidget);
       expect(
         find.text('Blocked on your review of: ${blocker.message}'),
         findsOneWidget,
@@ -1490,7 +1493,7 @@ void main() {
         ),
       );
       expect(find.text('One piece of work · 2 items'), findsOneWidget);
-      expect(find.text('CLAUDE IS ON IT · 2'), findsOneWidget);
+      expect(find.text('Claude is on it 2'), findsOneWidget);
       if (screen == EScreenFixture.ethansIphone) {
         await updateScreenshot(tester, 'feedback-joint-list-$name');
       }
@@ -1498,7 +1501,7 @@ void main() {
       await tester.tap(find.text(joined.message).first);
       await tester.pumpAndSettle();
       expect(find.text('One piece of work'), findsOneWidget);
-      expect(find.text('ONE PLAN  ·  1 OF 4 DONE'), findsOneWidget);
+      expect(find.text('One plan  ·  1 of 4 done'), findsOneWidget);
       expect(find.text('Merged into one session.'), findsWidgets);
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-joint-work-$name');
@@ -1555,8 +1558,8 @@ void main() {
         canFollowUp: true,
         service: sampleFeedbackService(received: [started, stopped]),
       );
-      expect(find.text('NEEDS YOU · 1'), findsOneWidget);
-      expect(find.text('CLAUDE IS ON IT · 1'), findsOneWidget);
+      expect(find.text('Needs you 1'), findsOneWidget);
+      expect(find.text('Claude is on it 1'), findsOneWidget);
       await tester.tap(find.text(stopped.message).first);
       await tester.pumpAndSettle();
       expect(find.text('20m ago.'), findsOneWidget);
@@ -1674,7 +1677,7 @@ void main() {
       );
       if (name == 'iphone') {
         await updateScreenshot(tester, 'conversation-list-$name');
-        await tester.tap(find.text('workouts'));
+        await tester.tap(find.textContaining('workouts · ').first);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
       }
@@ -1863,7 +1866,7 @@ void main() {
         'One step, newer',
         'Unknown',
       ])
-        tester.getTopLeft(find.text(title)).dy,
+        tester.getTopLeft(find.textContaining('$title ·')).dy,
     ];
     expect(tops, [...tops]..sort());
     expect(find.text('4 steps held up'), findsOneWidget);
@@ -1984,7 +1987,7 @@ void main() {
         expect(find.widgetWithText(FeedbackStatusChip, label), findsWidgets);
       }
       expect(find.text('In progress'), findsNothing);
-      expect(find.text('CLAUDE IS ON IT \u00b7 4'), findsOneWidget);
+      expect(find.text('Claude is on it 4'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-stages-$device');
       await tester.tap(find.text(merging.summary!).first);
@@ -2006,7 +2009,7 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: received),
     );
-    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+    expect(find.text('Claude is on it 3'), findsOneWidget);
     expect(openCounts, [3]);
     expect(
       tester.getTopLeft(find.text(started.summary!)).dy,
@@ -2032,7 +2035,7 @@ void main() {
 
     // The screenshot is a small tile until it is selected.
     expect(tester.getSize(find.byType(ScreenshotThumbnail)).height, 66);
-    expect(find.text('Resolved'), findsOneWidget);
+    expect(find.textContaining('Sent '), findsAtLeast(1));
     expect(find.textContaining(' ago'), findsNothing);
     await tester.tap(find.byType(ScreenshotThumbnail));
     await tester.pumpAndSettle();
@@ -2238,8 +2241,8 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: [started]),
     );
-    expect(find.text('Claude is on it · 1'.toUpperCase()), findsOneWidget);
-    expect(find.textContaining('NEEDS YOU'), findsNothing);
+    expect(find.text('Claude is on it 1'), findsOneWidget);
+    expect(find.textContaining('Needs you '), findsNothing);
     expectNothingElseCutOff(tester);
   });
 
@@ -2250,7 +2253,7 @@ void main() {
       service: sampleFeedbackService(received: [resolvedThisWeek]),
     );
     expect(find.text('Nothing needs you'), findsOneWidget);
-    expect(find.text('Resolved'.toUpperCase()), findsAtLeast(1));
+    expect(find.text('Resolved'), findsAtLeast(1));
     expect(openCounts, isEmpty);
     expectNothingElseCutOff(tester);
   });
@@ -2283,7 +2286,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
 
-      expect(find.text('Claude is on it · 1'.toUpperCase()), findsOneWidget);
+      expect(find.text('Claude is on it 1'), findsOneWidget);
       expect(openCounts, [1]);
     },
   );
@@ -2436,13 +2439,13 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump();
-    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+    expect(find.text('Claude is on it 3'), findsOneWidget);
     expect(find.text('Server not answering'), findsNothing);
 
     isReachable = false;
     await tester.pump(const Duration(minutes: 1));
     await tester.pump();
-    expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+    expect(find.text('Claude is on it 3'), findsOneWidget);
     expect(find.text('Server not answering'), findsOneWidget);
     expect(find.text('Reopen Workbench'), findsNothing);
     expectNothingElseCutOff(tester);
@@ -2472,7 +2475,7 @@ void main() {
       await tester.pump();
       expect(find.text("Can't read the server's answer"), findsOneWidget);
       expect(find.text('Server not answering'), findsNothing);
-      expect(find.text('Claude is on it · 3'.toUpperCase()), findsOneWidget);
+      expect(find.text('Claude is on it 3'), findsOneWidget);
       expect(tester.state(find.byType(Scrollable).first), same(list));
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-older-than-server-mac');

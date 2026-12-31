@@ -89,7 +89,9 @@ class _QuestionDetailState() extends State<QuestionDetail> {
         // the same for every column, then need not repeat. Designs are
         // numbered, to be referred to by number in the answer.
         label: prompt.asksForDesign && optionIndex >= 0
-            ? '${optionIndex + 1} · ${picture.option}'
+            ? '${optionIndex + 1} · ${prompt.options[optionIndex].name}'
+            : optionIndex >= 0
+            ? prompt.options[optionIndex].name
             : picture.option ?? picture.label,
         option: picture.option,
         description: optionIndex >= 0
@@ -175,24 +177,13 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _heading(),
-      if (widget.about?.message.isNotEmpty ?? false) ...[
-        ELayout.vSpace.md,
-        _quoted(
-          'You asked',
-          SelectableText(widget.about!.message, style: InboxText.detail),
-        ),
-      ],
-      if (widget.question.context.isNotEmpty) ...[
-        ELayout.vSpace.md,
-        _quoted('Claude said', _replySoFar()),
-      ],
       for (final (index, prompt) in widget.question.prompts.indexed) ...[
-        ELayout.vSpace.lg,
-        ..._prompt(index, prompt),
+        ELayout.vSpace.md,
+        _card(index, prompt),
       ],
       if (_failure != null) ...[
         ELayout.vSpace.sm,
-        SelectableText(_failure!, style: EText.error),
+        SelectableText(_failure!, style: InboxText.error),
       ],
       if (!_isOneChoice) ...[
         ELayout.vSpace.md,
@@ -211,10 +202,11 @@ class _QuestionDetailState() extends State<QuestionDetail> {
         DesignFirstSteps(feedback: widget.about!, service: widget.service),
       ],
       if (widget.about != null) ...[
-        ELayout.vSpace.lg,
+        ELayout.vSpace.sm,
         FeedbackConversationPanel(
           feedback: widget.about!,
           service: widget.service,
+          isBesideQuestion: true,
         ),
       ],
     ],
@@ -227,36 +219,75 @@ class _QuestionDetailState() extends State<QuestionDetail> {
       appIcon: widget.appIcon,
       title: about?.app ?? widget.question.sessionTitle,
       subtitle: about == null ? asked : 'Feedback session · $asked',
-      trailing: (about?.canStop ?? false) || about?.stopRequestedAt != null
-          ? StopSessionButton(feedback: about!, service: widget.service)
-          : null,
+      trailing: const InboxStatusChip(
+        label: 'Your answer',
+        color: EColors.warning,
+        isFilled: true,
+      ),
+      actions: [
+        if ((about?.canStop ?? false) || about?.stopRequestedAt != null)
+          StopSessionButton(feedback: about!, service: widget.service),
+      ],
     );
   }
 
-  Widget _quoted(String speaker, Widget words) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: ELayout.spaceMd,
-      vertical: ELayout.spaceSm,
-    ),
-    decoration: const BoxDecoration(
-      color: EColors.surface,
-      borderRadius: BorderRadius.all(Radius.circular(8)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(speaker.toUpperCase(), style: InboxText.sectionLabel),
-        words,
-      ],
-    ),
-  );
+  /// One card: what led up to the question, the question, then its answers as
+  /// rows.
+  Widget _card(int index, QuestionPrompt prompt) {
+    final Set<String?> pictured = {
+      for (final picture in _pictures[index]) picture.option,
+    };
+    return InboxPanel(
+      child: InboxRows(
+        rows: [
+          _asked(index, prompt),
+          for (final option in prompt.options)
+            if (!pictured.contains(option.label))
+              _option(index, prompt, option),
+          _typedAnswer(index, prompt),
+        ],
+      ),
+    );
+  }
 
-  /// Scrolled to its end, where the question was asked.
-  Widget _replySoFar() => ConstrainedBox(
+  Widget _asked(int index, QuestionPrompt prompt) {
+    final String? requestToAllow = prompt.requestToAllow;
+    final List<Widget> ledUp = [
+      if (index == 0 && (widget.about?.message.isNotEmpty ?? false))
+        _scrolled('You asked: ${widget.about!.message}'),
+      if (index == 0 && widget.question.context.isNotEmpty)
+        // Scrolled to its end, where the question was asked.
+        _scrolled(widget.question.context, isFromEnd: true),
+      if (requestToAllow == null && prompt.background.isNotEmpty)
+        SelectableText(prompt.background, style: InboxText.meta),
+    ];
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: ELayout.spaceMd,
+        vertical: ELayout.spaceMd,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final words in ledUp) ...[words, ELayout.vSpace.sm],
+          if (requestToAllow != null)
+            ..._requestToAllow(prompt, requestToAllow)
+          else
+            SelectableText(prompt.askedSentence, style: InboxText.asked),
+          if (_pictures[index].isNotEmpty) ...[
+            ELayout.vSpace.md,
+            _pictureColumns(index, prompt),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _scrolled(String words, {bool isFromEnd = false}) => ConstrainedBox(
     constraints: const BoxConstraints(maxHeight: _contextMaxHeight),
     child: SingleChildScrollView(
-      reverse: true,
-      child: SelectableText(widget.question.context, style: InboxText.detail),
+      reverse: isFromEnd,
+      child: SelectableText(words, style: InboxText.meta),
     ),
   );
 
@@ -285,48 +316,23 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     ),
     ELayout.vSpace.sm,
     if (Theme.of(context).platform == TargetPlatform.macOS &&
-        prompt.sessionLink != null) ...[
-      TextButton(
-        style: inboxButtonStyle(isPrimary: true),
-        onPressed: () => launchUrl(prompt.sessionLink!),
-        child: const Text('Open session to allow'),
-      ),
-      ELayout.vSpace.xs,
-    ] else ...[
+        prompt.sessionLink != null)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          style: inboxButtonStyle(isPrimary: true),
+          onPressed: () => launchUrl(prompt.sessionLink!),
+          child: const Text('Open session to allow'),
+        ),
+      )
+    else
       Text(
         prompt.header == 'Plan'
             ? 'Approve it in its session on the Mac.'
             : 'Allow it in its session on the Mac.',
         style: InboxText.meta,
       ),
-      ELayout.vSpace.sm,
-    ],
   ];
-
-  List<Widget> _prompt(int index, QuestionPrompt prompt) {
-    final String? requestToAllow = prompt.requestToAllow;
-    final Set<String?> pictured = {
-      for (final picture in _pictures[index]) picture.option,
-    };
-    return [
-      if (requestToAllow != null)
-        ..._requestToAllow(prompt, requestToAllow)
-      else ...[
-        Text(prompt.textWithoutPictures, style: InboxText.asked),
-        ELayout.vSpace.sm,
-      ],
-      if (_pictures[index].isNotEmpty) ...[
-        _pictureColumns(index, prompt),
-        ELayout.vSpace.sm,
-      ],
-      for (final (number, option) in prompt.options.indexed)
-        if (!pictured.contains(option.label)) ...[
-          _option(index, prompt, option, number + 1),
-          ELayout.vSpace.xs,
-        ],
-      _typedAnswer(index, prompt),
-    ];
-  }
 
   Widget _pictureColumns(int index, QuestionPrompt prompt) {
     final List<QuestionPictureShown> pictures = _pictures[index];
@@ -385,88 +391,103 @@ class _QuestionDetailState() extends State<QuestionDetail> {
     );
   }
 
-  Widget _option(
-    int index,
-    QuestionPrompt prompt,
-    QuestionOption option,
-    int number,
-  ) {
-    return TextButton(
-      onPressed: _isSending ? null : () => _choose(index, option.label),
-      style: inboxButtonStyle(isPrimary: _chosen[index].contains(option.label)),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          vertical: option.description.isEmpty ? 0 : ELayout.spaceXs,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_isOneChoice) ...[
-              Text('$number', style: InboxText.meta),
-              ELayout.hSpace.sm,
-            ],
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(option.label, style: InboxText.rowTitle),
-                  if (option.description.isNotEmpty)
-                    Text(option.description, style: InboxText.meta),
-                ],
+  Widget _option(int index, QuestionPrompt prompt, QuestionOption option) {
+    final bool isChosen = _chosen[index].contains(option.label);
+    return Material(
+      color: isChosen ? EColors.accentSoft : Colors.transparent,
+      child: InkWell(
+        onTap: _isSending ? null : () => _choose(index, option.label),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: ELayout.spaceMd,
+            vertical: ELayout.spaceSm,
+          ),
+          child: Row(
+            spacing: ELayout.spaceSm,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text.rich(
+                      TextSpan(
+                        text: option.name,
+                        style: InboxText.rowTitle,
+                        children: [
+                          if (option.isRecommended)
+                            TextSpan(
+                              text: '  recommended',
+                              style: InboxText.meta.copyWith(
+                                color: EColors.accentGlow,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (option.description.isNotEmpty)
+                      Text(option.description, style: InboxText.meta),
+                  ],
+                ),
               ),
-            ),
-          ],
+              Icon(
+                prompt.multiSelect
+                    ? isChosen
+                          ? Icons.check_box
+                          : Icons.check_box_outline_blank
+                    : Icons.chevron_right,
+                size: ELayout.typeSize(18),
+                color: isChosen ? EColors.accentGlow : EColors.textMuted,
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  /// The last row of the card.
   Widget _typedAnswer(int index, QuestionPrompt prompt) {
-    const OutlineInputBorder border = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(8)),
-      borderSide: BorderSide(color: EColors.border),
-    );
     final Widget field = TextField(
       controller: _typed[index],
       enabled: !_isSending,
-      style: InboxText.detail,
+      style: InboxText.rowTitle,
       onChanged: (_) => setState(_chosen[index].clear),
       onSubmitted: (_) => _send(),
       decoration: InputDecoration(
         hintText: prompt.requestToAllow != null
             ? 'Turn it down and say what to do instead'
             : prompt.options.isEmpty
-            ? 'Your answer'
+            ? 'Type your answer…'
             : prompt.asksForDesign
             ? 'Combine them, or say what to try instead'
             : prompt.asksToShip
             ? 'Say what to change first'
-            : 'Something else',
+            : 'Something else…',
         hintStyle: InboxText.meta,
         isDense: true,
-        fillColor: EColors.surfaceInset,
+        filled: false,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: ELayout.spaceMd,
           vertical: ELayout.spaceMd,
         ),
-        border: border,
-        enabledBorder: border,
-        disabledBorder: border,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
       ),
     );
-    if (!_isOneChoice) return field;
-    final bool hasTypedAnswer = _typed[index].text.trim().isNotEmpty;
+    // The same row with and without Send, so the field keeps its focus.
     return Row(
       children: [
         Expanded(child: field),
         // Offered once there is something of one's own to send.
-        if (hasTypedAnswer) ...[
-          ELayout.hSpace.sm,
+        if (_isOneChoice && _typed[index].text.trim().isNotEmpty) ...[
           TextButton(
             style: inboxButtonStyle(isPrimary: true),
             onPressed: _canSend ? _send : null,
             child: const Text('Send'),
           ),
+          ELayout.hSpace.sm,
         ],
       ],
     );

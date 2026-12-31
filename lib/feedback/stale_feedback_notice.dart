@@ -3,6 +3,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'inbox_style.dart';
+
 /// Says that the feedback below it stopped updating, since when, and what to do
 /// about it.
 class const StaleFeedbackNotice({
@@ -43,11 +45,12 @@ class const StaleFeedbackNotice({
       body: Text(
         'Nothing below has updated since ${lastUpdatedAt.clockTime()} '
         '(${lastUpdatedAt.relativeTimeAgo()}). $_whatToDo',
-        style: EText.body.medium,
+        style: InboxText.detail,
       ),
       actions: [
         if (_isProbablyOutdated && onReopenSelected != null)
           FilledButton(
+            style: FilledButton.styleFrom(textStyle: InboxText.rowTitle),
             onPressed: onReopenSelected,
             child: const Text('Reopen Workbench'),
           ),

@@ -204,8 +204,8 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     final List<QuestionPictureShown> pictures = _picturesOf(review);
     return [
       Text(
-        'WHAT YOU WERE SHOWN AT ${step.name.toUpperCase()}'
-        '${_shownAt(step).length > 1 ? ' · ${review.askedAt.relativeTimeAgo().toUpperCase()}' : ''}',
+        'What you were shown at ${step.nameAsCapitalizedWords}'
+        '${_shownAt(step).length > 1 ? ' · ${review.askedAt.relativeTimeAgo()}' : ''}',
         style: InboxText.sectionLabel,
       ),
       if (review.prose.isNotEmpty)

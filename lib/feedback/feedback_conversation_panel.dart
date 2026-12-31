@@ -19,6 +19,10 @@ class const FeedbackConversationPanel({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+
+  /// Under a question, where writing here does not answer it: said by the
+  /// link, and nothing else is shown until something was said.
+  final bool isBesideQuestion = false,
 }) extends StatefulWidget {
   @override
   State<FeedbackConversationPanel> createState() =>
@@ -48,49 +52,77 @@ class _FeedbackConversationPanelState()
     final FeedbackMessage? latestUnread = conversation
         .where((message) => message.isUnread)
         .lastOrNull;
-    return InboxPanel(
-      padding: const EdgeInsets.all(ELayout.spaceMd),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  conversation.isEmpty ? 'ANYTHING TO ADD?' : 'CONVERSATION',
-                  style: InboxText.sectionLabel,
-                ),
+    final Widget? writeLink = outbox == null
+        ? null
+        : TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: EColors.accentGlow,
+              textStyle: InboxText.meta,
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ELayout.spaceXs,
+                vertical: ELayout.spaceXs,
               ),
-              if (outbox != null)
-                TextButton(
-                  style: inboxButtonStyle(),
-                  onPressed: () => context.showDraftDialog<void>(
-                    builder: (_) => FollowUpComposer(
-                      feedback: widget.feedback,
-                      outbox: outbox,
-                    ),
-                  ),
-                  child: const Text('Follow up'),
-                ),
-            ],
-          ),
-          for (final message in conversation) ...[
-            ELayout.vSpace.sm,
-            _FeedbackMessageBubble(
-              key: ValueKey(message.id),
-              message: message,
-              number: widget.feedback.messageNumbers[message.id],
-              pictures: _picturesOf(message),
-              // One wait for all that is unread, told under the latest.
-              isWaitedOn:
-                  widget.feedback.status.isAtWork &&
-                  message.id == latestUnread?.id,
-              feedback: widget.feedback,
-              service: widget.service,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-          ],
-        ],
-      ),
+            onPressed: () => context.showDraftDialog<void>(
+              builder: (_) =>
+                  FollowUpComposer(feedback: widget.feedback, outbox: outbox),
+            ),
+            child: Text(
+              widget.isBesideQuestion
+                  ? 'Add a note without answering'
+                  : 'Follow up',
+            ),
+          );
+    final Widget said = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ELayout.spaceSm,
+      children: [
+        for (final message in conversation)
+          _FeedbackMessageBubble(
+            key: ValueKey(message.id),
+            message: message,
+            number: widget.feedback.messageNumbers[message.id],
+            pictures: _picturesOf(message),
+            // One wait for all that is unread, told under the latest.
+            isWaitedOn:
+                widget.feedback.status.isAtWork &&
+                message.id == latestUnread?.id,
+            feedback: widget.feedback,
+            service: widget.service,
+          ),
+      ],
+    );
+    final Widget? card = widget.isBesideQuestion && conversation.isEmpty
+        ? null
+        : InboxPanel(
+            heading: 'Conversation',
+            padding: const EdgeInsets.symmetric(
+              horizontal: ELayout.spaceMd,
+              vertical: ELayout.spaceSm,
+            ),
+            child: conversation.isNotEmpty
+                ? said
+                : Row(
+                    children: [
+                      Expanded(
+                        child: Text('No follow-ups yet', style: InboxText.meta),
+                      ),
+                      ?writeLink,
+                    ],
+                  ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ELayout.spaceXs,
+      children: [
+        ?card,
+        // Inside the card while there is nothing said to put it under.
+        if (writeLink != null &&
+            (widget.isBesideQuestion || conversation.isNotEmpty))
+          Align(alignment: Alignment.centerRight, child: writeLink),
+      ],
     );
   }
 }

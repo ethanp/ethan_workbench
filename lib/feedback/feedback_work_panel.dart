@@ -65,7 +65,7 @@ class _FeedbackWorkPanelState() extends State<FeedbackWorkPanel> {
           padding: const EdgeInsets.all(ELayout.spaceMd),
           child: Row(
             children: [
-              Text('WORK RECORD', style: InboxText.sectionLabel),
+              Text('Work record', style: InboxText.sectionLabel),
               ELayout.hSpace.md,
               Expanded(child: Text(size, style: InboxText.meta)),
               Icon(

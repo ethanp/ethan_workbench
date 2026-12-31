@@ -168,10 +168,11 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     content: Text(
       'The server did not answer. Workbench will send this the next time it '
       'opens with a connection.',
-      style: EText.body.medium,
+      style: InboxText.detail,
     ),
     actions: [
       TextButton(
+        style: inboxButtonStyle(),
         onPressed: () => Navigator.of(context).pop(),
         child: const Text('OK'),
       ),
@@ -227,7 +228,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
             ],
             if (_failure != null) ...[
               ELayout.vSpace.sm,
-              SelectableText(_failure!, style: EText.error),
+              SelectableText(_failure!, style: InboxText.error),
             ],
             ELayout.vSpace.md,
             _actions(),
@@ -246,9 +247,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
   );
 
   Widget _textField(ClipboardPictures clipboardPictures) {
-    final TextStyle written = EText.body.small.copyWith(
-      color: EColors.textPrimary,
-    );
+    final TextStyle written = InboxText.rowTitle;
     return TextField(
       controller: _text,
       // A Mac click outside a field unfocuses it; adding a picture should leave

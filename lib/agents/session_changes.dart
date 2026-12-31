@@ -21,7 +21,7 @@ class const SessionChanges({
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('CHANGES SO FAR', style: InboxText.sectionLabel),
+        Text('Changes so far', style: InboxText.sectionLabel),
         if (agent.repoDiffs.isEmpty)
           Text(agent.changesCaption.capitalize, style: InboxText.meta),
         for (final repoDiff in agent.repoDiffs) ...[

@@ -222,8 +222,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('3 commits'), findsOneWidget);
     expect(find.widgetWithText(LandedHeaderButton, 'workouts'), findsOneWidget);
-    expect(find.text('WORKOUTS'), findsOneWidget);
-    expect(find.text('ETHAN_UI'), findsOneWidget);
+    expect(find.text('workouts'), findsAtLeast(1));
+    expect(find.text('ethan_ui'), findsAtLeast(1));
     // A folder that only holds the next one shares its row.
     for (final folder in ['docs/product', 'lib', 'session', 'test/session']) {
       expect(find.text(folder), findsOneWidget);
@@ -281,11 +281,11 @@ void main() {
       served: changes,
     );
     expect(tester.takeException(), isNull);
-    expect(find.text('WORKOUTS'), findsOneWidget);
+    expect(find.text('workouts'), findsAtLeast(1));
     await updateScreenshot(tester, 'feedback-changes-iphone');
 
     // A shared package nothing deploys says so by leaving the figure out.
-    await tester.tap(find.text('ethan_ui'));
+    await tester.tap(find.text('ethan_ui').last);
     await tester.pumpAndSettle();
     expect(find.text('deployed'), findsNothing);
     await tester.tapAt(const Offset(5, 840));

@@ -12,22 +12,13 @@ class const FeedbackResultPanel({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => InboxPanel(
+    heading: 'Result',
     padding: const EdgeInsets.all(ELayout.spaceMd),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'RESULT',
-          style: InboxText.sectionLabel.copyWith(color: EColors.success),
-        ),
-        ELayout.vSpace.xs,
-        SelectableText(
-          feedback.resolution.trimmedOrEmpty.isEmpty
-              ? 'Nothing was written about what was done.'
-              : feedback.resolution!,
-          style: InboxText.detail,
-        ),
-      ],
+    child: SelectableText(
+      feedback.resolution.trimmedOrEmpty.isEmpty
+          ? 'Nothing was written about what was done.'
+          : feedback.resolution!,
+      style: InboxText.detail,
     ),
   );
 }

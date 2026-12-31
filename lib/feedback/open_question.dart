@@ -3,6 +3,16 @@ class const QuestionOption({
   required final String label,
   final String description = '',
 }) {
+  static final _recommendedMark = RegExp(
+    r'\s*\(recommended\)\s*$',
+    caseSensitive: false,
+  );
+
+  bool get isRecommended => _recommendedMark.hasMatch(label);
+
+  /// [label] as shown; the answer sent is still [label].
+  String get name => label.replaceFirst(_recommendedMark, '');
+
   factory fromJson(Map<String, dynamic> json) => QuestionOption(
     label: json['label'] as String,
     description: json['description'] as String? ?? '',
@@ -45,6 +55,28 @@ class const QuestionPrompt({
   /// [question] without the Markdown images that attach its pictures.
   String get textWithoutPictures =>
       question.replaceAll(RegExp(r'!\[[^\]]*\]\([^)]*\)'), '').trim();
+
+  /// A sentence ends at `.`, `?` or `!` before a capital, digit or quote,
+  /// and at a blank line. The common abbreviations and list numbers do not end
+  /// one.
+  static final _sentenceBreak = RegExp(
+    r'(?<=[.?!]["\u0027\u201d)\]]?)(?<!\b(?:e\.g|i\.e|vs)\.)(?<!^\d\.)'
+    r'\s+(?=[A-Z0-9"\u0027\u201c`(])|\n\s*\n',
+    multiLine: true,
+  );
+
+  /// What is asked: the last sentence of [textWithoutPictures].
+  String get askedSentence {
+    final String text = textWithoutPictures;
+    final Match? lastBreak = _sentenceBreak.allMatches(text).lastOrNull;
+    return lastBreak == null ? text : text.substring(lastBreak.end);
+  }
+
+  /// What leads up to [askedSentence]; empty when the question is one sentence.
+  String get background {
+    final String text = textWithoutPictures;
+    return text.substring(0, text.length - askedSentence.length).trim();
+  }
 
   /// The plan or tool call that waits for permission, word for word; null for a
   /// question. Only the session itself can allow it: any answer turns it down.

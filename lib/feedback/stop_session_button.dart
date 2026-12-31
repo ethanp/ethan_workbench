@@ -1,7 +1,7 @@
 import 'package:ethan_sync/ethan_sync.dart';
-import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'inbox_style.dart';
 import 'cut_off_button.dart';
 import 'feedback_reading.dart';
 import 'received_feedback.dart';
@@ -67,7 +67,7 @@ class _StopSessionButtonState() extends State<StopSessionButton> {
           label: _label,
           onPressed: _isStopping ? null : _stop,
         ),
-        if (_failure != null) Text(_failure!, style: EText.error),
+        if (_failure != null) Text(_failure!, style: InboxText.error),
       ],
     );
   }

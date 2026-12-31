@@ -548,10 +548,10 @@ void main() {
       for (var frame = 0; frame < 8; frame++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('RESULT'), findsOneWidget);
+      expect(find.text('Result'), findsOneWidget);
       expect(find.text('Changes'), findsOneWidget);
       expect(find.text('Before / after'), findsOneWidget);
-      expect(find.text('CHANGES SO FAR'), findsNothing);
+      expect(find.text('Changes so far'), findsNothing);
       expect(find.textContaining('Waiting for your Mac'), findsNothing);
       expect(tester.takeException(), isNull);
       await _savePicture(tester, 'card_resolved_$window');

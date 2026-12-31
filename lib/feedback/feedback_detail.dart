@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../factory/factory_pipeline.dart';
@@ -95,6 +96,7 @@ class const FeedbackDetail({
           for (final item in deployEvidence)
             if (item.jobId != null && onDeploySelected != null)
               TextButton(
+                style: inboxButtonStyle(),
                 onPressed: () => onDeploySelected!(item.jobId!),
                 child: Text(_deployCaption(item)),
               )
@@ -103,30 +105,31 @@ class const FeedbackDetail({
           ELayout.vSpace.md,
         ],
         if (feedback.message.isNotEmpty) ...[
-          Text(feedback.message, style: InboxText.detail),
+          Text(feedback.message, style: InboxText.message),
           ELayout.vSpace.md,
         ],
         if (feedback.markNotes.isNotEmpty) ...[
-          Text('MARKED ON THE SCREENSHOT', style: InboxText.sectionLabel),
-          MarkNotes(notes: feedback.markNotes),
+          InboxPanel(
+            heading: 'Marked on the screenshot',
+            padding: const EdgeInsets.all(ELayout.spaceMd),
+            child: MarkNotes(notes: feedback.markNotes),
+          ),
           ELayout.vSpace.md,
         ],
-        // Where design-first work stands, and what was decided, comes first.
-        if (jointWork == null && feedback.designFirstStep != null) ...[
+        // Where design-first work stands, and what was decided, stays after
+        // it is resolved.
+        if (jointWork == null &&
+            (feedback.designFirstStep != null ||
+                feedback.status != FeedbackStatus.resolved)) ...[
           _progress(),
           ELayout.vSpace.md,
         ],
         _screenshotAndTimes(),
-        if (jointWork == null &&
-            feedback.designFirstStep == null &&
-            feedback.status != FeedbackStatus.resolved) ...[
-          ELayout.vSpace.md,
-          _progress(),
-        ],
         if (feedback.status == FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,
           FeedbackResultPanel(feedback: feedback),
         ],
+        ELayout.vSpace.md,
         FeedbackSessionRecord(
           key: ValueKey(('record', feedback.id)),
           feedback: feedback,
@@ -157,40 +160,44 @@ class const FeedbackDetail({
   );
 
   Widget _screenshotAndTimes() => InboxPanel(
+    heading: 'Sent with it',
     padding: const EdgeInsets.all(ELayout.spaceMd),
-    child: Row(
-      children: [
-        if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
-          _SentPictures(
-            key: ValueKey(feedback.id),
-            feedback: feedback,
-            service: service,
+    // The pictures take what they need, so that the times keep the rest.
+    child: LayoutBuilder(
+      builder: (context, constraints) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.5),
+              child: _SentPictures(
+                key: ValueKey(feedback.id),
+                feedback: feedback,
+                service: service,
+              ),
+            ),
+            ELayout.hSpace.lg,
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _reached('Sent', feedback.sentAt),
+                if (feedback.startedAt case final startedAt?)
+                  _reached('Started', startedAt),
+                if (feedback.resolvedAt case final resolvedAt?)
+                  _reached('Resolved', resolvedAt),
+              ],
+            ),
           ),
-          ELayout.hSpace.lg,
         ],
-        Flexible(
-          child: EMilestoneStrip(
-            milestones: [
-              EMilestone(
-                label: 'Sent',
-                reachedAt: feedback.sentAt,
-                tone: EStatusTone.pending,
-              ),
-              EMilestone(
-                label: 'Started',
-                reachedAt: feedback.startedAt,
-                tone: EStatusTone.accent,
-              ),
-              EMilestone(
-                label: 'Resolved',
-                reachedAt: feedback.resolvedAt,
-                tone: EStatusTone.muted,
-              ),
-            ],
-          ),
-        ),
-      ],
+      ),
     ),
+  );
+
+  Widget _reached(String step, DateTime moment) => Text(
+    '$step ${moment.clockTime()} · ${moment.relativeDayOrDate}',
+    style: InboxText.detail,
   );
 }
 

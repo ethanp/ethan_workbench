@@ -27,11 +27,11 @@ class const InboxEntry({
   required final DateTime moment,
   required final Uint8List? appIcon,
 
-  /// Set only where the section heading does not already say how it stands.
-  final String? stateLabel,
-
   /// Where the feedback stands; null on a question and once resolved.
   final FeedbackStatusChip? chip,
+
+  /// A session waits on the user's answer to it.
+  final bool isAwaitingAnswer = false,
 
   /// What its session is doing now.
   final String? currentStep,
@@ -62,7 +62,7 @@ class const InboxEntry({
     // Only its start fits the row, and a request can be of any length.
     final String asked = requestToAllow != null
         ? '${prompt!.header} · ${requestToAllow.substring(0, min(_summaryLength, requestToAllow.length))}'
-        : prompt?.textWithoutPictures ?? '';
+        : prompt?.askedSentence ?? '';
     return InboxEntry(
       id: question.id,
       title: about?.app ?? question.sessionTitle,
@@ -72,9 +72,10 @@ class const InboxEntry({
       moment: question.askedAt,
       appIcon: appIcon,
       // One step or none is the usual case, and explains no one's place.
-      stateLabel: question.stepsHeldUp > 1
+      currentStep: question.stepsHeldUp > 1
           ? '${question.stepsHeldUp} steps held up'
           : null,
+      isAwaitingAnswer: true,
     );
   }
 
@@ -150,8 +151,8 @@ class const InboxEntry({
     summary: summary,
     moment: moment,
     appIcon: appIcon,
-    stateLabel: stateLabel,
     chip: chip,
+    isAwaitingAnswer: isAwaitingAnswer,
     currentStep: currentStep,
     lastSaid: lastSaid,
     changeCounts: changeCounts,
@@ -181,33 +182,22 @@ class const InboxList({
   final String? selectedId,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
-    return InboxPanel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final section in sections.where(
-            (section) => section.entries.isNotEmpty,
-          )) ...[
-            _sectionHeader(section),
-            for (final entry in section.entries)
-              entry.joined.isEmpty ? _row(entry) : _jointWork(entry),
-          ],
-        ],
-      ),
-    );
-  }
-
-  Widget _sectionHeader(InboxSection section) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: ELayout.spaceMd,
-      vertical: 6,
-    ),
-    decoration: const BoxDecoration(
-      color: EColors.surface,
-      border: Border(bottom: BorderSide(color: EColors.border)),
-    ),
-    child: Text(section.title.toUpperCase(), style: InboxText.sectionLabel),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: ELayout.spaceMd,
+    children: [
+      for (final section in sections)
+        if (section.entries.isNotEmpty)
+          InboxPanel(
+            heading: section.title,
+            child: InboxRows(
+              rows: [
+                for (final entry in section.entries)
+                  entry.joined.isEmpty ? _row(entry) : _jointWork(entry),
+              ],
+            ),
+          ),
+    ],
   );
 
   /// The items of one work, bracketed, with how it stands said once.
@@ -272,18 +262,12 @@ class const InboxList({
           : Colors.transparent,
       child: InkWell(
         onTap: () => onEntrySelected(entry.id),
-        child: Container(
+        child: Padding(
           padding: const EdgeInsets.symmetric(
             horizontal: ELayout.spaceMd,
             vertical: ELayout.spaceSm,
           ),
-          decoration: isInJointWork
-              ? null
-              : const BoxDecoration(
-                  border: Border(bottom: BorderSide(color: EColors.border)),
-                ),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ProjectAppIconTile(
                 iconPngBytes: entry.appIcon,
@@ -291,7 +275,10 @@ class const InboxList({
               ),
               ELayout.hSpace.sm,
               Expanded(
-                child: _titleAndSummary(entry, isInJointWork: isInJointWork),
+                child: _headlineAndStanding(
+                  entry,
+                  isInJointWork: isInJointWork,
+                ),
               ),
             ],
           ),
@@ -300,10 +287,26 @@ class const InboxList({
     );
   }
 
-  Widget _titleAndSummary(InboxEntry entry, {required bool isInJointWork}) {
-    // Its header says how a joint work stands.
-    final FeedbackStatusChip? chip = isInJointWork ? null : entry.chip;
+  /// The chip of what is open, a check once it is resolved.
+  Widget _stateMark(InboxEntry entry) {
+    if (entry.isAwaitingAnswer) {
+      return const InboxStatusChip(
+        label: 'Your answer',
+        color: EColors.warning,
+        isFilled: true,
+      );
+    }
+    return entry.chip ??
+        Icon(Icons.check, size: ELayout.typeSize(16), color: EColors.textMuted);
+  }
+
+  /// The chip sits beside the headline alone, which leaves the lines under it
+  /// the whole width.
+  Widget _headlineAndStanding(InboxEntry entry, {required bool isInJointWork}) {
     final String? currentStep = entry.currentStep;
+    final String when = entry.isAwaitingAnswer
+        ? 'asked ${entry.moment.relativeTimeAgo()}'
+        : entry.moment.relativeTimeAgo();
     final Widget? changes = switch (entry.changeCounts) {
       null => null,
       final changeCounts => ChangedLinesButton(
@@ -314,50 +317,43 @@ class const InboxList({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Row(
-                spacing: ELayout.spaceSm,
-                children: [
-                  Flexible(
-                    child: Text(
-                      entry.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: InboxText.rowTitle,
-                    ),
-                  ),
-                  if (entry.beforeAfter case final beforeAfter?)
-                    FeedbackBeforeAfterThumbnails(
-                      beforeAfter: beforeAfter,
-                      onSelected: () => onBeforeAfterSelected(entry.id),
-                    ),
-                  // With a step to tell of, it goes beside that instead.
-                  if (currentStep == null) ?changes,
-                ],
-              ),
-            ),
-            if (chip != null) ...[ELayout.hSpace.sm, chip],
-            if (entry.stateLabel case final stateLabel?) ...[
-              ELayout.hSpace.sm,
-              Text(
-                stateLabel,
-                style: InboxText.meta.copyWith(
-                  color: EColors.textMuted,
-                  fontWeight: FontWeight.w600,
+        LayoutBuilder(
+          builder: (context, constraints) => Row(
+            spacing: ELayout.spaceSm,
+            children: [
+              Expanded(
+                child: Text(
+                  entry.summary,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: InboxText.rowTitle,
                 ),
               ),
+              // Its header says how a joint work stands.
+              if (!isInJointWork)
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.4,
+                  ),
+                  child: _stateMark(entry),
+                ),
             ],
-            ELayout.hSpace.sm,
-            Text(entry.moment.relativeTimeAgo(), style: InboxText.meta),
-          ],
+          ),
         ),
-        Text(
-          entry.summary,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: InboxText.detail,
+        Row(
+          spacing: ELayout.spaceSm,
+          children: [
+            Flexible(
+              child: Text('${entry.title} · $when', style: InboxText.meta),
+            ),
+            if (entry.beforeAfter case final beforeAfter?)
+              FeedbackBeforeAfterThumbnails(
+                beforeAfter: beforeAfter,
+                onSelected: () => onBeforeAfterSelected(entry.id),
+              ),
+            // With a step to tell of, it goes beside that instead.
+            if (currentStep == null) ?changes,
+          ],
         ),
         if (currentStep != null)
           Row(

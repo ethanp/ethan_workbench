@@ -5,45 +5,131 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
 
-/// The Feedback tab's dense type and controls, so the list and what it opens
-/// read as one screen.
+/// The Feedback tab's type and controls, so the list and what it opens read as
+/// one screen. Everything read is in the serif ([EText.serifTitle]), upright;
+/// only code, diffs and commands are monospace. A weight is part of the font's
+/// variation axes, so pick a style rather than `copyWith(fontWeight:)`.
 abstract final class InboxText() {
-  static TextStyle get rowTitle =>
-      EText.label.medium.copyWith(fontSize: ELayout.typeSize(13), height: 1.3);
+  static TextStyle _serif(
+    double size, {
+    FontWeight weight = FontWeight.w400,
+    double height = 1.4,
+    Color color = EColors.textPrimary,
+  }) => EText.serifTitle(
+    ELayout.typeSize(size),
+    weight: weight,
+  ).copyWith(height: height, color: color);
 
-  static TextStyle get detail => EText.body.small.copyWith(
-    fontSize: ELayout.typeSize(12.5),
-    height: 1.35,
-    letterSpacing: 0,
-  );
+  /// The name of what a screen is about.
+  static TextStyle get heading => _serif(21, height: 1.25);
+
+  /// The question a session waits on.
+  static TextStyle get asked => _serif(17, height: 1.35);
+
+  /// The words of one piece of feedback, at the top of its page.
+  static TextStyle get message => _serif(15, height: 1.5);
+
+  static TextStyle get rowTitle => _serif(13.5);
+
+  static TextStyle get detail =>
+      _serif(12.5, height: 1.45, color: EColors.textSecondary);
 
   static TextStyle get meta => detail.muted;
 
-  static TextStyle get sectionLabel => EText.label.small.muted.copyWith(
-    fontSize: ELayout.typeSize(10),
-    fontWeight: FontWeight.w700,
-    letterSpacing: 1.1,
-  );
+  /// The heading above a card, and of a part within one.
+  static TextStyle get sectionLabel => _serif(14, color: EColors.textMuted);
 
-  static TextStyle get asked => EText.label.large.copyWith(height: 1.3);
+  static TextStyle get error => detail.danger;
 }
 
-/// The rounded, bordered surface the Deploy table also sits on.
+/// The rounded, bordered card everything on the Feedback and Agents tabs sits
+/// on, under its [heading] when it has one.
 class const InboxPanel({
   super.key,
   required final Widget child,
+  final String? heading,
   final EdgeInsetsGeometry padding = EdgeInsets.zero,
 }) extends StatelessWidget {
+  static const radius = BorderRadius.all(Radius.circular(12));
+
   @override
-  Widget build(BuildContext context) => Material(
-    color: EColors.backgroundLift.withValues(alpha: 0.6),
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      borderRadius: ELayout.borderRadiusSm,
-      side: const BorderSide(color: EColors.border),
-    ),
-    child: Padding(padding: padding, child: child),
+  Widget build(BuildContext context) {
+    final Widget card = Material(
+      color: EColors.surface,
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: EColors.border),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+    if (heading == null) return card;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
+          child: Text(heading!, style: InboxText.sectionLabel),
+        ),
+        card,
+      ],
+    );
+  }
+}
+
+/// Rows of one card, separated by hairlines.
+class const InboxRows({super.key, required final List<Widget> rows})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final (index, row) in rows.indexed) ...[
+        if (index > 0)
+          const Divider(height: 1, thickness: 1, color: EColors.border),
+        row,
+      ],
+    ],
   );
+}
+
+/// How something stands, as an outlined pill in [color]; filled where it waits
+/// for the user.
+class const InboxStatusChip({
+  super.key,
+  required final String label,
+  required final Color color,
+  final bool isFilled = false,
+  final IconData? icon,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final Color textColor = isFilled ? EColors.background : color;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      decoration: BoxDecoration(
+        color: isFilled ? color : null,
+        borderRadius: ELayout.borderRadiusPill,
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: ELayout.spaceXs,
+        children: [
+          if (icon case final icon?)
+            Icon(icon, size: ELayout.typeSize(12), color: textColor),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: InboxText.meta.copyWith(color: textColor),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// What a detail is about: the app's icon, a name and one line under it.
@@ -99,7 +185,7 @@ class const InboxDetailHeading({
   Widget _titleAndSubtitle() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: EText.sectionTitle),
+      Text(title, style: InboxText.heading),
       Text(subtitle, style: InboxText.meta),
     ],
   );

@@ -137,11 +137,12 @@ class _SplitJointWorkState() extends State<SplitJointWork> {
         style: InboxText.meta,
       ),
       OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(textStyle: InboxText.rowTitle),
         onPressed: _isSplitting ? null : _split,
         icon: const Icon(Icons.call_split_rounded),
         label: Text(_isSplitting ? 'Splitting' : 'Split them'),
       ),
-      if (_failure != null) Text(_failure!, style: EText.error),
+      if (_failure != null) Text(_failure!, style: InboxText.error),
     ],
   );
 }

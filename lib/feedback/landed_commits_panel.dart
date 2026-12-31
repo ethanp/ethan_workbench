@@ -21,7 +21,7 @@ class const LandedCommitsPanel({
     children: [
       for (final MapEntry(key: repoName, value: fetch)
           in reposByName.entries) ...[
-        Text(repoName.toUpperCase(), style: InboxText.sectionLabel),
+        Text(repoName, style: InboxText.sectionLabel),
         FutureBuilder(
           future: fetch,
           builder: (context, snapshot) => _commitsOf(snapshot),

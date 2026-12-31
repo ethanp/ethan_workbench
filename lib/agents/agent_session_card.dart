@@ -253,7 +253,7 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('YOU ASKED', style: InboxText.sectionLabel),
+          Text('You asked', style: InboxText.sectionLabel),
           if (ask.message.isNotEmpty)
             Text(ask.message, style: InboxText.detail),
           if (ask.markNotes.isNotEmpty) MarkNotes(notes: ask.markNotes),

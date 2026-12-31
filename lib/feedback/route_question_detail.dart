@@ -80,17 +80,21 @@ class _RouteQuestionDetailState() extends State<RouteQuestionDetail> {
         if (about != null) ...[_sent(about), ELayout.vSpace.md],
         Text(widget.question.context, style: InboxText.detail),
         ELayout.vSpace.md,
-        for (final (index, option)
-            in widget.question.prompts.single.options.indexed) ...[
-          // The first is what silence gets.
-          _option(option, isDefault: index == 0),
-          ELayout.vSpace.sm,
-        ],
-        ELayout.vSpace.xs,
+        InboxPanel(
+          child: InboxRows(
+            rows: [
+              for (final (index, option)
+                  in widget.question.prompts.single.options.indexed)
+                // The first is what silence gets.
+                _option(option, isDefault: index == 0),
+            ],
+          ),
+        ),
+        ELayout.vSpace.sm,
         _whatSilenceGets(),
         if (_failure != null) ...[
           ELayout.vSpace.sm,
-          Text(_failure!, style: EText.error),
+          Text(_failure!, style: InboxText.error),
         ],
       ],
     );
@@ -117,27 +121,49 @@ class _RouteQuestionDetailState() extends State<RouteQuestionDetail> {
     ],
   );
 
-  Widget _option(
-    QuestionOption option, {
-    required bool isDefault,
-  }) => TextButton(
-    onPressed: _chosen == null ? () => unawaited(_choose(option.label)) : null,
-    style: inboxButtonStyle(isPrimary: _chosen == option.label).copyWith(
-      // Two lines need the room the Mac's compact density would take back.
-      visualDensity: VisualDensity.standard,
-      padding: const WidgetStatePropertyAll(EdgeInsets.all(ELayout.spaceMd)),
-      side: isDefault
-          ? const WidgetStatePropertyAll(BorderSide(color: EColors.accentGlow))
-          : null,
-    ),
-    child: SizedBox(
-      width: double.infinity,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(option.label, style: InboxText.rowTitle),
-          Text(option.description, style: InboxText.meta),
-        ],
+  Widget _option(QuestionOption option, {required bool isDefault}) => Material(
+    color: _chosen == option.label ? EColors.accentSoft : Colors.transparent,
+    child: InkWell(
+      onTap: _chosen == null ? () => unawaited(_choose(option.label)) : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: ELayout.spaceMd,
+          vertical: ELayout.spaceSm,
+        ),
+        child: Row(
+          spacing: ELayout.spaceSm,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text.rich(
+                    TextSpan(
+                      text: option.name,
+                      style: InboxText.rowTitle,
+                      children: [
+                        if (isDefault)
+                          TextSpan(
+                            text: '  default',
+                            style: InboxText.meta.copyWith(
+                              color: EColors.accentGlow,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (option.description.isNotEmpty)
+                    Text(option.description, style: InboxText.meta),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right,
+              size: ELayout.typeSize(18),
+              color: EColors.textMuted,
+            ),
+          ],
+        ),
       ),
     ),
   );

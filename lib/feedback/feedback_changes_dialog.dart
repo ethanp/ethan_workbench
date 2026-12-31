@@ -288,7 +288,7 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
   );
 
   Widget _repoHeading(RepoFeedbackChanges repo) =>
-      Text(repo.name.toUpperCase(), style: InboxText.sectionLabel);
+      Text(repo.name, style: InboxText.sectionLabel);
 
   /// Not a lazy list: a file picked in the list must have a card to scroll to.
   Widget _diffs({required bool repoHeadings}) => SingleChildScrollView(
