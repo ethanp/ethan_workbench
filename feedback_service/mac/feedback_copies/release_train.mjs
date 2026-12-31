@@ -13,6 +13,10 @@
 // or a train started again, re-runs only what reads code that changed since.
 // Which rider broke a check is found by running just the test files that failed.
 //
+// A rider goes back only for what has landed or its own checks. It keeps its
+// place in the queue while riders ahead of it, which it conflicts with, are
+// still on their way, or `Active/` has unfinished edits to its files.
+//
 // Nothing lands while a check fails. When main itself fails one, the first rider
 // is sent to fix it and the rest wait in the queue until it has. One that no
 // train has tried since is tried once first, in case it brings the fix.
@@ -117,13 +121,16 @@ export class ReleaseTrain {
   async ship(id, apps = []) {
     const name = await this.copies.copyNameOf(id);
     await this.#join(name, apps);
+    let toldWaitingFor;
     while (existsSync(this.#queueFile(name))) {
       const lock = await lockedFile(join(this.folder, 'lock'));
       try {
-        if (existsSync(this.#queueFile(name)) && !await this.#isWaitingForFix()) await this.#runOnce();
+        if (existsSync(this.#queueFile(name)) && await this.#isRunDue()) await this.#runOnce();
       } finally {
         await lock.close();
       }
+      const waitingFor = (await readJson(this.#queueFile(name), null))?.waitingFor;
+      if (waitingFor && waitingFor !== toldWaitingFor) this.log(`${name}: ${toldWaitingFor = waitingFor}`);
       if (existsSync(this.#queueFile(name))) await new Promise((done) => setTimeout(done, this.retryMs));
     }
     return readJson(this.#resultFile(name));
@@ -137,11 +144,28 @@ export class ReleaseTrain {
     return broken !== null && Date.now() - broken.at < fixMayTakeMs && broken.mains === await this.#mains() ? broken : null;
   }
 
-  /** Whether the one sent to fix main is still out and nothing queued could be a fix. */
-  async #isWaitingForFix() {
+  /**
+   * Whether a train now could get anywhere: some rider is clear of unfinished
+   * edits, and, while main is broken, one of those is the fixer or untried.
+   */
+  async #isRunDue() {
+    const clear = [];
+    for (const rider of await this.#queued()) {
+      // A broken copy is for the train to find and answer.
+      const edits = await this.#unfinishedEdits(rider).catch(() => null);
+      await this.#noteWait(rider, edits);
+      if (!edits) clear.push(rider);
+    }
     const broken = await this.#brokenMain();
-    return broken !== null && !existsSync(this.#queueFile(broken.fixer))
-      && (await this.#queued()).every((rider) => broken.tried.includes(queuing(rider)));
+    if (broken === null) return clear.length > 0;
+    return clear.some((rider) => rider.name === broken.fixer || !broken.tried.includes(queuing(rider)));
+  }
+
+  /** Records on the queued rider what holds it, or null, keeping its place. */
+  async #noteWait({ name, queuedAt }, waitingFor) {
+    const rider = await readJson(this.#queueFile(name), null);
+    if (rider?.queuedAt !== queuedAt || (rider.waitingFor ?? null) === waitingFor) return;
+    await writeFile(this.#queueFile(name), JSON.stringify({ ...rider, waitingFor }));
   }
 
   async #mains() {
@@ -258,7 +282,7 @@ export class ReleaseTrain {
       riders = train.stacked.map(({ rider }) => rider);
       if (riders.length === 0) return;
       const failure = await this.#failureOf(train);
-      if (failure?.isOnMain) return this.#sendToFixMain(riders, failure.check);
+      if (failure?.isOnMain) return this.#sendToFixMain(riders, train.behind, failure.check);
       if (failure) {
         await this.#answer(failure.rider, false, `Not shipped: ${failure.check.label} fails with your commits and passes without them. ` +
           'Run it in your copy after `git rebase` onto main, fix, commit and ship again.');
@@ -266,7 +290,7 @@ export class ReleaseTrain {
         continue;
       }
       if (await this.#timed('land and queue deploys', () => this.#land(train))) return;
-      this.log('main moved while the checks ran. Stacking and checking again.');
+      this.log('main or its pending edits moved while the checks ran. Stacking and checking again.');
     }
   }
 
@@ -290,60 +314,90 @@ export class ReleaseTrain {
 
   /**
    * Each rider's commits on top of main and of those queued before it. One that
-   * conflicts is answered and left off.
+   * cannot go on now waits or goes back; `behind` are those left waiting for
+   * riders in this stack.
    */
   async #stack(riders) {
     const folder = await this.#freshStaging();
     const stacked = [];
+    const behind = [];
     for (const rider of riders) {
       // One rider's broken copy must not stop every train after it.
-      const ranges = await this.#pick(folder, rider)
-        .catch((error) => this.#answer(rider, false, `Not shipped: ${error.message}`));
-      if (ranges) stacked.push({ rider, ranges });
+      const picked = await this.#pick(folder, rider).catch((error) => ({ error: error.message }));
+      if (picked.ranges) {
+        stacked.push({ rider, ranges: picked.ranges });
+      } else if (picked.edits) {
+        await this.#noteWait(rider, picked.edits);
+      } else if (picked.conflictsIn && stacked.length > 0 && await this.#appliesToMain(rider)) {
+        behind.push(rider);
+        await this.#noteWait(rider, `Waiting for ${stacked.map((ahead) => ahead.rider.name).join(', ')} to land or go back: ` +
+          `it conflicts with them in ${picked.conflictsIn}, not with main.`);
+      } else {
+        await this.#answer(rider, false, `Not shipped: ${picked.error ?? `It conflicts in ${picked.conflictsIn}. ` +
+          "In your copy, `git rebase` onto that repo's main, resolve, run your checks and ship again."}`);
+      }
     }
-    return { folder, stacked };
+    return { folder, stacked, behind };
   }
 
+  /**
+   * Cherry-picks the rider onto `folder`: `{ ranges }`, or, leaving `folder` as
+   * it was, `{ edits }` or `{ conflictsIn }`.
+   */
   async #pick(folder, rider) {
+    const edits = await this.#unfinishedEdits(rider);
+    if (edits) return { edits };
     const ranges = [];
     for (const [repo, { base, head }] of Object.entries(rider.heads)) {
       const git = gitIn(join(folder, repo));
       const before = await git('rev-parse', 'HEAD');
-      const files = (await git('diff', '--name-only', '-z', base, head)).split('\0').filter(Boolean);
-      const inTheWay = await this.#pendingAmong(repo, files);
-      let problem = inTheWay.length > 0 && `${repo} has unfinished edits by someone else in files you changed: ${inTheWay.join(', ')}. ` +
-        'Commit the pending work there, after checking it for secrets, and ship again.';
-      if (!problem) {
-        await git('cherry-pick', '--empty=drop', `${base}..${head}`).catch(async () => {
-          await git('cherry-pick', '--abort');
-          problem = `It conflicts in ${repo}. In your copy, \`git rebase\` onto that repo's main, resolve, run your checks and ship again.`;
-        });
-      }
-      if (problem) {
+      const isPicked = await git('cherry-pick', '--empty=drop', `${base}..${head}`).then(() => true, async () => {
+        await git('cherry-pick', '--abort');
+        return false;
+      });
+      if (!isPicked) {
         for (const done of ranges) await gitIn(join(folder, done.repo))('reset', '--quiet', '--hard', done.base);
         await git('reset', '--quiet', '--hard', before);
-        await this.#answer(rider, false, `Not shipped: ${problem}`);
-        return null;
+        return { conflictsIn: repo };
       }
-      ranges.push({ repo, base: before, head: await git('rev-parse', 'HEAD'), files });
+      ranges.push({ repo, base: before, head: await git('rev-parse', 'HEAD'), files: await this.#filesBetween(repo, base, head) });
     }
-    return ranges;
+    return { ranges };
   }
 
-  async #pendingAmong(repo, files) {
-    const pending = (await gitIn(join(this.copies.codeRoot, repo))('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'))
-      .split('\0').filter(Boolean).map((line) => line.slice(3));
-    return pending.filter((file) => files.includes(file));
+  async #filesBetween(repo, base, head) {
+    const git = gitIn(join(this.copies.codeRoot, repo));
+    return (await git('diff', '--name-only', '-z', base, head)).split('\0').filter(Boolean);
+  }
+
+  /** What to wait for when `Active/` has unfinished edits to the rider's files, else null. */
+  async #unfinishedEdits({ heads }) {
+    for (const [repo, { base, head }] of Object.entries(heads)) {
+      const files = await this.#filesBetween(repo, base, head);
+      const pending = (await gitIn(join(this.copies.codeRoot, repo))('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all'))
+        .split('\0').filter(Boolean).map((line) => line.slice(3));
+      const inTheWay = pending.filter((file) => files.includes(file));
+      if (inTheWay.length > 0) return `Waiting for the unfinished edits in ${repo} to be committed: ${inTheWay.join(', ')}.`;
+    }
+    return null;
+  }
+
+  /** Whether the rider conflicts with nothing that has landed. */
+  async #appliesToMain({ heads }) {
+    const merges = Object.entries(heads).map(([repo, { base, head }]) => (
+      gitIn(join(this.copies.codeRoot, repo))('merge-tree', '--write-tree', `--merge-base=${base}`, 'HEAD', head)));
+    return Promise.all(merges).then(() => true, () => false);
   }
 
   /**
    * Sends the first rider to fix main. The others are not yet tried: one of them
    * may hold the fix, hidden in this train under a rider that fails the check too.
    */
-  async #sendToFixMain(riders, check) {
+  async #sendToFixMain(riders, behind, check) {
     const broken = await this.#brokenMain();
     if (broken && !riders.some(({ name }) => name === broken.fixer)) {
-      return writeFile(this.#brokenFile(), JSON.stringify({ ...broken, tried: riders.map(queuing) }));
+      // Those behind would only be stacked behind the same riders again.
+      return writeFile(this.#brokenFile(), JSON.stringify({ ...broken, tried: [...riders, ...behind].map(queuing) }));
     }
     const [fixer] = riders;
     await writeFile(this.#brokenFile(), JSON.stringify({
@@ -405,6 +459,9 @@ export class ReleaseTrain {
     } catch (error) {
       if (!(error instanceof CannotLand)) throw error;
       if (/main (had moved on|has changed the same lines)/.test(error.message)) return false;
+      // Edits made since stacking: stacking again leaves those riders waiting.
+      const edited = await Promise.all(stacked.map(({ rider }) => this.#unfinishedEdits(rider)));
+      if (edited.some(Boolean)) return false;
       if (!error.message.includes('was not pushed')) {
         for (const { rider } of stacked) await this.#answer(rider, false, `Not shipped: ${error.message}`);
         return true;
@@ -477,12 +534,12 @@ export class ReleaseTrain {
     ];
   }
 
-  /** The deploys that shared changes left for later, unless a train has riders. */
+  /** The deploys that shared changes left for later, unless a train has riders on the way. */
   async deployDeferred() {
-    const queue = await readdir(dirname(this.#queueFile('any'))).catch(() => []);
+    const queued = await this.#queued().catch(() => []);
     const deferredFile = join(this.folder, 'deferred.json');
     const deferred = await readJson(deferredFile, []);
-    if (queue.length > 0 || deferred.length === 0 || await this.holdReason()) return;
+    if (queued.some(({ waitingFor }) => !waitingFor) || deferred.length === 0 || await this.holdReason()) return;
     await rm(deferredFile, { force: true });
     for (const said of await this.#deployEach(deferred)) this.log(said);
   }

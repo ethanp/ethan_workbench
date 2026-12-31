@@ -218,9 +218,10 @@ Whichever waiting session holds the train's lock ships everything queued
 (`mac/feedback_copies/release_train.mjs`); what arrives meanwhile goes next.
 
 1. Each item's commits are stacked on main in a staging copy, which takes the
-   `.env` files and real-data snapshots from `Active/` again. One that conflicts,
-   or touches a file with unfinished edits under `Active/`, goes back to its
-   session.
+   `.env` files and real-data snapshots from `Active/` again. One that conflicts
+   with main goes back to its session. It keeps its place in the queue, and its
+   `ship` says what it waits for, when it conflicts only with items stacked ahead
+   of it, or touches a file with unfinished edits under `Active/`.
 2. The stack is checked once, two packages at a time: `flutter analyze` in every
    package the change reaches, after `build_runner` where one uses it,
    `flutter test` in the packages that changed and the apps the items named; an

@@ -265,6 +265,65 @@ test('the files a failed run names are read from its output, or none when one is
   assert.deepEqual(failedTestFiles('node', 'test at b.test.mjs:245:1\n', folder), ['b.test.mjs']);
 });
 
+/** Holds the train's lock until both have queued, so that one train takes them in that order. */
+async function shippedInOneTrain(ids) {
+  const folder = join(root, '.feedback_copies/.release_train');
+  await mkdir(join(folder, 'queue'), { recursive: true });
+  const lock = await open(join(folder, 'lock'), constants.O_RDWR | constants.O_CREAT | 0x20);
+  const shipped = [];
+  for (const id of ids) {
+    shipped.push(train().ship(id));
+    const queued = join(folder, 'queue', `copy_${id.slice(0, 8)}.json`);
+    while (!existsSync(queued)) await new Promise((done) => setTimeout(done, 10));
+  }
+  await lock.close();
+  return Promise.all(shipped);
+}
+
+test('a conflict with a rider ahead waits for it, and goes back only once that one lands', async () => {
+  await commitInCopy(first, 'a.txt', 'mine\n');
+  await commitInCopy(second, 'a.txt', 'theirs\n');
+  const [one, two] = await shippedInOneTrain([first, second]);
+  assert.equal(one.isShipped, true);
+  assert.match(two.message, /conflicts in Flutter\/app/);
+});
+
+test('a conflict with a rider that is sent back ships on the next train', async () => {
+  await commitInCopy(first, 'a.txt', 'broken\n');
+  await commitInCopy(second, 'a.txt', 'fine\n');
+  const shipped = await shippedInOneTrain([first, second]);
+  assert.deepEqual(shipped.map(({ isShipped }) => isShipped), [false, true]);
+  assert.equal(await read('Flutter/app/a.txt'), 'fine\n');
+});
+
+test('unfinished edits to its files hold a rider, in its place and without trains, until they are gone', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  await write('Flutter/app/a.txt', 'someone at work\n');
+  const said = [];
+  const release = train();
+  release.log = (line) => said.push(line);
+  let hasAnswered = false;
+  const waiting = release.ship(first).finally(() => { hasAnswered = true; });
+  await new Promise((done) => setTimeout(done, 500));
+  assert.equal(hasAnswered, false);
+  assert.deepEqual(checked, []);
+  assert.deepEqual(said, ['copy_0a1b2c3d: Waiting for the unfinished edits in Flutter/app to be committed: a.txt.']);
+  git('Flutter/app', 'checkout', '-q', 'a.txt');
+  assert.equal((await waiting).isShipped, true);
+});
+
+test('edits begun during the checks hold the rider rather than send it back', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  let hasEdited = false;
+  const release = train(async () => {
+    if (hasEdited) return;
+    hasEdited = true;
+    await write('Flutter/app/a.txt', 'someone at work\n');
+    setTimeout(() => git('Flutter/app', 'checkout', '-q', 'a.txt'), 1500);
+  });
+  assert.equal((await release.ship(first)).isShipped, true);
+});
+
 test('after main moves, only what reads the moved code is checked again', async () => {
   await repo('Flutter/other', { 'pubspec.yaml': 'name: other\n', 'mine.txt': 'one\n' });
   const folder = (await copies.make(first)).slice(root.length + 1);
