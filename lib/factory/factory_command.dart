@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import 'factory_report.dart';
+import 'release_train.dart';
 
 /// Runs `factory/factory.mjs`, the one place that knows what the factory runs.
 class const FactoryCommand(final String workbenchRoot) {
@@ -23,6 +24,12 @@ class const FactoryCommand(final String workbenchRoot) {
 
   Future<Map<String, dynamic>> rawReport() async =>
       jsonDecode(await _run(['status', '--json'])) as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> rawReleaseTrain() async =>
+      jsonDecode(await _run(['train'])) as Map<String, dynamic>;
+
+  Future<ReleaseTrain> releaseTrain() async =>
+      ReleaseTrain.fromJson(await rawReleaseTrain());
 
   Future<void> pause() => _run(['pause']);
 

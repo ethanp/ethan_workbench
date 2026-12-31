@@ -304,6 +304,14 @@ export class FeedbackCopies {
     ].join('\n'));
   }
 
+  /** Rejects when the copy holds uncommitted changes, which no train would carry. */
+  async checkCommitted(id) {
+    const uncommitted = (await this.#unlanded(this.folderOf(id))).filter(({ changes }) => changes);
+    if (uncommitted.length > 0) {
+      throw new CannotLand(`Commit these in the copy first: ${uncommitted.map(({ copy }) => copy).join(', ')}`);
+    }
+  }
+
   /**
    * All repos or none: each is checked before any main moves. Resolves to the
    * paths that landed. Rejects with CannotLand, having moved no main, when a
@@ -585,6 +593,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (verb === 'make') console.log(await copies.make(ids[0]));
     else if (verb === 'join') await copies.join(ids[0], ids[1]);
     else if (verb === 'check') await copies.check(ids[0]);
+    else if (verb === 'check-committed') await copies.checkCommitted(ids[0]);
     else if (verb === 'changes') {
       const [id, since, earlier = '[]'] = ids;
       console.log(JSON.stringify(await copies.landedChanges(id, { since, earlier: JSON.parse(earlier) })));

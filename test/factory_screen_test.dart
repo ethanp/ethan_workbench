@@ -11,6 +11,7 @@ import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploys_screen.dart';
 import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
 import 'package:workbench/factory/factory_timeline.dart';
 import 'package:workbench/feedback/received_feedback.dart';
@@ -38,11 +39,24 @@ void main() {
     DesignFirstStep? designFirstStep,
     FeedbackProgress? progress,
 
-    /// Whether another item's session has it, so it takes no slot of its own.
+    /// Whether another item's session has it, so it takes no bay of its own.
     bool isShared = false,
+
+    /// Its session ended: the factory has it.
+    DateTime? shippedAt,
+    bool isShipmentLanded = false,
   }) => ReceivedFeedback(
+    shippedAt: shippedAt,
+    isShipmentLanded: isShipmentLanded,
+    baySession:
+        shippedAt != null ||
+            status != FeedbackStatus.working
+        ? null
+        : isShared
+        ? 'bay-work0001'
+        : 'bay-$id',
     // Items that share a session share its bay.
-    workedInSession: isShared || id == 'ship0001' ? 'aaaa1111' : null,
+    workedInSession: isShared || id == 'work0001' ? 'aaaa1111' : null,
     id: '$id-0000-0000-0000',
     app: app,
     message: summary,
@@ -56,7 +70,7 @@ void main() {
     designFirstStep: designFirstStep,
     progress: progress,
     sharedSession: isShared
-        ? const SharedFeedbackSession(feedbackId: 'ship0001', isUnread: false)
+        ? const SharedFeedbackSession(feedbackId: 'work0001', isUnread: false)
         : null,
   );
 
@@ -129,8 +143,27 @@ void main() {
       'Watch haptics for a free session',
       status: FeedbackStatus.waiting,
     ),
-    item('ship0001', 'workouts', 'Rest timer under sets'),
-    item('ship0002', 'workouts', 'Hang grip log', isShared: true),
+    item(
+      'ship0001',
+      'workouts',
+      'Rest timer under sets',
+      startedMinutesAgo: 55,
+      shippedAt: ago(40),
+    ),
+    item(
+      'ship0002',
+      'workouts',
+      'Hang grip log',
+      startedMinutesAgo: 50,
+      shippedAt: ago(35),
+    ),
+    item(
+      'work0003',
+      'workbench',
+      'Deploy filter chips',
+      startedMinutesAgo: 9,
+      isShared: true,
+    ),
     item(
       'test0001',
       'finances',
@@ -162,12 +195,9 @@ void main() {
       'land0001',
       'health',
       'Symptom filter',
-      progress: progress(
-        landedAt: ago(2),
-        step: 'Checking its deploys',
-        stepMinutesAgo: 1,
-      ),
-      isShared: true,
+      startedMinutesAgo: 80,
+      shippedAt: ago(60),
+      isShipmentLanded: true,
     ),
     item(
       'work0002',
@@ -186,6 +216,7 @@ void main() {
   FactoryReport reportWith(
     List<TestRun> testRuns, {
     Duration? usualRunningTrain,
+    TrainProgress? trainProgress,
   }) => FactoryReport(
     feedbackSessionLimit: 4,
     isPaused: false,
@@ -215,17 +246,20 @@ void main() {
       ),
     ],
     bootedSimulators: const ['meSim'],
-    usualTrain: const Duration(minutes: 3),
-    usualRunningTrain: usualRunningTrain,
-    trainStartedAt: ago(4),
-    trainRiders: [
-      TrainRider(
-        feedbackIds: const ['ship0001'],
-        queuedAt: ago(5),
-        isOnTrain: true,
-      ),
-      TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
-    ],
+    releaseTrain: ReleaseTrain(
+      usual: const Duration(minutes: 3),
+      usualRunning: usualRunningTrain,
+      progress: trainProgress,
+      startedAt: ago(4),
+      riders: [
+        TrainRider(
+          feedbackIds: const ['ship0001'],
+          queuedAt: ago(5),
+          isOnTrain: true,
+        ),
+        TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
+      ],
+    ),
     testRuns: testRuns,
   );
 
@@ -282,6 +316,7 @@ void main() {
     ValueChanged<ETabBadge>? onTabBadgeChanged,
     List<TestRun> testRuns = const [testingFireChart],
     Duration? usualRunningTrain,
+    TrainProgress? trainProgress,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -295,6 +330,7 @@ void main() {
             factoryReport: reportWith(
               testRuns,
               usualRunningTrain: usualRunningTrain,
+              trainProgress: trainProgress,
             ),
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
@@ -347,6 +383,75 @@ void main() {
     });
   }
 
+  TrainTest trainTest(String name, TrainTestState state, {int runs = 20}) =>
+      TrainTest(
+        file: 'test/${name}_test.dart',
+        state: state,
+        startedAt: state == TrainTestState.waiting ? null : ago(1),
+        seconds: state.isOver ? 6 : null,
+        range: runs < 5 ? null : const SecondsRange(4, 9),
+        runs: runs,
+      );
+
+  final trainProgress = TrainProgress(
+    left: const SecondsRange(95, 190),
+    steps: [
+      const TrainStep(
+        kind: 'analyze',
+        folder: 'Flutter/workouts',
+        state: TrainTestState.passed,
+        tests: [TrainTest(file: 'flutter analyze', state: TrainTestState.passed)],
+      ),
+      TrainStep(
+        kind: 'test',
+        folder: 'Flutter/workouts',
+        state: TrainTestState.running,
+        left: const SecondsRange(95, 190),
+        tests: [
+          for (var index = 0; index < 17; index++)
+            trainTest('set_log_$index', TrainTestState.passed),
+          trainTest('rest_timer', TrainTestState.failed),
+          trainTest('hang_grip', TrainTestState.running),
+          trainTest('watch_haptics', TrainTestState.running),
+          for (var index = 0; index < 27; index++)
+            trainTest('template_$index', TrainTestState.waiting),
+          trainTest('plate_math', TrainTestState.waiting, runs: 2),
+        ],
+      ),
+    ],
+  );
+
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
+  ]) {
+    testWidgets('the release train shows its checks on the $size', (
+      tester,
+    ) async {
+      await openFactory(tester, screen: screen, trainProgress: trainProgress);
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('lands in 1m 35s–3m 10s'), findsWidgets);
+      final String? renderDir = Platform.environment['RENDER_DIR'];
+      final bool isRendering = renderDir != null && autoUpdateGoldenFiles;
+      if (isRendering) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/train_$size.png'),
+        );
+      }
+      if (size != 'phone') return;
+      await tester.tap(find.text('Release train'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      if (isRendering) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/train_screen_phone.png'),
+        );
+      }
+    });
+  }
+
   testWidgets('an item sent since the last report is soon under Waiting', (
     tester,
   ) async {
@@ -383,8 +488,6 @@ void main() {
         ('Running the finances chart tests', 'for 4m'),
         ('Editing series_shelf.dart', 'for 2m'),
         ('Reading deploys_screen.dart', 'for <1m'),
-        // Landed, and not yet resolved.
-        ('Checking its deploys', 'for 1m'),
       ]) {
         expect(find.text(step), findsOneWidget, reason: screen.name);
         expect(find.text(duration), findsOneWidget, reason: screen.name);
@@ -399,8 +502,7 @@ void main() {
     }
   });
 
-  /// One change long on one action while at work, one the same after it landed
-  /// with nothing left to deploy, and one that only just landed.
+  /// One change long on one action, and one not quite.
   final List<ReceivedFeedback> longOnOneAction = [
     ...resolved,
     item(
@@ -418,28 +520,6 @@ void main() {
       progress: progress(
         step: 'Running the finances chart tests',
         stepMinutesAgo: 15,
-      ),
-    ),
-    item(
-      'land0001',
-      'health',
-      'Symptom filter',
-      startedMinutesAgo: 100,
-      progress: progress(
-        landedAt: ago(83),
-        step: 'Waiting on its background work',
-        stepMinutesAgo: 83,
-      ),
-    ),
-    item(
-      'land0002',
-      'workouts',
-      'Rest timer under sets',
-      startedMinutesAgo: 50,
-      progress: progress(
-        landedAt: ago(5),
-        step: 'Waiting on the release train',
-        stepMinutesAgo: 40,
       ),
     ),
   ];
@@ -471,18 +551,13 @@ void main() {
       for (final text in [
         'Editing series_shelf.dart',
         'for 16m',
-        'Waiting on its background work',
-        'for 1h 23m',
       ]) {
         expect(colorOf(text), EColors.warning, reason: text);
       }
-      // 15 minutes is not over it, and the wait for the train before a change
-      // landed does not count.
+      // 15 minutes is not over it.
       for (final text in [
         'Running the finances chart tests',
         'for 15m',
-        'Waiting on the release train',
-        'for 5m',
       ]) {
         expect(colorOf(text), isNot(EColors.warning), reason: text);
       }
@@ -498,14 +573,13 @@ void main() {
     for (final (title, stage) in [
       ('Watch haptics for a free session', 'Waiting'),
       ('Deploy log search', 'Working'),
-      ('Factory pipeline', 'Working'),
       ('FIRE age chart', 'Testing'),
       ('Rest timer under sets', 'Merging'),
       ('Symptom filter', 'Deploying'),
     ]) {
       // A change's name is past its app's icon; the bays below repeat it.
       expect(
-        tester.getTopLeft(find.text(title).first).dx,
+        tester.getTopLeft(find.textContaining(title).first).dx,
         closeTo(tester.getTopLeft(find.text(stage).first).dx, 30),
         reason: '$title is $stage',
       );
@@ -514,22 +588,24 @@ void main() {
       find.text('Merging: 1 stopped · one train at a time'),
       findsOneWidget,
     );
-    // The change on the next train keeps its bay, so none is free for what
+    // Three sessions hold bays, so the shipped changes keep none from what
     // waits.
-    expect(
-      find.text('Waiting: 1 stopped · 4 of 4 sessions busy'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('Waiting: '), findsNothing);
+    expect(find.text('3 of 4 bays · a card here is a bay'), findsOneWidget);
+    expect(find.text('lands, installs and resolves · no session'), findsOneWidget);
+    expect(find.textContaining('one session, 2 changes'), findsOneWidget);
+    expect(find.text('2 bays'), findsOneWidget);
+    expect(find.text('1 bay · 1 of 2 test slots'), findsOneWidget);
     expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
-    expect(find.text('on the train · 4m'), findsOneWidget);
-    expect(find.text('next train · 1m'), findsOneWidget);
-    expect(find.textContaining('4 of 4 session bays'), findsOneWidget);
+    expect(find.textContaining('on the train · 4m\n'), findsOneWidget);
+    expect(find.textContaining('next train · 1m\n'), findsOneWidget);
+    expect(find.text('Waits for you'), findsOneWidget);
     expect(find.text('your pick of 5 designs'), findsOneWidget);
+    expect(find.textContaining('1 waits for you'), findsOneWidget);
     expect(
-      find.textContaining('All but what needs you resolved'),
+      find.text('✓ landed\niPhone · now · ~3m\nthen: refresh, resolve'),
       findsOneWidget,
     );
-    expect(find.text('iPhone · now · ~3m'), findsOneWidget);
     expect(find.text('183%'), findsOneWidget);
   });
 
@@ -559,15 +635,15 @@ void main() {
       ],
     );
 
-    expect(find.text('2 of 2 test slots · 1 waiting'), findsOneWidget);
+    expect(find.textContaining('2 of 2 test slots · 1 waiting'), findsOneWidget);
     expect(
-      find.text('Testing: 1 stopped · 2 of 2 test slots taken'),
+      find.text('Testing: 2 stopped · 2 of 2 test slots taken'),
       findsOneWidget,
     );
     expect(find.textContaining('waiting for a test slot'), findsOneWidget);
     expect(find.textContaining('running tests'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.text('Deploy log search').first).dx,
+      tester.getTopLeft(find.textContaining('Deploy log search').first).dx,
       closeTo(tester.getTopLeft(find.text('Testing').first).dx, 30),
     );
   });
@@ -597,7 +673,6 @@ void main() {
       'Watch haptics for a free session',
       'Working',
       'Series grouping',
-      'Factory pipeline',
       'Deploy log search',
       'Testing',
       'FIRE age chart',
@@ -608,13 +683,16 @@ void main() {
       'Hang grip log',
       'Deploying',
       'Symptom filter',
+      'Waits for you',
+      'Factory pipeline',
     ];
     expect(
       downTheLine.map(top),
       orderedEquals(downTheLine.map(top).toList()..sort()),
     );
     expect(find.text('1 stopped · one train at a time'), findsOneWidget);
-    expect(find.text('1 stopped · 4 of 4 sessions busy'), findsOneWidget);
+    expect(find.text('Sessions · 3 of 4 bays'), findsOneWidget);
+    expect(find.text('Factory · no session'), findsOneWidget);
     expect(find.textContaining('backed up'), findsNothing);
     expect(find.text('running long'), findsOneWidget);
     expect(find.text('your pick'), findsOneWidget);
@@ -780,6 +858,7 @@ void main() {
             status: FeedbackStatus.resolved,
             startedMinutesAgo: 40,
             resolvedAt: ago(2),
+            shippedAt: ago(10),
             progress: FeedbackProgress(
               step: 'Shipping',
               updatedAt: ago(2),
@@ -805,14 +884,12 @@ void main() {
       await tester.tap(find.byTooltip('health: Trend line for sleep'));
       await tester.pumpAndSettle();
 
-      // Begun 40 minutes ago, shipped 10 ago, landed 6 ago, resolved 2 ago.
-      for (final line in [
-        'Working 30m, testing 10m of it',
-        'Merging 4m',
-        'Deploying 4m',
-      ]) {
-        expect(find.textContaining(line), findsOneWidget);
-      }
+      // Begun 40 minutes ago and shipped 10 ago, which freed its bay.
+      expect(
+        find.textContaining('Working 30m, testing 10m of it'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Merging 4m'), findsNothing);
     },
   );
 
@@ -845,7 +922,6 @@ void main() {
           past('yesterday', from: 1600, to: 1500),
         ],
         expectedBy: const {},
-        trainBoardedAt: const {},
         titleOf: (item) => item.message,
         iconOf: (_) => null,
         now: now,
@@ -881,7 +957,13 @@ void main() {
       screen: EScreenFixture.macWindow(width: 1384, height: 1221),
     );
 
-    expect(find.textContaining('Work under way finishes'), findsOneWidget);
+    expect(
+      find.byTooltip(
+        'Close it and nothing new starts: no session, test run or deploy. '
+        'Work under way finishes.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Emergency stop'));
     await tester.pumpAndSettle();
     expect(find.text('Emergency stop?'), findsOneWidget);

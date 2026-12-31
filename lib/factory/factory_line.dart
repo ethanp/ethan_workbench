@@ -13,6 +13,7 @@ import 'factory_style.dart';
 class const FactoryLine({
   super.key,
   required final FactoryPipeline pipeline,
+  required final int bayLimit,
   required final VoidCallback onDeploysSelected,
 }) extends StatelessWidget {
   static const _nodeSize = 28.0;
@@ -24,16 +25,26 @@ class const FactoryLine({
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [for (final stage in PipelineStage.values) _stageStop(stage)],
+      children: [
+        for (final stage in PipelineStage.values) ...[
+          if (stage == PipelineStage.working)
+            _groupCaption(
+              'Sessions · ${pipeline.bayCount} of $bayLimit bays',
+              stage.color,
+            ),
+          if (stage == PipelineStage.merging)
+            _groupCaption('Factory · no session', PipelineStage.deploying.color),
+          _stageStop(stage),
+        ],
+        if (pipeline.yourCards.isNotEmpty) _yourShelf(),
+      ],
     );
   }
 
   Widget _stageStop(PipelineStage stage) {
     // Apps in turn, but deploys go in the order the queue takes them, which the
     // pipeline already gives, and the running train's changes come first.
-    final List<PipelineCard> stageCards = [
-      ...pipeline.cards.where((card) => card.stage == stage),
-    ];
+    final List<PipelineCard> stageCards = [...pipeline.cardsAt(stage)];
     if (stage == PipelineStage.merging) {
       stageCards.sort(
         (left, right) =>
@@ -77,6 +88,38 @@ class const FactoryLine({
             ),
           ],
         ),
+      ],
+    );
+  }
+
+  Widget _groupCaption(String caption, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(
+        left: _nodeSize + _gapAfterNode,
+        bottom: ELayout.spaceXs,
+      ),
+      child: Text(caption, style: FactoryText.lineBrief.copyWith(color: color)),
+    );
+  }
+
+  Widget _yourShelf() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Waits for you',
+          style: FactoryText.lineStage.copyWith(color: needsUserColor),
+        ),
+        for (final card in pipeline.yourCards)
+          for (final (index, title) in card.titles.indexed)
+            _changeRow(
+              _StageChange(
+                title: title,
+                iconPngBytes: card.iconPngBytes,
+                card: index == 0 ? card : null,
+                mergeTrain: null,
+              ),
+            ),
       ],
     );
   }

@@ -4,7 +4,13 @@
 // Feedback is worked on in rounds. The first begins when it is sent, and each
 // follow-up on a resolved item begins another. A round is what happened in it:
 //
-//   { sessions, routing?, reviews?, result?, earlierResult? }
+//   { sessions, routing?, reviews?, shipment?, result?, earlierResult? }
+//
+// `shipment` is what the session that shipped it left for the factory: `{ at,
+// apps, resolution, changeSummary, preApprovalQuote?, before?, after?, landed? }`,
+// `landed` being what the release train answered. The
+// session ends with it. The factory lands, installs and resolves it, or takes
+// the shipment back, and then another session is needed.
 //
 // A round with a result is resolved. A question its session asks afterwards
 // takes the result back, as `earlierResult`, and reopens the round until the
@@ -36,6 +42,7 @@
 // and continues the same session. `end` is why it never will:
 //   resolved     it closed the feedback
 //   handedOver   it asked the user for a review
+//   shipped      it left a finished change to the factory
 //   neverBegan   it ended, or was given up on, before it did anything
 //   replaced     another session took the feedback over, or it was stopped for
 //                another item it shared
@@ -127,16 +134,18 @@ function settledRoute(feedback, now) {
 
 /**
  *   waiting    for a session to start on it
- *   working    a session is on it
+ *   working    a session is on it, or the factory is finishing what one shipped
  *   stopped    its session ended without finishing, or the user stopped it or took it
  *              back, and only the user can say how to go on
  *   review     the user has a design to pick or a build to approve
  *   resolved
  */
 export function statusOf(feedback, now) {
-  const { sessions, result } = currentRound(feedback);
+  const { sessions, result, shipment } = currentRound(feedback);
   if (result) return 'resolved';
   if (openReview(feedback)) return 'review';
+  // Also with an unread follow-up: the factory sends it back when it gets there.
+  if (shipment) return 'working';
   const session = sessions.at(-1);
   if (!session) return 'waiting';
   const wroteSince = (time) => unreadFollowUps(feedback).some(({ at }) => at > time);
@@ -166,13 +175,19 @@ function isShipping(session) {
 }
 
 /**
+ * Whether the session on it holds one of the factory's session bays: from when it
+ * starts until it ships, asks for a review or stops.
+ */
+export const holdsBay = (feedback, now) => statusOf(feedback, now) === 'working' && Boolean(openSession(feedback)?.claudeSession);
+
+/**
  * Whether what the session on it runs may be cut off for a follow-up. Not while
  * it ships, which would leave a push or an install half done, and not before it
  * has read this item, when what runs is for another one.
  */
 export function canInterrupt(feedback, now) {
   const session = openSession(feedback);
-  return statusOf(feedback, now) === 'working' && Boolean(session.claudeSession) && !session.isUnread
+  return holdsBay(feedback, now) && !session.isUnread
     && !session.stopRequestedAt && session.progress?.spans?.at(-1)?.activity !== 'shipping';
 }
 
@@ -265,6 +280,12 @@ export function pastSessions(feedback, status) {
 const supersededSessions = ({ rounds }) => rounds.flatMap(({ sessions }) => sessions).slice(0, -1)
   .flatMap(({ end, claudeSession }) => (end === 'handedOver' && claudeSession ? [claudeSession] : []));
 
+function shipmentOf({ shipment }) {
+  if (!shipment) return undefined;
+  const { at, apps, resolution, changeSummary, landed } = shipment;
+  return { at, apps, resolution, changeSummary, landed };
+}
+
 /**
  * Feedback as it is served: what was sent and said, and where the current round
  * stands. `status` is that of statusOf, or `blocked` for what waits behind another item.
@@ -291,7 +312,14 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     status: blockedOn ? 'blocked' : status,
     // Beside the status, not one of them: an app installed before this knows no
     // more statuses, and would fail to read the whole list.
-    isShipping: status === 'working' && !session.isUnread && isShipping(session) ? true : undefined,
+    isShipping: status === 'working' && session && !session.isUnread && isShipping(session) ? true : undefined,
+    holdsBay: holdsBay(feedback, now) ? true : undefined,
+    // For the factory, which finishes it: pictures are served on their own.
+    shipment: result ? undefined : shipmentOf(currentRound(feedback)),
+    // When its session let go of its bay, kept once resolved.
+    shippedAt: result ? result.shippedAt : currentRound(feedback).shipment?.at,
+    // When its session let go of its bay, kept once resolved.
+    shippedAt: result ? result.shippedAt : currentRound(feedback).shipment?.at,
     blockedOn,
     sharedSession: sharedSessionOf(feedback, all),
     // For the Mac: what was decided about an item the user was asked about.
@@ -311,7 +339,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     progress: session?.isUnread ? servedProgress(notReadYet(session)) : servedProgress(shownLive?.progress, shownLive?.stoppedAt ?? shownLive?.endedAt),
     pastSessionCount: pastSessions(feedback, status).length || undefined,
     // Only a session the starter began has an id to stop it by.
-    canStop: status === 'working' && Boolean(session.claudeSession) && !session.stopRequestedAt ? true : undefined,
+    canStop: holdsBay(feedback, now) && !session.stopRequestedAt ? true : undefined,
     stopRequestedAt: session?.stopRequestedAt,
     canInterrupt: interruptible ? true : undefined,
     interruptRequestedAt,

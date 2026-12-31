@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'factory_pipeline.dart';
 import 'factory_report.dart';
+import 'release_train.dart';
 
 extension PipelineStageColor on PipelineStage {
   Color get color => switch (this) {
@@ -11,6 +12,15 @@ extension PipelineStageColor on PipelineStage {
     PipelineStage.testing => const Color(0xFF4DC4DD),
     PipelineStage.merging => EColors.warning,
     PipelineStage.deploying => EColors.success,
+  };
+}
+
+extension TrainTestStateColor on TrainTestState {
+  Color get color => switch (this) {
+    TrainTestState.waiting => EColors.textMuted.withValues(alpha: 0.3),
+    TrainTestState.running => EColors.warning,
+    TrainTestState.passed => EColors.success,
+    TrainTestState.failed => EColors.danger,
   };
 }
 
@@ -36,6 +46,8 @@ abstract final class FactoryText() {
   static TextStyle get changeTitle => _emphasized(12);
   static TextStyle get summary => _detail(13);
   static TextStyle get note => _detail(11.5);
+  static TextStyle get trainTime =>
+      _detail(12.5).copyWith(color: EColors.warning);
 
   static TextStyle get lineHeadline => EText.serifTitle(23.5);
   static TextStyle get lineStage => EText.serifTitle(17.5);

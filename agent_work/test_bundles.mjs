@@ -116,7 +116,10 @@ export async function writeTestBundles(packageFolder, { project, processId = pro
 
 /**
  * What the lines of the JSON reporter say of each test file, bundled or not:
- * how long it took, and which files did not pass.
+ * how long it took, which files did not pass, and, of those begun, how far
+ * along each is: `running` until all its tests are done, then `passed` or
+ * `failed`. `startedMs` counts from the run's start. The report may be of a run
+ * still under way.
  */
 export function readTestReport(report, { packageFolder, bundles = new Map() }) {
   const suites = new Map();
@@ -124,6 +127,13 @@ export function readTestReport(report, { packageFolder, bundles = new Map() }) {
   const unfinished = new Map();
   const spans = new Map();
   const failedFiles = new Set();
+  /** By file: the tests it holds and those done. */
+  const testCounts = new Map();
+  const doneCounts = new Map();
+  const startedTimes = new Map();
+  const doneTimes = new Map();
+  /** The unnamed group around each suite. */
+  const rootGroups = new Set();
   const fileOf = (test) => {
     const suite = suites.get(test.suiteID);
     if (!bundles.has(suite)) return { files: [suite], name: test.name };
@@ -136,13 +146,33 @@ export function readTestReport(report, { packageFolder, bundles = new Map() }) {
     if (!line.startsWith('{') || !line.endsWith('}')) continue;
     const event = JSON.parse(line);
     if (event.type === 'suite') suites.set(event.suite.id, relative(packageFolder, event.suite.path));
-    if (event.type === 'group') groups.set(event.group.id, event.group.name);
-    if (event.type === 'testStart') unfinished.set(event.test.id, { ...event.test, startedAt: event.time });
+    if (event.type === 'group') {
+      const { id, name, parentID, suiteID, testCount } = event.group;
+      groups.set(id, name);
+      const suite = suites.get(suiteID);
+      if (parentID === null || parentID === undefined) {
+        rootGroups.add(id);
+        if (!bundles.has(suite)) testCounts.set(suite, testCount);
+      } else if (bundles.has(suite) && rootGroups.has(parentID)) {
+        testCounts.set(name, testCount);
+      }
+    }
+    if (event.type === 'testStart') {
+      unfinished.set(event.test.id, { ...event.test, startedAt: event.time });
+      if (!event.test.name.startsWith('loading ')) {
+        const { files: ofTest } = fileOf(event.test);
+        if (ofTest.length === 1 && !startedTimes.has(ofTest[0])) startedTimes.set(ofTest[0], event.time);
+      }
+    }
     if (event.type !== 'testDone') continue;
     const test = unfinished.get(event.testID);
     unfinished.delete(event.testID);
     const { files, name } = fileOf(test);
     if (event.result !== 'success') for (const file of files) failedFiles.add(file);
+    if (!event.hidden && files.length === 1) {
+      doneCounts.set(files[0], (doneCounts.get(files[0]) ?? 0) + 1);
+      doneTimes.set(files[0], event.time);
+    }
     // Loading a file is compiling it, which is shared with the other files.
     if (test.name.startsWith('loading ') || files.length !== 1) continue;
     const [file] = files;
@@ -158,5 +188,10 @@ export function readTestReport(report, { packageFolder, bundles = new Map() }) {
   const files = [...spans].map(([file, { startedAt, endedAt, slowestTest, slowestTestMs }]) => (
     { file, ms: endedAt - startedAt, slowestTest, slowestTestMs }
   ));
-  return { files, failedFiles };
+  const progress = new Map([...startedTimes].map(([file, startedMs]) => {
+    const isDone = doneCounts.get(file) >= testCounts.get(file);
+    const state = failedFiles.has(file) ? 'failed' : isDone ? 'passed' : 'running';
+    return [file, { state, startedMs, ...(isDone && { ms: doneTimes.get(file) - startedMs }) }];
+  }));
+  return { files, failedFiles, progress };
 }

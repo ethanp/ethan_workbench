@@ -137,6 +137,13 @@ FeedbackService sampleFeedbackService({
                           'isAwaitingReview': block.isAwaitingReview,
                           'aheadCount': block.aheadCount,
                         },
+                      if (feedback.baySession case final baySession?) ...{
+                        'holdsBay': true,
+                        'claudeSession': baySession,
+                      },
+                      'shippedAt': ?feedback.shippedAt?.toUtc().toIso8601String(),
+                      if (feedback.isShipmentLanded)
+                        'shipment': {'landed': <String, Object?>{}},
                       if (feedback.sharedSession case final shared?)
                         'sharedSession': {
                           'id': shared.feedbackId,

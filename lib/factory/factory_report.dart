@@ -1,5 +1,7 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'release_train.dart';
+
 /// Who a set of the factory's processes belongs to, and what it takes.
 class const FactoryOwner({
   required final String id,
@@ -18,17 +20,6 @@ class const FactoryOwner({
     memoryMB: json['memoryMB'] as int,
   );
 }
-
-/// An item's session that has shipped and waits for the release train to take
-/// it to main. One session may hold several items.
-class const TrainRider({
-  /// The first 8 characters of each of its items' ids.
-  required final List<String> feedbackIds,
-  required final DateTime queuedAt,
-
-  /// The running train carries it; otherwise it waits for the next one.
-  final bool isOnTrain = false,
-});
 
 /// A session's test run through the timing script, which either holds one of
 /// the test slots or waits for one.
@@ -66,25 +57,29 @@ class const FactoryReport({
   required final List<String> gpuApps,
   required final List<FactoryOwner> owners,
   required final List<String> bootedSimulators,
-  final List<TrainRider> trainRiders = const [],
+  final ReleaseTrain releaseTrain = const ReleaseTrain(),
   final List<TestRun> testRuns = const [],
-
-  /// When the running release train left; null while none runs.
-  final DateTime? trainStartedAt,
-
-  /// The median of recent release trains that ran checks and landed; null before
-  /// the first.
-  final Duration? usualTrain,
-
-  /// How long a train with the running one's checks takes; null while none runs
-  /// or when that cannot be said.
-  final Duration? usualRunningTrain,
-
-  /// The same for the train that takes the riders waiting now.
-  final Duration? usualNextTrain,
   final int feedbackSessionLimit = 4,
   final int testSlotCount = 2,
 }) {
+  /// This report with the release train as read since.
+  FactoryReport withReleaseTrain(ReleaseTrain releaseTrain) => FactoryReport(
+    isPaused: isPaused,
+    holdReason: holdReason,
+    warnings: warnings,
+    load: load,
+    coreCount: coreCount,
+    freeDiskGB: freeDiskGB,
+    gpuPercent: gpuPercent,
+    gpuApps: gpuApps,
+    owners: owners,
+    bootedSimulators: bootedSimulators,
+    releaseTrain: releaseTrain,
+    testRuns: testRuns,
+    feedbackSessionLimit: feedbackSessionLimit,
+    testSlotCount: testSlotCount,
+  );
+
   /// The processor's load as a percentage of its cores: 100 is every core busy
   /// with nothing waiting.
   int get utilizationPercent => (load * 100 / coreCount).round();
@@ -97,12 +92,8 @@ class const FactoryReport({
     orElse: () => UtilizationZone.spare,
   );
 
-  static Duration? _secondsOrNull(Object? seconds) =>
-      seconds == null ? null : Duration(seconds: seconds as int);
-
   factory fromJson(Map<String, dynamic> json) {
     final gpu = json['gpu'] as Map<String, dynamic>;
-    final train = json['releaseTrain'] as Map<String, dynamic>;
     final limits = json['limits'] as Map<String, dynamic>;
     return FactoryReport(
       isPaused: json['isPaused'] as bool,
@@ -110,18 +101,9 @@ class const FactoryReport({
       warnings: (json['warnings'] as List<dynamic>).cast<String>(),
       load: (json['load'] as num).toDouble(),
       coreCount: json['coreCount'] as int,
-      trainRiders: (train['riders'] as List<dynamic>).mapL(
-        (rider) => TrainRider(
-          feedbackIds:
-              ((rider as Map<String, dynamic>)['feedbackIds'] as List<dynamic>)
-                  .cast<String>(),
-          queuedAt: DateTime.parse(rider['queuedAt'] as String),
-          isOnTrain: rider['isOnTrain'] as bool,
-        ),
+      releaseTrain: ReleaseTrain.fromJson(
+        json['releaseTrain'] as Map<String, dynamic>,
       ),
-      trainStartedAt: train['startedAt'] == null
-          ? null
-          : DateTime.parse(train['startedAt'] as String),
       testRuns: (json['testRuns'] as List<dynamic>).mapL(
         (testRun) => TestRun(
           feedbackIds:
@@ -131,9 +113,6 @@ class const FactoryReport({
           isWaiting: testRun['isWaiting'] as bool,
         ),
       ),
-      usualTrain: _secondsOrNull(train['usualSeconds']),
-      usualRunningTrain: _secondsOrNull(train['runningUsualSeconds']),
-      usualNextTrain: _secondsOrNull(train['nextUsualSeconds']),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,

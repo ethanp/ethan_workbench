@@ -139,6 +139,7 @@ class DeployServer({
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
     fetchFactoryReport: _factoryCommand.report,
+    fetchReleaseTrain: _factoryCommand.releaseTrain,
     pauseFactory: _factoryCommand.pause,
     resumeFactory: _factoryCommand.resume,
     stopFactory: _factoryCommand.stop,

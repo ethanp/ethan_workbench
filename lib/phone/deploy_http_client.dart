@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import '../factory/factory_report.dart';
+import '../factory/release_train.dart';
 import '../agents/agent_work.dart';
 import '../feedback/feedback_deploy_evidence.dart';
 import '../plans/implementation_plan.dart';
@@ -578,6 +579,9 @@ class DeployServerClient({
 
   Future<FactoryReport> fetchFactoryReport() async =>
       FactoryReport.fromJson(await getJson('/factory'));
+
+  Future<ReleaseTrain> fetchReleaseTrain() async =>
+      ReleaseTrain.fromJson(await getJson('/factory/release-train'));
 
   Future<void> pauseFactory() => _postToFactory('pause');
 

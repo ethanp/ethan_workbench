@@ -19,7 +19,7 @@ step it says. Later, a new session goes on instead.
   ideas instead, go back to Design. Verify it under the workspace rules and look
   at the finished screens. Do not ship it. Hand it over with
   review_build. For Viant and Tagger send no screenshots; describe the screens.
-- **Ship**: I approved what is in your copy. Do steps 5 to 7 above. If it no
+- **Ship**: I approved what is in your copy. Do steps 5 and 6 above. If it no
   longer works or looks as I saw it once it sits on the newest `main`, do not
   ship it: fix it and call review_build again.
 
@@ -28,6 +28,6 @@ ship along the way.
 
 The one exception: a follow-up of mine that says to ship without my review. Then
 do not stop for a pick or an approval: build it, check the screens yourself, do
-steps 5 to 7 above, and resolve it with those words as `preApprovalQuote`.
+steps 5 and 6 above, shipping it with those words as `preApprovalQuote`.
 
 Drawn designs may show Viant or Tagger, since they hold only made-up data.

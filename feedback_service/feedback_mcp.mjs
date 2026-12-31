@@ -51,9 +51,17 @@ const nowDo = {
   pick: 'It waits for the user to pick a design. Nothing to do.',
   build: "Build what the user's last answer asks for, without committing or deploying, then call review_build.",
   review: 'It waits for the user to review what was built. Nothing to do.',
-  ship: 'The user approved the build. Ship it as it is, then resolve this. ' +
+  ship: 'The user approved the build. Commit it as it is and call ship_feedback. ' +
     'If the user has asked for a change since, make it and call review_build again instead.',
 };
+
+/** Rejects when the feedback's copy of the code holds changes the factory would not see. */
+async function requireCommitted(id) {
+  if (!process.env.FEEDBACK_COPY_COMMAND) return;
+  await promisify(execFile)(process.env.FEEDBACK_COPY_COMMAND, ['check-committed', id]).catch((error) => {
+    throw new Error(error.stderr?.trim() || error.message);
+  });
+}
 
 /** Rejects when the feedback's copy of the code holds work that has not shipped. */
 async function requireLanded(id) {
@@ -439,6 +447,43 @@ runStdioMcpServer({
           ),
         });
         return { content: [textBlock(handedOver)] };
+      },
+    },
+    {
+      name: 'ship_feedback',
+      description: 'Hand a finished change to the factory, once it is committed in your copy, and end your turn: the factory lands it, '
+        + 'installs it and resolves the feedback with what you give here. Call it once for each item. Only feedback the factory cannot '
+        + 'finish comes back, to a new session. Ask the user what you have to ask first.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: idProperty,
+          apps: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Project ids to install even if only a shared package changed under them: the app that sent the feedback.',
+          },
+          resolution: { type: 'string', description: 'What was done about it, in a sentence. The user reads it in the app.' },
+          changeSummary: { type: 'string', maxLength: 90, description: 'What changed, as one short plain sentence of at most 90 characters.' },
+          beforeScreenshotPath: { type: 'string', description: 'PNG file of what was wrong, when the fix shows on screen and the feedback\'s screenshot does not show it.' },
+          afterScreenshotPath: { type: 'string', description: 'PNG file of the same view once fixed.' },
+          preApprovalQuote: { type: 'string', description: 'For DESIGN FIRST feedback the user told you to ship without reviewing: their words, copied exactly.' },
+        },
+        required: ['id', 'apps', 'resolution', 'changeSummary'],
+        additionalProperties: false,
+      },
+      async run({ id, apps, resolution, changeSummary, preApprovalQuote, beforeScreenshotPath, afterScreenshotPath }) {
+        await requireCommitted(id);
+        const body = {
+          apps,
+          resolution,
+          changeSummary,
+          preApprovalQuote,
+          beforeScreenshotPngBase64: await base64Of(beforeScreenshotPath),
+          afterScreenshotPngBase64: await base64Of(afterScreenshotPath),
+        };
+        await request('POST', `/feedback/${encodeURIComponent(id)}/ship`, body);
+        return { content: [textBlock('The factory has it. End your turn: it lands, installs and resolves it, and starts a new session only if that fails.')] };
       },
     },
     {

@@ -143,7 +143,7 @@ The factory is the point of the rest: an idea that comes to you while using an a
 
 ## Watch and stop the software factory
 
-The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) as a floor plan: where each change is, which stage is holding work up, when each should be resolved, and what each session bay turned out over the past day. It says when something waits for you, and how busy the Mac is against what to aim for.
+The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) as a floor plan: where each change is, which changes hold a session bay and which the factory is finishing alone, which stage is holding work up, when each should be resolved, and what each session bay turned out over the past day. It says when something waits for you, and how busy the Mac is against what to aim for.
 
 Closing **Intake** starts nothing new and lets work finish. **Emergency stop** ends everything but interactive sessions and Workbench itself. **Processes** lists who holds the Mac's processor and memory, with a **Stop** for each owner. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
 

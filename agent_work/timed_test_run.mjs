@@ -21,6 +21,8 @@
 // the release train runs it anyway, and it holds a test slot for minutes.
 // While it runs, ~/.claude/test-times/running/<pid> exists.
 // With `--untimed` first, no file is written for it.
+// With TEST_PROGRESS_FILE, how far along each file is gets appended there as
+// the run goes (test_progress_log.mjs).
 // With no other arguments the whole suite runs as bundles (test_bundles.mjs).
 // The failing tests of a run, with their errors and stacks (see
 // test_failures.mjs), are kept for 7 days in ~/.claude/test-times/failed/, or
@@ -40,6 +42,7 @@ import { feedbackIdsIn } from '../factory/release_train_state.mjs';
 import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
 import { nodeFileTimes } from './node_file_times_reporter.mjs';
 import { stuckAfterSeconds, unfinishedTests, watchForStuckTest } from './stuck_test_watch.mjs';
+import { TestProgressLog } from './test_progress_log.mjs';
 import { keepUnbundled, readTestReport, writeTestBundles } from './test_bundles.mjs';
 import { flutterTestFailures } from './test_failures.mjs';
 import { endAbandonedTestRuns, holdTestRun } from './test_run_processes.mjs';
@@ -77,6 +80,8 @@ const reportPath = join(tmpdir(), `test-report-${process.pid}.jsonl`);
 const namedFailuresFile = process.env.TEST_FAILURES_FILE;
 // Not for the runs that the tests themselves start.
 delete process.env.TEST_FAILURES_FILE;
+const progressLog = process.env.TEST_PROGRESS_FILE ? new TestProgressLog(process.env.TEST_PROGRESS_FILE) : null;
+delete process.env.TEST_PROGRESS_FILE;
 
 const readReport = () => readFile(reportPath, 'utf8').catch(() => '');
 
@@ -157,6 +162,13 @@ await mkdir(join(folder, 'running'), { recursive: true });
  */
 async function runFlutterTest(targets, { bundles, isOutputHeld = false } = {}) {
   testRun = await holdTestRun(runningMarker);
+  const runStartedAt = Date.now();
+  const noteProgress = (report) => progressLog.note(
+    readTestReport(report, { packageFolder: process.cwd(), bundles }).progress, { runStartedAt });
+  let noting = Promise.resolve();
+  const progressWatch = progressLog && setInterval(() => {
+    noting = noting.then(async () => noteProgress(await readReport()));
+  }, 1000);
   const output = [];
   let stuckTestId;
   const exitCode = await new Promise((done) => {
@@ -181,6 +193,11 @@ async function runFlutterTest(targets, { bundles, isOutputHeld = false } = {}) {
   });
   await testRun.end();
   const report = await readReport();
+  if (progressLog) {
+    clearInterval(progressWatch);
+    await noting;
+    await noteProgress(report);
+  }
   await rm(reportPath, { force: true });
   return {
     exitCode,

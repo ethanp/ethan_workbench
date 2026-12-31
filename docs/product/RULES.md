@@ -324,9 +324,9 @@ Every process has one owner: a Claude session, the deploys and local runs under 
 
 Stop ends background sessions, deploys, local runs, unowned processes and, for all work, booted simulators. It never ends an interactive session or the process that asked. It names anything that survives.
 
-No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 are working, and a test run while 2 are under way.
+No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 hold a bay, and a test run while 2 are under way.
 
-The 4 limits taking up new work. A session keeps its place while it waits for the release train or a deploy, since it goes on by itself; one that waits for you gives it up. What you answer, a question or a review, goes on at once, so answering can put more than 4 at work until some finish. New feedback waits until fewer than 4 are. The deploy queue already bounds builds.
+The 4 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 4 bays in use until some finish. New feedback waits until fewer than 4 are. The deploy queue already bounds builds.
 
 ## Utilization
 
@@ -334,7 +334,7 @@ The processor's load, averaged over the past minute, as a percentage of its core
 
 ## Session bays
 
-One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it was resolved, colored by stage: working until it boarded the train (its last shipping command before landing), merging until it landed, then deploying. Test runs show inside working, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay.
+One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it shipped it. Test runs show inside it, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay.
 
 ## How long a train takes
 
@@ -365,9 +365,7 @@ Once an estimate is a minute or more past the first one given, the start plus th
 
 ## A session that may be stuck
 
-A session on one action for over 15 minutes has that action and its time in amber on the Factory tab. This covers feedback sessions and sessions you opened yourself. Time it waits for you or for the release train does not count: neither shows an action, and once a change has landed, its time counts from no earlier than that.
-
-A change that has landed is on its app's deploy card until its feedback is resolved, so the card says what that session is doing too. Where several have landed, the card shows the one longest on its action and names that change first.
+A session on one action for over 15 minutes has that action and its time in amber on the Factory tab. This covers feedback sessions and sessions you opened yourself. Time it waits for you does not count. A shipped change has no session, so it shows no action.
 
 ## Where changes are stopped
 
@@ -375,13 +373,13 @@ Factory lights a stage only where a change cannot move on until a limit frees up
 
 | Stage | When | It says |
 | --- | --- | --- |
-| Waiting | Every feedback session slot is taken (one queued for the release train keeps its slot), intake is closed or the disk is nearly full, or another item holds the queue | `4 of 4 sessions busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
+| Waiting | Every session bay is held, intake is closed or the disk is nearly full, or another item holds the queue | `4 of 4 bays busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
 | Testing | A feedback session's test run waits for a slot | `2 of 2 test slots taken` or `the release train is testing` |
 | Merging | A change waits for the next train while one is under way | `one train at a time` |
 | Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
 
 ## What ships together
 
-Feedback sessions do not land or deploy their own work. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and built where native code or dependencies changed. Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to its session and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
+Feedback sessions do not land or deploy their own work: they ship it to the factory and end. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and built where native code or dependencies changed. Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to Waiting with what failed, for a new session, and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
 
 Each changed app deploys once. An app that only takes a changed shared package deploys once no feedback session is working, unless the feedback came from it.

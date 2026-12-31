@@ -3,6 +3,8 @@
 import { readFile, readdir, readlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { packagesAtOnce, runningTrain } from '../feedback_service/mac/feedback_copies/release_train.mjs';
+import { TrainProgressFolder } from '../feedback_service/mac/feedback_copies/train_progress.mjs';
+import { readTestTimes, trainProgress } from './release_train_progress.mjs';
 
 /** Trains that the usual time of any train is the median of. */
 const trainsSampled = 20;
@@ -32,7 +34,7 @@ class TrainTimings {
   /** Seconds of each train that ran checks and landed, oldest first. */
   #landed = [];
 
-  /** By a check's label, the seconds of its passed runs, oldest first. */
+  /** By a check's label, its passed runs as `{ seconds, load }`, oldest first. */
   #passedRuns = new Map();
 
   #stackSeconds = [];
@@ -52,11 +54,11 @@ class TrainTimings {
       if (own.some(isCheck) && own.some(({ step, passed }) => step === landStep && passed !== false)) {
         this.#landed.push(entry.seconds);
       }
-      for (const { step, seconds, passed } of own) {
+      for (const { step, seconds, load, passed } of own) {
         if (step === stackStep) this.#stackSeconds.push(seconds);
         else if (step === landStep) this.#landSeconds.push(seconds);
         // A rerun of a few files names them after a colon and says nothing of the whole.
-        else if (passed && !step.includes(': ')) this.#passedRuns.set(step, [...this.#passedRuns.get(step) ?? [], seconds]);
+        else if (passed && !step.includes(': ')) this.#passedRuns.set(step, [...this.#passedRuns.get(step) ?? [], { seconds, load }]);
       }
     }
   }
@@ -66,15 +68,27 @@ class TrainTimings {
     return usual === null ? null : Math.round(usual);
   }
 
+  passedRunsOf(label) {
+    return this.#passedRuns.get(label) ?? [];
+  }
+
   /**
-   * A train running `checks`, laid out as the train runs them: each package's
-   * one after another, `packagesAtOnce` packages side by side, then the builds.
-   * Null when the checks are unknown or one is of a sort never run.
+   * A whole train running `checks`. Null when the checks are unknown or one is
+   * of a sort never run.
    */
   secondsFor(checks) {
     if (!checks) return null;
     const lengths = new Map(checks.map((check) => [check.label, this.#usualCheck(check)]));
     if ([...lengths.values()].includes(null)) return null;
+    return Math.round((median(this.#stackSeconds) ?? 0) + this.secondsAlong(checks, lengths));
+  }
+
+  /**
+   * `checks` of the `lengths` given by label, laid out as the train runs them:
+   * each package's one after another, `packagesAtOnce` packages side by side,
+   * then the builds, then landing.
+   */
+  secondsAlong(checks, lengths) {
     const isBuild = ({ kind }) => kind.startsWith('build-');
     const lanes = Array(packagesAtOnce).fill(0);
     for (const ofPackage of Map.groupBy(checks.filter((check) => !isBuild(check)), ({ folder }) => folder).values()) {
@@ -82,7 +96,7 @@ class TrainTimings {
       for (const { label } of ofPackage) lanes[free] += lengths.get(label);
     }
     const builds = checks.filter(isBuild).reduce((total, { label }) => total + lengths.get(label), 0);
-    return Math.round((median(this.#stackSeconds) ?? 0) + Math.max(...lanes) + builds + (median(this.#landSeconds) ?? 0));
+    return Math.max(...lanes) + builds + (median(this.#landSeconds) ?? 0);
   }
 
   /** For a check never passed before, such as a new package's: the usual one of its sort. */
@@ -90,11 +104,11 @@ class TrainTimings {
     const own = this.#passedRuns.get(label);
     if (own) {
       const recent = own.slice(-runsSampled);
-      return recent.reduce((total, seconds) => total + seconds, 0) / recent.length;
+      return recent.reduce((total, { seconds }) => total + seconds, 0) / recent.length;
     }
     const sort = label.slice(0, label.indexOf(' in ') + 4);
     return median([...this.#passedRuns].filter(([other]) => other.startsWith(sort))
-      .flatMap(([, seconds]) => seconds.slice(-runsSampled)));
+      .flatMap(([, runs]) => runs.slice(-runsSampled).map(({ seconds }) => seconds)));
   }
 }
 
@@ -113,7 +127,8 @@ export async function feedbackIdsIn(copiesFolder, copyName) {
 
 /**
  * `{ startedAt, riders: [{ feedbackIds, queuedAt, isOnTrain }], usualSeconds,
- * runningUsualSeconds, nextUsualSeconds }`, riders first come first.
+ * runningUsualSeconds, nextUsualSeconds, progress }`, riders first come first.
+ * `progress` is `trainProgress` of the train under way, or null.
  * `startedAt` is of the train under way, or null. `usualSeconds` is of any train
  * that ran checks and landed. The other two follow what the running train and
  * the one after it check, and are null without such a train or without knowing.
@@ -147,5 +162,9 @@ export async function releaseTrainState(activeRoot) {
     usualSeconds: timings.usualSeconds,
     runningUsualSeconds: timings.secondsFor(train?.checks),
     nextUsualSeconds: timings.secondsFor(nextChecks),
+    // A train started before its checks were recorded has no lanes to draw.
+    progress: train?.checks
+      ? await trainProgress(train.checks, { timings, progress: new TrainProgressFolder(trainFolder), times: await readTestTimes() })
+      : null,
   };
 }

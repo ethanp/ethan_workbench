@@ -402,6 +402,54 @@ export class FeedbackStore {
   }
 
   /**
+   * The session on it is done: the change is committed in its copy, and this is
+   * what the factory resolves it with once it is installed.
+   */
+  async ship(id, { apps, resolution, changeSummary, preApprovalQuote, before, after }) {
+    const found = await this.find(id);
+    if (!found) return null;
+    if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
+    const kept = await this.#keepFixScreenshots(found, { before, after });
+    return this.#updateRound(id, (feedback) => {
+      // Again, for one that came while the pictures were being written.
+      if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
+      return {
+        sessions: sessionsEnded(feedback, 'shipped'),
+        shipment: { at: new Date().toISOString(), apps, resolution, changeSummary, preApprovalQuote, ...kept },
+      };
+    });
+  }
+
+  /** Kept, so that a factory cut off after landing still knows what is left to do. */
+  noteLanded(id, outcome) {
+    return this.#update(id, (feedback) => {
+      const { shipment } = currentRound(feedback);
+      return shipment ? withRound(feedback, { shipment: { ...shipment, landed: outcome } }) : {};
+    });
+  }
+
+  /** The factory could not finish it, and says why. Another session takes it up. */
+  sendBack(id, reason) {
+    return this.#update(id, (feedback) => {
+      if (!currentRound(feedback).shipment) return {};
+      return {
+        ...withRound(feedback, { shipment: undefined }),
+        conversation: withMessage(feedback.conversation, { from: 'claude', text: reason }),
+      };
+    });
+  }
+
+  async #keepFixScreenshots(found, pictures) {
+    const kept = {};
+    for (const [moment, bytes] of Object.entries(pictures)) {
+      if (!bytes) continue;
+      kept[moment] = `result_${found.rounds.length - 1}_${moment}`;
+      await writeFile(join(this.root, found.id, kept[moment]), bytes);
+    }
+    return kept;
+  }
+
+  /**
    * Closes it with what was done, which ticks off what is left of the resolving
    * session's plan unless `isDropped`. `pictures` holds optional `before` and `after`
    * PNGs of the fix. Resolving again rewrites the note, its summary and any picture
@@ -412,12 +460,7 @@ export class FeedbackStore {
     const found = await this.find(id);
     if (!found) return null;
     if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
-    const kept = {};
-    for (const [moment, bytes] of Object.entries({ before, after })) {
-      if (!bytes) continue;
-      kept[moment] = `result_${found.rounds.length - 1}_${moment}`;
-      await writeFile(join(this.root, id, kept[moment]), bytes);
-    }
+    const kept = await this.#keepFixScreenshots(found, { before, after });
     if (changes) await writeFile(this.#changesPath(id), JSON.stringify(changes));
     // Nothing landed, so what was shown of the unfinished work is not what it did.
     const isNeverLanded = !changes && found.changes?.commitCount === 0;
@@ -425,13 +468,16 @@ export class FeedbackStore {
     return this.#update(id, (feedback) => {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUps(feedback).length > 0) throw new UnreadFollowUp();
-      const { earlierResult, result = earlierResult } = currentRound(feedback);
+      const { earlierResult, result = earlierResult, shipment } = currentRound(feedback);
+      const shipped = shipment ? { shippedAt: shipment.at, before: shipment.before, after: shipment.after, preApprovalQuote: shipment.preApprovalQuote } : {};
       const resolved = withRound(feedback, {
         sessions: sessionsEnded(feedback, 'resolved', isDropped ? { isDropped: true } : {}),
         earlierResult: undefined,
+        shipment: undefined,
         // Left out, an earlier summary goes: it may no longer say what was done.
         result: {
           ...result,
+          ...Object.fromEntries(Object.entries(shipped).filter(([, value]) => value !== undefined)),
           at: result?.at ?? new Date().toISOString(),
           resolution,
           changeSummary,

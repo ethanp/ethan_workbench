@@ -78,7 +78,10 @@ class const FactoryGantt({
         Wrap(
           spacing: ELayout.spaceMd,
           children: [
-            for (final stage in PipelineStage.values.skip(1))
+            for (final stage in const [
+              PipelineStage.working,
+              PipelineStage.testing,
+            ])
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: ELayout.spaceXs,

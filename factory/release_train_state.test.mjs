@@ -92,7 +92,7 @@ test('a Mac that has never run a train has an empty one', async (context) => {
   context.after(() => rm(activeRoot, { recursive: true, force: true }));
 
   assert.deepEqual(await releaseTrainState(activeRoot), {
-    startedAt: null, riders: [], usualSeconds: null, runningUsualSeconds: null, nextUsualSeconds: null,
+    startedAt: null, riders: [], usualSeconds: null, runningUsualSeconds: null, nextUsualSeconds: null, progress: null,
   });
 });
 

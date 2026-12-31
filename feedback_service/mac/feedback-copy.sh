@@ -5,6 +5,7 @@
 #   feedback-copy.sh make <feedback id>
 #   feedback-copy.sh join <feedback id> <id of the feedback whose copy it shares>
 #   feedback-copy.sh check <feedback id>
+#   feedback-copy.sh check-committed <feedback id>
 #   feedback-copy.sh ship <feedback id> [<app project id>...]
 #   feedback-copy.sh deploy-deferred
 #   feedback-copy.sh changes <feedback id> <since> [<earlier commits, as JSON>]

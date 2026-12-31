@@ -115,7 +115,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work|\/changes)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/ship|\/landed|\/send-back|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work|\/changes)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -451,6 +451,19 @@ export function createFeedbackServer({ store, password, questions = new Question
     return null;
   }
 
+  /** What both shipping and resolving say was done. */
+  function checkResolution({ resolution, changeSummary, preApprovalQuote }, feedback) {
+    if (typeof resolution !== 'string' || !resolution.trim()) {
+      throw new RequestError(400, 'resolution must say what was done');
+    }
+    if (changeSummary !== undefined && (typeof changeSummary !== 'string' || !changeSummary.trim() || changeSummary.trim().length > maxChangeSummaryLength)) {
+      throw new RequestError(400, `changeSummary must be one sentence of at most ${maxChangeSummaryLength} characters`);
+    }
+    if (preApprovalQuote !== undefined && !isInFollowUpOfThisRound(feedback, preApprovalQuote)) {
+      throw new RequestError(409, 'preApprovalQuote must be words from a follow-up the user sent since it was last resolved');
+    }
+  }
+
   async function answer(request, response) {
     const { pathname, searchParams } = new URL(request.url, 'http://feedback');
     if (request.method === 'GET' && pathname === '/health') {
@@ -498,7 +511,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation', 'POST /changes'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /ship', 'POST /landed', 'POST /send-back', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation', 'POST /changes'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -616,6 +629,39 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (!feedback.designFirst) throw new RequestError(409, 'The user did not ask to see designs first');
       if (kind === 'build' && !designReviewOf(feedback)?.answeredAt) throw new RequestError(409, 'The user has not picked a design yet');
       await store.askReview(id, kind, review);
+    } else if (action === 'POST /ship') {
+      const {
+        apps, resolution, changeSummary, preApprovalQuote, beforeScreenshotPngBase64, afterScreenshotPngBase64,
+      } = await readJson(request);
+      if (!Array.isArray(apps) || !apps.every((app) => typeof app === 'string' && app)) {
+        throw new RequestError(400, 'apps must list project ids');
+      }
+      checkResolution({ resolution, changeSummary, preApprovalQuote }, feedback);
+      if (isResolved) throw new RequestError(409, 'Already resolved');
+      if (preApprovalQuote === undefined && !currentRound(feedback).earlierResult && ![null, 'ship'].includes(designFirstStep(feedback))) {
+        throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
+      }
+      await store.ship(id, {
+        apps,
+        resolution: resolution.trim(),
+        changeSummary: changeSummary?.trim(),
+        preApprovalQuote: preApprovalQuote?.trim(),
+        before: decodePng(beforeScreenshotPngBase64, 'beforeScreenshotPngBase64'),
+        after: decodePng(afterScreenshotPngBase64, 'afterScreenshotPngBase64'),
+      });
+      // The factory and the session starter both act on it.
+      arrivals.note();
+    } else if (action === 'POST /landed') {
+      const { outcome } = await readJson(request);
+      if (typeof outcome?.message !== 'string') throw new RequestError(400, 'outcome must be what the release train said');
+      if (!currentRound(feedback).shipment) throw new RequestError(409, 'The factory does not have it');
+      await store.noteLanded(id, outcome);
+    } else if (action === 'POST /send-back') {
+      const { reason } = await readJson(request);
+      if (typeof reason !== 'string' || !reason.trim()) throw new RequestError(400, 'reason must say what failed');
+      if (!currentRound(feedback).shipment) throw new RequestError(409, 'The factory does not have it');
+      await store.sendBack(id, reason.trim().slice(0, maxMessageLength));
+      arrivals.note();
     } else if (action === 'POST /resolve') {
       const {
         resolution, changeSummary, isDropped, preApprovalQuote, beforeScreenshotPngBase64, afterScreenshotPngBase64, changes,
@@ -623,18 +669,11 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (changes !== undefined && !isChanges(changes)) {
         throw new RequestError(400, 'changes needs commits, a commitCount, and repos of repo and diff');
       }
-      if (typeof resolution !== 'string' || !resolution.trim()) {
-        throw new RequestError(400, 'resolution must say what was done');
-      }
-      if (changeSummary !== undefined && (typeof changeSummary !== 'string' || !changeSummary.trim() || changeSummary.trim().length > maxChangeSummaryLength)) {
-        throw new RequestError(400, `changeSummary must be one sentence of at most ${maxChangeSummaryLength} characters`);
-      }
-      if (preApprovalQuote !== undefined && !isInFollowUpOfThisRound(feedback, preApprovalQuote)) {
-        throw new RequestError(409, 'preApprovalQuote must be words from a follow-up the user sent since it was last resolved');
-      }
+      checkResolution({ resolution, changeSummary, preApprovalQuote }, feedback);
       // What a question reopened was approved, or needed no approval, when first resolved.
       const wasResolved = isResolved || Boolean(currentRound(feedback).earlierResult);
-      if (!wasResolved && !isDropped && preApprovalQuote === undefined && ![null, 'ship'].includes(designFirstStep(feedback))) {
+      const isShipped = Boolean(currentRound(feedback).shipment);
+      if (!wasResolved && !isShipped && !isDropped && preApprovalQuote === undefined && ![null, 'ship'].includes(designFirstStep(feedback))) {
         throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
       }
       await store.resolve(id, resolution.trim(), {

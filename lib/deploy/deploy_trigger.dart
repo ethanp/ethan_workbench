@@ -7,6 +7,7 @@ import '../projects/source_changes_progress.dart';
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import '../factory/factory_report.dart';
+import '../factory/release_train.dart';
 import 'deploy.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
@@ -39,6 +40,7 @@ class const DeployTrigger({
   required final SourceRepos sourceRepos,
   required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<FactoryReport> Function() fetchFactoryReport,
+  required final Future<ReleaseTrain> Function() fetchReleaseTrain,
   required final Future<void> Function() pauseFactory,
   required final Future<void> Function() resumeFactory,
   required final Future<void> Function({String? ownerId}) stopFactory,

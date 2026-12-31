@@ -24,6 +24,10 @@ import 'factory_pipeline.dart';
 import 'factory_processes_screen.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
+import 'release_train.dart';
+import 'release_train_card.dart';
+import 'release_train_panel.dart';
+import 'release_train_screen.dart';
 
 const _log = ELogger('FactoryScreen');
 
@@ -54,9 +58,18 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   /// Each report costs the Mac a couple of seconds of work.
   static const _timeBetweenLoads = Duration(seconds: 30);
 
+  /// While a release train runs, it alone is read this often: the report is
+  /// too dear for that.
+  static const _timeBetweenTrainReads = Duration(seconds: 5);
+
   FactoryReport? _report;
-  FactoryPipeline? _pipeline;
+
+  /// Also what the release train's own screen redraws from.
+  final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
   Object? _loadError;
+
+  Timer? _trainPoll;
+  bool _isTrainScreenOpen = false;
 
   Timer? _pipelinePoll;
   bool _isActing = false;
@@ -85,11 +98,17 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       _timeBetweenLoads,
       (_) => unawaited(_load()),
     );
+    _trainPoll = Timer.periodic(
+      _timeBetweenTrainReads,
+      (_) => unawaited(_followReleaseTrain()),
+    );
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _trainPoll?.cancel();
+    _pipelineReadings.dispose();
     widget.feed.removeListener(_followFeedback);
     unawaited(_activeDeploy.dispose());
     _pipelinePoll?.cancel();
@@ -135,6 +154,25 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     }
   }
 
+  Future<void> _followReleaseTrain() async {
+    if (_report?.releaseTrain.isUnderWay != true) return;
+    // A hidden tab is left to the report; the train's screen covers this one.
+    if (!_isTrainScreenOpen && !TickerMode.valuesOf(context).enabled) return;
+    final ReleaseTrain releaseTrain;
+    try {
+      releaseTrain = await widget.trigger.fetchReleaseTrain();
+    } catch (error, stackTrace) {
+      // The report's next load says so on screen.
+      _log.warn('Could not read the release train', error, stackTrace);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _report = _report!.withReleaseTrain(releaseTrain);
+      _readPipeline();
+    });
+  }
+
   Future<void> _loadHistory() async =>
       _history = await widget.trigger.listDeployHistory();
 
@@ -159,7 +197,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   void _readPipeline() {
     final FactoryReport? report = _report;
     if (report == null) return;
-    _pipeline = FactoryPipeline.from(
+    _pipelineReadings.value = FactoryPipeline.from(
       feedback: widget.feed.received ?? const [],
       report: report,
       queue: DeployQueue(
@@ -210,6 +248,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     if (!mounted) return;
     if (error is ServerRequestException && error.isUnauthorized) {
       _pipelinePoll?.cancel();
+      _trainPoll?.cancel();
       await widget.trigger.onUnauthorized?.call();
       return;
     }
@@ -247,6 +286,17 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         builder: (_) => DeploysScreen(trigger: widget.trigger),
       ),
     );
+  }
+
+  Future<void> _showReleaseTrainScreen() async {
+    _isTrainScreenOpen = true;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            ReleaseTrainScreen(pipelineReadings: _pipelineReadings),
+      ),
+    );
+    _isTrainScreenOpen = false;
   }
 
   void _showProcessesScreen() {
@@ -287,7 +337,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         onRetry: () => unawaited(_load()),
       );
     }
-    final FactoryPipeline pipeline = _pipeline!;
+    final FactoryPipeline pipeline = _pipelineReadings.value!;
     return EPullToRefresh(
       onRefresh: _reload,
       child: EPageScrollView(
@@ -336,7 +386,18 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         ),
       ],
     ),
-    FactoryLine(pipeline: pipeline, onDeploysSelected: _showDeploysScreen),
+    if (pipeline.releaseTrain.isUnderWay) ...[
+      ReleaseTrainCard(
+        pipeline: pipeline,
+        onSelected: () => unawaited(_showReleaseTrainScreen()),
+      ),
+      ELayout.vSpace.md,
+    ],
+    FactoryLine(
+      pipeline: pipeline,
+      bayLimit: report.feedbackSessionLimit,
+      onDeploysSelected: _showDeploysScreen,
+    ),
   ];
 
   List<Widget> _floor(FactoryPipeline pipeline, FactoryReport report) => [
@@ -357,6 +418,32 @@ class _FactoryScreenState() extends State<FactoryScreen> {
             ],
           ),
         ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: ELayout.spaceSm,
+          children: [
+        Text(
+          report.isPaused ? 'Intake closed' : 'Intake open',
+          style: FactoryText.control.copyWith(
+            color: report.isPaused ? EColors.warning : EColors.success,
+          ),
+        ),
+        Tooltip(
+          message: report.isPaused
+              ? 'Nothing new starts until you open it.'
+              : 'Close it and nothing new starts: no session, test run or '
+                    'deploy. Work under way finishes.',
+          child: Switch(
+            value: !report.isPaused,
+            activeTrackColor: EColors.success,
+            onChanged: _isActing
+                ? null
+                : (_) => unawaited(_togglePause(report)),
+          ),
+        ),
+          ],
+        ),
+        ELayout.hSpace.md,
         _processesLink(),
       ],
     ),
@@ -364,9 +451,12 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     FactoryFloor(
       pipeline: pipeline,
       report: report,
-      onIntakeToggled: _isActing ? null : () => unawaited(_togglePause(report)),
       onDeploysSelected: _showDeploysScreen,
     ),
+    if (pipeline.releaseTrain.isUnderWay) ...[
+      ELayout.vSpace.md,
+      ReleaseTrainPanel(pipeline: pipeline),
+    ],
   ];
 
   Widget _processesLink() {

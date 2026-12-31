@@ -6,46 +6,138 @@ import 'factory_pipeline.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
 
-/// The pipeline as a floor plan: intake, then a station per stage with its
-/// changes and its free capacity.
+/// The pipeline as a floor plan: a station per stage with its changes and its
+/// free capacity, the stations sessions hold bays in marked off from those the
+/// factory works alone, and what waits for the user below.
 class const FactoryFloor({
   super.key,
   required final FactoryPipeline pipeline,
   required final FactoryReport report,
-
-  /// Null while a factory command is under way.
-  required final VoidCallback? onIntakeToggled,
   required final VoidCallback onDeploysSelected,
 }) extends StatelessWidget {
-  static const _intakeWidth = 108.0;
-  static const _arrowWidth = 16.0;
+  static const _gap = 12.0;
+  static const _groupHeadingHeight = 40.0;
   static const _shortestStation = 220.0;
+  static const _yourCardWidth = 260.0;
 
   @override
   Widget build(BuildContext context) {
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(width: _intakeWidth, child: _intake()),
-          for (final stage in PipelineStage.values) ...[
-            const SizedBox(
-              width: _arrowWidth,
-              child: Align(
-                alignment: Alignment(0, -0.4),
-                child: Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: EColors.textMuted,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: _gap,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _gap,
+            children: [
+              Expanded(
+                flex: 10,
+                child: _group(null, [PipelineStage.waiting]),
+              ),
+              Expanded(
+                flex: 23,
+                child: _group(
+                  _groupHeading(
+                    'Sessions',
+                    '${pipeline.bayCount} of ${report.feedbackSessionLimit} '
+                        'bays · a card here is a bay',
+                    PipelineStage.working.color,
+                  ),
+                  [PipelineStage.working, PipelineStage.testing],
                 ),
               ),
-            ),
+              Expanded(
+                flex: 20,
+                child: _group(
+                  _groupHeading(
+                    'Factory',
+                    'lands, installs and resolves · no session',
+                    PipelineStage.deploying.color,
+                  ),
+                  [PipelineStage.merging, PipelineStage.deploying],
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (pipeline.yourCards.isNotEmpty) _yourShelf(),
+      ],
+    );
+  }
+
+  Widget _group(Widget? heading, List<PipelineStage> stages) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(height: _groupHeadingHeight, child: heading),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _gap,
+            children: [
+              for (final stage in stages)
+                Expanded(
+                  // Working holds the most, so it gets the most room.
+                  flex: stage == PipelineStage.working ? 13 : 10,
+                  child: _station(stage),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// A title over a bracket that spans the stations it is about.
+  Widget _groupHeading(String title, String caption, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          spacing: ELayout.spaceSm,
+          children: [
+            Text(title, style: FactoryText.sectionTitle),
             Expanded(
-              // Working holds the most, so it gets the most room.
-              flex: stage == PipelineStage.working ? 13 : 10,
-              child: _station(stage),
+              child: Text(
+                caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: FactoryText.note.copyWith(color: color),
+              ),
             ),
           ],
+        ),
+        const SizedBox(height: 3),
+        Container(
+          height: 6,
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: color, width: 2),
+              left: BorderSide(color: color, width: 2),
+              right: BorderSide(color: color, width: 2),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _yourShelf() {
+    return _box(
+      border: needsUserColor.withValues(alpha: 0.6),
+      minHeight: 0,
+      child: Wrap(
+        spacing: _gap,
+        runSpacing: _gap,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Waits for you', style: FactoryText.sectionTitle),
+          for (final card in pipeline.yourCards)
+            SizedBox(width: _yourCardWidth, child: _ChangeCard(card: card)),
+          Text('Nothing here holds a bay.', style: FactoryText.note),
         ],
       ),
     );
@@ -55,9 +147,10 @@ class const FactoryFloor({
     required Widget child,
     required Color border,
     double width = 1,
+    double minHeight = _shortestStation,
   }) {
     return Container(
-      constraints: const BoxConstraints(minHeight: _shortestStation),
+      constraints: BoxConstraints(minHeight: minHeight),
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: EColors.surface.withValues(alpha: 0.4),
@@ -68,45 +161,8 @@ class const FactoryFloor({
     );
   }
 
-  Widget _intake() {
-    final bool isOpen = !report.isPaused;
-    return _box(
-      border: isOpen ? EColors.border : EColors.warning,
-      child: Column(
-        children: [
-          Text('Intake', style: FactoryText.sectionTitle),
-          ELayout.vSpace.sm,
-          Switch(
-            value: isOpen,
-            activeTrackColor: EColors.success,
-            onChanged: onIntakeToggled == null
-                ? null
-                : (_) => onIntakeToggled!(),
-          ),
-          Text(
-            isOpen ? 'Open' : 'Closed',
-            style: FactoryText.control.copyWith(
-              color: isOpen ? EColors.success : EColors.warning,
-            ),
-          ),
-          ELayout.vSpace.sm,
-          Text(
-            isOpen
-                ? 'Close it and nothing new starts: no session, test run or '
-                      'deploy. Work under way finishes.'
-                : 'Nothing new starts until you open it.',
-            textAlign: TextAlign.center,
-            style: FactoryText.note,
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _station(PipelineStage stage) {
-    final List<PipelineCard> cards = [
-      ...pipeline.cards.where((card) => card.stage == stage),
-    ];
+    final List<PipelineCard> cards = [...pipeline.cardsAt(stage)];
     if (stage == PipelineStage.merging) {
       cards.sort(
         (left, right) =>
@@ -143,8 +199,9 @@ class const FactoryFloor({
     if (stage != PipelineStage.working) return heading;
     return Tooltip(
       message:
+          'A session holds a bay until it ships, asks you something or stops. '
           'New work starts while fewer than ${report.feedbackSessionLimit} '
-          'feedback sessions are at work; what you answer goes on at once. '
+          'are held; what you answer goes on at once. '
           'One session can hold several changes.',
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -158,7 +215,7 @@ class const FactoryFloor({
 
   List<Widget> _freeCapacity(PipelineStage stage, List<PipelineCard> cards) {
     final int freeBays =
-        report.feedbackSessionLimit - pipeline.workingSessionCount;
+        report.feedbackSessionLimit - pipeline.bayCount;
     final int freeSlots = report.testSlotCount - report.takenTestSlotCount;
     return switch (stage) {
       PipelineStage.working when freeBays > 0 => [

@@ -9,6 +9,7 @@ import '../build/build_requester.dart';
 import 'daemon_launch_agent.dart';
 import 'daemon_lifecycle.dart';
 import 'deploy_commands.dart';
+import 'finish_commands.dart';
 import 'local_run_commands.dart';
 import 'workbench_daemon_client.dart';
 import 'workbench_package.dart';
@@ -21,6 +22,7 @@ class WorkbenchCli({
   required final LocalRunCommands localRunCommands,
   required final BuildLockCommands buildLockCommands,
   required final AgentCommands agentCommands,
+  required final FinishCommands finishCommands,
   required final DaemonLifecycle daemonLifecycle,
 }) {
   static const usage = '''
@@ -37,6 +39,7 @@ Usage: workbench <command>
   builds
   agents [projectId] [--wait]
   plans [apply <event.json>]
+  finish
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
@@ -67,6 +70,10 @@ Usage: workbench <command>
       ),
       buildLockCommands: BuildLockCommands(
         daemonClient: daemonClient,
+        writeLine: stdout.writeln,
+      ),
+      finishCommands: FinishCommands(
+        workbenchPackage: workbenchPackage,
         writeLine: stdout.writeln,
       ),
       agentCommands: AgentCommands(
@@ -120,6 +127,8 @@ Usage: workbench <command>
         await buildLockCommands.listBuildLocks();
       case 'agents':
         await agentCommands.run(rest);
+      case 'finish':
+        await finishCommands.finishShippedChanges();
       case 'plans':
         await _plans(rest);
       case 'run':

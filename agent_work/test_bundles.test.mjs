@@ -79,6 +79,11 @@ test('a report of a bundle is read back file by file', () => {
       { file: 'test/b_test.dart', ms: 5, slowestTest: 'removes', slowestTestMs: 5 },
     ],
     failedFiles: new Set(['test/b_test.dart']),
+    progress: new Map([
+      // A file in a bundle may have tests still to come until the run ends.
+      ['test/a_test.dart', { state: 'running', startedMs: 10 }],
+      ['test/b_test.dart', { state: 'failed', startedMs: 40 }],
+    ]),
   });
 });
 

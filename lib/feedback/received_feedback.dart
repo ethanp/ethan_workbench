@@ -179,6 +179,15 @@ class const ReceivedFeedback({
   /// was given this.
   final SharedFeedbackSession? sharedSession,
 
+  /// The session that holds one of the factory's bays for it; null while none does.
+  final String? baySession,
+
+  /// When its session committed it and ended, leaving the rest to the factory.
+  final DateTime? shippedAt,
+
+  /// Whether a release train has put what was shipped on main.
+  final bool isShipmentLanded = false,
+
   /// What was said about it since, oldest first.
   final List<FeedbackMessage> conversation = const [],
 }) {
@@ -208,6 +217,10 @@ class const ReceivedFeedback({
   /// Whether the session that has it was at work on something else and has yet
   /// to read it, so that it can be taken back without stopping that session.
   bool get isUnreadBySession => sharedSession?.isUnread ?? false;
+
+  /// Whether no session has it any more and it is not resolved yet.
+  bool get isWithFactory =>
+      shippedAt != null && status != FeedbackStatus.resolved;
 
   /// [platform] without the sender's screen size, which only helps whoever
   /// fixes it.
@@ -272,6 +285,13 @@ class const ReceivedFeedback({
     block: json['blockedOn'] == null
         ? null
         : FeedbackBlock.fromJson(json['blockedOn'] as Map<String, dynamic>),
+    baySession: json['holdsBay'] == true
+        ? json['claudeSession'] as String?
+        : null,
+    shippedAt: json['shippedAt'] == null
+        ? null
+        : DateTime.parse(json['shippedAt'] as String),
+    isShipmentLanded: (json['shipment'] as Map<String, dynamic>?)?['landed'] != null,
     sharedSession: json['sharedSession'] == null
         ? null
         : SharedFeedbackSession.fromJson(

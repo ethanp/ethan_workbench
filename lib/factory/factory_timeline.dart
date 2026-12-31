@@ -28,7 +28,7 @@ class const TimelineChange({
   /// When an unresolved change should be resolved, if anything says.
   required final DateTime? expectedBy,
 
-  /// Working, merging and deploying, in turn; only those it has reached.
+  /// What it held its bay for.
   required final Map<PipelineStage, TimelineSpan> stages,
 
   /// Within working.
@@ -64,9 +64,8 @@ class const FactoryTimeline({
   factory from({
     required List<ReceivedFeedback> feedback,
 
-    /// By item id, as are [trainBoardedAt].
+    /// By item id.
     required Map<String, DateTime> expectedBy,
-    required Map<String, DateTime> trainBoardedAt,
     required String Function(ReceivedFeedback item) titleOf,
     required Uint8List? Function(String app) iconOf,
     required DateTime now,
@@ -88,13 +87,15 @@ class const FactoryTimeline({
         continue;
       }
       final DateTime from = startedAt.isBefore(earliest) ? earliest : startedAt;
-      final DateTime until = resolvedAt ?? now;
-      final Map<PipelineStage, TimelineSpan> stages = _stagesOf(
-        item,
-        from: from,
-        until: until,
-        trainBoardedAt: trainBoardedAt[item.id],
-      );
+      // Its bay is free from when it ships.
+      // Items resolved before sessions ended at ship let go when they landed.
+      final DateTime until =
+          item.shippedAt ?? item.progress?.landedAt ?? resolvedAt ?? now;
+      if (until.isBefore(earliest)) continue;
+      // A bay is a session's: what the factory does after it is not drawn.
+      final Map<PipelineStage, TimelineSpan> stages = {
+        PipelineStage.working: TimelineSpan(from: from, to: until),
+      };
       changes.add(
         TimelineChange(
           title: titleOf(item),
@@ -104,7 +105,9 @@ class const FactoryTimeline({
           startedAt: from,
           resolvedAt: resolvedAt,
           until: until,
-          expectedBy: resolvedAt == null ? expectedBy[item.id] : null,
+          expectedBy: resolvedAt == null && item.shippedAt == null
+              ? expectedBy[item.id]
+              : null,
           stages: stages,
           testRuns: _testRunsOf(item.progress, stages[PipelineStage.working]),
           resolution: item.resolution,
@@ -133,47 +136,6 @@ class const FactoryTimeline({
           .where((change) => change.resolvedAt != null)
           .length,
     );
-  }
-
-  /// A change merges from when its session last ran a shipping command before
-  /// it landed, or from when it boarded the train.
-  static Map<PipelineStage, TimelineSpan> _stagesOf(
-    ReceivedFeedback item, {
-    required DateTime from,
-    required DateTime until,
-    required DateTime? trainBoardedAt,
-  }) {
-    DateTime within(DateTime time, DateTime floor) => time.isBefore(floor)
-        ? floor
-        : time.isAfter(until)
-        ? until
-        : time;
-
-    final DateTime? landedAt = item.progress?.landedAt;
-    final DateTime? boardedAt =
-        trainBoardedAt ??
-        (landedAt == null
-            ? null
-            : item.progress!.spans
-                  .where(
-                    (span) =>
-                        span.activity == SessionActivity.shipping &&
-                        !span.startedAt.isAfter(landedAt),
-                  )
-                  .lastOrNull
-                  ?.startedAt);
-    final DateTime mergingFrom = within(boardedAt ?? landedAt ?? until, from);
-    final DateTime deployingFrom = within(landedAt ?? until, mergingFrom);
-    return {
-      PipelineStage.working: TimelineSpan(from: from, to: mergingFrom),
-      if (deployingFrom.isAfter(mergingFrom))
-        PipelineStage.merging: TimelineSpan(
-          from: mergingFrom,
-          to: deployingFrom,
-        ),
-      if (until.isAfter(deployingFrom))
-        PipelineStage.deploying: TimelineSpan(from: deployingFrom, to: until),
-    };
   }
 
   static List<TimelineSpan> _testRunsOf(

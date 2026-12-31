@@ -29,6 +29,7 @@
 import { execFile } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
 import { appendFile, mkdir, open, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -37,7 +38,8 @@ import { FailedChecks } from './failed_checks.mjs';
 import { feedbackClient } from '../../feedback_client.mjs';
 import { CannotLand, FeedbackCopies, gitIn, stagingId } from './feedback_copy.mjs';
 import { FlakyTests, fileThroughFeedbackService } from './flaky_tests.mjs';
-import { affectedBy, appPlatforms, runCheckIn } from './train_checks.mjs';
+import { affectedBy, appPlatforms, runCheckIn, testFilesOf } from './train_checks.mjs';
+import { TrainProgressFolder } from './train_progress.mjs';
 
 const run = promisify(execFile);
 
@@ -76,7 +78,7 @@ const isAlive = (pid) => {
 /**
  * The train under way, as `{ startedAt, checks, carries(rider) }`, or null.
  * `checks` are those it set out to run, without the ones a recent pass stands
- * for. What is queued and not carried waits for the next one. A train that was
+ * for, each with the test `files` it takes. What is queued and not carried waits for the next one. A train that was
  * killed leaves its file behind, so its process must still be there.
  */
 export async function runningTrain(codeRoot) {
@@ -123,15 +125,17 @@ const changedFiles = (stacked) =>
 
 export class ReleaseTrain {
   /**
-   * `runCheck(check, folder)` resolves to true when the check passes on the code
-   * in `folder`, and otherwise to false or `{ failedFiles, failures, output }`;
-   * `check.files` narrows a run to those test files. `deploy(app, platform)` puts one app in
+   * `runCheck(check, folder, { progressFile })` resolves to true when the check
+   * passes on the code in `folder`, and otherwise to false or
+   * `{ failedFiles, failures, output }`; `check.files` narrows a run to those
+   * test files, and `progressFile` is where it says how far its files are. `deploy(app, platform)` puts one app in
    * Workbench's deploy queue. `fileFeedback` is what `FlakyTests` files with.
    */
   constructor(copies, { runCheck, deploy, fileFeedback, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
     Object.assign(this, { copies, runCheck, deploy, holdReason, log, retryMs });
     this.folder = join(copies.root, '.release_train');
     this.failedChecks = new FailedChecks(this.folder);
+    this.progress = new TrainProgressFolder(this.folder);
     this.flakyTests = new FlakyTests(this.folder, { fileFeedback, log });
   }
 
@@ -244,9 +248,9 @@ export class ReleaseTrain {
     return entries.sort((left, right) => place(left).localeCompare(place(right)));
   }
 
-  async #answer({ name }, isShipped, message) {
+  async #answer({ name }, isShipped, message, finishing = {}) {
     await mkdir(dirname(this.#resultFile(name)), { recursive: true });
-    await writeFile(this.#resultFile(name), JSON.stringify({ isShipped, message }));
+    await writeFile(this.#resultFile(name), JSON.stringify({ isShipped, message, ...finishing }));
     await rm(this.#queueFile(name), { force: true });
     this.log(`${name}: ${message}`);
   }
@@ -254,13 +258,16 @@ export class ReleaseTrain {
   /** Runs `step` and notes what it took in timings.jsonl, to see what is worth speeding up. */
   async #timed(step, action) {
     const startedAt = Date.now();
+    // The busier of the two, as the one-minute load lags behind what starts.
+    const loadAtStart = loadavg()[0];
     let outcome;
     try {
       outcome = await action();
       return outcome;
     } finally {
       const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
-      const entry = { at: new Date(startedAt).toISOString(), step, seconds, ...(typeof outcome === 'boolean' && { passed: outcome }) };
+      const load = Math.max(loadAtStart, loadavg()[0]);
+      const entry = { at: new Date(startedAt).toISOString(), step, seconds, load, ...(typeof outcome === 'boolean' && { passed: outcome }) };
       await appendFile(join(this.folder, 'timings.jsonl'), `${JSON.stringify(entry)}\n`);
       this.log(`${step}: ${seconds}s`);
     }
@@ -295,14 +302,24 @@ export class ReleaseTrain {
     return trees.includes(null) ? null : trees;
   }
 
-  async #passes(check, folder) {
+  /**
+   * With `isShown` the run is the one the Factory follows; a rerun that looks
+   * for who broke a check is not.
+   */
+  async #passes(check, folder, { isShown = false } = {}) {
     const trees = await this.#treesReadBy(check, folder);
     const inputs = trees && [check.label, ...trees].join(' ');
     // Unlike `inputs`, the same for a whole check and a run of a few of its files.
     const code = trees && ['test', 'smoke', 'node'].includes(check.kind) && [check.kind, check.folder, ...trees].join(' ');
-    if (inputs && (await this.#recentPasses()).some((pass) => pass.inputs === inputs)) return true;
+    if (inputs && (await this.#recentPasses()).some((pass) => pass.inputs === inputs)) {
+      // It may have failed earlier on this train and passed since.
+      if (isShown) await this.progress.notePassed(check);
+      return true;
+    }
     const isPassing = await this.#timed(check.label, async () => {
-      const outcome = await this.runCheck(check, folder);
+      const progressFile = isShown ? await this.progress.start(check) : undefined;
+      const outcome = await this.runCheck(check, folder, { progressFile });
+      if (isShown) await this.progress.end(check, outcome === true);
       if (outcome === true) {
         if (code) await this.flakyTests.notePass(code, check);
         return true;
@@ -357,8 +374,13 @@ export class ReleaseTrain {
       this.#aboard = riders.map(({ name }) => name);
       const { checks } = await affectedBy(train.folder, changedFiles(train.stacked), train.stacked.flatMap(({ rider }) => rider.apps));
       const toRun = await this.#withoutRecentPass(checks, train.folder);
+      await this.progress.clear();
       await writeFile(runningFile(this.copies.codeRoot), JSON.stringify({
-        pid: process.pid, startedAt, riders: riders.map(queuing), checks: toRun.map(estimatedBy),
+        pid: process.pid,
+        startedAt,
+        riders: riders.map(queuing),
+        checks: await Promise.all(toRun.map(async (check) => (
+          { ...estimatedBy(check), files: await testFilesOf(check, join(train.folder, check.folder)) }))),
       }));
       const failure = await this.#failureOf(train, checks);
       if (failure?.isOnMain) return this.#sendToFixMain(riders, train.behind, failure.check);
@@ -496,7 +518,7 @@ export class ReleaseTrain {
    */
   async #failureOf(train, checks) {
     const riders = train.stacked.map(({ rider }) => rider);
-    const passesOnStack = (check) => this.#passes(check, train.folder);
+    const passesOnStack = (check) => this.#passes(check, train.folder, { isShown: true });
     for (let check; (check = await firstFailing(checks, passesOnStack));) {
       const { rider, isPassing } = await this.#addOneByOne(check, riders);
       if (rider) return { check, rider };
@@ -555,13 +577,15 @@ export class ReleaseTrain {
     }
     await rm(this.#brokenFile(), { force: true });
     const inputs = await readJson(join(folder, '.landed_inputs.json'), null);
-    const apps = await this.#deployFor(folder, changedFiles(stacked), stacked.flatMap(({ rider }) => rider.apps));
+    const { said: apps, ...deploys } = await this.#deployFor(folder, changedFiles(stacked), stacked.flatMap(({ rider }) => rider.apps));
     const flaky = this.#passedOnRerun.length === 0 ? ''
       : `\nFailed on this train, then passed on rerun:\n${this.#passedOnRerun.join('\n')}`;
     for (const { rider, ranges } of stacked) {
       const unmoved = await this.#recordOn(rider, ranges, inputs)
         .then(() => '', (error) => ` Your copy could not be moved up to main: ${error.message}`);
-      await this.#answer(rider, true, `On main: ${ranges.map(({ repo }) => repo).join(', ') || 'nothing new'}. ${apps}${warning}${unmoved}${flaky}`);
+      // What the factory has left to do for it: see lib/finishing.
+      await this.#answer(rider, true, `On main: ${ranges.map(({ repo }) => repo).join(', ') || 'nothing new'}. ${apps}${warning}${unmoved}${flaky}`,
+        { files: changedFiles([{ ranges }]), ...deploys });
     }
     return true;
   }
@@ -598,9 +622,9 @@ export class ReleaseTrain {
     const deferred = new Map([...await readJson(deferredFile, []), ...later].map((app) => [app.id, app]));
     for (const { id } of now) deferred.delete(id);
     await writeFile(deferredFile, JSON.stringify([...deferred.values()]));
-    const said = await this.#deployEach(now);
+    const { said, ...deploys } = await this.#deployEach(now);
     if (later.length > 0) said.push(`Deploys once the Mac is idle: ${later.map(({ id }) => id).join(', ')}.`);
-    return said.join(' ');
+    return { said: said.join(' '), ...deploys };
   }
 
   async #deployEach(apps) {
@@ -618,12 +642,13 @@ export class ReleaseTrain {
         }, (error) => failed.push(`${id} ${platform} (${error.message})`));
       }
     }
-    return [
+    const said = [
       ...(queued.length > 0 ? [`Queued to deploy: ${queued.join(', ')}.`] : []),
       ...(jobIds.length > 0 ? [`Wait for them with \`Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}\`, not a loop of your own.`] : []),
       ...(failed.length > 0 ? [`Could not queue, so deploy these yourself: ${failed.join(', ')}.`] : []),
       ...(yours.length > 0 ? [`Deploy yourself, waiting for any open workout: ${yours.join(', ')}.`] : []),
     ];
+    return { said, jobIds, notQueued: failed, afterAnyWorkout: yours };
   }
 
   /** The deploys that shared changes left for later, unless a train has riders on the way. */
@@ -633,7 +658,7 @@ export class ReleaseTrain {
     const deferred = await readJson(deferredFile, []);
     if (queued.some(({ waitingFor }) => !waitingFor) || deferred.length === 0 || await this.holdReason()) return;
     await rm(deferredFile, { force: true });
-    for (const said of await this.#deployEach(deferred)) this.log(said);
+    for (const line of (await this.#deployEach(deferred)).said) this.log(line);
   }
 }
 
@@ -664,9 +689,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     if (verb === 'deploy-deferred') await train.deployDeferred();
     else if (verb === 'ship' && id) {
-      const { isShipped, message } = await train.ship(id, apps);
-      console.log(message);
-      if (!isShipped) process.exitCode = 1;
+      const outcome = await train.ship(id, apps);
+      // The last line, for the factory to read.
+      console.log(JSON.stringify(outcome));
+      if (!outcome.isShipped) process.exitCode = 1;
     } else throw new Error('Usage: release_train.mjs ship <id> [<app>...] | deploy-deferred');
   } catch (error) {
     console.error(error instanceof CannotLand ? error.message : error);

@@ -3,6 +3,7 @@
 # running by launchd (see install-feedback-sessions.sh), which starts it again
 # within a minute should it end. After changing this script, restart it:
 #   launchctl kickstart -k gui/$(id -u)/com.ethan.feedback-sessions
+# Each pass also finishes what sessions have shipped (`workbench finish`).
 # With --once, makes one pass and ends.
 set -euo pipefail
 
@@ -33,4 +34,7 @@ while true; do
     sleep 60
   fi
   node "$MAC_SCRIPTS/../start_sessions.mjs" || true
+  # In the background: a change takes minutes to land and install, and sessions
+  # start meanwhile. One already being finished is left to whoever has it.
+  "$MAC_SCRIPTS/../../scripts/workbench" finish &
 done

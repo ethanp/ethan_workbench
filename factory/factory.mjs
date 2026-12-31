@@ -176,6 +176,9 @@ const [verb, ...rest] = process.argv.slice(2);
 if (verb === 'status') {
   const report = await status({ withDisk: rest.includes('--disk') });
   console.log(rest.includes('--json') ? JSON.stringify(report) : described(report));
+} else if (verb === 'train') {
+  // The release train alone, cheap enough to follow while it runs.
+  console.log(JSON.stringify(await releaseTrainState(activeRoot)));
 } else if (verb === 'pause') {
   await pause();
   console.log('Paused. Work under way finishes; nothing new starts.');
@@ -193,6 +196,6 @@ if (verb === 'status') {
   const reason = await reasonToHold();
   if (reason) console.log(reason);
 } else {
-  console.error('Usage: factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume | hold');
+  console.error('Usage: factory status [--json] [--disk] | train | pause | stop [--all | <owner id>] | resume | hold');
   process.exitCode = 2;
 }

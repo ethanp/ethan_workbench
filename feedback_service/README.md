@@ -515,3 +515,11 @@ The other routes are listed at the top of `server.mjs`.
 ```bash
 node --test
 ```
+
+## Shipping and finishing
+
+A session ships a committed change with `ship_feedback` and ends
+(`POST /feedback/<id>/ship`). The item stays `working`, holding no bay, until
+`workbench finish` on the Mac has landed it (`/landed` records what the train
+said), deployed and resolved it. What cannot be finished is given back with
+`/send-back`, which says why, and waits for a new session.

@@ -12,6 +12,7 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
   void mount(Router router) {
     router
       ..get('/factory', _report)
+      ..get('/factory/release-train', _releaseTrain)
       ..post('/factory/pause', (_) => _answer(factoryCommand.pause))
       ..post('/factory/resume', (_) => _answer(factoryCommand.resume))
       ..post('/factory/stop', _stop);
@@ -19,6 +20,9 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
 
   Future<Response> _report(Request request) async =>
       jsonOk(await factoryCommand.rawReport());
+
+  Future<Response> _releaseTrain(Request request) async =>
+      jsonOk(await factoryCommand.rawReleaseTrain());
 
   Future<Response> _stop(Request request) async {
     final body =

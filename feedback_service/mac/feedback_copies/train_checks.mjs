@@ -95,6 +95,20 @@ async function smokeTestFiles(folder) {
   return tagged.filter(Boolean).sort();
 }
 
+/**
+ * The test files a run of `check` in `cwd` takes, by their path from there.
+ * Empty for a check that is not of test files.
+ */
+export async function testFilesOf({ kind, files }, cwd) {
+  // Main may not have them yet.
+  if (files) return files.filter((file) => existsSync(join(cwd, file)));
+  if (kind === 'smoke') return smokeTestFiles(cwd);
+  if (kind === 'node') return (await readdir(cwd).catch(() => [])).filter((name) => name.endsWith('.test.mjs')).sort();
+  if (kind !== 'test') return [];
+  const inTest = await readdir(join(cwd, 'test'), { recursive: true }).catch(() => []);
+  return inTest.filter((file) => file.endsWith('_test.dart')).map((file) => join('test', file)).sort();
+}
+
 /** What an app under Flutter/ installs on. */
 export const appPlatforms = (root, id) => ['macos', 'ios'].filter((platform) => existsSync(join(root, 'Flutter', id, platform)));
 
@@ -160,12 +174,19 @@ async function generate(cwd) {
 /** The test runner, which ends a run left behind; it times it unless told not to. */
 const testRunner = (codeRoot) => join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs');
 
+/** Node appends what the reporter says to `progressFile`, beside its own report. */
+const progressReporting = (codeRoot, progressFile) => (progressFile ? [
+  '--test-reporter=spec', '--test-reporter-destination=stdout',
+  `--test-reporter=${join(codeRoot, 'Flutter/workbench/agent_work/node_progress_reporter.mjs')}`,
+  `--test-reporter-destination=${progressFile}`,
+] : []);
+
 const commandOf = ({ kind }, codeRoot, cwd) => ({
   analyze: ['/opt/homebrew/bin/flutter', ['analyze', '--no-fatal-infos']],
   test: ['/opt/homebrew/bin/node', [testRunner(codeRoot), ...cwd.tests]],
   // Not timed: one test's time would read as its whole file's in Slow checks.
   smoke: ['/opt/homebrew/bin/node', [testRunner(codeRoot), '--untimed', ...cwd.tests, '--tags', 'smoke']],
-  node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...cwd.tests]],
+  node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...progressReporting(codeRoot, cwd.progressFile), ...cwd.tests]],
   // In the mode a deploy builds, so that it fails here if it would fail there.
   'build-macos': ['/opt/homebrew/bin/flutter', ['build', 'macos', '--profile']],
   'build-ios': ['/opt/homebrew/bin/flutter', ['build', 'ios', '--release', '--no-codesign', '--no-tree-shake-icons']],
@@ -188,7 +209,8 @@ async function failuresOf(check, output, reportFile) {
 
 /**
  * Runs one check on the code in `folder`, or just its `files`. True when it
- * passes, and otherwise `{ failedFiles, failures, output }`.
+ * passes, and otherwise `{ failedFiles, failures, output }`. A run of tests
+ * appends how far along each file is to `progressFile`, when given one.
  */
 export const runCheckIn = (codeRoot) => {
   // Checks of different packages share dependencies, so one generates at a time.
@@ -200,29 +222,27 @@ export const runCheckIn = (codeRoot) => {
     generating = done.catch(() => {});
     return done;
   };
-  return async (check, folder) => {
+  return async (check, folder, { progressFile } = {}) => {
     const cwd = join(folder, check.folder);
     // Main may not have the package or its tests yet.
     if (!existsSync(cwd)) return true;
-    let tests = [];
-    if (check.files) {
-      // Main may not have them yet.
-      tests = check.files.filter((file) => existsSync(join(cwd, file)));
-      if (tests.length === 0) return true;
-    } else if (check.kind === 'node') tests = (await readdir(cwd)).filter((name) => name.endsWith('.test.mjs'));
-    if (check.kind === 'smoke') {
-      tests = await smokeTestFiles(cwd);
-      // Main may not have it yet.
-      if (tests.length === 0) return true;
-    }
-    const [command, args] = commandOf(check, codeRoot, { tests });
+    // A whole suite is left to the runner, which bundles it.
+    const tests = check.files || check.kind !== 'test' ? await testFilesOf(check, cwd) : [];
+    // Main may not have them yet.
+    if (tests.length === 0 && (check.files || check.kind === 'smoke')) return true;
+    const [command, args] = commandOf(check, codeRoot, { tests, progressFile });
     console.log(`Checking: ${check.label}`);
     const reportFolder = await mkdtemp(join(tmpdir(), 'train_check_'));
     const reportFile = join(reportFolder, 'test_failures.json');
     try {
       await generateFor(folder, check.needs ?? []);
       const env = ['test', 'smoke'].includes(check.kind)
-        ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1', TEST_FAILURES_FILE: reportFile }
+        ? {
+          ...process.env,
+          RELEASE_TRAIN_TEST_RUN: '1',
+          TEST_FAILURES_FILE: reportFile,
+          ...(progressFile && { TEST_PROGRESS_FILE: progressFile }),
+        }
         : process.env;
       await run(command, args, { cwd, env, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
       return true;
