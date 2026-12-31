@@ -22,18 +22,21 @@ ask about the work.
 ## Project List Layout
 
 Group actions by verb. A compact screen (the phone, or a window that narrow)
-lists one verb at a time; a wider one shows all three as a table.
+lists one verb at a time; a wider one shows all four as a table.
 
 ### Compact: one verb at a time
 
-- `WorkbenchVerbBar` switches between Source, Deploy and Run and holds that
-  verb's list-wide actions: deploy every changed target; Commit all and the
-  fleet's Line age.
+- `WorkbenchVerbBar` switches between Source, Deploy, Backups and Run and
+  holds that verb's list-wide actions: deploy every changed target; Commit
+  all and the fleet's Line age; the backup status. Backups counts its
+  problems there.
 - `WorkbenchVerbColumns` owns the geometry: a column per target at the
   trailing edge (iPhone and Mac; Run adds Sim; Source has Changes and Line
-  age), headed once, so cells show only what the header does not say.
+  age; Backups has Last and Size), headed once, so cells show only what the
+  header does not say.
 - Deploy and Run leave out projects that install nowhere. Source lists every
-  project, and repo group headers carry Commit and Line age there.
+  project, and repo group headers carry Commit and Line age there. Backups
+  (`BackupList`) has a row per database in the report, so none is left out.
 - A name that does not fit beside its cells takes its own line, the cells
   staying in their columns. Never truncate or shrink to keep one line.
 
@@ -51,15 +54,16 @@ lists one verb at a time; a wider one shows all three as a table.
   group headers, and project rows. Measure at list scope. A row's own state
   determines which cells it fills.
 
-Columns and verbs read Source, Deploy, Debug run everywhere, in the order of
+Columns and verbs read Source, Deploy, Backups, Debug run, in the order of
 `WorkbenchColumn` and `WorkbenchVerb`.
 
 Compose before reducing detail:
 
 1. In a table, put identity and targets side by side.
 2. In a card, put the name on its own line and the targets below.
-3. In a tall card, give SOURCE its own line, with DEPLOY and RUN side by side
-   directly below it.
+3. In a tall card, put SOURCE and BACKUPS on their own line, with DEPLOY and
+   RUN side by side directly below. When that is too wide, BACKUPS takes a
+   last line of its own (stacked card).
 4. When the full-detail arrangements exceed the available width, follow
    `WorkbenchRowDetail` for the whole list. Drop DEPLOY target names,
    SOURCE titles, the separate DEPLOY status word. Shorten iPhone and
@@ -84,7 +88,7 @@ Compose before reducing detail:
 
 Cell padding, text measurement, and controls belong to `WorkbenchRowCell`.
 Keep the column-specific labels and their measurement in the corresponding
-DEPLOY, RUN or SOURCE column.
+DEPLOY, RUN, SOURCE or BACKUPS column.
 
 ## Line age
 

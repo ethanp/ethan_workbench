@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import '../agents/agents_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
-import '../backups/backups_screen.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
@@ -91,6 +90,8 @@ class _PhoneHomeState() extends State<PhoneHome> {
           ProjectsScreen(
             trigger: trigger,
             localRunRegistry: _session.localRunRegistry,
+            onBackupProblemCountChanged: (problems) =>
+                setState(() => _backupProblems = problems),
           ),
           AgentsScreen(
             trigger: trigger,
@@ -108,11 +109,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
             onOpenCountChanged: (openCount) =>
                 setState(() => _openFeedback = openCount),
           ),
-          BackupsScreen(
-            trigger: trigger,
-            onProblemCountChanged: (problems) =>
-                setState(() => _backupProblems = problems),
-          ),
           FactoryScreen(
             trigger: trigger,
             onWarningCountChanged: (warnings) =>
@@ -124,7 +120,14 @@ class _PhoneHomeState() extends State<PhoneHome> {
         selectedIndex: _tabIndex,
         onSelected: (index) => setState(() => _tabIndex = index),
         tabs: [
-          const ETab(icon: Icons.bolt_rounded, label: 'Actions'),
+          ETab(
+            icon: Icons.bolt_rounded,
+            label: 'Actions',
+            badge: ETabBadge(
+              count: _backupProblems,
+              meaning: ETabBadgeMeaning.needsAttention,
+            ),
+          ),
           ETab(
             icon: Icons.smart_toy_rounded,
             label: 'Agents',
@@ -141,14 +144,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
             badge: ETabBadge(
               count: _openFeedback,
               meaning: ETabBadgeMeaning.inProgress,
-            ),
-          ),
-          ETab(
-            icon: Icons.storage_rounded,
-            label: 'Backups',
-            badge: ETabBadge(
-              count: _backupProblems,
-              meaning: ETabBadgeMeaning.needsAttention,
             ),
           ),
           ETab(

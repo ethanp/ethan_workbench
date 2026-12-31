@@ -1,4 +1,3 @@
-import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../agents/unfinished_agents_note.dart';
@@ -8,6 +7,7 @@ import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
 import 'project_app_icon_tile.dart';
 import 'workbench_project.dart';
+import 'workbench_row_backups_column.dart';
 import 'workbench_repo_group.dart';
 import 'workbench_row_deploy_column.dart';
 import 'workbench_row_detail.dart';
@@ -18,7 +18,7 @@ import 'workbench_row_source_column.dart';
 import 'workbench_verb_columns.dart';
 
 /// One project in the project list: its name line, then its SOURCE,
-/// DEPLOY and RUN cells in the list's [WorkbenchRowLayout]. A project with no
+/// DEPLOY, BACKUPS and RUN cells in the list's [WorkbenchRowLayout]. A project with no
 /// platforms (a package) has no DEPLOY or RUN cells. The whole row is red
 /// while the project's backup is overdue.
 class const ProjectWorkbenchRow({
@@ -31,6 +31,10 @@ class const ProjectWorkbenchRow({
 
   /// Null when the list has no SOURCE column.
   required final WorkbenchRowSourceColumn source,
+
+  /// The table's BACKUPS cells; null when the project has no database of its
+  /// own to show.
+  final WorkbenchRowBackupsColumn? backups,
   final UnfinishedAgentsNote? unfinishedAgents,
 
   /// The row's stretch of its repo group's guide; null outside a group.
@@ -74,7 +78,7 @@ class const ProjectWorkbenchRow({
         ? _tableRow(context)
         : _verbRow(verbColumns, MediaQuery.textScalerOf(context));
     if (!project.isBackupOverdue) return row;
-    return _redForOverdueBackup(row);
+    return WorkbenchRedRow(row: row);
   }
 
   /// One cell per target of the chosen verb, blank where the project has
@@ -113,6 +117,9 @@ class const ProjectWorkbenchRow({
         source.changesCell(showsTitle: false),
         source.lineAgeCell(showsTitle: false),
       ],
+      WorkbenchVerb.backups => throw StateError(
+        'The Backups list has a row per database, not per project',
+      ),
     };
     final Widget row = columns.row(
       icon: ProjectAppIconTile(
@@ -165,6 +172,7 @@ class const ProjectWorkbenchRow({
             WorkbenchColumn.run: _runColumn(supported).cells(layout),
         },
         WorkbenchColumn.source: source.cells(layout),
+        if (backups != null) WorkbenchColumn.backups: backups!.cells(),
       },
     );
     if (guide == null) return row;
@@ -174,16 +182,4 @@ class const ProjectWorkbenchRow({
       row: row,
     );
   }
-
-  /// Rounded like the inside of the list's panel, so the last row's red
-  /// stays within the panel's corners.
-  Widget _redForOverdueBackup(Widget row) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: EColors.dangerSoft,
-      borderRadius: BorderRadius.circular(
-        WorkbenchRowLayout.panelRadius - WorkbenchRowLayout.panelBorderWidth,
-      ),
-    ),
-    child: row,
-  );
 }

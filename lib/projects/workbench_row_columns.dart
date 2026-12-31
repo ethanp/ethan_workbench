@@ -6,6 +6,7 @@ import '../deploy/deploy_platform.dart';
 import 'project_list_entry.dart';
 import 'workbench_column_headers.dart';
 import 'workbench_repo_group.dart';
+import 'workbench_row_backups_column.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_deploy_column.dart';
 import 'workbench_row_detail.dart';
@@ -29,28 +30,32 @@ class const WorkbenchRowColumns({
   Iterable<WorkbenchRowLayout> layouts(TextScaler textScaler) sync* {
     final double identityWidth = _identityMinWidth(textScaler);
     final double cellHeight = WorkbenchRowCell.heightFor(textScaler);
-    final compositions = [
-      WorkbenchRowComposition.table,
-      WorkbenchRowComposition.card,
-      WorkbenchRowComposition.tallCard,
-    ];
     for (final details in WorkbenchRowDetails.narrowing) {
       final widths = _measureColumns(details, textScaler);
-      for (final composition
-          in details == WorkbenchRowDetails.all
-              ? compositions
-              : [compositions.last]) {
-        yield WorkbenchRowLayout(
-          composition: composition,
-          details: details,
-          identityWidth: identityWidth,
-          cellHeight: cellHeight,
-          groupIndent: entries.any((entry) => entry is RepoGroupEntry)
-              ? WorkbenchRepoGroup.appIndent(cellHeight)
-              : 0,
-          columnWidths: widths,
-        );
+      WorkbenchRowLayout composed(WorkbenchRowComposition composition) =>
+          WorkbenchRowLayout(
+            composition: composition,
+            details: details,
+            identityWidth: identityWidth,
+            cellHeight: cellHeight,
+            groupIndent: entries.any((entry) => entry is RepoGroupEntry)
+                ? WorkbenchRepoGroup.appIndent(cellHeight)
+                : 0,
+            columnWidths: widths,
+          );
+      if (details == WorkbenchRowDetails.all) {
+        yield composed(WorkbenchRowComposition.table);
+        yield composed(WorkbenchRowComposition.card);
       }
+      final WorkbenchRowLayout tallCard = composed(
+        WorkbenchRowComposition.tallCard,
+      );
+      yield tallCard;
+      // A third line costs height, so only for the width it saves.
+      final WorkbenchRowLayout stackedCard = composed(
+        WorkbenchRowComposition.stackedCard,
+      );
+      if (stackedCard.contentWidth < tallCard.contentWidth) yield stackedCard;
     }
   }
 
@@ -101,6 +106,9 @@ class const WorkbenchRowColumns({
             WorkbenchColumn.deploy => WorkbenchRowDeployColumn.measure(
               platforms,
               details: details,
+              textScaler: textScaler,
+            ),
+            WorkbenchColumn.backups => WorkbenchRowBackupsColumn.measure(
               textScaler: textScaler,
             ),
             WorkbenchColumn.run => WorkbenchRowRunColumn.measure(

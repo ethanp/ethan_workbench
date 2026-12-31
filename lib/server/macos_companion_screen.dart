@@ -12,7 +12,6 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../phone/deploy_http_client.dart';
-import '../backups/backups_screen.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
 import '../projects/projects_screen.dart';
@@ -242,6 +241,8 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             trigger: _deployTrigger,
             localRunRegistry: _localRunRegistry,
             showInDeploysTab: _showInDeploysTab,
+            onBackupProblemCountChanged: (problems) =>
+                setState(() => _backupProblems = problems),
           ),
           AgentsScreen(
             trigger: _deployTrigger,
@@ -261,11 +262,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             onOpenCountChanged: (openCount) =>
                 setState(() => _openFeedback = openCount),
           ),
-          BackupsScreen(
-            trigger: _deployTrigger,
-            onProblemCountChanged: (problems) =>
-                setState(() => _backupProblems = problems),
-          ),
           FactoryScreen(
             trigger: _deployTrigger,
             onWarningCountChanged: (warnings) =>
@@ -279,7 +275,14 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           selectedIndex: _tabIndex,
           onSelected: (index) => setState(() => _tabIndex = index),
           segments: [
-            const ESegment(icon: Icons.bolt_rounded, label: 'Actions'),
+            ESegment(
+              icon: Icons.bolt_rounded,
+              label: 'Actions',
+              badge: ETabBadge(
+                count: _backupProblems,
+                meaning: ETabBadgeMeaning.needsAttention,
+              ),
+            ),
             ESegment(
               icon: Icons.smart_toy_rounded,
               label: 'Agents',
@@ -296,14 +299,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               badge: ETabBadge(
                 count: _openFeedback,
                 meaning: ETabBadgeMeaning.inProgress,
-              ),
-            ),
-            ESegment(
-              icon: Icons.storage_rounded,
-              label: 'Backups',
-              badge: ETabBadge(
-                count: _backupProblems,
-                meaning: ETabBadgeMeaning.needsAttention,
               ),
             ),
             ESegment(

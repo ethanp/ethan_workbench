@@ -1,18 +1,19 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'workbench_changes_check_status.dart';
 import 'workbench_row_layout.dart';
 
-/// The project list as one table: its changes check, then a panel holding the
+/// The project list as one table: its status line, then a panel holding the
 /// column headers (pinned while the rows scroll under them) and a row per
 /// entry, hairlines between entries.
 class const WorkbenchProjectList({
   required final Widget columnHeaders,
-  required final WorkbenchChangesCheckStatus changesCheck,
+
+  /// Above the panel: when what it shows was last checked.
+  required final Widget statusLine,
   required final int entryCount,
 
-  /// A [ProjectWorkbenchRow] or [WorkbenchRepoGroup] per entry.
+  /// A project, repo group or database row per entry.
   required final Widget Function(int index) entryBuilder,
   required final Future<void> Function() onRefresh,
 }) extends StatelessWidget {
@@ -52,7 +53,7 @@ class const WorkbenchProjectList({
                 ),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: changesCheck,
+                  child: statusLine,
                 ),
               ),
             ),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -44,9 +45,8 @@ class const WorkbenchRowIdentity({
       project.name.laidOutWidth(nameStyle, textScaler: textScaler) +
       (project.isBackupOverdue
           ? leadGap +
-                WorkbenchOverdueBackup(
-                  syncDatabaseBackup: project.syncDatabaseBackup!,
-                ).widthNeeded(textScaler)
+                WorkbenchBackupWarning.overdue(project.syncDatabaseBackup!)
+                    .widthNeeded(textScaler)
           : 0);
 
   /// [widthNeeded] with [backupUnderName], beside an icon [iconEdge] square.
@@ -61,9 +61,8 @@ class const WorkbenchRowIdentity({
       [
         project.name.laidOutWidth(nameStyle, textScaler: textScaler),
         if (project.isBackupOverdue)
-          WorkbenchOverdueBackup(
-            syncDatabaseBackup: project.syncDatabaseBackup!,
-          ).widthNeeded(textScaler),
+          WorkbenchBackupWarning.overdue(project.syncDatabaseBackup!)
+              .widthNeeded(textScaler),
         ?unfinishedAgents?.widthNeeded(textScaler),
       ].reduce(math.max);
 
@@ -76,9 +75,7 @@ class const WorkbenchRowIdentity({
       children: [
         if (backupTakesOwnLine) ...[
           _appName(),
-          WorkbenchOverdueBackup(
-            syncDatabaseBackup: project.syncDatabaseBackup!,
-          ),
+          WorkbenchBackupWarning.overdue(project.syncDatabaseBackup!),
         ] else
           _nameBesideBackup(),
         ?unfinishedAgents,
@@ -92,19 +89,29 @@ class const WorkbenchRowIdentity({
         Expanded(child: _appName()),
         if (project.isBackupOverdue) ...[
           SizedBox(width: leadGap),
-          WorkbenchOverdueBackup(
-            syncDatabaseBackup: project.syncDatabaseBackup!,
-          ),
+          WorkbenchBackupWarning.overdue(project.syncDatabaseBackup!),
         ],
       ],
     );
   }
 
-  Widget _appName() {
-    final bytes = project.iconPngBytes;
+  Widget _appName() => WorkbenchProjectName(
+    name: project.name,
+    iconPngBytes: project.iconPngBytes,
+  );
+}
+
+/// A list row's name, tinted from its launcher icon.
+class const WorkbenchProjectName({
+  required final String name,
+  required final Uint8List? iconPngBytes,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final Uint8List? bytes = iconPngBytes;
     Widget label(Color? color) => Text(
-      project.name,
-      style: nameStyle.copyWith(color: color),
+      name,
+      style: WorkbenchRowIdentity.nameStyle.copyWith(color: color),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );
@@ -116,10 +123,29 @@ class const WorkbenchRowIdentity({
   }
 }
 
-/// Why a row is red: `No backup in 2d`, or `No backup` when this Mac has none.
-class const WorkbenchOverdueBackup({
-  required final SyncDatabaseBackup syncDatabaseBackup,
+/// Why a row is red, under or beside its name.
+class const WorkbenchBackupWarning({
+  required final String caption,
+  required final String tooltip,
 }) extends StatelessWidget {
+  /// `No backup in 2d`, or `No backup` when this Mac has none.
+  factory overdue(SyncDatabaseBackup syncDatabaseBackup) {
+    final DateTime? lastBackupAt = syncDatabaseBackup.lastBackupAt;
+    final String databaseName = syncDatabaseBackup.databaseName;
+    if (lastBackupAt == null) {
+      return WorkbenchBackupWarning(
+        caption: 'No backup',
+        tooltip: 'No backup of $databaseName on this Mac',
+      );
+    }
+    return WorkbenchBackupWarning(
+      caption: 'No backup in ${lastBackupAt.relativeTimeShort()}',
+      tooltip:
+          'Last backup of $databaseName on this Mac · '
+          '${lastBackupAt.dateAtTime} (${lastBackupAt.relativeTimeAgo()})',
+    );
+  }
+
   static double get _iconSize => ELayout.typeSize(12);
   static double get _iconGap => ELayout.typeSize(3);
 
@@ -129,20 +155,13 @@ class const WorkbenchOverdueBackup({
   double widthNeeded(TextScaler textScaler) =>
       (_iconSize +
               _iconGap +
-              _caption.laidOutWidth(_captionStyle, textScaler: textScaler))
+              caption.laidOutWidth(_captionStyle, textScaler: textScaler))
           .ceilToDouble();
-
-  String get _caption {
-    final DateTime? lastBackupAt = syncDatabaseBackup.lastBackupAt;
-    return lastBackupAt == null
-        ? 'No backup'
-        : 'No backup in ${lastBackupAt.relativeTimeShort()}';
-  }
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: _backupTooltip(),
+      message: tooltip,
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -150,7 +169,7 @@ class const WorkbenchOverdueBackup({
           SizedBox(width: _iconGap),
           Flexible(
             child: Text(
-              _caption,
+              caption,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: _captionStyle,
@@ -160,13 +179,20 @@ class const WorkbenchOverdueBackup({
       ),
     );
   }
+}
 
-  String _backupTooltip() {
-    final DateTime? lastBackupAt = syncDatabaseBackup.lastBackupAt;
-    if (lastBackupAt == null) {
-      return 'No backup of ${syncDatabaseBackup.databaseName} on this Mac';
-    }
-    return 'Last backup of ${syncDatabaseBackup.databaseName} on this Mac · '
-        '${lastBackupAt.dateAtTime} (${lastBackupAt.relativeTimeAgo()})';
-  }
+/// The red behind a row whose backup needs a look. Rounded like the inside of
+/// the list's panel, so the last row's red stays within the panel's corners.
+class const WorkbenchRedRow({required final Widget row})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: EColors.dangerSoft,
+      borderRadius: BorderRadius.circular(
+        WorkbenchRowLayout.panelRadius - WorkbenchRowLayout.panelBorderWidth,
+      ),
+    ),
+    child: row,
+  );
 }

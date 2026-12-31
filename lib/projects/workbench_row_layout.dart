@@ -13,6 +13,7 @@ import 'workbench_row_identity.dart';
 enum WorkbenchColumn({final String? _label, final String? _narrowLabel}) {
   source(),
   deploy(),
+  backups(),
   run(label: 'DEBUG RUN', narrowLabel: 'RUN');
 
   /// Over the column in the list's header band.
@@ -31,19 +32,31 @@ enum WorkbenchRowComposition() {
   /// The name across the row; the columns side by side under it.
   card,
 
-  /// SOURCE on a line of its own, with DEPLOY and RUN side by side under it,
-  /// so a device's two cells still line up.
-  tallCard;
+  /// SOURCE and BACKUPS on a line of their own, with DEPLOY and RUN side by
+  /// side under them, so a device's two cells still line up.
+  tallCard,
+
+  /// A tall card too narrow for that: BACKUPS takes a last line of its own.
+  stackedCard;
 
   /// The lines of side-by-side columns, top to bottom.
   List<List<WorkbenchColumn>> lines(Iterable<WorkbenchColumn> columns) {
-    if (this == tallCard) {
-      return [
+    final List<List<WorkbenchColumn>> planned = switch (this) {
+      table || card => [WorkbenchColumn.values],
+      tallCard => [
+        [WorkbenchColumn.source, WorkbenchColumn.backups],
+        [WorkbenchColumn.deploy, WorkbenchColumn.run],
+      ],
+      stackedCard => [
         [WorkbenchColumn.source],
-        columns.whereL((column) => column != WorkbenchColumn.source),
-      ];
-    }
-    return [columns.toList()];
+        [WorkbenchColumn.deploy, WorkbenchColumn.run],
+        [WorkbenchColumn.backups],
+      ],
+    };
+    return [
+      for (final line in planned)
+        if (line.any(columns.contains)) line.whereL(columns.contains),
+    ];
   }
 }
 
@@ -133,23 +146,38 @@ class const WorkbenchRowLayout({
   /// beside a card's icon.
   double get columnsIndent => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap,
-    WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
+    WorkbenchRowComposition.card ||
+    WorkbenchRowComposition.tallCard ||
+    WorkbenchRowComposition.stackedCard =>
       appIconSize + WorkbenchRowIdentity.iconGap,
   };
 
   List<List<WorkbenchColumn>> get _lines =>
       composition.lines(columnWidths.keys);
 
-  /// A tall card's SOURCE cells are as wide as the DEPLOY cells under them.
+  /// The cards of several lines are grids: cells above and below each other
+  /// are equally wide.
   double _cellWidth(WorkbenchColumn column) {
-    if (composition != WorkbenchRowComposition.tallCard ||
-        column == WorkbenchColumn.run) {
-      return widthOf(column);
-    }
-    return math.max(
-      widthOf(WorkbenchColumn.source),
-      widthOf(WorkbenchColumn.deploy),
-    );
+    final List<WorkbenchColumn> sameWidth = switch (composition) {
+      WorkbenchRowComposition.table || WorkbenchRowComposition.card => [column],
+      WorkbenchRowComposition.tallCard => switch (column) {
+        WorkbenchColumn.source || WorkbenchColumn.deploy => [
+          WorkbenchColumn.source,
+          WorkbenchColumn.deploy,
+        ],
+        WorkbenchColumn.backups ||
+        WorkbenchColumn.run => [WorkbenchColumn.backups, WorkbenchColumn.run],
+      },
+      WorkbenchRowComposition.stackedCard =>
+        column == WorkbenchColumn.run
+            ? [column]
+            : [
+                WorkbenchColumn.source,
+                WorkbenchColumn.deploy,
+                WorkbenchColumn.backups,
+              ],
+    };
+    return sameWidth.map(widthOf).reduce(math.max);
   }
 
   EAlignedColumns<WorkbenchColumn> get _alignedColumns => EAlignedColumns(
@@ -167,8 +195,12 @@ class const WorkbenchRowLayout({
   /// A card's name line and its columns share the room beside the icon.
   double get contentWidth => switch (composition) {
     WorkbenchRowComposition.table => identityWidth + columnGap + _linesWidth,
-    WorkbenchRowComposition.card || WorkbenchRowComposition.tallCard =>
-      math.max(identityWidth, groupIndent + columnsIndent + _linesWidth),
+    WorkbenchRowComposition.card ||
+    WorkbenchRowComposition.tallCard ||
+    WorkbenchRowComposition.stackedCard => math.max(
+      identityWidth,
+      groupIndent + columnsIndent + _linesWidth,
+    ),
   };
 
   /// [icon] is a square of [iconEdge] in the row's leading gutter,

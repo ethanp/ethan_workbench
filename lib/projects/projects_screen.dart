@@ -7,6 +7,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../agents/unfinished_agents_note.dart';
 import '../app_identity.dart';
+import '../backups/backup_list.dart';
+import '../backups/backup_report.dart';
+import '../backups/backup_status_screen.dart';
+import '../backups/backup_watch.dart';
+import '../backups/database_backup_screen.dart';
 import '../commit/commit_all_dialog.dart';
 import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
@@ -42,6 +47,7 @@ import 'workbench_column_headers.dart';
 import 'workbench_verb_bar.dart';
 import 'workbench_verb_columns.dart';
 import 'workbench_row_layout.dart';
+import 'workbench_row_backups_column.dart';
 import 'workbench_row_columns.dart';
 import 'workbench_row_source_column.dart';
 import 'projects_catalog.dart';
@@ -56,6 +62,10 @@ class const ProjectsScreen({
   /// screen, as a deploy started from here then does too.
   final void Function(DeployJob job)? showInDeploysTab,
 
+  /// Called when the number of backup problems changes, for the count on the
+  /// Actions tab.
+  final ValueChanged<int>? onBackupProblemCountChanged,
+
   /// Starts the Mac power gauge's `powermetrics` process. Widget tests turn it
   /// off so no real process or timer outlives them.
   final bool monitorsMacPower = true,
@@ -66,6 +76,8 @@ class const ProjectsScreen({
 
 class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectsCatalog _catalog;
+  late final BackupWatch _backupWatch;
+  var _backupProblemCount = 0;
   late final ActiveDeployWatch _activeDeploy;
   late final ProjectDeployFlow _deployFlow;
   late final ProjectLocalRunFlow _localRunFlow;
@@ -137,6 +149,9 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       });
     }
 
+    _backupWatch = BackupWatch(trigger: widget.trigger)
+      ..addListener(_showBackupReport)
+      ..start();
     _activeDeploy.start();
     _sourceRepos.addListener(_redrawSource);
     unawaited(_sourceRepos.loadBeforeProjects());
@@ -150,6 +165,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     _sourceRepos.removeListener(_redrawSource);
     unawaited(_localRunSubscription?.cancel());
     unawaited(_activeDeploy.dispose());
+    _backupWatch.dispose();
     _catalog.dispose();
     _macPowerMonitor?.dispose();
     super.dispose();
@@ -157,6 +173,37 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   void _redrawSource() {
     if (mounted) setState(() {});
+  }
+
+  void _showBackupReport() {
+    if (!mounted) return;
+    setState(() {});
+    if (_backupProblemCount == _backupWatch.problemCount) return;
+    _backupProblemCount = _backupWatch.problemCount;
+    widget.onBackupProblemCountChanged?.call(_backupProblemCount);
+  }
+
+  void _showBackupStatusScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => BackupStatusScreen(
+          watch: _backupWatch,
+          iconsByDatabaseName: _catalog.projects.iconsBySyncApp,
+        ),
+      ),
+    );
+  }
+
+  void _showDatabaseBackupScreen(String databaseName) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => DatabaseBackupScreen(
+          watch: _backupWatch,
+          databaseName: databaseName,
+          iconPngBytes: _catalog.projects.iconsBySyncApp[databaseName],
+        ),
+      ),
+    );
   }
 
   void _syncRefreshBusyReveal() {
@@ -318,7 +365,29 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     _deployChangedAction,
     _commitAllAction,
     _flutterLineAgeAction,
+    _backupStatusAction,
   ];
+
+  WorkbenchListAction get _backupStatusAction {
+    final BackupReport? report = _backupWatch.report;
+    final int problemCount = _backupWatch.problemCount;
+    final String detail = switch (report) {
+      null => _backupWatch.loadError == null ? '…' : 'not read',
+      _ when problemCount == 0 => 'no problems',
+      _ when problemCount == 1 => '1 problem',
+      _ => '$problemCount problems',
+    };
+    return WorkbenchListAction(
+      icon: WorkbenchVerb.backups.icon,
+      title: 'Backups',
+      detail: detail,
+      buttonLabel: report?.verdict ?? 'Backup status · $detail',
+      accent: problemCount == 0
+          ? WorkbenchActionAccents.backups
+          : EColors.danger,
+      onActivated: _showBackupStatusScreen,
+    );
+  }
 
   WorkbenchListAction get _deployChangedAction {
     var changedCount = 0;
@@ -465,12 +534,16 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       for (final verb in WorkbenchVerb.values)
         if (verb != WorkbenchVerb.run || widget.localRunRegistry != null) verb,
     ];
-    final List<ProjectListEntry> entries = _verb == WorkbenchVerb.source
-        ? _listEntries
-        : ProjectListEntry.installableOn(
-            _listEntries,
-            widget.trigger.preferredPlatforms,
-          );
+    final List<ProjectListEntry> entries = switch (_verb) {
+      WorkbenchVerb.source => _listEntries,
+      WorkbenchVerb.deploy ||
+      WorkbenchVerb.run => ProjectListEntry.installableOn(
+        _listEntries,
+        widget.trigger.preferredPlatforms,
+      ),
+      // Its rows are the report's databases.
+      WorkbenchVerb.backups => const [],
+    };
     return Column(
       children: [
         if (_catalog.hasProjects)
@@ -481,8 +554,10 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
             actions: switch (_verb) {
               WorkbenchVerb.deploy => [_deployChangedAction],
               WorkbenchVerb.run => const [],
+              WorkbenchVerb.backups => [_backupStatusAction],
               WorkbenchVerb.source => [_commitAllAction, _flutterLineAgeAction],
             },
+            backupProblemCount: _backupWatch.problemCount,
           ),
         Expanded(
           child: LayoutBuilder(
@@ -497,7 +572,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
               );
               return WorkbenchVerbColumnsScope(
                 columns: columns,
-                child: _body(entries, columnHeaders: columns.headers()),
+                child: _verb == WorkbenchVerb.backups
+                    ? BackupList(
+                        watch: _backupWatch,
+                        columns: columns,
+                        iconsByDatabaseName: _catalog.projects.iconsBySyncApp,
+                        onDatabaseSelected: _showDatabaseBackupScreen,
+                      )
+                    : _body(entries, columnHeaders: columns.headers()),
               );
             },
           ),
@@ -576,7 +658,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
     return WorkbenchProjectList(
       columnHeaders: columnHeaders,
-      changesCheck: WorkbenchChangesCheckStatus(
+      statusLine: WorkbenchChangesCheckStatus(
         changesProgress: _catalog.changesProgress,
         checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
         busy: _catalog.loading || _catalog.evaluatingChanges,
@@ -589,10 +671,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         SingleProjectEntry(:final project) => _projectRow(
           project,
           source: _repoSource(_sourceRepos.gitRootOf(project.path)),
+          backups: _backupsColumn(project.syncDatabaseBackup?.databaseName),
         ),
         final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
       },
-      onRefresh: () => _reload(evaluateChanges: true),
+      onRefresh: () async {
+        unawaited(_backupWatch.load());
+        await _reload(evaluateChanges: true);
+      },
     );
   }
 
@@ -606,6 +692,12 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       key: ValueKey(repoGroup.gitRoot),
       repoGroup: repoGroup,
       repoSource: _repoSource(repoGroup.gitRoot),
+      repoBackups: _backupsColumn(
+        repoGroup.projects
+            .map((project) => project.syncDatabaseBackup?.databaseName)
+            .nonNulls
+            .firstOrNull,
+      ),
       unfinishedAgents: UnfinishedAgentsNote.of(
         _sourceRepos.agents,
         folder: repoGroup.gitRoot,
@@ -643,6 +735,16 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     );
   }
 
+  /// Null for a project with no database.
+  WorkbenchRowBackupsColumn? _backupsColumn(String? databaseName) {
+    if (databaseName == null) return null;
+    return WorkbenchRowBackupsColumn(
+      report: _backupWatch.report,
+      databaseName: databaseName,
+      onSelected: () => _showDatabaseBackupScreen(databaseName),
+    );
+  }
+
   WorkbenchRowColumns _rowColumns(List<ProjectListEntry> entries) =>
       WorkbenchRowColumns(
         platforms: widget.trigger.preferredPlatforms,
@@ -662,6 +764,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     WorkbenchProject project, {
     required WorkbenchRowSourceColumn source,
     WorkbenchRepoGroupGuide? repoGroupGuide,
+    WorkbenchRowBackupsColumn? backups,
   }) {
     return ProjectWorkbenchRow(
       key: ValueKey(project.projectId),
@@ -676,6 +779,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         );
       },
       source: source,
+      backups: backups,
       unfinishedAgents: UnfinishedAgentsNote.of(
         _sourceRepos.agents,
         folder: project.path,

@@ -3,10 +3,9 @@ import 'dart:typed_data';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../projects/project_app_icon_tile.dart';
 import '../ui/dated_fact_row.dart';
-import '../ui/failure_card.dart';
 import '../ui/verdict_header.dart';
+import 'backup_problem_card.dart';
 import 'backup_report.dart';
 
 /// Is anything wrong with the backups, and when was the last round?
@@ -27,16 +26,15 @@ class const BackupOverview({
         VerdictHeader(
           icon: problems.isEmpty ? Icons.check_rounded : Icons.close_rounded,
           tone: problems.isEmpty ? EStatusTone.success : EStatusTone.danger,
-          verdict: switch (problems.length) {
-            0 => 'No backup problems',
-            1 => '1 backup problem',
-            final int count => '$count backup problems',
-          },
+          verdict: report.verdict,
           caption: '$appCount backed up in the last round',
         ),
         for (final problem in problems) ...[
           ELayout.vSpace.sm,
-          _problemCard(problem),
+          BackupProblemCard(
+            problem: problem,
+            iconPngBytes: iconsByDatabaseName[problem.databaseName],
+          ),
         ],
         ELayout.vSpace.md,
         DatedFactRow(name: 'Last round', moment: report.lastRoundAt),
@@ -47,21 +45,6 @@ class const BackupOverview({
           moment: report.lastRestoreCheckAt,
         ),
       ],
-    );
-  }
-
-  Widget _problemCard(BackupProblem problem) {
-    final double iconSize = ELayout.typeSize(26);
-    return FailureCard(
-      icon: problem.databaseName == null
-          ? Icon(Icons.dns_rounded, size: iconSize, color: EColors.danger)
-          : ProjectAppIconTile(
-              iconPngBytes: iconsByDatabaseName[problem.databaseName],
-              size: iconSize,
-            ),
-      appName: problem.databaseName,
-      whatFailed: problem.label,
-      why: problem.detail,
     );
   }
 

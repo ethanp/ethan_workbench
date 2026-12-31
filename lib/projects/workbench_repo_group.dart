@@ -6,6 +6,7 @@ import '../agents/unfinished_agents_note.dart';
 import 'project_app_icon_tile.dart';
 import 'project_list_entry.dart';
 import 'workbench_project.dart';
+import 'workbench_row_backups_column.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_identity.dart';
 import 'workbench_row_layout.dart';
@@ -21,6 +22,9 @@ class const WorkbenchRepoGroup({
 
   /// The repo's Commit and Line age; null when the list has no SOURCE.
   required final WorkbenchRowSourceColumn repoSource,
+
+  /// The database the repo's apps share; null when they have none.
+  final WorkbenchRowBackupsColumn? repoBackups,
 
   /// Who is still changing anything in the repo.
   final UnfinishedAgentsNote? unfinishedAgents,
@@ -45,6 +49,7 @@ class const WorkbenchRepoGroup({
         WorkbenchRepoGroupHeader(
           repoGroup: repoGroup,
           source: repoSource,
+          backups: repoBackups,
           unfinishedAgents: unfinishedAgents,
         ),
         for (final (index, project) in projects.indexed)
@@ -153,12 +158,13 @@ class const _RepoGroupGuidePainter({
       oldDelegate.color != color;
 }
 
-/// A repo group's own row: the repo's folder and name, and in SOURCE its
-/// Commit and Line age. DEPLOY and RUN stay blank: those belong to its
+/// A repo group's own row: the repo's folder and name, in SOURCE its Commit
+/// and Line age, and in BACKUPS its database. DEPLOY and RUN stay blank: those belong to its
 /// apps.
 class const WorkbenchRepoGroupHeader({
   required final RepoGroupEntry repoGroup,
   required final WorkbenchRowSourceColumn source,
+  final WorkbenchRowBackupsColumn? backups,
   final UnfinishedAgentsNote? unfinishedAgents,
 }) extends StatelessWidget {
   static TextStyle get _appCountStyle =>
@@ -216,7 +222,10 @@ class const WorkbenchRepoGroupHeader({
         icon: _folderTile(layout.cellHeight),
         iconEdge: layout.cellHeight,
         identity: _identity(),
-        cells: {WorkbenchColumn.source: source.cells(layout)},
+        cells: {
+          WorkbenchColumn.source: source.cells(layout),
+          if (backups != null) WorkbenchColumn.backups: backups!.cells(),
+        },
       ),
     );
   }

@@ -4,14 +4,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/backups/backup_report.dart';
-import 'package:workbench/backups/backups_screen.dart';
 import 'package:workbench/backups/database_restore_check.dart';
 import 'package:workbench/backups/postgres_dump.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
+import 'package:workbench/projects/projects_screen.dart';
 
 import 'support/projects_screen_sample.dart';
 
-/// The Backups tab on the phone and on the Mac.
+/// Backups in the Actions project list, on the phone and on the Mac.
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
@@ -104,36 +104,52 @@ void main() {
     ),
   );
 
+  late SampleCheckouts checkouts;
+
   Future<List<int>> openBackups(
     WidgetTester tester, {
     required EScreenFixture screen,
     required BackupReport report,
   }) async {
     screen.apply(tester);
-    final SampleCheckouts checkouts = (await tester.runAsync(
-      SampleCheckouts.create,
-    ))!;
+    checkouts = (await tester.runAsync(SampleCheckouts.create))!;
     addTearDown(checkouts.delete);
     final problemCounts = <int>[];
+    final StubLocalRunRegistry registry = StubLocalRunRegistry([]);
+    addTearDown(registry.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        home: BackupsScreen(
+        home: ProjectsScreen(
+          monitorsMacPower: false,
+          localRunRegistry: registry,
           trigger: sampleDeployTrigger(
             checkouts.projects,
+            onPhone: screen == EScreenFixture.ethansIphone,
             backupReport: report,
           ),
-          onProblemCountChanged: problemCounts.add,
+          onBackupProblemCountChanged: problemCounts.add,
         ),
       ),
     );
     await tester.pump();
-    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
     await checkouts.precacheIcons(tester);
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return problemCounts;
   }
+
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+  }
+
+  Finder cell(String tooltipStart) => find.byWidgetPredicate(
+    (widget) =>
+        widget is Tooltip &&
+        (widget.message?.startsWith(tooltipStart) ?? false),
+  );
 
   void expectNoTextCutOff(WidgetTester tester) {
     expect(tester.takeException(), isNull);
@@ -155,81 +171,92 @@ void main() {
     );
   }
 
-  testWidgets('the phone answers all three questions, and an app opens to '
-      'its tables', (tester) async {
+  testWidgets('the phone lists backups third, a row per database, and a '
+      'cell opens its tables', (tester) async {
     final List<int> problemCounts = await openBackups(
       tester,
       screen: EScreenFixture.ethansIphone,
       report: goodReport,
     );
-    expect(find.text('No backup problems'), findsOneWidget);
-    expect(
-      find.text('6 of 6 apps backed up in the last round'),
-      findsOneWidget,
-    );
-    expect(find.text('9h ago'), findsOneWidget);
-    expect(find.text('6.2 MB'), findsNWidgets(2));
-    expect(problemCounts, isEmpty);
+    final List<double> segmentLefts = [
+      for (final verb in ['Source', 'Deploy', 'Backups', 'Run'])
+        tester.getTopLeft(find.text(verb).last).dx,
+    ];
+    expect(segmentLefts, [...segmentLefts]..sort());
 
-    expect(find.text('transactions'), findsNothing);
-    await tester.tap(find.text('finances'));
-    await tester.pump();
-    expect(find.text('10,105'), findsOneWidget);
-    expect(find.text('Empty: sync_state'), findsOneWidget);
+    await tester.tap(find.text('Backups').last);
+    await settle(tester);
+    for (final app in goodReport.apps) {
+      expect(cell('Last backup of ${app.database.databaseName}'), findsOne);
+      expect(cell('Backup size of ${app.database.databaseName}'), findsOne);
+    }
+    expect(find.text('LAST'), findsOneWidget);
+    expect(find.text('SIZE'), findsOneWidget);
+    expect(find.text('No backup problems'), findsOneWidget);
+    expect(problemCounts, isEmpty);
     expectNoTextCutOff(tester);
     await updateScreenshot(tester, 'backups-iphone14promax');
 
-    await tester.tap(find.text('finances'));
-    await tester.pump();
-    expect(find.text('transactions'), findsNothing);
+    await tester.tap(cell('Last backup of finances'));
+    await settle(tester);
+    expect(find.text('10,105'), findsOneWidget);
+    expect(find.text('Empty: sync_state'), findsOneWidget);
+    expectNoTextCutOff(tester);
+    await updateScreenshot(tester, 'backups-tables-iphone14promax');
   });
 
-  testWidgets('problems lead and are counted on the tab', (tester) async {
+  testWidgets('problems turn their row red, lead the list and are counted', (
+    tester,
+  ) async {
     final List<int> problemCounts = await openBackups(
       tester,
       screen: EScreenFixture.ethansIphone,
       report: reportWithProblems,
     );
+    await tester.tap(find.text('Backups').last);
+    await settle(tester);
     expect(find.text('2 backup problems'), findsOneWidget);
+    expect(find.text('Last backup failed'), findsOneWidget);
+    expect(problemCounts, [2]);
+    expectNoTextCutOff(tester);
+    await updateScreenshot(tester, 'backups-problems-iphone14promax');
+
+    await tester.tap(find.text('2 backup problems'));
+    await settle(tester);
+    // Its icons are decoded at a size of their own.
+    await checkouts.precacheIcons(tester);
     expect(
       find.text('5 of 6 apps backed up in the last round'),
       findsOneWidget,
     );
     expect(find.text('1 failed'), findsOneWidget);
-    expect(problemCounts, [2]);
     expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-problems-iphone14promax');
+    await updateScreenshot(tester, 'backups-status-iphone14promax');
   });
 
-  testWidgets('the Mac shows the largest app until another is selected', (
-    tester,
-  ) async {
-    await openBackups(
+  for (final (String name, double width) in [
+    ('backups-mac', 1440),
+    ('backups-mac-middle', 900),
+    ('backups-mac-narrow', 620),
+  ]) {
+    testWidgets('a ${width.round()} wide Mac window shows backups', (
       tester,
-      screen: EScreenFixture.macWindow(width: 1440, height: 900),
-      report: goodReport,
-    );
-    expect(find.text('cardio_route_points'), findsOneWidget);
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-mac');
-
-    await tester.tap(find.text('health'));
-    await tester.pump();
-    expect(find.text('check_ins'), findsOneWidget);
-    expect(find.text('cardio_route_points'), findsNothing);
-
-    await tester.tap(find.text('stocks'));
-    await tester.pump();
-    expect(find.text('Empty: comparison_views'), findsOneWidget);
-  });
-
-  testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
-    await openBackups(
-      tester,
-      screen: EScreenFixture.macWindow(width: 900, height: 700),
-      report: reportWithProblems,
-    );
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-problems-mac-narrow');
-  });
+    ) async {
+      await openBackups(
+        tester,
+        screen: EScreenFixture.macWindow(width: width, height: 900),
+        report: reportWithProblems,
+      );
+      if (width < 700) {
+        await tester.tap(find.text('Backups').last);
+        await settle(tester);
+      } else {
+        expect(find.text('BACKUPS'), findsOneWidget);
+        expect(cell('Last backup of books'), findsOne);
+      }
+      expectNoTextCutOff(tester);
+      // Only the full-width window is pictured in the product guide.
+      if (width == 1440) await updateScreenshot(tester, name);
+    });
+  }
 }

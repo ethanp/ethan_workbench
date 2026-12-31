@@ -13,6 +13,9 @@ class const WorkbenchVerbBar({
   required final WorkbenchVerb selected,
   required final ValueChanged<WorkbenchVerb> onSelected,
   required final List<WorkbenchListAction> actions,
+
+  /// Counted on the Backups segment.
+  required final int backupProblemCount,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -27,7 +30,16 @@ class const WorkbenchVerbBar({
             onSelected: (index) => onSelected(verbs[index]),
             segments: [
               for (final verb in verbs)
-                ESegment(icon: verb.icon, label: verb.label),
+                ESegment(
+                  icon: verb.icon,
+                  label: verb.label,
+                  badge: verb == WorkbenchVerb.backups
+                      ? ETabBadge(
+                          count: backupProblemCount,
+                          meaning: ETabBadgeMeaning.needsAttention,
+                        )
+                      : null,
+                ),
             ],
           ),
           if (actions.isNotEmpty) ...[

@@ -92,13 +92,19 @@ Each row in the list shows its apps by icon. Hover over one, or press and hold i
 
 ## Backups
 
+<img src="../../screenshots/backups-problems-iphone14promax.png" alt="Backups on iPhone, with two problems" width="300">
+
+**Backups** sits between Deploy and Run. Each database has a row with how long ago it was backed up and how much the backup holds. A row with a problem is red and names it. Here `books` has two: its last dump failed, and its restore check found missing or short tables. The button above the list counts them and opens the whole picture.
+
+<img src="../../screenshots/backups-status-iphone14promax.png" alt="Backup status on iPhone" width="300">
+
+Tap a cell to see how many rows each table holds. Empty tables are named together at the end, so an unexpected name there is worth a look.
+
+<img src="../../screenshots/backups-tables-iphone14promax.png" alt="One app's backed up tables" width="300">
+
+A wide Mac window shows the same as a **BACKUPS** column, with the status button in the header.
+
 ![Backups on the Mac](../../screenshots/backups-mac.png)
-
-The left side answers whether anything is wrong and how fresh each kind of evidence is. Select an app to see how many rows each table holds. Empty tables are named together at the end, so an unexpected name there is worth a look.
-
-<img src="../../screenshots/backups-problems-iphone14promax.png" alt="Backup problems on iPhone" width="300">
-
-Problems lead. Here `books` has two: its last dump failed, and its restore check found missing or short tables.
 
 ## Feedback
 

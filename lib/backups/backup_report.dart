@@ -80,6 +80,23 @@ class const BackupReport({
   /// A round takes minutes, so a dump this much older is from an earlier one.
   static const _roundSpan = Duration(hours: 12);
 
+  /// Null for a folder that is no sync app.
+  AppBackup? appFor(String databaseName) => apps
+      .where((app) => app.database.databaseName == databaseName)
+      .firstOrNull;
+
+  /// Whether [app]'s row is red: it has a problem of its own, or its newest
+  /// backup is overdue along with everyone's.
+  bool isAtRisk(AppBackup app) =>
+      app.database.isOverdue || problemsOf(app).isNotEmpty;
+
+  /// [problems] in a few words.
+  String get verdict => switch (problems.length) {
+    0 => 'No backup problems',
+    1 => '1 backup problem',
+    final int count => '$count backup problems',
+  };
+
   bool isInLastRound(AppBackup app) {
     final DateTime? backupAt = app.database.lastBackupAt;
     if (backupAt == null || lastRoundAt == null) return false;

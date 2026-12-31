@@ -58,7 +58,7 @@ Unused build output, December 30, 2026: `node --test factory/build_sweep.test.mj
 | Who is changing what | lib/agents, agent_work, lib/server/agent_http_routes.dart, lib/cli/agent_commands.dart | agents_at_work_test, agent_commands_test, projects_screen_agents_test, commit_all_dialog_test, agents_screen_test |
 | Commits and drafts | lib/commit | commit_screen_test, commit_all_dialog_test, commit_message_writer_test, git_working_tree_test |
 | Line age | lib/line_age | user_code_test, line_age_analyzer_test, line_age_cache_test, line_age_repo_shares_test |
-| Backups | lib/backups | backup_report_test, backups_screen_test, postgres_dump_test |
+| Backups | lib/backups | backup_report_test, backups_list_test, postgres_dump_test |
 | Feedback and questions | lib/feedback, feedback_service | feedback_screen_test |
 | Phone and sign-in | lib/phone | phone_home_tabs_test, server_unreachable_test |
 | Layout | lib/projects/homescreen_layout.dart and row columns | workbench_row_composition_test, project_workbench_row_widths_test |

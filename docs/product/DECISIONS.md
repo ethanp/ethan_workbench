@@ -18,6 +18,7 @@
 - **One Deploys tab holds ongoing, waiting and past deploys, the same on the Mac and the phone.** The phone had separate Queue and History tabs and the Mac had a queue panel beside the project list. The owner merged them, and the project list became **Actions**.
 - **Past deploys answer whether the recent ones succeeded.** So they lead with a verdict on a batch rather than a list of jobs.
 - **Backups leads with ongoing problems, then the last round, then what each table holds.** Those are the three things the owner wants from it.
+- **Backups is a view of the project list, between Deploy and Run.** The owner asked for it to move from the bottom bar to the selector and to match the other views there.
 - **A project row turns red only for a backup more than 40 hours old.** Backups are nightly, so a 24-hour limit turned healthy rows red each morning until the next copy. Showing the backup age on every row was tried first. Healthy backups now stay silent.
 - **The project list is always alphabetical.** An app keeps its place whatever its state.
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.

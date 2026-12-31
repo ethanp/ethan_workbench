@@ -157,7 +157,7 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgets('the Backups tab counts backup problems', (tester) async {
+  testWidgets('the Actions tab counts backup problems', (tester) async {
     await openPhoneHome(
       tester,
       backupReport: const BackupReport(
@@ -170,12 +170,7 @@ void main() {
       ),
     );
     expect(badgeColor(tester, '1'), EColors.danger);
-    await tester.tap(inTabBar(find.text('Backups')));
-    await tester.pump(const Duration(seconds: 1));
-    expect(
-      find.text('No\u00A0backups\u00A0on\u00A0the\u00A0Mac'),
-      findsOneWidget,
-    );
+    expect(inTabBar(find.text('Backups')), findsNothing);
     await closePhoneHome(tester);
   });
 

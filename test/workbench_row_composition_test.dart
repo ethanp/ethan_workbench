@@ -60,7 +60,12 @@ void main() {
         expect(at(width - 1).rows, isNot(candidate));
       }
     }
-    expect(compositions, WorkbenchRowComposition.values);
+    // No backup column is wider than its RUN column here, so no third line.
+    expect(compositions, [
+      WorkbenchRowComposition.table,
+      WorkbenchRowComposition.card,
+      WorkbenchRowComposition.tallCard,
+    ]);
     expect(at(lastWidth).rows.widthOf(WorkbenchColumn.source), greaterThan(0));
   });
 

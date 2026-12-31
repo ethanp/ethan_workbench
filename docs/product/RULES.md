@@ -68,12 +68,12 @@ If a remaining step has no history, the whole deploy's typical time is used inst
 
 ## Backup problems
 
-A red row always has a problem behind it on the Backups tab. The tab also reports problems that turn no row red.
+A red project row always has a problem behind it in Backups. Backups also reports problems that turn no project row red. Its own list turns a row red for any problem of that database.
 
 | Where | Rule |
 | --- | --- |
 | Project row turns red | The app's newest backup is more than 40 hours old, or missing |
-| Backups tab and its badge | The problems below |
+| Backups list, its badge and the Actions tab's | The problems below |
 
 | Problem | Condition |
 | --- | --- |
@@ -90,7 +90,7 @@ A red row always has a problem behind it on the Backups tab. The tab also report
 
 When the Mac is not reaching the server, the stopped-round and overdue-check problems are held back, since the Mac cannot know.
 
-Example: the last round ran Monday at 3:30 AM. If Tuesday's never reaches the Mac, the rows turn red just after 7:30 PM Tuesday, 40 hours later, and the tab says nightly backups have stopped. A Mac that sleeps through Tuesday morning has until that evening to copy the new one without any row turning red.
+Example: the last round ran Monday at 3:30 AM. If Tuesday's never reaches the Mac, the rows turn red just after 7:30 PM Tuesday, 40 hours later, and Backups says nightly backups have stopped. A Mac that sleeps through Tuesday morning has until that evening to copy the new one without any row turning red.
 
 ## What Needs you lists
 
@@ -147,11 +147,11 @@ Projects are alphabetical, ignoring case. Repo groups sort by repo name among th
 | Amber DEPLOY cell | Changed |
 | Green DEBUG RUN cell with a stop square | App is up |
 | Red DEBUG RUN cell | The app threw an exception |
-| Whole row red | Backup overdue. No other problem does this |
+| Whole row red | Backup overdue. Outside the Backups list, no other problem does this |
 | `+12 / -3` | Uncommitted lines added and removed |
 | `…` | Not measured yet |
 
-As the window narrows, the list first changes shape, from table to card to tall card. Only then does it drop words, starting with those the icon already says. The tooltip always gives the full action and state.
+As the window narrows, the list first changes shape, from table to card to tall card to stacked card. Only then does it drop words, starting with those the icon already says. The tooltip always gives the full action and state.
 
 ## What a commit shows
 
@@ -176,7 +176,6 @@ The gauge averages chip power over 15 seconds and is full at 20 W. **No throttli
 | --- | --- |
 | Command line and Claude deploy target | iPhone |
 | Command line debug target | Mac |
-| Backups app selected on a wide screen | The one with the most data |
 | Resolved feedback shown | Latest 20 |
 | Drafted commit subject | Up to 72 characters |
 

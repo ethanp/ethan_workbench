@@ -4,10 +4,10 @@
 
 | Destination | Mac | iPhone |
 | --- | --- | --- |
-| Actions: the project list | Yes, with the run panel beside it | Yes, on its own |
+| Actions: the project list, backups included | Yes, with the run panel beside it | Yes, on its own |
 | Agents: the Claude sessions Feedback does not show | Yes | Yes |
 | Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
-| Feedback, Backups | Yes | Yes |
+| Feedback | Yes | Yes |
 | Server | Yes | No |
 | Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
 | Power gauge | Yes | No |
@@ -20,7 +20,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Agents | Listed sessions working or waiting for you. A red 1 when changes are not being recorded |
 | Deploys | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
 | Feedback | Open questions, permission prompts and plans, plus open feedback |
-| Backups | Backup problems |
+| Actions, and Backups above the list | Backup problems |
 
 ## Deploy
 
@@ -62,7 +62,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | --- | --- | --- |
 | Trace a deploy to a session | Look under an app in Deploys, or open the deploy | Names who asked for it and says what was new in it |
 | See what every agent is doing and how far it is | Open a session to see its plan and files. **Answer** goes to Feedback | Checked every 15 seconds. Says when changes are not being recorded |
-| Backups | Open an app to see its tables | Report refreshed every minute. An overdue app turns its project row red |
+| Backups | Choose **Backups** above the list, or its column in a wide window. Tap a cell for the app's tables, or the status button for when backups ran and were restore-checked | Report refreshed every minute. An overdue app turns its project row red |
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
 | Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, then a build to approve |

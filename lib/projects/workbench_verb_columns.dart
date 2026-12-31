@@ -9,6 +9,7 @@ import '../deploy/deploy_platform.dart';
 import '../run/flutter_run_device.dart';
 import 'workbench_column_headers.dart';
 import 'workbench_repo_group.dart';
+import 'workbench_row_backups_column.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_deploy_column.dart';
 import 'workbench_row_detail.dart';
@@ -22,6 +23,7 @@ import 'workbench_row_source_column.dart';
 enum WorkbenchVerb({required final IconData icon}) {
   source(icon: Icons.commit_rounded),
   deploy(icon: Icons.rocket_launch_rounded),
+  backups(icon: Icons.storage_rounded),
   run(icon: Icons.play_arrow_rounded);
 
   String get label => nameAsCapitalizedWords;
@@ -64,6 +66,10 @@ class const WorkbenchVerbColumns._({
               textScaler: textScaler,
             ).width,
           ),
+      ],
+      WorkbenchVerb.backups => [
+        ('Last', WorkbenchRowBackupsColumn.lastCellWidth(textScaler)),
+        ('Size', WorkbenchRowBackupsColumn.sizeCellWidth(textScaler)),
       ],
       WorkbenchVerb.run => [
         for (final (_, device) in platforms.runTargets)

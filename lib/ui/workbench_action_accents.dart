@@ -7,4 +7,7 @@ abstract final class WorkbenchActionAccents() {
 
   /// Commit / working-tree plate (teal).
   static const commit = Color(0xFF2DD4BF);
+
+  /// Database backup plate (sky).
+  static const backups = Color(0xFF38BDF8);
 }
