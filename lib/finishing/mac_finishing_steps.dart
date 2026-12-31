@@ -234,7 +234,7 @@ class MacFinishingSteps({
     }
     final List<String> segments = path.split(migrationPath);
     // `Flutter/<app>/db/migrations/<file>`, which the script takes from `db/`.
-    return _timed(
+    await _timed(
       ServerStep.migration,
       () => _succeed(
         '/bin/bash',
