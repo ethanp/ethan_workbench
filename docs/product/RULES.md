@@ -331,6 +331,12 @@ The usual time is the median, from a session's start to the item resolved, of th
 
 Once an estimate is a minute or more past the first one given, the start plus the usual time, the change also says **was** and that first time.
 
+## A session that may be stuck
+
+A session on one action for over 15 minutes has that action and its time in amber on the Factory tab. This covers feedback sessions and sessions you opened yourself. Time it waits for you or for the release train does not count: neither shows an action, and once a change has landed, its time counts from no earlier than that.
+
+A change that has landed is on its app's deploy card until its feedback is resolved, so the card says what that session is doing too. Where several have landed, the card shows the one longest on its action and names that change first.
+
 ## Where changes are stopped
 
 Factory lights a stage only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.

@@ -162,7 +162,11 @@ void main() {
       'land0001',
       'health',
       'Symptom filter',
-      progress: progress(landedAt: ago(2)),
+      progress: progress(
+        landedAt: ago(2),
+        step: 'Checking its deploys',
+        stepMinutesAgo: 1,
+      ),
       isShared: true,
     ),
     item(
@@ -373,6 +377,8 @@ void main() {
         ('Running the finances chart tests', 'for 4m'),
         ('Editing series_shelf.dart', 'for 2m'),
         ('Reading deploys_screen.dart', 'for <1m'),
+        // Landed, and not yet resolved.
+        ('Checking its deploys', 'for 1m'),
       ]) {
         expect(find.text(step), findsOneWidget, reason: screen.name);
         expect(find.text(duration), findsOneWidget, reason: screen.name);
@@ -386,6 +392,96 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  /// One change long on one action while at work, one the same after it landed
+  /// with nothing left to deploy, and one that only just landed.
+  final List<ReceivedFeedback> longOnOneAction = [
+    ...resolved,
+    item(
+      'slow0001',
+      'books',
+      'Series grouping',
+      startedMinutesAgo: 24,
+      progress: progress(step: 'Editing series_shelf.dart', stepMinutesAgo: 16),
+    ),
+    item(
+      'fine0001',
+      'finances',
+      'FIRE age chart',
+      startedMinutesAgo: 20,
+      progress: progress(
+        step: 'Running the finances chart tests',
+        stepMinutesAgo: 15,
+      ),
+    ),
+    item(
+      'land0001',
+      'health',
+      'Symptom filter',
+      startedMinutesAgo: 100,
+      progress: progress(
+        landedAt: ago(83),
+        step: 'Waiting on its background work',
+        stepMinutesAgo: 83,
+      ),
+    ),
+    item(
+      'land0002',
+      'workouts',
+      'Rest timer under sets',
+      startedMinutesAgo: 50,
+      progress: progress(
+        landedAt: ago(5),
+        step: 'Waiting on the release train',
+        stepMinutesAgo: 40,
+      ),
+    ),
+  ];
+
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac'),
+  ]) {
+    testWidgets('a session over 15 minutes on one action is highlighted on '
+        'the $size', (tester) async {
+      await openFactory(
+        tester,
+        screen: screen,
+        feedback: longOnOneAction,
+        deployQueue: const DeployQueue(),
+        testRuns: const [],
+      );
+      expect(tester.takeException(), isNull);
+      final String? renderDir = Platform.environment['RENDER_DIR'];
+      if (renderDir != null && autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/long_action_$size.png'),
+        );
+      }
+      Color? colorOf(String text) =>
+          tester.widget<Text>(find.text(text)).style?.color;
+
+      for (final text in [
+        'Editing series_shelf.dart',
+        'for 16m',
+        'Waiting on its background work',
+        'for 1h 23m',
+      ]) {
+        expect(colorOf(text), EColors.warning, reason: text);
+      }
+      // 15 minutes is not over it, and the wait for the train before a change
+      // landed does not count.
+      for (final text in [
+        'Running the finances chart tests',
+        'for 15m',
+        'Waiting on the release train',
+        'for 5m',
+      ]) {
+        expect(colorOf(text), isNot(EColors.warning), reason: text);
+      }
+    });
+  }
 
   testWidgets('each change stands in the column of its stage', (tester) async {
     await openFactory(

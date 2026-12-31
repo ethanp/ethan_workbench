@@ -13,6 +13,7 @@ import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../feedback/received_feedback.dart';
+import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';
 import 'factory_report.dart';
 import 'factory_timeline.dart';
@@ -41,6 +42,9 @@ class const ClaudeAction({
 
   /// Such as `for 2m`.
   required final String duration,
+
+  /// It has been on this one [step] so long that it may be stuck.
+  required final bool isLikelyStuck,
 });
 
 /// Changes that cannot move on from a [stage] until a limit frees up.
@@ -358,12 +362,7 @@ class _PipelineReading({
           : isSlow
           ? _runningLong
           : '',
-      claudeAction: progress == null
-          ? null
-          : _actionSince(
-              progress.step,
-              progress.stepStartedAt ?? progress.updatedAt,
-            ),
+      claudeAction: progress == null ? null : _sessionAction(progress),
       isSlow: isSlow,
       isStopped: testRun?.isWaiting ?? false,
       isUntimed: resolvedBy == null,
@@ -432,10 +431,28 @@ class _PipelineReading({
   /// The item is past the time its first estimate gave it.
   static const String _runningLong = 'running long';
 
-  ClaudeAction _actionSince(String step, DateTime startedAt) => ClaudeAction(
-    step: step,
-    duration: 'for ${FactoryPipeline.lengthCaption(now.difference(startedAt))}',
-  );
+  /// A session on one action for longer than this may be stuck.
+  static const _longestUnremarkedAction = Duration(minutes: 15);
+
+  ClaudeAction _actionSince(String step, DateTime startedAt) {
+    final Duration length = now.difference(startedAt);
+    return ClaudeAction(
+      step: step,
+      duration: 'for ${FactoryPipeline.lengthCaption(length)}',
+      isLikelyStuck: length > _longestUnremarkedAction,
+    );
+  }
+
+  ClaudeAction _sessionAction(FeedbackProgress progress) =>
+      _actionSince(progress.step, _actionCountedFrom(progress));
+
+  /// When the current action began, or when the change landed if that is later:
+  /// an action begun before then was spent queued for the release train.
+  static DateTime _actionCountedFrom(FeedbackProgress progress) {
+    final DateTime startedAt = progress.stepStartedAt ?? progress.updatedAt;
+    final DateTime? landedAt = progress.landedAt;
+    return landedAt == null ? startedAt : _later(startedAt, landedAt);
+  }
 
   /// The item's test run, one that holds a slot before one that waits.
   TestRun? _testRunOf(ReceivedFeedback item) {
@@ -548,6 +565,14 @@ class _PipelineReading({
     List<_QueuedDeploy> deploys,
   ) {
     if (landed.isEmpty && deploys.isEmpty) return null;
+    // The card has room for one session's action: the longest one, whose
+    // change is named first so that the one-line pipeline shows it beside it.
+    final List<ReceivedFeedback> longestActionFirst = [...landed]
+      ..sort(
+        (left, right) =>
+            _actionCountedFrom(left.progress!)
+                .compareTo(_actionCountedFrom(right.progress!)),
+      );
     String left(_QueuedDeploy deploy) =>
         '~${FactoryPipeline.lengthCaption(deploy.doneBy!.difference(now))}';
     String state(_QueuedDeploy deploy) => deploy.job.hold != null
@@ -581,7 +606,12 @@ class _PipelineReading({
                 (deploy.job.hold != null ||
                     _deploys.any((other) => other.isOngoing)),
           ),
-      titles: landed.isEmpty ? ['Deploy $app'] : [...landed.map(_titleOf)],
+      titles: landed.isEmpty
+          ? ['Deploy $app']
+          : [...longestActionFirst.map(_titleOf)],
+      claudeAction: longestActionFirst.isEmpty
+          ? null
+          : _sessionAction(longestActionFirst.first.progress!),
       queuePosition: deploys.isEmpty ? -1 : _deploys.indexOf(deploys.first),
       detail: jobLines.isEmpty ? 'on main, finishing' : jobLines.join('\n'),
       brief: briefJobLines.isEmpty ? 'finishing' : briefJobLines.join('\n'),

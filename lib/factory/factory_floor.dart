@@ -260,7 +260,8 @@ class const _ChangeCard({required final PipelineCard card})
   }
 }
 
-/// The step, cut short when it is long, with its duration always in view.
+/// The step, cut short when it is long, with its duration always in view. Both
+/// turn to the warning color once the session may be stuck on it.
 class const ClaudeActionLine({
   super.key,
   required final ClaudeAction action,
@@ -268,6 +269,9 @@ class const ClaudeActionLine({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final TextStyle actionStyle = action.isLikelyStuck
+        ? style.copyWith(color: EColors.warning)
+        : style;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -276,12 +280,13 @@ class const ClaudeActionLine({
         Expanded(
           child: Text(
             action.step,
-            style: style,
-            maxLines: 2,
+            style: actionStyle,
+            // A station of the floor leaves the step few words to a line.
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Text(action.duration, style: style),
+        Text(action.duration, style: actionStyle),
       ],
     );
   }
