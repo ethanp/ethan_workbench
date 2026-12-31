@@ -183,48 +183,52 @@ void main() {
     ),
   ];
 
-  FactoryReport reportWith(List<TestRun> testRuns, {int sessionLimit = 4}) =>
-      FactoryReport(
-        feedbackSessionLimit: sessionLimit,
-        isPaused: false,
-        holdReason: null,
-        warnings: const [],
-        load: 14.6,
-        coreCount: 8,
-        freeDiskGB: 79,
-        gpuPercent: 7,
-        gpuApps: const [],
-        owners: const [
-          FactoryOwner(
-            id: 'session:1f2e3d4c',
-            name: 'Feedback 1f2e3d4c',
-            isStoppable: true,
-            processCount: 14,
-            cpuPercent: 212,
-            memoryMB: 1840,
-          ),
-          FactoryOwner(
-            id: 'service:daemon',
-            name: 'Workbench daemon',
-            isStoppable: false,
-            processCount: 6,
-            cpuPercent: 20,
-            memoryMB: 448,
-          ),
-        ],
-        bootedSimulators: const ['meSim'],
-        usualTrain: const Duration(minutes: 3),
-        trainStartedAt: ago(4),
-        trainRiders: [
-          TrainRider(
-            feedbackIds: const ['ship0001'],
-            queuedAt: ago(5),
-            isOnTrain: true,
-          ),
-          TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
-        ],
-        testRuns: testRuns,
-      );
+  FactoryReport reportWith(
+    List<TestRun> testRuns, {
+    int sessionLimit = 4,
+    Duration? usualRunningTrain,
+  }) => FactoryReport(
+    feedbackSessionLimit: sessionLimit,
+    isPaused: false,
+    holdReason: null,
+    warnings: const [],
+    load: 14.6,
+    coreCount: 8,
+    freeDiskGB: 79,
+    gpuPercent: 7,
+    gpuApps: const [],
+    owners: const [
+      FactoryOwner(
+        id: 'session:1f2e3d4c',
+        name: 'Feedback 1f2e3d4c',
+        isStoppable: true,
+        processCount: 14,
+        cpuPercent: 212,
+        memoryMB: 1840,
+      ),
+      FactoryOwner(
+        id: 'service:daemon',
+        name: 'Workbench daemon',
+        isStoppable: false,
+        processCount: 6,
+        cpuPercent: 20,
+        memoryMB: 448,
+      ),
+    ],
+    bootedSimulators: const ['meSim'],
+    usualTrain: const Duration(minutes: 3),
+    usualRunningTrain: usualRunningTrain,
+    trainStartedAt: ago(4),
+    trainRiders: [
+      TrainRider(
+        feedbackIds: const ['ship0001'],
+        queuedAt: ago(5),
+        isOnTrain: true,
+      ),
+      TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
+    ],
+    testRuns: testRuns,
+  );
 
   const testingFireChart = TestRun(feedbackIds: ['test0001'], isWaiting: false);
 
@@ -279,6 +283,7 @@ void main() {
     ValueChanged<ETabBadge>? onTabBadgeChanged,
     List<TestRun> testRuns = const [testingFireChart],
     int sessionLimit = 4,
+    Duration? usualRunningTrain,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -289,7 +294,11 @@ void main() {
         home: FactoryScreen(
           trigger: sampleDeployTrigger(
             projects,
-            factoryReport: reportWith(testRuns, sessionLimit: sessionLimit),
+            factoryReport: reportWith(
+              testRuns,
+              sessionLimit: sessionLimit,
+              usualRunningTrain: usualRunningTrain,
+            ),
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
@@ -714,6 +723,18 @@ void main() {
     // has a train (3m) and a deploy (4m) to go.
     expect(find.text('resolved ~6:52'), findsWidgets);
     expect(find.text('was 6:39'), findsOneWidget);
+  });
+
+  testWidgets('the running train is as long as what it checks takes', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      usualRunningTrain: const Duration(minutes: 17),
+    );
+
+    expect(find.text('On the train · 4m, usual 17m'), findsOneWidget);
   });
 
   testWidgets('an unreadable feedback service is said, with deploys still '

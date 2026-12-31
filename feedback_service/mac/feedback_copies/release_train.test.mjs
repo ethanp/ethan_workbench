@@ -556,3 +556,15 @@ test('two packages are checked at a time, and each step is timed', async () => {
   const steps = (await read('.feedback_copies/.release_train/timings.jsonl')).trim().split('\n').map((line) => JSON.parse(line).step);
   for (const step of ['stack', 'flutter analyze in Flutter/app', 'land and queue deploys', 'train of 1']) assert.ok(steps.includes(step), step);
 });
+
+test('the queue and the running train name what will be checked, for the Factory to time', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const noted = [];
+  await train(async () => {
+    noted.push(JSON.parse(await read('.feedback_copies/.release_train/running.json')).checks);
+    noted.push(JSON.parse(await read('.feedback_copies/.release_train/queue/copy_0a1b2c3d.json')).checks);
+  }).ship(first);
+  for (const checks of noted.slice(0, 2)) {
+    assert.deepEqual(checks.map(({ kind, folder }) => `${kind} ${folder}`), ['analyze Flutter/app', 'test Flutter/app']);
+  }
+});

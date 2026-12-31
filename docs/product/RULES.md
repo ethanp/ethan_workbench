@@ -317,6 +317,19 @@ The processor's load, averaged over the past minute, as a percentage of its core
 
 One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it was resolved, colored by stage: working until it boarded the train (its last shipping command before landing), merging until it landed, then deploying. Test runs show inside working, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**. What waits for you holds no bay.
 
+## How long a train takes
+
+The usual time of any train is the median of the last 20 trains that ran checks and landed. Trains that only stacked, sent everything back or had nothing to check do not count.
+
+A running or waiting train is timed by what it checks, so one that changes a shared package reads longer than one that changes a single app:
+
+- Each check takes the average of its last 5 passed runs. A check never run takes the usual one of its sort.
+- Each package's checks run one after another, two packages side by side, and builds after all of them. Stacking and landing add their usual times.
+- A check that a recent pass stands for is not counted.
+- A waiting train checks what its riders need between them.
+
+When that cannot be said, the usual time of any train stands in. The Factory shows the running train's usual time, else the waiting one's, else that of any train. A running train past its own usual time is slow.
+
 ## Resolved by
 
 The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
@@ -324,8 +337,8 @@ The usual time is the median, from a session's start to the item resolved, of th
 | The change is | Its estimate |
 | --- | --- |
 | Waiting | Now plus the usual time, marked `~` |
-| Working or testing | Its start plus the usual time, and never sooner than a usual train and the app's usual deploys from now |
-| Merging | On the running train: when it left plus a usual train. Waiting for the next: one usual train after that. Then the app's usual deploys |
+| Working or testing | Its start plus the usual time, and never sooner than a usual [train](#how-long-a-train-takes) and the app's usual deploys from now |
+| Merging | On the running train: when it left plus that train's usual time. Waiting for the next: the next train's usual time after that. Then the app's usual deploys |
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
 | Waiting for you, designed and not yet approved, held, or a session you opened | None |
 

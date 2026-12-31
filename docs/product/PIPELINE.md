@@ -65,7 +65,7 @@ An ETA or a holdup can only rest on what is recorded.
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
 | Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one; what each file and whole run took, for runs through the timing script, and each failing test's error and stack, for 7 days; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
-| Release train | Who is queued, what each step and whole train took, and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which items a finished step was for |
+| Release train | Who is queued and what they need checked, what the running train checks, what each step and whole train took ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which items a finished step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
 **Factory** follows each change from sent to resolved: a station per stage, the

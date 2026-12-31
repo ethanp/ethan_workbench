@@ -268,7 +268,9 @@ output. An item sent back is told the failing tests and the file. A check that
 passes on rerun keeps its file, and the items that then ship are told of it.
 
 `.feedback_copies/.release_train/timings.jsonl` has what each step took, and
-`running.json` there what the running train carries, for the Factory.
+`running.json` there what the running train carries and checks. A queued rider
+names the checks it would need. The Factory
+[times trains](../docs/product/RULES.md#how-long-a-train-takes) from these.
 
 ## Sessions that handed over
 

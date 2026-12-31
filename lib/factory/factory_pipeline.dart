@@ -226,7 +226,7 @@ class _PipelineReading({
       ),
       workingSessionCount: _workingSessionCount,
       runningTrainLength: _trainLength,
-      usualTrainLength: report.usualTrain,
+      usualTrainLength: _usualShownTrain,
     );
   }
 
@@ -383,8 +383,22 @@ class _PipelineReading({
 
   bool get _isTrainSlow =>
       _trainLength != null &&
-      report.usualTrain != null &&
-      _trainLength! > report.usualTrain!;
+      _usualRunningTrain != null &&
+      _trainLength! > _usualRunningTrain!;
+
+  /// By what the train checks, or by any train when that is not known.
+  Duration? get _usualRunningTrain =>
+      report.usualRunningTrain ?? report.usualTrain;
+
+  Duration? get _usualNextTrain => report.usualNextTrain ?? report.usualTrain;
+
+  /// The usual time on screen: of the running train, else of the one waiting to
+  /// leave, else of any.
+  Duration? get _usualShownTrain => report.trainStartedAt != null
+      ? _usualRunningTrain
+      : report.trainRiders.isNotEmpty
+      ? _usualNextTrain
+      : report.usualTrain;
 
   PipelineCard _mergingCard(
     ReceivedFeedback item,
@@ -420,12 +434,13 @@ class _PipelineReading({
   /// When the train that takes [rider] should land: the running one, or the one
   /// that leaves after it.
   DateTime _mergedBy(TrainRider rider) {
-    final Duration usualTrain = report.usualTrain ?? Duration.zero;
     final DateTime? startedAt = report.trainStartedAt;
     final DateTime runningDone = startedAt == null
         ? now
-        : _later(startedAt.add(usualTrain), now);
-    return rider.isOnTrain ? runningDone : runningDone.add(usualTrain);
+        : _later(startedAt.add(_usualRunningTrain ?? Duration.zero), now);
+    return rider.isOnTrain
+        ? runningDone
+        : runningDone.add(_usualNextTrain ?? Duration.zero);
   }
 
   /// The item is past the time its first estimate gave it.
@@ -689,8 +704,8 @@ class _PipelineReading({
         if (_countOn(MergeTrain.next, cardsByStage) > 0)
           '${_countOn(MergeTrain.next, cardsByStage)} next',
       ].join(' · '),
-      if (report.usualTrain != null)
-        'usual ${FactoryPipeline.lengthCaption(report.usualTrain!)}',
+      if (_usualShownTrain != null)
+        'usual ${FactoryPipeline.lengthCaption(_usualShownTrain!)}',
     ].join('\n'),
     PipelineStage.deploying: 'one at a time',
   };

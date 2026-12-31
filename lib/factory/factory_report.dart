@@ -72,8 +72,16 @@ class const FactoryReport({
   /// When the running release train left; null while none runs.
   final DateTime? trainStartedAt,
 
-  /// The median of recent release trains; null before the first.
+  /// The median of recent release trains that ran checks and landed; null before
+  /// the first.
   final Duration? usualTrain,
+
+  /// How long a train with the running one's checks takes; null while none runs
+  /// or when that cannot be said.
+  final Duration? usualRunningTrain,
+
+  /// The same for the train that takes the riders waiting now.
+  final Duration? usualNextTrain,
   final int feedbackSessionLimit = 4,
   final int testSlotCount = 2,
 }) {
@@ -88,6 +96,9 @@ class const FactoryReport({
     (zone) => load * 100 / coreCount > zone.abovePercent,
     orElse: () => UtilizationZone.spare,
   );
+
+  static Duration? _secondsOrNull(Object? seconds) =>
+      seconds == null ? null : Duration(seconds: seconds as int);
 
   factory fromJson(Map<String, dynamic> json) {
     final gpu = json['gpu'] as Map<String, dynamic>;
@@ -120,9 +131,9 @@ class const FactoryReport({
           isWaiting: testRun['isWaiting'] as bool,
         ),
       ),
-      usualTrain: train['usualSeconds'] == null
-          ? null
-          : Duration(seconds: train['usualSeconds'] as int),
+      usualTrain: _secondsOrNull(train['usualSeconds']),
+      usualRunningTrain: _secondsOrNull(train['runningUsualSeconds']),
+      usualNextTrain: _secondsOrNull(train['nextUsualSeconds']),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,

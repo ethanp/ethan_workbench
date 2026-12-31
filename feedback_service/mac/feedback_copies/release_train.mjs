@@ -65,6 +65,9 @@ export async function queuedSessionIds(codeRoot) {
   return entries.map(({ sessionId }) => sessionId).filter(Boolean);
 }
 
+/** What the Factory needs of a check to say how long a train running it takes. */
+const estimatedBy = ({ kind, folder, label }) => ({ kind, folder, label });
+
 /** One time a rider joined the queue: shipping again makes another. */
 const queuing = ({ name, queuedAt }) => `${name} ${queuedAt}`;
 
@@ -79,18 +82,19 @@ const isAlive = (pid) => {
 };
 
 /**
- * The train under way, as `{ startedAt, carries(rider) }`, or null. What is
- * queued and not carried waits for the next one. A train that was killed leaves
- * its file behind, so its process must still be there.
+ * The train under way, as `{ startedAt, checks, carries(rider) }`, or null.
+ * `checks` are those it set out to run, without the ones a recent pass stands
+ * for. What is queued and not carried waits for the next one. A train that was
+ * killed leaves its file behind, so its process must still be there.
  */
 export async function runningTrain(codeRoot) {
   const train = await readJson(runningFile(codeRoot), null);
   if (!train || !isAlive(train.pid)) return null;
-  return { startedAt: train.startedAt, carries: (rider) => train.riders.includes(queuing(rider)) };
+  return { startedAt: train.startedAt, checks: train.checks, carries: (rider) => train.riders.includes(queuing(rider)) };
 }
 
 /** Builds are left to run alone; other checks go two packages at a time. */
-const packagesAtOnce = 2;
+export const packagesAtOnce = 2;
 
 /**
  * The first check in the list's order that `passes` turns down, or null. A
@@ -217,6 +221,7 @@ export class ReleaseTrain {
   async #join(name, apps) {
     const folder = join(this.copies.root, name);
     const heads = {};
+    const changed = [];
     for (const path of await this.copies.repos()) {
       if (!existsSync(join(folder, path, '.git'))) continue;
       const git = gitIn(join(folder, path));
@@ -224,12 +229,17 @@ export class ReleaseTrain {
       const main = await gitIn(join(this.copies.codeRoot, path))('rev-parse', 'HEAD');
       const head = await git('rev-parse', 'HEAD');
       const base = await git('merge-base', head, main);
-      if (base !== head) heads[path] = { base, head };
+      if (base !== head) {
+        heads[path] = { base, head };
+        changed.push(...(await this.#filesBetween(path, base, head)).map((file) => join(path, file)));
+      }
     }
+    // What a train would check for this rider, by which its time is estimated.
+    const { checks } = await affectedBy(folder, changed, apps);
     await mkdir(dirname(this.#queueFile(name)), { recursive: true });
     await rm(this.#resultFile(name), { force: true });
     await writeFile(this.#queueFile(name), JSON.stringify({
-      name, apps, heads, sessionId: process.env.CLAUDE_CODE_SESSION_ID, queuedAt: new Date().toISOString(),
+      name, apps, heads, checks: checks.map(estimatedBy), sessionId: process.env.CLAUDE_CODE_SESSION_ID, queuedAt: new Date().toISOString(),
     }));
   }
 
@@ -315,6 +325,12 @@ export class ReleaseTrain {
     return isPassing;
   }
 
+  async #withoutRecentPass(checks, folder) {
+    const passed = new Set((await this.#recentPasses()).map((pass) => pass.inputs));
+    const inputs = await Promise.all(checks.map((check) => this.inputsOf(check, folder)));
+    return checks.filter((_, index) => !passed.has(inputs[index]));
+  }
+
   async #rememberPass(inputs) {
     if (inputs) await appendFile(this.#passedFile(), `${JSON.stringify({ inputs, at: Date.now() })}\n`);
   }
@@ -347,8 +363,12 @@ export class ReleaseTrain {
       riders = train.stacked.map(({ rider }) => rider);
       if (riders.length === 0) return;
       this.#aboard = riders.map(({ name }) => name);
-      await writeFile(runningFile(this.copies.codeRoot), JSON.stringify({ pid: process.pid, startedAt, riders: riders.map(queuing) }));
-      const failure = await this.#failureOf(train);
+      const { checks } = await affectedBy(train.folder, changedFiles(train.stacked), train.stacked.flatMap(({ rider }) => rider.apps));
+      const toRun = await this.#withoutRecentPass(checks, train.folder);
+      await writeFile(runningFile(this.copies.codeRoot), JSON.stringify({
+        pid: process.pid, startedAt, riders: riders.map(queuing), checks: toRun.map(estimatedBy),
+      }));
+      const failure = await this.#failureOf(train, checks);
       if (failure?.isOnMain) return this.#sendToFixMain(riders, train.behind, failure.check);
       if (failure) {
         await this.#answer(failure.rider, false, `Not shipped: ${failure.check.label} fails with your commits and passes without them. ` +
@@ -482,9 +502,8 @@ export class ReleaseTrain {
    * The first check the stack fails, with the rider that breaks it or with
    * `isOnMain` when no rider does and main fails it alone. Null when all pass.
    */
-  async #failureOf(train) {
+  async #failureOf(train, checks) {
     const riders = train.stacked.map(({ rider }) => rider);
-    const { checks } = await affectedBy(train.folder, changedFiles(train.stacked), riders.flatMap(({ apps }) => apps));
     const passesOnStack = (check) => this.#passes(check, train.folder);
     for (let check; (check = await firstFailing(checks, passesOnStack));) {
       const { rider, isPassing } = await this.#addOneByOne(check, riders);
