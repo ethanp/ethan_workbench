@@ -242,6 +242,12 @@ Whichever waiting session holds the train's lock ships everything queued
    Which item broke a check is found by running only the test files that failed.
    While the train runs Flutter tests, sessions get one test slot fewer, and the
    train never waits for one.
+   A test that fails and then passes on the same committed code is flaky
+   (`mac/feedback_copies/flaky_tests.mjs`), also when the pass is a later
+   train's. The train files feedback with its failure output, which gets a
+   session of its own, unless an item for that test is still open. The
+   riders do not wait for it. What the service does not take, the next train
+   files.
 3. It lands and is pushed. If main moved meanwhile, it is stacked again and
    what reads the moved code is checked again.
    Documents and screenshots the app does not bundle, and folders of node

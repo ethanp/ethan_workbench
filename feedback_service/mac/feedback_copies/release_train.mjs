@@ -20,6 +20,9 @@
 // Every failed run of a check is kept (see failed_checks.mjs), and what it said
 // goes to whoever it sends back, or ships after it passed on rerun.
 //
+// A test that fails and then passes on the same code is flaky: feedback is filed
+// to get it fixed, and the riders go on (see flaky_tests.mjs).
+//
 // Nothing lands while a check fails. When main itself fails one, the first rider
 // is sent to fix it and the rest wait in the queue until it has. One that no
 // train has tried since is tried once first, in case it brings the fix.
@@ -31,7 +34,9 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { reasonToHold } from '../../../factory/factory_hold.mjs';
 import { FailedChecks } from './failed_checks.mjs';
+import { feedbackClient } from '../../feedback_client.mjs';
 import { CannotLand, FeedbackCopies, gitIn, stagingId } from './feedback_copy.mjs';
+import { FlakyTests, fileThroughFeedbackService } from './flaky_tests.mjs';
 import { affectedBy, appPlatforms, runCheckIn } from './train_checks.mjs';
 
 const run = promisify(execFile);
@@ -125,12 +130,13 @@ export class ReleaseTrain {
    * `runCheck(check, folder)` resolves to true when the check passes on the code
    * in `folder`, and otherwise to false or `{ failedFiles, failures, output }`;
    * `check.files` narrows a run to those test files. `deploy(app, platform)` puts one app in
-   * Workbench's deploy queue.
+   * Workbench's deploy queue. `fileFeedback` is what `FlakyTests` files with.
    */
-  constructor(copies, { runCheck, deploy, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
+  constructor(copies, { runCheck, deploy, fileFeedback, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
     Object.assign(this, { copies, runCheck, deploy, holdReason, log, retryMs });
     this.folder = join(copies.root, '.release_train');
     this.failedChecks = new FailedChecks(this.folder);
+    this.flakyTests = new FlakyTests(this.folder, { fileFeedback, log });
   }
 
   /**
@@ -265,12 +271,18 @@ export class ReleaseTrain {
     return lines.map((line) => JSON.parse(line)).filter(({ at }) => Date.now() - at < passHoldsMs);
   }
 
-  /**
-   * The check with the committed code it reads in `folder`: the packages it
-   * takes by path, or the whole repo for node tests, whose scripts import across
-   * folders. Null when some of that is in no repo, so no pass can stand for it.
-   */
+  /** The check by name with the committed code it reads, or null like `#treesReadBy`. */
   async inputsOf(check, folder) {
+    const trees = await this.#treesReadBy(check, folder);
+    return trees && [check.label, ...trees].join(' ');
+  }
+
+  /**
+   * The committed code the check reads in `folder`: the packages it takes by
+   * path, or the whole repo for node tests, whose scripts import across folders.
+   * Null when some of that is in no repo, so no pass can stand for it.
+   */
+  async #treesReadBy(check, folder) {
     const repos = await this.copies.repos();
     const trees = await Promise.all((check.needs ?? [check.folder]).map(async (path) => {
       const repo = repos.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
@@ -278,18 +290,25 @@ export class ReleaseTrain {
       const within = check.needs ? path.slice(repo.length + 1) : '';
       return gitIn(join(folder, repo))('rev-parse', `HEAD:${within}`).catch(() => null);
     }));
-    return trees.includes(null) ? null : [check.label, ...trees].join(' ');
+    return trees.includes(null) ? null : trees;
   }
 
   async #passes(check, folder) {
-    const inputs = await this.inputsOf(check, folder);
+    const trees = await this.#treesReadBy(check, folder);
+    const inputs = trees && [check.label, ...trees].join(' ');
+    // Unlike `inputs`, the same for a whole check and a run of a few of its files.
+    const code = trees && ['test', 'smoke', 'node'].includes(check.kind) && [check.kind, check.folder, ...trees].join(' ');
     if (inputs && (await this.#recentPasses()).some((pass) => pass.inputs === inputs)) return true;
     const isPassing = await this.#timed(check.label, async () => {
       const outcome = await this.runCheck(check, folder);
-      if (outcome === true) return true;
+      if (outcome === true) {
+        if (code) await this.flakyTests.notePass(code, check);
+        return true;
+      }
       const kept = await this.failedChecks.keep(check, outcome || {}, this.#aboard);
       this.#lastFailure.set(`${check.kind} ${check.folder}`, { failedFiles: outcome?.failedFiles ?? [], ...kept });
       this.log(`Failed: ${check.label}\n${kept.report}`);
+      if (code) await this.flakyTests.noteFailure(code, { label: check.label, failures: outcome?.failures ?? [], report: kept.report });
       return false;
     });
     if (isPassing) await this.#rememberPass(inputs);
@@ -314,6 +333,8 @@ export class ReleaseTrain {
     try {
       await this.#timed(`train of ${riders.length}`, () => this.#carry(riders, startedAt));
     } finally {
+      // After the riders have their answers, so that filing holds none of them up.
+      await this.flakyTests.fileWaiting();
       await rm(runningFile(this.copies.codeRoot), { force: true });
     }
   }
@@ -612,7 +633,12 @@ export const deployThroughWorkbench = (codeRoot) => async (id, platform) => {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [verb, id, ...apps] = process.argv.slice(2);
   const codeRoot = process.env.FEEDBACK_CODE_ROOT;
-  const train = new ReleaseTrain(new FeedbackCopies(codeRoot), { runCheck: runCheckIn(codeRoot), deploy: deployThroughWorkbench(codeRoot) });
+  const feedbackService = feedbackClient({ urls: process.env.FEEDBACK_URLS ?? '', password: process.env.FEEDBACK_PASSWORD });
+  const train = new ReleaseTrain(new FeedbackCopies(codeRoot), {
+    runCheck: runCheckIn(codeRoot),
+    deploy: deployThroughWorkbench(codeRoot),
+    fileFeedback: fileThroughFeedbackService(feedbackService),
+  });
   try {
     if (verb === 'deploy-deferred') await train.deployDeferred();
     else if (verb === 'ship' && id) {

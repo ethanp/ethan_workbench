@@ -17,6 +17,10 @@ export FEEDBACK_CODE_ROOT
 script=feedback_copy.mjs
 if [[ "${1:-}" == ship || "${1:-}" == deploy-deferred ]]; then
   script=release_train.mjs
+  # The train files the flaky tests it finds as feedback.
+  ACTIVE_ROOT="$FEEDBACK_CODE_ROOT"
+  # shellcheck source=feedback-env.sh
+  source "$MAC_SCRIPTS/feedback-env.sh"
 fi
 copy_command=(/opt/homebrew/bin/node "$MAC_SCRIPTS/feedback_copies/$script" "$@")
 exec "${copy_command[@]}"

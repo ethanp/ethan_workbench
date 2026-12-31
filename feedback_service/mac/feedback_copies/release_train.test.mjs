@@ -7,15 +7,21 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { FeedbackCopies } from './feedback_copy.mjs';
+import { fileThroughFeedbackService } from './flaky_tests.mjs';
 import { ReleaseTrain } from './release_train.mjs';
 import { affectedBy, failedTestFiles, runCheckIn } from './train_checks.mjs';
 
 const first = '0a1b2c3d-0000-4000-8000-000000000000';
 const second = '1a1b2c3d-0000-4000-8000-000000000000';
+const failingAppTest = {
+  failedFiles: ['test/app_test.dart'],
+  failures: [{ name: 'opens', file: 'test/app_test.dart', error: 'Timed out', stack: '', printed: '' }],
+};
 let root;
 let copies;
 let deployed;
 let checked;
+let filed;
 
 const git = (path, ...args) =>
   execFileSync('git', ['-C', join(root, path), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
@@ -52,6 +58,7 @@ const train = (runCheck) => new ReleaseTrain(copies, {
     return check.kind !== 'test' || !texts.some((text) => text.includes('broken'));
   },
   deploy: async (id, platform) => { deployed.push(`${id} ${platform}`); },
+  fileFeedback: async (report) => { filed.push(report); },
   holdReason: async () => null,
   log: () => {},
   retryMs: 20,
@@ -62,6 +69,7 @@ beforeEach(async () => {
   copies = new FeedbackCopies(root);
   deployed = [];
   checked = [];
+  filed = [];
   await repo('Flutter/app', {
     'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n', 'a.txt': 'one\n', 'b.txt': 'one\n',
     'test/app_test.dart': '', 'macos/keep': '', 'ios/keep': '',
@@ -248,11 +256,53 @@ test('a failed check is tried again on the files that failed, not as a whole', a
   release.runCheck = async (check) => {
     if (check.kind !== 'test') return true;
     runs.push(check.files ?? 'whole');
-    return runs.length > 1 || { failedFiles: ['test/app_test.dart'] };
+    return runs.length > 1 || failingAppTest;
   };
   assert.equal((await release.ship(first)).isShipped, true);
   // Main alone, then with the rider. Its pass stands for the whole check.
   assert.deepEqual(runs, ['whole', ['test/app_test.dart'], ['test/app_test.dart']]);
+  assert.deepEqual(filed.map(({ heading, app }) => [app, heading]), [['app', 'Flaky test: Flutter/app/test/app_test.dart: opens']]);
+});
+
+test('a test that a rider breaks is not filed as flaky', async () => {
+  await commitInCopy(first, 'a.txt', 'broken\n');
+  const release = train();
+  const runCheck = release.runCheck;
+  release.runCheck = async (check, folder) => await runCheck(check, folder) || failingAppTest;
+  assert.equal((await release.ship(first)).isShipped, false);
+  assert.deepEqual(filed, []);
+});
+
+test('a flaky test the service did not take is filed by the next train, with its output', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  let hasFailed = false;
+  const offline = train();
+  offline.flakyTests.fileFeedback = async () => { throw new Error('offline'); };
+  offline.runCheck = async (check) => {
+    if (check.kind !== 'test' || hasFailed) return true;
+    hasFailed = true;
+    return { failedFiles: [], failures: [], output: 'Timed out\n' };
+  };
+  assert.equal((await offline.ship(first)).isShipped, true);
+  assert.deepEqual(filed, []);
+
+  await commitInCopy(second, 'b.txt', 'second\n');
+  assert.equal((await train().ship(second)).isShipped, true);
+  assert.equal(filed.length, 1);
+  assert.match(filed[0].message, /^Flaky check: flutter test in Flutter\/app\n[^]*The failure:\nTimed out\nAll of it: /);
+});
+
+test('a flaky test with feedback still open is not filed again', async () => {
+  const sent = [];
+  const file = fileThroughFeedbackService(async (method, path, body) => {
+    if (method === 'PUT') sent.push(body);
+    return { json: async () => ({ feedback: sent }) };
+  });
+  const report = { heading: 'Flaky test: a_test.dart', app: 'app', message: 'Flaky test: a_test.dart\n\nfailed' };
+  await file(report);
+  await file({ ...report, message: 'Flaky test: a_test.dart\n\nfailed again' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].ownSession, true);
 });
 
 test('the test files to run again are those the failures name, unless one names none', async () => {
