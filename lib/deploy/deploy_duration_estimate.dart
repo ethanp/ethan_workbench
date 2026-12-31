@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import 'deploy_checklist.dart';
@@ -137,7 +138,7 @@ abstract final class DeployDurationEstimate() {
     DateTime? now,
   }) {
     if (typicalStageDurations.isEmpty || job.checklist.isEmpty) return null;
-    final DateTime at = now ?? DateTime.now();
+    final DateTime at = now ?? clock.now();
     var remaining = Duration.zero;
     for (final item in job.checklist) {
       if (item.status == DeployChecklistItemStatus.done ||
@@ -198,7 +199,7 @@ abstract final class DeployDurationEstimate() {
     Duration? longest,
     DateTime? now,
   }) {
-    final elapsed = (now ?? DateTime.now()).difference(startedAt);
+    final elapsed = (now ?? clock.now()).difference(startedAt);
     final left = typical - elapsed;
     if (!left.isNegative) return left;
     if (longest == null) return Duration.zero;

@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_ui/testing.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -33,8 +34,8 @@ void main() {
     path: '/tmp/workbench',
     platforms: const {DeployPlatform.macos, DeployPlatform.ios},
     lastDeployedAt: {
-      DeployPlatform.ios: DateTime.now().subtract(const Duration(hours: 4)),
-      DeployPlatform.macos: DateTime.now().subtract(const Duration(days: 1)),
+      DeployPlatform.ios: screenshotMoment.subtract(const Duration(hours: 4)),
+      DeployPlatform.macos: screenshotMoment.subtract(const Duration(days: 1)),
     },
     sourceStatus: const {
       DeployPlatform.ios: DeploySourceStatus.changed,
@@ -47,7 +48,7 @@ void main() {
     path: '/tmp/health',
     platforms: const {DeployPlatform.ios},
     lastDeployedAt: {
-      DeployPlatform.ios: DateTime.now().subtract(const Duration(days: 1)),
+      DeployPlatform.ios: screenshotMoment.subtract(const Duration(days: 1)),
     },
     sourceStatus: const {DeployPlatform.ios: DeploySourceStatus.changed},
   );
@@ -154,7 +155,7 @@ void main() {
     return levelsTested;
   }
 
-  testWidgets('deploy, run and change counts keep the same cell bounds', (
+  testWidgetsAtScreenshotMoment('deploy, run and change counts keep the same cell bounds', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -169,7 +170,7 @@ void main() {
           platforms: changedBoth.platforms,
           sourceStatus: changedBoth.sourceStatus,
           lastDeployedAt: {
-            DeployPlatform.ios: DateTime.now().subtract(
+            DeployPlatform.ios: screenshotMoment.subtract(
               active ? const Duration(days: 330) : const Duration(hours: 2),
             ),
           },
@@ -235,7 +236,7 @@ void main() {
     }
   });
 
-  testWidgets('an overdue backup is never cut off beside a long name', (
+  testWidgetsAtScreenshotMoment('an overdue backup is never cut off beside a long name', (
     tester,
   ) async {
     await expectNoRowTextTruncatesAtAnyLevel(tester, [
@@ -250,14 +251,14 @@ void main() {
               databaseName: 'long',
               lastBackupAt: backupAgo == null
                   ? null
-                  : DateTime.now().subtract(backupAgo),
+                  : screenshotMoment.subtract(backupAgo),
             ),
           ),
         ),
     ]);
   });
 
-  testWidgets('no row text truncates at any level of detail', (tester) async {
+  testWidgetsAtScreenshotMoment('no row text truncates at any level of detail', (tester) async {
     final levelsReached = await expectNoRowTextTruncatesAtAnyLevel(tester, [
       row(
         changedBoth,
@@ -272,7 +273,7 @@ void main() {
     expect(levelsReached.length, greaterThan(1));
   });
 
-  testWidgets('no status word truncates at any level of detail', (
+  testWidgetsAtScreenshotMoment('no status word truncates at any level of detail', (
     tester,
   ) async {
     final Map<FlutterRunDevice, LocalRunState> runStates = {
@@ -302,7 +303,7 @@ void main() {
       platforms: const {DeployPlatform.macos, DeployPlatform.ios},
       lastDeployedAt: {
         for (final DeployPlatform platform in DeployPlatform.values)
-          platform: DateTime.now().subtract(const Duration(days: 330)),
+          platform: screenshotMoment.subtract(const Duration(days: 330)),
       },
       sourceStatus: const {
         DeployPlatform.ios: DeploySourceStatus.changed,

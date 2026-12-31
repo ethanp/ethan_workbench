@@ -143,7 +143,7 @@ void main() {
                   path: '/active/Flutter/workouts',
                   platforms: const {DeployPlatform.macos},
                   lastDeployedAt: {
-                    DeployPlatform.macos: DateTime.now().subtract(
+                    DeployPlatform.macos: screenshotMoment.subtract(
                       const Duration(hours: 2),
                     ),
                   },
@@ -211,7 +211,7 @@ void main() {
     ]);
   });
 
-  testWidgets('the Mac lists the files by repo beside their diffs', (
+  testWidgetsAtScreenshotMoment('the Mac lists the files by repo beside their diffs', (
     tester,
   ) async {
     await openChanges(
@@ -260,7 +260,7 @@ void main() {
     expect(showAll, findsNothing);
   });
 
-  testWidgets('a narrow Mac window keeps both columns readable', (
+  testWidgetsAtScreenshotMoment('a narrow Mac window keeps both columns readable', (
     tester,
   ) async {
     await openChanges(
@@ -272,7 +272,7 @@ void main() {
     await updateScreenshot(tester, 'feedback-changes-mac-narrow');
   });
 
-  testWidgets('the phone fills the screen with the diffs under each repo', (
+  testWidgetsAtScreenshotMoment('the phone fills the screen with the diffs under each repo', (
     tester,
   ) async {
     await openChanges(
@@ -296,7 +296,7 @@ void main() {
     await updateScreenshot(tester, 'feedback-changes-iphone-repo');
   });
 
-  testWidgets('a diff that cannot be read can be asked for again', (
+  testWidgetsAtScreenshotMoment('a diff that cannot be read can be asked for again', (
     tester,
   ) async {
     await openChanges(tester, screen: EScreenFixture.ethansIphone);
@@ -359,7 +359,7 @@ class _MeasuredLineAge() extends LineAgeAnalysis {
     void Function(LineAgeReport partial)? onPartialReport,
   }) async {
     const sizes = [9100, 10400, 11200, 12600, 13100, 14800, 15100, 16800];
-    final now = DateTime.now();
+    final now = screenshotMoment;
     String monthsAgo(int count) =>
         DateTime(now.year, now.month - count).yearMonthKey;
     return LineAgeReport(

@@ -32,7 +32,7 @@ void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
   DeployRunRecord failedDeploy() {
-    final DateTime startedAt = DateTime.now().subtract(
+    final DateTime startedAt = screenshotMoment.subtract(
       const Duration(minutes: 5),
     );
     return DeployRunRecord(
@@ -134,7 +134,7 @@ void main() {
       )
       .backgroundColor!;
 
-  testWidgets('the Factory tab counts ongoing and waiting deploys', (
+  testWidgetsAtScreenshotMoment('the Factory tab counts ongoing and waiting deploys', (
     tester,
   ) async {
     await openPhoneHome(
@@ -146,7 +146,7 @@ void main() {
     await closePhoneHome(tester);
   }, tags: 'smoke');
 
-  testWidgets('failures come before the queue on the Factory tab, which '
+  testWidgetsAtScreenshotMoment('failures come before the queue on the Factory tab, which '
       'opens the deploys', (tester) async {
     await openPhoneHome(
       tester,
@@ -167,8 +167,7 @@ void main() {
     }
     expect(find.text('Cancel deploy'), findsOneWidget);
     expect(find.text('Install again'), findsOneWidget);
-    // Rows show clock times, so the picture is written with
-    // `--update-goldens` and never compared.
+    // Written with `--update-goldens` and never compared.
     if (autoUpdateGoldenFiles) {
       await expectLater(
         find.byType(MaterialApp),
@@ -178,7 +177,7 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgets('only the selected tab animates', (tester) async {
+  testWidgetsAtScreenshotMoment('only the selected tab animates', (tester) async {
     await openPhoneHome(tester);
     bool animates(Type screen) => TickerMode.valuesOf(
       tester.element(find.byType(screen, skipOffstage: false)),
@@ -193,7 +192,7 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgets('the Actions tab counts backup problems', (tester) async {
+  testWidgetsAtScreenshotMoment('the Actions tab counts backup problems', (tester) async {
     await openPhoneHome(
       tester,
       backupReport: const BackupReport(
@@ -210,7 +209,7 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgets('the Feedback tab counts feedback left to do', (tester) async {
+  testWidgetsAtScreenshotMoment('the Feedback tab counts feedback left to do', (tester) async {
     await openPhoneHome(
       tester,
       receivedFeedback: [
@@ -218,7 +217,7 @@ void main() {
           id: 'one',
           app: 'books',
           message: 'Bigger covers',
-          sentAt: DateTime.now(),
+          sentAt: screenshotMoment,
           platform: 'iOS 430x932',
           status: FeedbackStatus.waiting,
           hasScreenshot: false,
@@ -232,7 +231,7 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgets('nothing queued and nothing failed shows no counts', (
+  testWidgetsAtScreenshotMoment('nothing queued and nothing failed shows no counts', (
     tester,
   ) async {
     await openPhoneHome(tester);

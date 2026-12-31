@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -281,7 +282,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         releaseTrain: releaseTrain,
         deployQueue: deployQueue,
         history: history,
-        readAt: DateTime.now(),
+        readAt: clock.now(),
       );
     } catch (error) {
       _log.log('Could not read where shipped changes stand: $error');

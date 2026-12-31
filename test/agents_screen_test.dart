@@ -45,7 +45,7 @@ void main() {
     sessionId: name,
     name: name,
     state: state,
-    stateSince: DateTime.now().subtract(ago),
+    stateSince: screenshotMoment.subtract(ago),
     isRecorded: isRecorded,
     waits: waits,
     progress: progress,
@@ -157,7 +157,7 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('lists those that need you first · $window', (tester) async {
+    testWidgetsAtScreenshotMoment('lists those that need you first · $window', (tester) async {
       await openAgentsScreen(
         tester,
         windowWidth: windowWidth,
@@ -203,9 +203,9 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('says how far each session is · $window', (tester) async {
+    testWidgetsAtScreenshotMoment('says how far each session is · $window', (tester) async {
       DateTime ago(int minutes) =>
-          DateTime.now().subtract(Duration(minutes: minutes));
+          screenshotMoment.subtract(Duration(minutes: minutes));
       await openAgentsScreen(
         tester,
         windowWidth: windowWidth,
@@ -327,11 +327,11 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('leaves feedback sessions to Feedback · $window', (
+    testWidgetsAtScreenshotMoment('leaves feedback sessions to Feedback · $window', (
       tester,
     ) async {
       DateTime ago(int minutes) =>
-          DateTime.now().subtract(Duration(minutes: minutes));
+          screenshotMoment.subtract(Duration(minutes: minutes));
       const asked = 'The rest timer should sit under the set list';
       const askedRule = 'Show which rule put a charge in its category';
       const askedDates = 'Finished books should show the date';
@@ -487,11 +487,11 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgets('a resolved session shows what was committed · $window', (
+    testWidgetsAtScreenshotMoment('a resolved session shows what was committed · $window', (
       tester,
     ) async {
       DateTime ago(int minutes) =>
-          DateTime.now().subtract(Duration(minutes: minutes));
+          screenshotMoment.subtract(Duration(minutes: minutes));
       const asked = 'Finished books should show the date';
       await openAgentsScreen(
         tester,
@@ -558,7 +558,7 @@ void main() {
     });
   }
 
-  testWidgets('a file of a session opens its diff', (tester) async {
+  testWidgetsAtScreenshotMoment('a file of a session opens its diff', (tester) async {
     const filePath = 'lib/rest_timer.dart';
     await openAgentsScreen(tester, windowWidth: 1100, read: severalAgents);
     await tester.pumpWidget(const SizedBox());
@@ -593,7 +593,7 @@ void main() {
     await _savePicture(tester, 'session_diff');
   });
 
-  testWidgets('a session that waits to ship says for whom', (tester) async {
+  testWidgetsAtScreenshotMoment('a session that waits to ship says for whom', (tester) async {
     await openAgentsScreen(
       tester,
       read: () => OpenAgents(
@@ -632,7 +632,7 @@ void main() {
     await _savePicture(tester, 'agents_tab_waiting_to_ship');
   });
 
-  testWidgets('says when changes are not being recorded', (tester) async {
+  testWidgetsAtScreenshotMoment('says when changes are not being recorded', (tester) async {
     await openAgentsScreen(
       tester,
       read: () => OpenAgents(

@@ -61,7 +61,7 @@ void main() {
         ),
   );
 
-  final DateTime now = DateTime.now();
+  final DateTime now = screenshotMoment;
   DateTime ago(Duration duration) => now.subtract(duration);
 
   final waitingLongest = ReceivedFeedback(
@@ -258,8 +258,8 @@ void main() {
     ], isEmpty);
   }
 
-  /// Times change by the hour, so a picture is written with
-  /// `--update-goldens` and never compared.
+  /// Written with `--update-goldens` and never compared. Drawing it again at
+  /// another time gives the same pixels.
   Future<void> updateScreenshot(WidgetTester tester, String name) async {
     if (!autoUpdateGoldenFiles) return;
     await expectLater(
@@ -347,7 +347,7 @@ void main() {
   ].drawnThisRun) {
     final bool isPhone = !name.startsWith('mac');
 
-    testWidgets('what holds the train needs you, and is handed over ($name)', (
+    testWidgetsAtScreenshotMoment('what holds the train needs you, and is handed over ($name)', (
       tester,
     ) async {
       final held = HeldCheckout(
@@ -410,7 +410,7 @@ void main() {
       expect(handedOver.single.files, held.files);
     });
 
-    testWidgets('one tap answers, then the next question shows ($name)', (
+    testWidgetsAtScreenshotMoment('one tap answers, then the next question shows ($name)', (
       tester,
     ) async {
       final posted = <String>[];
@@ -449,7 +449,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a permission prompt is shown whole, to turn down ($name)', (
+    testWidgetsAtScreenshotMoment('a permission prompt is shown whole, to turn down ($name)', (
       tester,
     ) async {
       final posted = <String>[];
@@ -483,7 +483,7 @@ void main() {
       expect(posted.single, contains('"Deny"'));
     });
 
-    testWidgets('a feedback session\'s question shows its pictures ($name)', (
+    testWidgetsAtScreenshotMoment('a feedback session\'s question shows its pictures ($name)', (
       tester,
     ) async {
       final posted = <String>[];
@@ -526,7 +526,7 @@ void main() {
     });
   }
 
-  testWidgets('a shipment the factory cannot finish needs you, and says why', (
+  testWidgetsAtScreenshotMoment('a shipment the factory cannot finish needs you, and says why', (
     tester,
   ) async {
     final stuck = ReceivedFeedback(
@@ -560,7 +560,7 @@ void main() {
     await updateScreenshot(tester, 'stuck-shipment-detail');
   });
 
-  testWidgets('an opened item says what its session is doing, and keeps up', (
+  testWidgetsAtScreenshotMoment('an opened item says what its session is doing, and keeps up', (
     tester,
   ) async {
     final shown = [started];
@@ -598,7 +598,7 @@ void main() {
       startedAt: started.startedAt,
       progress: FeedbackProgress(
         step: 'Deploying workbench',
-        updatedAt: DateTime.now(),
+        updatedAt: screenshotMoment,
       ),
     );
     await tester.pump(const Duration(seconds: 6));
@@ -656,7 +656,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1500)),
   ].drawnThisRun) {
-    testWidgets('five designs are offered, each with its idea ($name)', (
+    testWidgetsAtScreenshotMoment('five designs are offered, each with its idea ($name)', (
       tester,
     ) async {
       final posted = <String>[];
@@ -693,7 +693,7 @@ void main() {
     });
   }
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'a finished build is shown beside the design, to ship or change',
     (tester) async {
       final posted = <String>[];
@@ -743,7 +743,7 @@ void main() {
     },
   );
 
-  testWidgets('design-first work shows its own steps', (tester) async {
+  testWidgetsAtScreenshotMoment('design-first work shows its own steps', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -838,7 +838,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('each step opens what was shown at it ($name)', (tester) async {
+    testWidgetsAtScreenshotMoment('each step opens what was shown at it ($name)', (tester) async {
       await openFeedback(
         tester,
         screen: screen,
@@ -874,7 +874,7 @@ void main() {
     });
   }
 
-  testWidgets('the build can be stopped from its steps', (tester) async {
+  testWidgetsAtScreenshotMoment('the build can be stopped from its steps', (tester) async {
     final stopped = <String>[];
     await openFeedback(
       tester,
@@ -890,7 +890,7 @@ void main() {
     expect(find.text('Stopping'), findsOneWidget);
   });
 
-  testWidgets('a resolved item opens a step only when pressed', (tester) async {
+  testWidgetsAtScreenshotMoment('a resolved item opens a step only when pressed', (tester) async {
     final ReceivedFeedback built = buildingThePick();
     await openFeedback(
       tester,
@@ -931,7 +931,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1500)),
   ].drawnThisRun) {
-    testWidgets('a resolved item keeps its work record above the '
+    testWidgetsAtScreenshotMoment('a resolved item keeps its work record above the '
         'conversation ($name)', (tester) async {
       PastSession past(
         Duration began,
@@ -1059,7 +1059,7 @@ void main() {
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1700)),
   ].drawnThisRun) {
-    testWidgets('the diary shows when each message was picked up ($name)', (
+    testWidgetsAtScreenshotMoment('the diary shows when each message was picked up ($name)', (
       tester,
     ) async {
       final DateTime began = ago(const Duration(minutes: 45));
@@ -1236,7 +1236,7 @@ void main() {
     });
   }
 
-  testWidgets('feedback its session has not read is taken back, not stopped', (
+  testWidgetsAtScreenshotMoment('feedback its session has not read is taken back, not stopped', (
     tester,
   ) async {
     final stopped = <String>[];
@@ -1290,7 +1290,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a session the user stopped says so', (tester) async {
+  testWidgetsAtScreenshotMoment('a session the user stopped says so', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -1307,7 +1307,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('stopped feedback resumes with one button ($name)', (
+    testWidgetsAtScreenshotMoment('stopped feedback resumes with one button ($name)', (
       tester,
     ) async {
       final followUps = <Map<String, dynamic>>[];
@@ -1339,7 +1339,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('blocked feedback links to what blocks it '
+    testWidgetsAtScreenshotMoment('blocked feedback links to what blocks it '
         '($name)', (tester) async {
       final blocker = ReceivedFeedback(
         id: 'bigger-text',
@@ -1395,7 +1395,7 @@ void main() {
       );
     });
 
-    testWidgets('a waiting item is blocked on another, then unblocked '
+    testWidgetsAtScreenshotMoment('a waiting item is blocked on another, then unblocked '
         '($name)', (tester) async {
       final blocker = ReceivedFeedback(
         id: 'dart-port',
@@ -1481,7 +1481,7 @@ void main() {
       expect(posted.last, '/feedback/node-cleanup/unblock');
     });
 
-    testWidgets('an item blocked on several says which are still open and '
+    testWidgetsAtScreenshotMoment('an item blocked on several says which are still open and '
         'drops one ($name)', (tester) async {
       ReceivedFeedback other(
         String id,
@@ -1579,7 +1579,7 @@ void main() {
       );
     });
 
-    testWidgets('an item of unsure place asks which session takes it, and one '
+    testWidgetsAtScreenshotMoment('an item of unsure place asks which session takes it, and one '
         'tap answers ($name)', (tester) async {
       final unplaced = ReceivedFeedback(
         id: '5a1c0ffe-0000-4000-8000-000000000000',
@@ -1605,7 +1605,7 @@ void main() {
               'askedAt': ago(const Duration(seconds: 5))
                   .toUtc()
                   .toIso8601String(),
-              'defaultsAt': DateTime.now()
+              'defaultsAt': screenshotMoment
                   .add(const Duration(seconds: 115))
                   .toUtc()
                   .toIso8601String(),
@@ -1656,7 +1656,7 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('feedback given to a session at work names what it is on '
+    testWidgetsAtScreenshotMoment('feedback given to a session at work names what it is on '
         'and links there ($name)', (tester) async {
       final onIt = ReceivedFeedback(
         id: 'chart-caption',
@@ -1728,7 +1728,7 @@ void main() {
       }
     });
 
-    testWidgets('items worked as one show as one group and one page, and '
+    testWidgetsAtScreenshotMoment('items worked as one show as one group and one page, and '
         'can be split ($name)', (tester) async {
       final lead = ReceivedFeedback(
         id: 'factory-model',
@@ -1798,7 +1798,7 @@ void main() {
       expect(split, ['/feedback/train-widget/split']);
     });
 
-    testWidgets('feedback whose session stopped needs the user ($name)', (
+    testWidgetsAtScreenshotMoment('feedback whose session stopped needs the user ($name)', (
       tester,
     ) async {
       final stopped = ReceivedFeedback(
@@ -1814,8 +1814,8 @@ void main() {
           step: 'Stopped without resolving it',
           // The screen reads these as ages, so they count from this test's
           // start: an age from the suite's start grows while earlier tests run.
-          updatedAt: DateTime.now().subtract(const Duration(minutes: 20)),
-          stoppedAt: DateTime.now().subtract(const Duration(minutes: 20)),
+          updatedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
+          stoppedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
           plan: const [
             PlanStep(title: 'Make the timer run late'),
             PlanStep(title: 'Schedule it with the system'),
@@ -1911,7 +1911,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1000)),
   ].drawnThisRun) {
-    testWidgets('an item keeps its conversation, and takes a follow-up '
+    testWidgetsAtScreenshotMoment('an item keeps its conversation, and takes a follow-up '
         'with marked pictures ($name)', (tester) async {
       screen.apply(tester);
       final SampleCheckouts checkouts = (await tester.runAsync(
@@ -2056,7 +2056,7 @@ void main() {
     });
   }
 
-  testWidgets('app icons stay on the list with the Mac asleep', (tester) async {
+  testWidgetsAtScreenshotMoment('app icons stay on the list with the Mac asleep', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(
       SampleCheckouts.create,
@@ -2117,7 +2117,7 @@ void main() {
     expect(await listedIconSizes(isMacAsleep: true), listed);
   });
 
-  testWidgets('the question holding up the most work comes first', (
+  testWidgetsAtScreenshotMoment('the question holding up the most work comes first', (
     tester,
   ) async {
     Map<String, Object?> asked(String id, int minutesAgo, int? stepsHeldUp) => {
@@ -2160,7 +2160,7 @@ void main() {
     await updateScreenshot(tester, 'feedback-order-iphone14promax');
   });
 
-  testWidgets('a very long request is shown to its end', (tester) async {
+  testWidgetsAtScreenshotMoment('a very long request is shown to its end', (tester) async {
     final String request = '${'echo line\n' * 8000}rm -rf build';
     await openFeedback(
       tester,
@@ -2186,7 +2186,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a number typed outside the box picks nothing', (tester) async {
+  testWidgetsAtScreenshotMoment('a number typed outside the box picks nothing', (tester) async {
     final posted = <String>[];
     await openFeedback(
       tester,
@@ -2201,7 +2201,7 @@ void main() {
     expect(posted, isEmpty);
   });
 
-  testWidgets('a question shows even with no feedback yet', (tester) async {
+  testWidgetsAtScreenshotMoment('a question shows even with no feedback yet', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -2215,7 +2215,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('each chip names the Factory stage on $device', (tester) async {
+    testWidgetsAtScreenshotMoment('each chip names the Factory stage on $device', (tester) async {
       ReceivedFeedback atWork(
         String id,
         String summary, {
@@ -2288,7 +2288,7 @@ void main() {
     });
   }
 
-  testWidgets('the phone leads with what is left to do, and opens one', (
+  testWidgetsAtScreenshotMoment('the phone leads with what is left to do, and opens one', (
     tester,
   ) async {
     final List<int> openCounts = await openFeedback(
@@ -2349,7 +2349,7 @@ void main() {
     expect(enlarged, findsNothing);
   });
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'the Mac shows the first in the queue until another is selected',
     (tester) async {
       await openFeedback(
@@ -2451,7 +2451,7 @@ void main() {
     ('mac', EScreenFixture.macWindow(width: 1150, height: 1000)),
     ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
   ].drawnThisRun) {
-    testWidgets('rows and heading size the diff and picture the fix, $name', (
+    testWidgetsAtScreenshotMoment('rows and heading size the diff and picture the fix, $name', (
       tester,
     ) async {
       final List<ReceivedFeedback> shown = sized();
@@ -2511,7 +2511,7 @@ void main() {
     });
   }
 
-  testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
+  testWidgetsAtScreenshotMoment('the narrowest two-pane window cuts nothing off', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.macWindow(width: 900, height: 700),
@@ -2520,7 +2520,7 @@ void main() {
     expectNothingElseCutOff(tester);
   });
 
-  testWidgets('with no question it leads with what Claude is on', (
+  testWidgetsAtScreenshotMoment('with no question it leads with what Claude is on', (
     tester,
   ) async {
     await openFeedback(
@@ -2533,7 +2533,7 @@ void main() {
     expectNothingElseCutOff(tester);
   });
 
-  testWidgets('all done reads as done', (tester) async {
+  testWidgetsAtScreenshotMoment('all done reads as done', (tester) async {
     final List<int> openCounts = await openFeedback(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -2545,7 +2545,7 @@ void main() {
     expectNothingElseCutOff(tester);
   });
 
-  testWidgets('before any feedback it says how to send some', (tester) async {
+  testWidgetsAtScreenshotMoment('before any feedback it says how to send some', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -2554,7 +2554,7 @@ void main() {
     expect(find.text('No feedback yet'), findsOneWidget);
   });
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'feedback sent from Workbench shows without waiting for the poll',
     (tester) async {
       final onServer = <ReceivedFeedback>[];
@@ -2582,7 +2582,7 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1204, height: 1054)),
   ].drawnThisRun) {
-    testWidgets('an urgent follow-up can stop what runs, when sent or after '
+    testWidgetsAtScreenshotMoment('an urgent follow-up can stop what runs, when sent or after '
         '($name)', (tester) async {
       screen.apply(tester);
       final SampleCheckouts checkouts = (await tester.runAsync(
@@ -2708,7 +2708,7 @@ void main() {
     });
   }
 
-  testWidgets('a server that stops answering keeps the queue and says so', (
+  testWidgetsAtScreenshotMoment('a server that stops answering keeps the queue and says so', (
     tester,
   ) async {
     var isReachable = false;
@@ -2739,7 +2739,7 @@ void main() {
     await updateScreenshot(tester, 'feedback-server-not-answering-iphone');
   });
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'an open Workbench older than the server offers to reopen, and does not blame the server',
     (tester) async {
       var reopened = 0;

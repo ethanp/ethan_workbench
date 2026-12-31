@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ethan_ui/ethan_ui.dart';
@@ -86,7 +87,7 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
             item.startedAt != null)
           Text(
             DeployChecklist.formatElapsed(
-              DateTime.now().difference(item.startedAt!),
+              clock.now().difference(item.startedAt!),
             ),
             style: EText.mono.copyWith(color: EColors.accentGlow),
           ),

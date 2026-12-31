@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
@@ -76,7 +77,7 @@ class ReceivedFeedbackFeed(final FeedbackService service)
       final List<ReceivedFeedback> answered = await service.fetchReceived();
       if (_isDisposed || load < _answeredLoad) return;
       _received = answered;
-      _lastAnsweredAt = DateTime.now();
+      _lastAnsweredAt = clock.now();
       _loadError = null;
     } catch (error, stackTrace) {
       _log.warn('Could not load feedback', error, stackTrace);

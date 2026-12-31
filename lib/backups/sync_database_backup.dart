@@ -1,3 +1,5 @@
+import 'package:clock/clock.dart';
+
 import 'database_restore_check.dart';
 
 /// A sync app's database (`Flutter/<app>/db/powersync.yaml`) and when its
@@ -21,7 +23,7 @@ class const SyncDatabaseBackup({
 
   bool get isOverdue =>
       lastBackupAt == null ||
-      DateTime.now().difference(lastBackupAt!) > overdueAfter;
+      clock.now().difference(lastBackupAt!) > overdueAfter;
 
   factory fromJson(Map<String, dynamic> json) {
     final lastBackupAtJson = json['lastBackupAt'];

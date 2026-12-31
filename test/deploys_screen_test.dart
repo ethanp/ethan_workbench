@@ -40,7 +40,7 @@ void main() {
     DeployJobStatus? status,
     DeployedChanges? changes,
   }) {
-    final DateTime startedAt = DateTime.now().subtract(startedAgo);
+    final DateTime startedAt = screenshotMoment.subtract(startedAgo);
     return DeployRunRecord(
       runId: runId ?? '$projectName-${platform.name}-${startedAgo.inSeconds}',
       projectId: projectName,
@@ -217,8 +217,8 @@ void main() {
     ], isEmpty);
   }
 
-  /// Rows show clock times, so a picture taken now differs from one taken an
-  /// hour ago. It is written with `--update-goldens` and never compared.
+  /// Written with `--update-goldens` and never compared. Drawing it again at
+  /// another time gives the same pixels.
   Future<void> updateScreenshot(WidgetTester tester, String name) async {
     if (!autoUpdateGoldenFiles) return;
     await expectLater(
@@ -227,7 +227,7 @@ void main() {
     );
   }
 
-  testWidgets('the phone leads with the latest batch', (tester) async {
+  testWidgetsAtScreenshotMoment('the phone leads with the latest batch', (tester) async {
     await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -246,7 +246,7 @@ void main() {
     await updateScreenshot(tester, 'deploys-iphone14promax');
   });
 
-  testWidgets('a failed install is installed again, a failed build deployed', (
+  testWidgetsAtScreenshotMoment('a failed install is installed again, a failed build deployed', (
     tester,
   ) async {
     final List<Deploy> deploysStarted = await openDeploys(
@@ -265,7 +265,7 @@ void main() {
     ]);
   });
 
-  testWidgets('a build the iPhone never got is a success that says so', (
+  testWidgetsAtScreenshotMoment('a build the iPhone never got is a success that says so', (
     tester,
   ) async {
     await openDeploys(
@@ -288,11 +288,11 @@ void main() {
     await updateScreenshot(tester, 'deploys-not-on-iphone');
   });
 
-  testWidgets('its job screen offers to install the build later', (
+  testWidgetsAtScreenshotMoment('its job screen offers to install the build later', (
     tester,
   ) async {
     EScreenFixture.ethansIphone.apply(tester);
-    final DateTime startedAt = DateTime.now();
+    final DateTime startedAt = screenshotMoment;
     final job = DeployJob(
       jobId: 'away',
       projectId: 'workouts',
@@ -338,11 +338,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a deploy says who asked for it and whose changes it holds', (
+  testWidgetsAtScreenshotMoment('a deploy says who asked for it and whose changes it holds', (
     tester,
   ) async {
     EScreenFixture.ethansIphone.apply(tester);
-    final startedAt = DateTime.now();
+    final startedAt = screenshotMoment;
     await tester.pumpWidget(
       MaterialApp(
         theme: ETheme.material3Dark,
@@ -389,7 +389,7 @@ void main() {
     await updateScreenshot(tester, 'job-whose-changes-iphone');
   });
 
-  testWidgets('an earlier batch opens on its own page on the phone', (
+  testWidgetsAtScreenshotMoment('an earlier batch opens on its own page on the phone', (
     tester,
   ) async {
     await openDeploys(
@@ -412,7 +412,7 @@ void main() {
     await updateScreenshot(tester, 'deploys-earlier-batch-iphone14promax');
   });
 
-  testWidgets('the Mac shows batches beside the selected one', (tester) async {
+  testWidgetsAtScreenshotMoment('the Mac shows batches beside the selected one', (tester) async {
     await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -428,7 +428,7 @@ void main() {
     expect(find.text('2 of 14 deploys failed'), findsNothing);
   });
 
-  testWidgets('a deploy log opens over the batch on the Mac', (tester) async {
+  testWidgetsAtScreenshotMoment('a deploy log opens over the batch on the Mac', (tester) async {
     await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -458,7 +458,7 @@ void main() {
     expect(find.text('Both deploys succeeded'), findsOneWidget);
   });
 
-  testWidgets('the narrowest two-pane window cuts nothing off', (tester) async {
+  testWidgetsAtScreenshotMoment('the narrowest two-pane window cuts nothing off', (tester) async {
     await openDeploys(
       tester,
       screen: EScreenFixture.macWindow(width: 900, height: 700),
@@ -467,7 +467,7 @@ void main() {
     expectNoTextCutOff(tester);
   });
 
-  testWidgets('a list row shows app icons and counts what does not fit', (
+  testWidgetsAtScreenshotMoment('a list row shows app icons and counts what does not fit', (
     tester,
   ) async {
     await openDeploys(
@@ -487,7 +487,7 @@ void main() {
     expectNoTextCutOff(tester);
   });
 
-  testWidgets('apps that do not fit on a phone row are counted', (
+  testWidgetsAtScreenshotMoment('apps that do not fit on a phone row are counted', (
     tester,
   ) async {
     await openDeploys(
@@ -527,7 +527,7 @@ void main() {
     ('phone', EScreenFixture.ethansIphone),
     ('Mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('scrolling on the $deviceName reaches the first deploy', (
+    testWidgetsAtScreenshotMoment('scrolling on the $deviceName reaches the first deploy', (
       tester,
     ) async {
       await openDeploys(tester, screen: screen, history: dailyHistory(250));
@@ -547,7 +547,7 @@ void main() {
     });
   }
 
-  testWidgets('one long batch loads on until the list has more to show', (
+  testWidgetsAtScreenshotMoment('one long batch loads on until the list has more to show', (
     tester,
   ) async {
     await openDeploys(
@@ -563,7 +563,7 @@ void main() {
     expect(find.text('first_app'), findsOneWidget);
   });
 
-  testWidgets('older deploys that fail to load wait for Try again', (
+  testWidgetsAtScreenshotMoment('older deploys that fail to load wait for Try again', (
     tester,
   ) async {
     var isFailing = true;
@@ -607,11 +607,11 @@ void main() {
         ? 'Workbench app'
         : 'Claude session “Fix sleep chart”',
     log: '',
-    createdAt: DateTime.now(),
+    createdAt: screenshotMoment,
   );
 
   DeployJob ongoingBuild() {
-    final DateTime startedAt = DateTime.now().subtract(
+    final DateTime startedAt = screenshotMoment.subtract(
       const Duration(seconds: 42),
     );
     return DeployJob(
@@ -650,7 +650,7 @@ void main() {
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
     ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
   ].drawnThisRun) {
-    testWidgets('the queue leads the past deploys on $deviceName', (
+    testWidgetsAtScreenshotMoment('the queue leads the past deploys on $deviceName', (
       tester,
     ) async {
       final DeployJob ongoing = ongoingBuild();
@@ -700,7 +700,7 @@ void main() {
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgets('held deploys follow those up next on $deviceName', (
+    testWidgetsAtScreenshotMoment('held deploys follow those up next on $deviceName', (
       tester,
     ) async {
       final DeployJob ongoing = ongoingBuild();
@@ -752,7 +752,7 @@ void main() {
     });
   }
 
-  testWidgets('a batch under way shows its results so far below the queue', (
+  testWidgetsAtScreenshotMoment('a batch under way shows its results so far below the queue', (
     tester,
   ) async {
     final DeployJob ongoing = ongoingBuild();
@@ -766,7 +766,7 @@ void main() {
     expectNoTextCutOff(tester);
   });
 
-  testWidgets('a first deploy shows before any has finished', (tester) async {
+  testWidgetsAtScreenshotMoment('a first deploy shows before any has finished', (tester) async {
     await openDeploys(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -777,7 +777,7 @@ void main() {
     expectNoTextCutOff(tester);
   });
 
-  testWidgets('waiting deploys are dragged into order and removed', (
+  testWidgetsAtScreenshotMoment('waiting deploys are dragged into order and removed', (
     tester,
   ) async {
     EScreenFixture.macWindow(width: 1440, height: 900).apply(tester);

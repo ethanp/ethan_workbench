@@ -95,7 +95,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
   void _onProgress(LineAgeProgress progress) {
     if (!mounted) return;
     _progress = progress;
-    final now = DateTime.now();
+    final now = clock.now();
     final lastPaintedAt = _lastProgressPaintedAt;
     if (lastPaintedAt != null &&
         now.difference(lastPaintedAt) < _progressPaintInterval) {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
@@ -57,7 +58,7 @@ DeployJob _deployJob({
   DeployJobStatus status = DeployJobStatus.running,
   int? finishedMinutesAgo,
 }) {
-  final DateTime startedAt = DateTime.now().subtract(
+  final DateTime startedAt = clock.now().subtract(
     const Duration(seconds: 95),
   );
   return DeployJob(
@@ -74,7 +75,7 @@ DeployJob _deployJob({
     startedAt: startedAt,
     finishedAt: finishedMinutesAgo == null
         ? null
-        : DateTime.now().subtract(Duration(minutes: finishedMinutesAgo)),
+        : clock.now().subtract(Duration(minutes: finishedMinutesAgo)),
   );
 }
 
@@ -373,7 +374,7 @@ void main() {
       );
     });
 
-    testWidgets('a Mac that stops answering at all is not found', (
+    testWidgetsAtScreenshotMoment('a Mac that stops answering at all is not found', (
       tester,
     ) async {
       final client = DeployServerClient(
@@ -394,34 +395,35 @@ void main() {
     });
   });
 
-  for (final (picture, width, job, cause) in [
+  for (final (picture, width, watchedJob, cause) in [
     (
       'unreachable-iphone',
       null,
-      SampleFleetActivity.ongoingDeploy(),
+      SampleFleetActivity.ongoingDeploy,
       ServerUnreachableCause.workbenchNotRunning,
     ),
     (
       'unreachable-narrow',
       320.0,
-      SampleFleetActivity.ongoingDeploy(),
+      SampleFleetActivity.ongoingDeploy,
       ServerUnreachableCause.workbenchNotRunning,
     ),
     (
       'restarting-iphone',
       null,
-      _deployJob(),
+      _deployJob,
       ServerUnreachableCause.workbenchRestarting,
     ),
     (
       'restarting-narrow',
       320.0,
-      _deployJob(),
+      _deployJob,
       ServerUnreachableCause.workbenchRestarting,
     ),
   ]) {
-    testWidgets('a job being watched says why Workbench stopped answering '
+    testWidgetsAtScreenshotMoment('a job being watched says why Workbench stopped answering '
         '($picture)', (tester) async {
+      final DeployJob job = watchedJob();
       EScreenFixture.ethansIphone.apply(tester);
       tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
       if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
@@ -543,7 +545,7 @@ void main() {
     });
   }
 
-  testWidgets('Line age says the Mac is unreachable and can try again', (
+  testWidgetsAtScreenshotMoment('Line age says the Mac is unreachable and can try again', (
     tester,
   ) async {
     EScreenFixture.ethansIphone.apply(tester);
@@ -589,7 +591,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('explains that the Mac was not found', (tester) async {
+    testWidgetsAtScreenshotMoment('explains that the Mac was not found', (tester) async {
       await signInAgainst(tester, _hostLookupFailure);
 
       expect(find.text("Can't reach the Mac."), findsOneWidget);
@@ -609,7 +611,7 @@ void main() {
       );
     });
 
-    testWidgets('explains that Workbench is not running', (tester) async {
+    testWidgetsAtScreenshotMoment('explains that Workbench is not running', (tester) async {
       await signInAgainst(tester, _connectionRefused);
 
       expect(find.text("Workbench isn't running on the Mac."), findsOneWidget);
@@ -617,7 +619,7 @@ void main() {
     });
   });
 
-  testWidgets('a listed project list says the Mac cannot be reached '
+  testWidgetsAtScreenshotMoment('a listed project list says the Mac cannot be reached '
       'until a check gets through', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
     final SampleCheckouts checkouts = (await tester.runAsync(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 
 import '../commit/git_process.dart';
@@ -19,7 +20,7 @@ class ProjectSizeThroughMonths(final ProjectSource projectSource) {
     Iterable<String> yearMonths, {
     ProjectSizeByMonth settledSizes = const ProjectSizeByMonth(),
   }) async {
-    final currentYearMonth = DateTime.now().yearMonthKey;
+    final currentYearMonth = clock.now().yearMonthKey;
     final linesByYearMonth = <String, int>{};
     for (final yearMonth in yearMonths) {
       if (_cancelled) {

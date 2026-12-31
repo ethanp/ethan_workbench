@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -173,7 +174,7 @@ class _RouteQuestionDetailState() extends State<RouteQuestionDetail> {
     stream: Stream<void>.periodic(const Duration(seconds: 1)),
     builder: (context, _) {
       final Duration left = widget.question.defaultsAt!.difference(
-        DateTime.now(),
+        clock.now(),
       );
       final int seconds = left.isNegative ? 0 : left.inSeconds;
       return Text(

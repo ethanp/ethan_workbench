@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 
 import 'active_deploy_completion.dart';
@@ -77,7 +78,7 @@ class const DeployRunRecord({
 
   /// Wall time from start to finish, or to now while still running.
   Duration get elapsed {
-    final end = finishedAt ?? DateTime.now();
+    final end = finishedAt ?? clock.now();
     return end.difference(startedAt);
   }
 

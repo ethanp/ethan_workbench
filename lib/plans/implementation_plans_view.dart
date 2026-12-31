@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -54,7 +55,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       if (!mounted) return;
       setState(() {
         _plans = plans;
-        _lastRead = DateTime.now();
+        _lastRead = clock.now();
         _offline = false;
       });
       final ids = <String>{

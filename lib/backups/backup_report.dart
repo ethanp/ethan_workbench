@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 
 import 'postgres_dump.dart';
@@ -120,7 +121,7 @@ class const BackupReport({
       lastCopiedAt != null && _isOlderThan(lastCopiedAt!, copyStaleAfter);
 
   bool _isOlderThan(DateTime moment, Duration age) =>
-      DateTime.now().difference(moment) > age;
+      clock.now().difference(moment) > age;
 
   /// When copying has stopped, whether new rounds ran is unknown, so that is
   /// the one problem to report.

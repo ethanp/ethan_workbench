@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' as system;
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,8 +46,10 @@ class const FactoryScreen({
   /// processor and failed deploys in the latest batch, or with none of these,
   /// the deploys ongoing and waiting.
   final ValueChanged<ETabBadge>? onTabBadgeChanged,
-  final DateTime Function() clock = DateTime.now,
+  final DateTime Function() clock = _currentTime,
 }) extends StatefulWidget {
+  static DateTime _currentTime() => system.clock.now();
+
   @override
   State<FactoryScreen> createState() => _FactoryScreenState();
 }

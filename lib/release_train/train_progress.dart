@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:clock/clock.dart';
 import 'package:path/path.dart' as path;
 
 import 'past_run.dart';
@@ -244,7 +245,7 @@ class TrainProgressReading({
   /// `{steps, left}` of a train running [checks]. `left` is null while some
   /// check has too little history to say.
   Map<String, Object?> of(List<TrainCheck> checks, {int? now}) {
-    final int readAt = now ?? DateTime.now().millisecondsSinceEpoch;
+    final int readAt = now ?? clock.now().millisecondsSinceEpoch;
     final steps = [for (final check in checks) _step(check, readAt)];
     // Those begun hold their places, so they are laid out first.
     final List<TrainCheck> begunFirst = [

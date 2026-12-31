@@ -13,7 +13,7 @@ import '../test/support/projects_screen_sample.dart';
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
-  testWidgets('writes projects homescreen for README', (tester) async {
+  testWidgetsAtScreenshotMoment('writes projects homescreen for README', (tester) async {
     EScreenFixture.macWindow(
       width: 1600,
       height: 900,

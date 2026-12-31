@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
+
 import 'timed_test_run_record.dart';
 
 /// What testing cost each session: how long its runs waited for a test slot,
@@ -53,7 +55,7 @@ class const TestTimeReport(final Directory folder) {
   }
 
   String describe({required double hours, DateTime? now}) {
-    final DateTime since = (now ?? DateTime.now()).subtract(
+    final DateTime since = (now ?? clock.now()).subtract(
       Duration(minutes: (hours * 60).round()),
     );
     final runs = <TimedTestRun>[];

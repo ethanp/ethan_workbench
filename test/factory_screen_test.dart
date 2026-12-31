@@ -450,7 +450,7 @@ void main() {
     (EScreenFixture.ethansIphone, 'factory_phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'factory_mac'),
   ]) {
-    testWidgets('${screen.name} fits the pipeline', (tester) async {
+    testWidgetsAtScreenshotMoment('${screen.name} fits the pipeline', (tester) async {
       await openFactory(tester, screen: screen);
       expect(tester.takeException(), isNull);
       if (!autoUpdateGoldenFiles) return;
@@ -507,7 +507,7 @@ void main() {
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
   ]) {
-    testWidgets('the release train shows its checks on the $size', (
+    testWidgetsAtScreenshotMoment('the release train shows its checks on the $size', (
       tester,
     ) async {
       await openFactory(tester, screen: screen, trainProgress: trainProgress);
@@ -536,7 +536,7 @@ void main() {
     });
   }
 
-  testWidgets('an item sent since the last report is soon under Waiting', (
+  testWidgetsAtScreenshotMoment('an item sent since the last report is soon under Waiting', (
     tester,
   ) async {
     final onServer = <ReceivedFeedback>[];
@@ -559,7 +559,7 @@ void main() {
     expect(find.text(title), findsOneWidget);
   });
 
-  testWidgets('a change at work says what Claude is doing and for how long', (
+  testWidgetsAtScreenshotMoment('a change at work says what Claude is doing and for how long', (
     tester,
   ) async {
     for (final screen in [
@@ -612,7 +612,7 @@ void main() {
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac'),
   ]) {
-    testWidgets('a session over 15 minutes on one action is highlighted on '
+    testWidgetsAtScreenshotMoment('a session over 15 minutes on one action is highlighted on '
         'the $size', (tester) async {
       await openFactory(
         tester,
@@ -646,7 +646,7 @@ void main() {
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
   ]) {
-    testWidgets('the machine card charts utilization on the $size', (
+    testWidgetsAtScreenshotMoment('the machine card charts utilization on the $size', (
       tester,
     ) async {
       await openFactory(tester, screen: screen);
@@ -664,7 +664,7 @@ void main() {
     });
   }
 
-  testWidgets('each change stands in the column of its stage', (tester) async {
+  testWidgetsAtScreenshotMoment('each change stands in the column of its stage', (tester) async {
     await openFactory(
       tester,
       screen: EScreenFixture.macWindow(width: 1066, height: 1021),
@@ -712,7 +712,7 @@ void main() {
     expect(find.text('183%'), findsOneWidget);
   });
 
-  testWidgets('a landed change with a deploy still to queue says so', (
+  testWidgetsAtScreenshotMoment('a landed change with a deploy still to queue says so', (
     tester,
   ) async {
     await openFactory(
@@ -737,7 +737,7 @@ void main() {
     );
   });
 
-  testWidgets('items worked as one share a card and take one bay', (
+  testWidgetsAtScreenshotMoment('items worked as one share a card and take one bay', (
     tester,
   ) async {
     await openFactory(
@@ -770,7 +770,7 @@ void main() {
     }
   });
 
-  testWidgets('full test slots nothing waits for stop nothing', (tester) async {
+  testWidgetsAtScreenshotMoment('full test slots nothing waits for stop nothing', (tester) async {
     await openFactory(
       tester,
       screen: EScreenFixture.macWindow(width: 1066, height: 1021),
@@ -783,7 +783,7 @@ void main() {
     expect(find.textContaining('Testing: '), findsNothing);
   });
 
-  testWidgets('Testing counts the slots taken, and says which change waits '
+  testWidgetsAtScreenshotMoment('Testing counts the slots taken, and says which change waits '
       'for one', (tester) async {
     await openFactory(
       tester,
@@ -812,7 +812,7 @@ void main() {
     );
   });
 
-  testWidgets('the phone says which change waits for a test slot', (
+  testWidgetsAtScreenshotMoment('the phone says which change waits for a test slot', (
     tester,
   ) async {
     await openFactory(
@@ -826,7 +826,7 @@ void main() {
     expect(find.text('waits for a slot'), findsOneWidget);
   });
 
-  testWidgets('on the phone each change sits under its stage on one line, and '
+  testWidgetsAtScreenshotMoment('on the phone each change sits under its stage on one line, and '
       'each stage stopping changes says why', (tester) async {
     await openFactory(tester, screen: EScreenFixture.ethansIphone);
     // The bays below say the stages and names again.
@@ -864,7 +864,7 @@ void main() {
     expect(find.text('Pause'), findsNothing);
   });
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'on the phone the line runs from each stage to the next, past the '
     'captions between them',
     (tester) async {
@@ -905,7 +905,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testWidgetsAtScreenshotMoment(
     'the tab counts the deploys in the queue, and failed ones first',
     (tester) async {
       final badges = <ETabBadge>[];
@@ -950,7 +950,7 @@ void main() {
       'Deploy queue ›',
     ),
   ]) {
-    testWidgets('the deploy queue and past deploys open from the $size', (
+    testWidgetsAtScreenshotMoment('the deploy queue and past deploys open from the $size', (
       tester,
     ) async {
       await openFactory(tester, screen: screen);
@@ -961,7 +961,7 @@ void main() {
     });
   }
 
-  testWidgets('deploys are listed in queue order, and one behind another is '
+  testWidgetsAtScreenshotMoment('deploys are listed in queue order, and one behind another is '
       'stopped', (tester) async {
     DeployJob job(String app, DeployJobStatus status) => DeployJob(
       jobId: 'job-$app',
@@ -990,7 +990,7 @@ void main() {
     expect(find.text('1 stopped · one deploy at a time'), findsOneWidget);
   });
 
-  testWidgets('a change running over its usual time moves the estimate and '
+  testWidgetsAtScreenshotMoment('a change running over its usual time moves the estimate and '
       'keeps the first one', (tester) async {
     await openFactory(
       tester,
@@ -1003,7 +1003,7 @@ void main() {
     expect(find.text('was 6:39'), findsOneWidget);
   });
 
-  testWidgets('the running train is as long as what it checks takes', (
+  testWidgetsAtScreenshotMoment('the running train is as long as what it checks takes', (
     tester,
   ) async {
     await openFactory(
@@ -1015,7 +1015,7 @@ void main() {
     expect(find.text('On the train · 4m, usual 17m'), findsOneWidget);
   });
 
-  testWidgets('an unreadable feedback service is said, with deploys still '
+  testWidgetsAtScreenshotMoment('an unreadable feedback service is said, with deploys still '
       'shown', (tester) async {
     await openFactory(
       tester,
@@ -1027,7 +1027,7 @@ void main() {
     expect(find.text('Deploy health'), findsOneWidget);
   });
 
-  testWidgets('nothing in flight says so', (tester) async {
+  testWidgetsAtScreenshotMoment('nothing in flight says so', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
     await tester.pumpWidget(
       MaterialApp(
@@ -1048,7 +1048,7 @@ void main() {
     expect(find.text('Nothing is in flight'), findsOneWidget);
   });
 
-  testWidgets('selecting a session bar tells its times and measured testing', (
+  testWidgetsAtScreenshotMoment('selecting a session bar tells its times and measured testing', (
     tester,
   ) async {
     await openFactory(
@@ -1131,7 +1131,7 @@ void main() {
     expect(timeline.bays[1].single.expectedBy, ago(-20));
   });
 
-  testWidgets('the intake switch and the emergency stop say what they do', (
+  testWidgetsAtScreenshotMoment('the intake switch and the emergency stop say what they do', (
     tester,
   ) async {
     await openFactory(
@@ -1153,7 +1153,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('one owner is stopped only once confirmed, and the daemon '
+  testWidgetsAtScreenshotMoment('one owner is stopped only once confirmed, and the daemon '
       'offers no stop', (tester) async {
     final List<String?> stoppedOwnerIds = await openFactory(
       tester,

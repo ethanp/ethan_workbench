@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -264,7 +265,7 @@ class SampleCheckouts(final Directory flutterRoot) {
   }
 
   List<WorkbenchProject> get projects {
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     return apps.mapL(
       (app) => WorkbenchProject(
         projectId: app.folder,
@@ -333,7 +334,7 @@ abstract final class SampleFleetActivity() {
     force: false,
     status: DeployJobStatus.running,
     log: 'building…',
-    createdAt: DateTime.now().subtract(const Duration(minutes: 2, seconds: 30)),
+    createdAt: clock.now().subtract(const Duration(minutes: 2, seconds: 30)),
   );
 
   static DeployQueue deployQueue() => DeployQueue(
@@ -346,14 +347,14 @@ abstract final class SampleFleetActivity() {
         force: false,
         status: DeployJobStatus.waiting,
         log: '',
-        createdAt: DateTime.now(),
+        createdAt: clock.now(),
       ),
     ],
   );
 
   /// Six-minute finances iPhone deploys, the baseline for time left.
   static List<DeployRunRecord> deployHistory() {
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     return [
       for (var daysAgo = 1; daysAgo <= 3; daysAgo++)
         DeployRunRecord(

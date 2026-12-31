@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:path/path.dart' as path;
 
 import 'slow_checks.dart';
@@ -20,7 +21,7 @@ class const TestRunLog(final Directory folder) {
   static const _sideBySideListedFrom = Duration(minutes: 1);
 
   Future<SlowChecks> readSlowChecks({DateTime? now}) async {
-    final DateTime since = (now ?? DateTime.now()).subtract(_period);
+    final DateTime since = (now ?? clock.now()).subtract(_period);
     final List<TimedTestRun> runs = await runsSince(since);
     final ProcessResult load = await Process.run('/usr/sbin/sysctl', [
       '-n',

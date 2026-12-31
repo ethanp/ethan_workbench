@@ -15,7 +15,7 @@ import 'support/projects_screen_sample.dart';
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
-  final DateTime now = DateTime.now();
+  final DateTime now = screenshotMoment;
   final DateTime lastRoundAt = now.subtract(const Duration(hours: 9));
   final DateTime restoreCheckAt = now.subtract(const Duration(days: 3));
 
@@ -161,8 +161,8 @@ void main() {
     ], isEmpty);
   }
 
-  /// Times change by the hour, so a picture is written with
-  /// `--update-goldens` and never compared.
+  /// Written with `--update-goldens` and never compared. Drawing it again at
+  /// another time gives the same pixels.
   Future<void> updateScreenshot(WidgetTester tester, String name) async {
     if (!autoUpdateGoldenFiles) return;
     await expectLater(
@@ -171,7 +171,7 @@ void main() {
     );
   }
 
-  testWidgets('the phone lists backups third, a row per database, and a '
+  testWidgetsAtScreenshotMoment('the phone lists backups third, a row per database, and a '
       'cell opens its tables', (tester) async {
     final List<int> problemCounts = await openBackups(
       tester,
@@ -205,7 +205,7 @@ void main() {
     await updateScreenshot(tester, 'backups-tables-iphone14promax');
   });
 
-  testWidgets('problems turn their row red, lead the list and are counted', (
+  testWidgetsAtScreenshotMoment('problems turn their row red, lead the list and are counted', (
     tester,
   ) async {
     final List<int> problemCounts = await openBackups(
@@ -239,7 +239,7 @@ void main() {
     ('backups-mac-middle', 900),
     ('backups-mac-narrow', 620),
   ]) {
-    testWidgets('a ${width.round()} wide Mac window shows backups', (
+    testWidgetsAtScreenshotMoment('a ${width.round()} wide Mac window shows backups', (
       tester,
     ) async {
       await openBackups(

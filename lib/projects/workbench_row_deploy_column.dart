@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,7 +74,7 @@ class const WorkbenchRowDeployColumn({
   /// The widest of each unit `relativeTimeAgo` steps through, `Never`, and
   /// an ongoing deploy's compact time left.
   static Iterable<String> get _everyAgeCaption {
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     return [
       'Never',
       for (final Duration age in const [

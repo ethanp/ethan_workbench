@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -41,7 +42,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
     final diary = LaneDiary(
       feedback: widget.feedback,
       pastSessions: widget.pastSessions,
-      now: DateTime.now(),
+      now: clock.now(),
     );
     if (!diary.hasSessionRecord) return const SizedBox.shrink();
     final List<SessionSentence> turningSentences = diary.turningSentences;
