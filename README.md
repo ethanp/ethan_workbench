@@ -86,7 +86,7 @@ user_code:
     - ios/Runner/HealthKitBridge.swift
     - lib/**/*health*
   Rules: rules/**.md
-  App shell and shared UI: lib
+  Shared UI: lib
 ```
 
 - Only listed paths count, and a file goes to the **first** domain that lists

@@ -1,12 +1,33 @@
 # What Line age in Workbench counts in this repo, by what the code is for.
-# Only the paths listed here count, and each file goes to the first match.
+# Only the paths listed here count, and each file goes to the first match, so a
+# specific path goes above the folder around it. Some paths are gone from the
+# tree: they group the files of older commits.
 user_code:
   Tests:
     - test
-    - feedback_service/app_feedback.test.mjs
-    - feedback_service/continued_session.test.mjs
-    - feedback_service/mac/feedback_copies/feedback_copy.test.mjs
+    - "**/*.test.mjs"
     - tool
+  Sessions:
+    - lib/session_starter
+    - lib/agents
+    - lib/plans
+    - bin/feedback_factory.dart
+    - agent_work/record_change_hook.mjs
+    - agent_work/install-record-change-hook.sh
+    - agent_work/command_evidence.mjs
+  Test runs:
+    - lib/checks
+    - agent_work
+    - scripts/test_times
+    - scripts/timed_test
+  Feedback:
+    - lib/feedback
+    - lib/feedback_service
+    - feedback_service
+  Release train:
+    - lib/release_train
+    - lib/finishing
+    - factory/release_train_*
   Deploys:
     - lib/deploy
     - deploy.rb
@@ -14,56 +35,38 @@ user_code:
     - lib/tooling
     - lib/cursor
     - lib/ui/widgets/deploy_*
-  Local runs:
-    - lib/run
-    - scripts/install_powermetrics_sudoers.sh
-    - lib/power
-  Build locks:
+    - lib/screens/job_screen.dart
     - lib/build
-  Slow checks:
-    - lib/checks
-  Implementation plans:
-    - lib/plans
-  Unfinished sessions:
-    - lib/agents
-    - agent_work
-  Project list:
-    - lib/projects
-  Line age:
-    - lib/line_age
-  Commits:
-    - lib/commit
-    - lib/code
-  Backups:
-    - lib/backups
+    - lib/sync
+    - db
+    - scripts/migrate.sh
   Factory:
     - factory
     - lib/factory
     - lib/server/factory_http_routes.dart
     - scripts/factory
-  Feedback:
-    - lib/feedback
-    - feedback_service
-    - lib/feedback_service
-    - lib/session_starter
-    - bin/feedback_factory.dart
-  Release train:
-    - lib/release_train
-  Daemon and server:
-    - lib/server
-    - scripts/workbench-daemon
-    - bin/workbench_daemon.dart
-  Command line and MCP:
+    - lib/power
+    - scripts/install_powermetrics_sudoers.sh
+  Project list:
+    - lib/projects
+    - lib/screens/projects_screen.dart
+  Local runs:
+    - lib/run
+  Backups:
+    - lib/backups
+  Source:
+    - lib/commit
+    - lib/code
+    - lib/line_age
+  Programmatic interface:
     - lib/cli
+    - lib/server
+    - lib/agent
+    - lib/api
     - bin
     - scripts/workbench
     - scripts/workbench_mcp
-  Phone app:
-    - lib/phone
-  Deploy ledger:
-    - lib/sync
-    - db
-    - scripts/migrate.sh
-  App shell and shared UI:
+    - scripts/workbench-daemon
+  Shared UI:
     - lib
     - scripts
