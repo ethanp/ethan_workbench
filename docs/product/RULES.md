@@ -326,9 +326,9 @@ Every process has one owner: a Claude session, the deploys and local runs under 
 
 Stop ends background sessions, deploys, local runs, unowned processes and, for all work, booted simulators. It never ends an interactive session or the process that asked. It names anything that survives.
 
-No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 4 hold a bay, and a test run while 2 are under way.
+No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 3 hold a bay, and a test run while 2 are under way.
 
-The 4 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 4 bays in use until some finish. New feedback waits until fewer than 4 are. The deploy queue already bounds builds.
+The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish. New feedback waits until fewer than 3 are. The deploy queue already bounds builds.
 
 ## Utilization
 
@@ -379,7 +379,7 @@ Factory lights a stage only where a change cannot move on until a limit frees up
 
 | Stage | When | It says |
 | --- | --- | --- |
-| Waiting | Every session bay is held, intake is closed or the disk is nearly full, or another item holds the queue | `4 of 4 bays busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
+| Waiting | Every session bay is held, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
 | Testing | A feedback session's test run waits for a slot | `2 of 2 test slots taken` or `the release train is testing` |
 | Merging | A change waits for the next train while one is under way | `one train at a time` |
 | Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |

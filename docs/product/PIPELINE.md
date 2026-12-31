@@ -38,8 +38,8 @@ with everything in it.
 
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
-| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 bays held, factory paused, under 20 GB free, or a question about which session takes it | |
-| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 4 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
+| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 3 bays held, factory paused, under 20 GB free, or a question about which session takes it | |
+| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |

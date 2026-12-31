@@ -121,7 +121,11 @@ class _FullMac extends MacStarterSteps {
 
   @override
   Future<List<ClaudeSession>> claudeSessions() async => [
-    for (var place = 0; place < 4; place++)
+    for (
+      var place = 0;
+      place < FactoryHold.workingFeedbackSessionLimit;
+      place++
+    )
       ClaudeSession(
         id: 'busy$place',
         name: 'Feedback 1234abcd',
@@ -388,7 +392,8 @@ void main() {
       'answer does not', () async {
     expect(
       await _FullMac(null).reasonNotToStart({}, isAnswer: false),
-      '4 feedback sessions are already working.',
+      '${FactoryHold.workingFeedbackSessionLimit} feedback sessions are '
+      'already working.',
     );
     expect(await _FullMac(null).reasonNotToStart({}, isAnswer: true), isNull);
     expect(

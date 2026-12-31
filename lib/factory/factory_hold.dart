@@ -13,7 +13,7 @@ class const FactoryHold(
     path.join(Platform.environment['HOME']!, '.workbench-factory'),
   );
 
-  static const workingFeedbackSessionLimit = 4;
+  static const workingFeedbackSessionLimit = 3;
   static const testRunsAtOnce = 2;
   static const leastFreeDiskGB = 20;
 

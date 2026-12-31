@@ -1,3 +1,4 @@
+import 'factory_hold.dart';
 import 'release_train.dart';
 
 /// Who a set of the factory's processes belongs to, and what it takes.
@@ -98,8 +99,8 @@ class const FactoryReport({
   /// The past 3 hours, oldest first, ending with [load]. Sparse while the Mac
   /// slept or nothing was recording.
   final List<LoadReading> loadHistory = const [],
-  final int feedbackSessionLimit = 4,
-  final int testSlotCount = 2,
+  final int feedbackSessionLimit = FactoryHold.workingFeedbackSessionLimit,
+  final int testSlotCount = FactoryHold.testRunsAtOnce,
 }) {
   /// This report with the release train as read since.
   FactoryReport withReleaseTrain(ReleaseTrain releaseTrain) => FactoryReport(

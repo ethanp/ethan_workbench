@@ -187,11 +187,11 @@ to read.
 Without more, sessions share one checkout, so only one works at a time, and a
 build that waits for your review holds up everything else: other work would mix
 with it. So each item gets its own copy, made by `mac/feedback-copy.sh`, and
-items no longer wait on each other. At most 4 feedback sessions then
+items no longer wait on each other. At most 3 feedback sessions then
 work at once, and none starts while the factory is paused or short of disk
 (`lib/factory/factory_hold.dart`). The limit is on taking up new work: a session keeps
 its place while it waits for the release train or a deploy, one that waits for
-you gives it up, and what you answer goes on at once, even past 4.
+you gives it up, and what you answer goes on at once, even past 3.
 `feedback-copy.sh` takes
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
