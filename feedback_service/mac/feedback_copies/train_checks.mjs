@@ -1,9 +1,11 @@
 // Which checks and which apps a set of changed files reaches.
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { nodeTestFailures } from '../../../agent_work/test_failures.mjs';
 
 const run = promisify(execFile);
 
@@ -170,21 +172,23 @@ const commandOf = ({ kind }, codeRoot, cwd) => ({
 })[kind];
 
 /**
- * The test files a failed run names, from the current folder. Empty when some
+ * The test files the failures name, from the current folder. Empty when some
  * failure names none, so that only the whole check can stand for it.
  */
-export function failedTestFiles(kind, output, folder) {
-  const failures = kind === 'node' ? output.match(/^test at .+$/gm) : output.match(/^.*\[E\]$/gm);
-  const named = (failures ?? []).map((line) => (kind === 'node'
-    ? line.match(/^test at (.+?\.test\.mjs):\d+:\d+$/)
-    : line.match(/[ /](test\/[^: ]+_test\.dart)[: ]/))?.[1]);
-  if (named.includes(undefined)) return [];
-  return [...new Set(named)].filter((file) => existsSync(join(folder, file)));
+export function failedTestFiles(failures, folder) {
+  if (!failures.every(({ file }) => /(_test\.dart|\.test\.mjs)$/.test(file))) return [];
+  return [...new Set(failures.map(({ file }) => file))].filter((file) => existsSync(join(folder, file)));
+}
+
+/** The failing tests of a failed run of `check`. */
+async function failuresOf(check, output, reportFile) {
+  if (check.kind === 'node') return nodeTestFailures(output);
+  return JSON.parse(await readFile(reportFile, 'utf8').catch(() => '[]'));
 }
 
 /**
  * Runs one check on the code in `folder`, or just its `files`. True when it
- * passes, and otherwise `{ failedFiles }`.
+ * passes, and otherwise `{ failedFiles, failures, output }`.
  */
 export const runCheckIn = (codeRoot) => {
   // Checks of different packages share dependencies, so one generates at a time.
@@ -213,17 +217,24 @@ export const runCheckIn = (codeRoot) => {
     }
     const [command, args] = commandOf(check, codeRoot, { tests });
     console.log(`Checking: ${check.label}`);
+    const reportFolder = await mkdtemp(join(tmpdir(), 'train_check_'));
+    const reportFile = join(reportFolder, 'test_failures.json');
     try {
       await generateFor(folder, check.needs ?? []);
-      const env = ['test', 'smoke'].includes(check.kind) ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1' } : process.env;
+      const env = ['test', 'smoke'].includes(check.kind)
+        ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1', TEST_FAILURES_FILE: reportFile }
+        : process.env;
       await run(command, args, { cwd, env, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
       return true;
     } catch (error) {
       // 75 is timed_test_run refusing to start, and a string is a missing tool:
       // neither says anything about the code, so neither may count as a failure.
       if (error.code === 75 || typeof error.code === 'string') throw error;
-      console.log(`${error.stdout ?? ''}${error.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n'));
-      return { failedFiles: ['test', 'node'].includes(check.kind) ? failedTestFiles(check.kind, error.stdout ?? '', cwd) : [] };
+      const output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+      const failures = await failuresOf(check, output, reportFile);
+      return { failedFiles: ['test', 'node'].includes(check.kind) ? failedTestFiles(failures, cwd) : [], failures, output };
+    } finally {
+      await rm(reportFolder, { recursive: true, force: true });
     }
   };
 };

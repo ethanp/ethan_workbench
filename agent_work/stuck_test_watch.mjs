@@ -25,7 +25,7 @@ export function unfinishedTests(report) {
 
 /**
  * Reads the JSON report at [reportPath] while a run writes it, and
- * calls [endTestRun] once a test has been unfinished for [stuckAfter] seconds.
+ * calls [endTestRun] with the id of a test, once it has been unfinished for [stuckAfter] seconds.
  * Returns a function that ends the watch.
  */
 export function watchForStuckTest({ endTestRun, reportPath, stuckAfter = stuckAfterSeconds, checkEveryMs = 2000 }) {
@@ -41,7 +41,7 @@ export function watchForStuckTest({ endTestRun, reportPath, stuckAfter = stuckAf
       console.error('A testWidgets body runs on a fake clock: awaiting a picture, a file, a socket or a process');
       console.error('there never returns. Do that inside tester.runAsync, and draw screens with');
       console.error('ERenderedScreen or tester.loadImages() from package:ethan_ui/testing.dart.');
-      await endTestRun();
+      await endTestRun(id);
       return;
     }
   }, checkEveryMs);

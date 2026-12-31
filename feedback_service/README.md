@@ -252,6 +252,12 @@ Whichever waiting session holds the train's lock ships everything queued
    open workout. An app the item named is queued even when nothing is left to
    land, so shipping again retries a deploy that failed.
 
+Every failed run of a check is kept for 7 days in
+`.feedback_copies/.release_train/failed_checks/`, one file each: the failing
+tests with their file, error, stack and what they printed, then the whole
+output. An item sent back is told the failing tests and the file. A check that
+passes on rerun keeps its file, and the items that then ship are told of it.
+
 `.feedback_copies/.release_train/timings.jsonl` has what each step took, and
 `running.json` there what the running train carries, for the Factory.
 

@@ -17,6 +17,9 @@
 // place in the queue while riders ahead of it, which it conflicts with, are
 // still on their way, or `Active/` has unfinished edits to its files.
 //
+// Every failed run of a check is kept (see failed_checks.mjs), and what it said
+// goes to whoever it sends back, or ships after it passed on rerun.
+//
 // Nothing lands while a check fails. When main itself fails one, the first rider
 // is sent to fix it and the rest wait in the queue until it has. One that no
 // train has tried since is tried once first, in case it brings the fix.
@@ -27,6 +30,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { reasonToHold } from '../../../factory/factory_hold.mjs';
+import { FailedChecks } from './failed_checks.mjs';
 import { CannotLand, FeedbackCopies, gitIn, stagingId } from './feedback_copy.mjs';
 import { affectedBy, appPlatforms, runCheckIn } from './train_checks.mjs';
 
@@ -119,17 +123,27 @@ const changedFiles = (stacked) =>
 export class ReleaseTrain {
   /**
    * `runCheck(check, folder)` resolves to true when the check passes on the code
-   * in `folder`, and otherwise to false or `{ failedFiles }`; `check.files`
-   * narrows a run to those test files. `deploy(app, platform)` puts one app in
+   * in `folder`, and otherwise to false or `{ failedFiles, failures, output }`;
+   * `check.files` narrows a run to those test files. `deploy(app, platform)` puts one app in
    * Workbench's deploy queue.
    */
   constructor(copies, { runCheck, deploy, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
     Object.assign(this, { copies, runCheck, deploy, holdReason, log, retryMs });
     this.folder = join(copies.root, '.release_train');
+    this.failedChecks = new FailedChecks(this.folder);
   }
 
-  /** By check label, the test files its last failed run named. */
-  #failedFiles = new Map();
+  /**
+   * By check, its last failed run: `{ failedFiles, path, report }`. A check and
+   * the run of just its failed files are one.
+   */
+  #lastFailure = new Map();
+
+  /** The copies on the train under way. */
+  #aboard = [];
+
+  /** What failed on this train and then passed on rerun. */
+  #passedOnRerun = [];
 
   #queueFile = (name) => join(this.folder, 'queue', `${name}.json`);
   #resultFile = (name) => join(this.folder, 'results', `${name}.json`);
@@ -272,8 +286,11 @@ export class ReleaseTrain {
     if (inputs && (await this.#recentPasses()).some((pass) => pass.inputs === inputs)) return true;
     const isPassing = await this.#timed(check.label, async () => {
       const outcome = await this.runCheck(check, folder);
-      this.#failedFiles.set(check.label, outcome?.failedFiles ?? []);
-      return outcome === true;
+      if (outcome === true) return true;
+      const kept = await this.failedChecks.keep(check, outcome || {}, this.#aboard);
+      this.#lastFailure.set(`${check.kind} ${check.folder}`, { failedFiles: outcome?.failedFiles ?? [], ...kept });
+      this.log(`Failed: ${check.label}\n${kept.report}`);
+      return false;
     });
     if (isPassing) await this.#rememberPass(inputs);
     return isPassing;
@@ -303,16 +320,19 @@ export class ReleaseTrain {
 
   async #carry(queued, startedAt) {
     let riders = queued;
+    this.#passedOnRerun = [];
     for (;;) {
       const train = await this.#timed('stack', () => this.#stack(riders));
       riders = train.stacked.map(({ rider }) => rider);
       if (riders.length === 0) return;
+      this.#aboard = riders.map(({ name }) => name);
       await writeFile(runningFile(this.copies.codeRoot), JSON.stringify({ pid: process.pid, startedAt, riders: riders.map(queuing) }));
       const failure = await this.#failureOf(train);
       if (failure?.isOnMain) return this.#sendToFixMain(riders, train.behind, failure.check);
       if (failure) {
         await this.#answer(failure.rider, false, `Not shipped: ${failure.check.label} fails with your commits and passes without them. ` +
-          'Run it in your copy after `git rebase` onto main, fix, commit and ship again.');
+          'Run it in your copy after `git rebase` onto main, fix, commit and ship again.\n' +
+          this.#lastFailureOf(failure.check).report);
         riders = riders.filter((rider) => rider !== failure.rider);
         continue;
       }
@@ -431,8 +451,11 @@ export class ReleaseTrain {
       label: check.label, fixer: fixer.name, mains: await this.#mains(), at: Date.now(), tried: [],
     }));
     await this.#answer(fixer, false, `Not shipped: ${check.label} fails on main itself, so nothing can ship until it passes. ` +
-      'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.');
+      'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.\n' +
+      this.#lastFailureOf(check).report);
   }
+
+  #lastFailureOf = ({ kind, folder }) => this.#lastFailure.get(`${kind} ${folder}`);
 
   /**
    * The first check the stack fails, with the rider that breaks it or with
@@ -446,6 +469,9 @@ export class ReleaseTrain {
       const { rider, isPassing } = await this.#addOneByOne(check, riders);
       if (rider) return { check, rider };
       if (!isPassing) return { check, isOnMain: true };
+      const { path, report } = this.#lastFailureOf(check);
+      await this.failedChecks.notePassedOnRerun(path);
+      this.#passedOnRerun.push(`${check.label}\n${report}`);
       // It passed this time with every rider on. Picked anew, under new commit ids.
       train.stacked = (await this.#stack(riders)).stacked;
     }
@@ -458,7 +484,7 @@ export class ReleaseTrain {
    * pass with every rider on, the whole check has: the rest of it passed before.
    */
   async #addOneByOne(check, riders) {
-    const files = this.#failedFiles.get(check.label) ?? [];
+    const files = this.#lastFailureOf(check).failedFiles;
     const retried = files.length > 0 ? { ...check, files, label: `${check.label}: ${files.join(' ')}` } : check;
     const folder = await this.#freshStaging();
     let isPassing = await this.#passes(retried, folder);
@@ -498,10 +524,12 @@ export class ReleaseTrain {
     await rm(this.#brokenFile(), { force: true });
     const inputs = await readJson(join(folder, '.landed_inputs.json'), null);
     const apps = await this.#deployFor(folder, changedFiles(stacked), stacked.flatMap(({ rider }) => rider.apps));
+    const flaky = this.#passedOnRerun.length === 0 ? ''
+      : `\nFailed on this train, then passed on rerun:\n${this.#passedOnRerun.join('\n')}`;
     for (const { rider, ranges } of stacked) {
       const unmoved = await this.#recordOn(rider, ranges, inputs)
         .then(() => '', (error) => ` Your copy could not be moved up to main: ${error.message}`);
-      await this.#answer(rider, true, `On main: ${ranges.map(({ repo }) => repo).join(', ') || 'nothing new'}. ${apps}${warning}${unmoved}`);
+      await this.#answer(rider, true, `On main: ${ranges.map(({ repo }) => repo).join(', ') || 'nothing new'}. ${apps}${warning}${unmoved}${flaky}`);
     }
     return true;
   }

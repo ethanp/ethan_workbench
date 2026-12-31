@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { constants, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, open, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { FeedbackCopies } from './feedback_copy.mjs';
 import { ReleaseTrain } from './release_train.mjs';
-import { affectedBy, failedTestFiles } from './train_checks.mjs';
+import { affectedBy, failedTestFiles, runCheckIn } from './train_checks.mjs';
 
 const first = '0a1b2c3d-0000-4000-8000-000000000000';
 const second = '1a1b2c3d-0000-4000-8000-000000000000';
@@ -255,14 +255,65 @@ test('a failed check is tried again on the files that failed, not as a whole', a
   assert.deepEqual(runs, ['whole', ['test/app_test.dart'], ['test/app_test.dart']]);
 });
 
-test('the files a failed run names are read from its output, or none when one is unnamed', async () => {
-  await write('package/test/a_test.dart', '');
-  await write('package/b.test.mjs', '');
-  const folder = join(root, 'package');
-  const named = `00:01 +1 -1: ${folder}/test/a_test.dart: adds a book [E]\n00:02 +2 -2: loading ${folder}/test/a_test.dart [E]`;
-  assert.deepEqual(failedTestFiles('test', named, folder), ['test/a_test.dart']);
-  assert.deepEqual(failedTestFiles('test', `${named}\n00:03 +3 -3: adds a shelf [E]`, folder), []);
-  assert.deepEqual(failedTestFiles('node', 'test at b.test.mjs:245:1\n', folder), ['b.test.mjs']);
+test('the test files to run again are those the failures name, unless one names none', async () => {
+  const folder = join(root, 'Flutter/app');
+  await write('Flutter/app/test/a_test.dart', '');
+  await write('Flutter/app/b.test.mjs', '');
+  const files = (...named) => failedTestFiles(named.map((file) => ({ file })), folder);
+  assert.deepEqual(files('test/a_test.dart', 'test/a_test.dart'), ['test/a_test.dart']);
+  assert.deepEqual(files('test/a_test.dart', undefined), []);
+  assert.deepEqual(files('b.test.mjs'), ['b.test.mjs']);
+});
+
+test('a failed node check says which test failed, where and why', async () => {
+  await write('scripts/adds.test.mjs', "import assert from 'node:assert';\nimport test from 'node:test';\n" +
+    "test('adds a shelf', () => assert.fail('no room left'));\n");
+  // Set by this test run, it would make the check's `node --test` pass for a part of it.
+  delete process.env.NODE_TEST_CONTEXT;
+  const outcome = await runCheckIn(root)({ kind: 'node', folder: 'scripts', label: 'node --test in scripts' }, root);
+  assert.deepEqual(outcome.failedFiles, ['adds.test.mjs']);
+  const [failure] = outcome.failures;
+  assert.equal(failure.name, 'adds a shelf');
+  assert.match(failure.error, /no room left[\s\S]*adds\.test\.mjs:3/);
+});
+
+/** A failed run of the test check, as `runCheckIn` answers one. */
+const failedRun = {
+  failedFiles: ['test/app_test.dart'],
+  failures: [{ name: 'opens', file: 'test/app_test.dart', error: 'Bad state: boom', stack: 'test/app_test.dart 3:5  main', printed: '' }],
+  output: 'the whole output',
+};
+
+const keptRecords = async () => {
+  const folder = join(root, '.feedback_copies/.release_train/failed_checks');
+  return Promise.all((await readdir(folder)).map((name) => readFile(join(folder, name), 'utf8')));
+};
+
+test('a rider sent back is told the failing test, and the whole run is kept', async () => {
+  await commitInCopy(first, 'a.txt', 'broken\n');
+  const release = train();
+  const passes = release.runCheck;
+  release.runCheck = async (check, folder) => (await passes(check, folder)) || failedRun;
+  const { isShipped, message } = await release.ship(first);
+  assert.equal(isShipped, false);
+  assert.match(message, /opens \(test\/app_test\.dart\)\n {2}Bad state: boom\n {2}test\/app_test\.dart 3:5[\s\S]*All of it: /);
+  assert.ok((await keptRecords()).some((record) => record.includes('Bad state: boom') && record.includes('the whole output')));
+});
+
+test('a check that passes on rerun still leaves what failed, and the riders are told', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const release = train();
+  let hasFailed = false;
+  release.runCheck = async (check) => {
+    if (check.kind !== 'test' || hasFailed) return true;
+    hasFailed = true;
+    return failedRun;
+  };
+  const { isShipped, message } = await release.ship(first);
+  assert.equal(isShipped, true);
+  assert.match(message, /then passed on rerun:\nflutter test in Flutter\/app\nopens \(test\/app_test\.dart\)/);
+  const [record] = await keptRecords();
+  assert.match(record, /Bad state: boom[\s\S]*It then passed on rerun/);
 });
 
 /** Holds the train's lock until both have queued, so that one train takes them in that order. */
