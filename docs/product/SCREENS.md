@@ -128,6 +128,14 @@ The screenshot is a small tile with a magnifier. Select it to fill the window wi
 
 A resolved item ends with **Result**: what was done.
 
+### One piece of work
+
+![Two items worked as one, on the Mac](../../screenshots/feedback-joint-work-mac.png)
+
+A session that takes over another item's work records it, and Feedback brackets the two under one state. The first is the one whose session works; the other says when it joined. Selecting either opens the page of the work: a card for each item, the plan with a colored dot on each step that serves one item, and below them the message, times and conversation of the card selected. A follow-up to either reaches the session.
+
+**Split them** ends the joining: the joined item goes back to **Waiting** and a session takes it, and the session at work is told to leave its part out. The same happens to it when the first item is dropped. The first cannot be resolved while another is still open with it.
+
 An item's row and its heading say how big its change is and, once fixed, show the fix:
 
 - **Lines added and removed**, while a session is at work too. Select them, or **Changes** in the heading, for the code. Until it is resolved that includes what the session has not put on main, uncommitted edits too. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.

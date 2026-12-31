@@ -131,6 +131,25 @@ item with `get_feedback`. It can return an item that does not fit with
 `hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if
 it is no longer at work, after 10 minutes in any case.
 
+### One item's work moving to another
+
+`POST /feedback/:id/join` `{ withId, reason }` (the `join_feedback` tool) records
+that the item's work is now done with `withId`'s. It is served with
+`joint: { withId, at, reason, isUnread }`, reads **working**, has no session of
+its own and is never started. `POST /feedback/:id/split` (`split_feedback`, or
+**Split them**) ends that, and it waits for a session again.
+
+- The other item cannot itself be joined to a third, and an item others are joined
+  to cannot join. A design-first build that is not approved, or an item with an
+  open review, cannot be joined.
+- An item with others joined to it cannot be shipped until they are shipped or
+  split, nor resolved until the factory has them, or they are resolved or split.
+  Dropping it (`isDropped`) splits them.
+- One the factory sends back after the other was resolved is no longer joined, and
+  gets a session of its own.
+- The one plan is reported on the item worked. A step given as `{ title, item }`
+  serves that item.
+
 Each item has its own plan, progress, follow-ups and result, and is resolved on its
 own. A session that ends early leaves the rest as any session does: given back if it
 never began, otherwise stopped until a follow-up. The session is named after the item

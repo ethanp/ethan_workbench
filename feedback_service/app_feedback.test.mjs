@@ -1980,3 +1980,77 @@ test('unsending the follow-up that reopened an item resolves it again', async ()
   assert.equal((await servedItem(id)).status, 'resolved');
   assert.deepEqual(await said(id), []);
 });
+
+test('an item worked as one with another takes no session, and resolves before it', async () => {
+  const [lead, joined] = [randomUUID(), randomUUID()];
+  await send(lead);
+  await send(joined);
+  await call('POST', `/feedback/${lead}/start`, { body: { claudeSession: 'aaaa1111', isIsolated: true } });
+  await call('POST', `/feedback/${joined}/start`, { body: { claudeSession: 'bbbb2222', isIsolated: true } });
+  const status = async (method, path, body) => (await call(method, path, { body })).status;
+
+  assert.equal(await status('POST', `/feedback/${joined}/join`, { withId: joined }), 409);
+  assert.equal(await status('POST', `/feedback/${joined}/join`, { withId: lead, reason: 'Merged into one' }), 200);
+  const served = await servedItem(joined);
+  assert.equal(served.status, 'working');
+  assert.equal(served.joint.withId, lead);
+  assert.equal(served.joint.isUnread, true);
+  assert.equal(served.claudeSession, undefined);
+  assert.equal(served.workedInSession, 'aaaa1111');
+  assert.equal(served.canStop, undefined);
+  assert.equal((await (await call('GET', '/next')).json()).feedback, null);
+  assert.equal(await status('POST', `/feedback/${joined}/start`, {}), 409);
+  assert.equal(await status('POST', `/feedback/${joined}/plan`, { steps: ['Fix it'], done: 0 }), 409);
+  // No third level: what joins one already joined is told where to go.
+  assert.equal(await status('POST', `/feedback/${lead}/join`, { withId: joined }), 409);
+
+  await call('POST', `/feedback/${lead}/plan`, { body: { steps: ['Read both', { title: 'Fix the other', item: joined }], done: 0 } });
+  await call('POST', `/feedback/${lead}/plan`, { body: { done: 1 } });
+  assert.deepEqual((await servedItem(lead)).progress.plan.map(({ item }) => item), [undefined, joined]);
+
+  assert.equal(await status('POST', `/feedback/${lead}/resolve`, { resolution: 'Done' }), 409);
+  assert.equal(await status('POST', `/feedback/${joined}/resolve`, { resolution: 'Done with it' }), 200);
+  assert.equal(await status('POST', `/feedback/${lead}/resolve`, { resolution: 'Done' }), 200);
+});
+
+test('an item split off, or left by dropped work, waits for a session of its own', async () => {
+  const [lead, joined] = [randomUUID(), randomUUID()];
+  await send(lead);
+  await send(joined);
+  await call('POST', `/feedback/${lead}/start`, { body: { claudeSession: 'aaaa1111', isIsolated: true } });
+  const join = () => call('POST', `/feedback/${joined}/join`, { body: { withId: lead } });
+
+  await join();
+  await call('POST', `/feedback/${joined}/split`, { body: { byUser: true } });
+  assert.equal((await servedItem(joined)).status, 'waiting');
+  assert.equal((await servedItem(joined)).joint, undefined);
+  // The session at work may hold its part already, so it is told.
+  assert.match((await said(lead)).at(-1), /^user: I split .* leave its part out/);
+
+  await join();
+  const [followUpOfSplit] = (await conversationOf(lead)).filter(({ kind }) => kind === 'followUp');
+  await call('POST', `/feedback/${lead}/read`, { body: { messageIds: [followUpOfSplit.id] } });
+  await call('POST', `/feedback/${lead}/resolve`, { body: { resolution: 'Not doing it', isDropped: true } });
+  assert.equal((await servedItem(joined)).status, 'waiting');
+});
+
+test('what is joined ships before the one it is joined to, and the factory resolves both', async () => {
+  const [lead, joined] = [randomUUID(), randomUUID()];
+  await send(lead);
+  await send(joined);
+  await call('POST', `/feedback/${lead}/start`, { body: { claudeSession: 'aaaa1111', isIsolated: true } });
+  await call('POST', `/feedback/${joined}/join`, { body: { withId: lead } });
+  const status = async (id, action, body) => (await call('POST', `/feedback/${id}/${action}`, { body })).status;
+  const shipment = { apps: ['workbench'], resolution: 'Done', changeSummary: 'Done.' };
+
+  assert.equal(await status(lead, 'ship', shipment), 409);
+  assert.equal(await status(joined, 'ship', shipment), 200);
+  assert.equal(await status(lead, 'ship', shipment), 200);
+  assert.equal(await status(lead, 'resolve', { resolution: 'Done' }), 200);
+  assert.equal((await servedItem(joined)).status, 'working');
+
+  // Sent back with nobody left to do it along with, it gets a session of its own.
+  await call('POST', `/feedback/${joined}/send-back`, { body: { reason: 'It did not install' } });
+  assert.equal((await servedItem(joined)).joint, undefined);
+  assert.equal((await servedItem(joined)).status, 'waiting');
+});

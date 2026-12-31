@@ -292,8 +292,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _isTrainScreenOpen = true;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            ReleaseTrainScreen(pipelineReadings: _pipelineReadings),
+        builder: (_) => ReleaseTrainScreen(pipelineReadings: _pipelineReadings),
       ),
     );
     _isTrainScreenOpen = false;
@@ -422,25 +421,25 @@ class _FactoryScreenState() extends State<FactoryScreen> {
           mainAxisSize: MainAxisSize.min,
           spacing: ELayout.spaceSm,
           children: [
-        Text(
-          report.isPaused ? 'Intake closed' : 'Intake open',
-          style: FactoryText.control.copyWith(
-            color: report.isPaused ? EColors.warning : EColors.success,
-          ),
-        ),
-        Tooltip(
-          message: report.isPaused
-              ? 'Nothing new starts until you open it.'
-              : 'Close it and nothing new starts: no session, test run or '
-                    'deploy. Work under way finishes.',
-          child: Switch(
-            value: !report.isPaused,
-            activeTrackColor: EColors.success,
-            onChanged: _isActing
-                ? null
-                : (_) => unawaited(_togglePause(report)),
-          ),
-        ),
+            Text(
+              report.isPaused ? 'Intake closed' : 'Intake open',
+              style: FactoryText.control.copyWith(
+                color: report.isPaused ? EColors.warning : EColors.success,
+              ),
+            ),
+            Tooltip(
+              message: report.isPaused
+                  ? 'Nothing new starts until you open it.'
+                  : 'Close it and nothing new starts: no session, test run or '
+                        'deploy. Work under way finishes.',
+              child: Switch(
+                value: !report.isPaused,
+                activeTrackColor: EColors.success,
+                onChanged: _isActing
+                    ? null
+                    : (_) => unawaited(_togglePause(report)),
+              ),
+            ),
           ],
         ),
         ELayout.hSpace.md,

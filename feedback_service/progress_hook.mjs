@@ -36,6 +36,10 @@ const tellOfNewFeedback =
   'go on as "Several items at once" in your instructions says. If it does not fit this session, call hand_back_feedback ' +
   'before you change anything for it.';
 
+const tellOfJoined =
+  'Another item is now worked on as one with yours: its work is yours to do. Read it with the feedback MCP\'s ' +
+  'get_feedback, give its steps in your plan its id, and resolve it before yours, or split_feedback it off.';
+
 const shippingCommand = commandMatching(
   String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+(?:deploy|wait)(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
 );
@@ -146,7 +150,7 @@ function typedByUser(prompt) {
   const typed = prompt.replace(/<!--[\s\S]*?-->/g, '').trim();
   const isFromMachine = /^(<[a-z]|Another Claude session sent|\/\w+$)/.test(typed)
     || typed.includes(`Feedback id: ${startedFor}`) || typed.includes('The user answered from Workbench.')
-    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback) || typed.includes(tellOfInterrupt);
+    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback) || typed.includes(tellOfJoined) || typed.includes(tellOfInterrupt);
   return typed && !isFromMachine ? typed : null;
 }
 
@@ -191,11 +195,17 @@ async function reportProgress() {
     hasStopped,
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });
-  const followedUp = reported.filter((feedback) => unreadFollowUps(feedback).length > 0).map(({ id }) => id);
+  const mine = new Set(all.filter(isWorkingOn).map(({ id }) => id));
+  const joined = mine.size > 0
+    ? (await (await request('GET', '/feedback?status=open')).json()).feedback.filter(({ joint }) => mine.has(joint?.withId))
+    : [];
+  const followedUp = [...reported, ...joined].filter((feedback) => unreadFollowUps(feedback).length > 0).map(({ id }) => id);
+  const newlyJoined = joined.filter(({ joint }) => joint.isUnread).map(({ id }) => id);
   const given = all.filter((feedback) => isIts(feedback) && feedback.isNewToSession).map(({ id }) => id);
   const notice = [
     ...(followedUp.length > 0 ? [`${tellOfFollowUp} It is on: ${followedUp.join(', ')}`] : []),
     ...(given.length > 0 ? [`${tellOfNewFeedback} Feedback id: ${given.join(', ')}`] : []),
+    ...(newlyJoined.length > 0 ? [`${tellOfJoined} Feedback id: ${newlyJoined.join(', ')}`] : []),
   ].join('\n\n');
   if (!notice) return;
   if (!isStop) {

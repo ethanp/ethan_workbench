@@ -24,6 +24,17 @@ export class UnreadFollowUp extends Error {
 }
 
 /** Said for a follow-up that is only pictures. */
+/** An item cannot be resolved ahead of those worked as one with it. */
+export class JoinedUnresolved extends Error {
+  constructor(joined) {
+    super(`Worked as one with this and not resolved yet: ${joined.map(({ id }) => id).join(', ')}. ` +
+      'Resolve each whose part has shipped, and split_feedback any that has not, so it gets a session of its own.');
+  }
+}
+
+/** The unresolved items of `all` that are worked as one under `id`. */
+export const joinedTo = (all, id) => all.filter((feedback) => !currentRound(feedback).result && currentRound(feedback).joint?.withId === id);
+
 const picturesOnly = 'See the pictures.';
 
 /**
@@ -84,8 +95,26 @@ export class FeedbackStore {
   start(id, { claudeSession, isIsolated, hasJoined, joinReason } = {}) {
     const startedAt = new Date().toISOString();
     return this.#updateRound(id, (feedback) => ({
+      joint: undefined,
       sessions: [...sessionsEnded(feedback, 'replaced'), { startedAt, claudeSession, isIsolated, ...(hasJoined ? { hasJoined, joinReason, isUnread: true } : {}) }],
     }));
+  }
+
+  /**
+   * From now on it is worked on as one with the item `withId`, by whatever
+   * session has that one: its own session, if it has one, is over.
+   */
+  join(id, withId, reason) {
+    return this.#updateRound(id, (feedback) => ({
+      joint: { withId, at: new Date().toISOString(), reason, isUnread: true },
+      routing: undefined,
+      sessions: sessionsEnded(feedback, 'joined'),
+    }));
+  }
+
+  /** It goes back to waiting for a session of its own. */
+  split(id) {
+    return this.#updateRound(id, () => ({ joint: undefined }));
   }
 
   /** Asks the user which session takes it: see feedback_status.mjs. */
@@ -346,6 +375,7 @@ export class FeedbackStore {
       && (messageIds.includes(messageId) || (kind !== 'followUp' && isRead === false));
     return this.#update(id, (feedback) => ({
       conversation: (feedback.conversation ?? []).map((message) => (isPickedUp(message) ? { ...message, isRead: true, pickedUpAt } : message)),
+      ...(currentRound(feedback).joint?.isUnread ? withRound(feedback, { joint: { ...currentRound(feedback).joint, isUnread: undefined } }) : {}),
       // A request to interrupt is for what was unread then, not for a later one.
       ...(openSession(feedback) ? withSession(feedback, { isUnread: undefined, interruptRequestedAt: undefined }) : {}),
     }));
@@ -385,15 +415,15 @@ export class FeedbackStore {
     const updated = await this.#update(id, (feedback) => {
       const session = openSession(feedback);
       if (!session) return {};
-      const titles = steps ?? session.progress?.plan?.map(({ title }) => title) ?? [];
-      isShort = done > titles.length || titles.length === 0;
+      const planned = steps ?? session.progress?.plan?.map(({ title, item }) => ({ title, item })) ?? [];
+      isShort = done > planned.length || planned.length === 0;
       if (isShort) return {};
       const now = new Date().toISOString();
       const progress = session.progress ?? progressAfter(undefined, { step: 'Planning' }, now);
       return {
         ...withSession(feedback, {
           isUnread: undefined,
-          progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps: titles, done }, now) },
+          progress: { ...progress, updatedAt: now, plan: planAfter(progress.plan, { steps: planned, done }, now) },
         }),
         ...(summary ? { summary } : {}),
       };
@@ -429,11 +459,15 @@ export class FeedbackStore {
   }
 
   /** The factory could not finish it, and says why. Another session takes it up. */
-  sendBack(id, reason) {
+  async sendBack(id, reason) {
+    const all = await this.all();
     return this.#update(id, (feedback) => {
-      if (!currentRound(feedback).shipment) return {};
+      const { shipment, joint } = currentRound(feedback);
+      if (!shipment) return {};
+      // With the other resolved, no session is left that would do this one too.
+      const isLeftAlone = all.some((other) => other.id === joint?.withId && currentRound(other).result);
       return {
-        ...withRound(feedback, { shipment: undefined }),
+        ...withRound(feedback, { shipment: undefined, ...(isLeftAlone ? { joint: undefined } : {}) }),
         conversation: withMessage(feedback.conversation, { from: 'claude', text: reason }),
       };
     });
@@ -460,6 +494,11 @@ export class FeedbackStore {
     const found = await this.find(id);
     if (!found) return null;
     if (unreadFollowUps(found).length > 0) throw new UnreadFollowUp();
+    // What the factory already has resolves on its own, in either order.
+    const joined = joinedTo(await this.all(), id).filter((other) => !currentRound(other).shipment);
+    if (joined.length > 0 && !isDropped) throw new JoinedUnresolved(joined);
+    // What was to come of a dropped item does not go with it.
+    for (const follower of joined) await this.split(follower.id);
     const kept = await this.#keepFixScreenshots(found, { before, after });
     if (changes) await writeFile(this.#changesPath(id), JSON.stringify(changes));
     // Nothing landed, so what was shown of the unfinished work is not what it did.

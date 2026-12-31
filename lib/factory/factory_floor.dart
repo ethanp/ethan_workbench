@@ -31,10 +31,7 @@ class const FactoryFloor({
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: _gap,
             children: [
-              Expanded(
-                flex: 10,
-                child: _group(null, [PipelineStage.waiting]),
-              ),
+              Expanded(flex: 10, child: _group(null, [PipelineStage.waiting])),
               Expanded(
                 flex: 23,
                 child: _group(
@@ -136,7 +133,10 @@ class const FactoryFloor({
         children: [
           Text('Waits for you', style: FactoryText.sectionTitle),
           for (final card in pipeline.yourCards)
-            SizedBox(width: _yourCardWidth, child: _ChangeCard(card: card)),
+            SizedBox(
+              width: _yourCardWidth,
+              child: _ChangeCard(card: card),
+            ),
           Text('Nothing here holds a bay.', style: FactoryText.note),
         ],
       ),
@@ -214,8 +214,7 @@ class const FactoryFloor({
   }
 
   List<Widget> _freeCapacity(PipelineStage stage, List<PipelineCard> cards) {
-    final int freeBays =
-        report.feedbackSessionLimit - pipeline.bayCount;
+    final int freeBays = report.feedbackSessionLimit - pipeline.bayCount;
     final int freeSlots = report.testSlotCount - report.takenTestSlotCount;
     return switch (stage) {
       PipelineStage.working when freeBays > 0 => [
@@ -275,12 +274,23 @@ class const _ChangeCard({required final PipelineCard card})
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 5,
             children: [
-              ProjectAppIconTile(iconPngBytes: card.iconPngBytes, size: 14),
+              Column(
+                spacing: 2,
+                children: [
+                  ProjectAppIconTile(iconPngBytes: card.iconPngBytes, size: 14),
+                  if (card.isJointWork)
+                    const Icon(
+                      Icons.link_rounded,
+                      size: 14,
+                      color: EColors.accentGlow,
+                    ),
+                ],
+              ),
               Expanded(
                 child: Text(
                   card.titles.join('\n'),
                   style: FactoryText.changeTitle,
-                  maxLines: 3,
+                  maxLines: card.isJointWork ? 5 : 3,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),

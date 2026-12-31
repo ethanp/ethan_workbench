@@ -14,6 +14,8 @@ import 'feedback_result_panel.dart';
 import 'feedback_session_record.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
+import 'joint_work.dart';
+import 'joint_work_panel.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
@@ -32,11 +34,18 @@ class const FeedbackDetail({
 
   /// The other item of the session that has this one, when they share it.
   final ReceivedFeedback? sessionmate,
+
+  /// Set when [feedback] is worked as one with others: the page is then of
+  /// that work, with [feedback]'s own message and conversation below it.
+  final JointWork? jointWork,
   required final ValueChanged<String> onFeedbackSelected,
   final Iterable<FeedbackDeployEvidence> deployEvidence = const [],
   final ValueChanged<String>? onDeploySelected,
   final FeedbackBeforeAfter? beforeAfter,
 }) extends StatelessWidget {
+  /// The one whose session does the work, and so whose progress is shown.
+  ReceivedFeedback get _worked => jointWork?.lead ?? feedback;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -44,11 +53,13 @@ class const FeedbackDetail({
       children: [
         InboxDetailHeading(
           appIcon: appIcon,
-          title: feedback.app,
-          subtitle: feedback.platformName,
+          title: jointWork == null ? feedback.app : 'One piece of work',
+          subtitle: jointWork == null
+              ? feedback.platformName
+              : '${jointWork!.items.length} items',
           trailing: EStatusChip(
-            label: feedback.status.label,
-            tone: feedback.status.tone,
+            label: _worked.status.label,
+            tone: _worked.status.tone,
           ),
           actions: [
             FeedbackFixButtons(
@@ -61,6 +72,22 @@ class const FeedbackDetail({
           ],
         ),
         ELayout.vSpace.md,
+        if (jointWork case final jointWork?) ...[
+          JointItemCards(
+            jointWork: jointWork,
+            shownId: feedback.id,
+            onItemSelected: onFeedbackSelected,
+          ),
+          ELayout.vSpace.md,
+          _progress(),
+          ELayout.vSpace.md,
+          SplitJointWork(
+            key: ValueKey(('split', jointWork.lead.id)),
+            jointWork: jointWork,
+            service: service,
+          ),
+          ELayout.vSpace.lg,
+        ],
         if (deployEvidence.isNotEmpty) ...[
           for (final item in deployEvidence)
             if (item.jobId != null && onDeploySelected != null)
@@ -82,12 +109,13 @@ class const FeedbackDetail({
           ELayout.vSpace.md,
         ],
         // Where design-first work stands, and what was decided, comes first.
-        if (feedback.designFirstStep != null) ...[
+        if (jointWork == null && feedback.designFirstStep != null) ...[
           _progress(),
           ELayout.vSpace.md,
         ],
         _screenshotAndTimes(),
-        if (feedback.designFirstStep == null &&
+        if (jointWork == null &&
+            feedback.designFirstStep == null &&
             feedback.status != FeedbackStatus.resolved) ...[
           ELayout.vSpace.md,
           _progress(),
@@ -115,8 +143,9 @@ class const FeedbackDetail({
       '${item.projectName} · ${item.stage.label} on ${item.platform.deployTargetLabel}';
 
   Widget _progress() => FeedbackProgressPanel(
-    key: ValueKey(('progress', feedback.id)),
-    feedback: feedback,
+    key: ValueKey(('progress', _worked.id)),
+    feedback: _worked,
+    jointWork: jointWork,
     service: service,
     blocker: blocker,
     sessionmate: sessionmate,

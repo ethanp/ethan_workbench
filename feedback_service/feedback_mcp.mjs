@@ -63,6 +63,18 @@ async function requireCommitted(id) {
   });
 }
 
+/** What `feedback` is worked as one with, either way round. */
+async function jointBlocks({ id, joint }) {
+  if (joint) {
+    return [textBlock(`Worked as one with ${joint.withId}${joint.reason ? ` (${joint.reason})` : ''}: its session does this one too.`)];
+  }
+  const { feedback } = await (await request('GET', '/feedback?status=open')).json();
+  const joined = feedback.filter((other) => other.joint?.withId === id);
+  if (joined.length === 0) return [];
+  return [textBlock('Worked as one with this, so yours to do too. Ship or resolve each before this one, or split_feedback it off:\n' +
+    joined.map((other) => `  ${other.id}: ${other.summary ?? other.message.slice(0, 200)}`).join('\n'))];
+}
+
 /** Rejects when the feedback's copy of the code holds work that has not shipped. */
 async function requireLanded(id) {
   if (!process.env.FEEDBACK_COPY_COMMAND) return;
@@ -290,9 +302,10 @@ runStdioMcpServer({
         content.push(...(await attachedPictureBlocks(feedback.pictures ?? [], imageBlock)));
         if (feedback.designFirst && feedback.status !== 'resolved') content.push(...(await designFirstBlocks(feedback, imageBlock)));
         content.push(...(await conversationBlocks(feedback, imageBlock)));
+        content.push(...(await jointBlocks(feedback)));
         const messageIds = unreadFollowUps(feedback).map((message) => message.id);
         const hasUnheardMessage = feedback.conversation?.some(({ isAwaitingPickUp }) => isAwaitingPickUp);
-        if (messageIds.length > 0 || hasUnheardMessage || feedback.isNewToSession) await request('POST', `${path}/read`, { messageIds });
+        if (messageIds.length > 0 || hasUnheardMessage || feedback.isNewToSession || feedback.joint?.isUnread) await request('POST', `${path}/read`, { messageIds });
         return { content: await savePicturesOverTheLimit(content, id) };
       },
     },
@@ -308,6 +321,47 @@ runStdioMcpServer({
       async run({ id }) {
         await request('POST', `/feedback/${encodeURIComponent(id)}/hand-back`);
         return { content: [textBlock('Handed back. Another session takes it; do nothing more for it.')] };
+      },
+    },
+    {
+      name: 'join_feedback',
+      description:
+        'Record that one item is now worked on as one with another, when its work moves into that session: handed ' +
+        'over, or taken on. The item then reads as in progress under the other, takes no session, and is resolved ' +
+        'before the other is. First move what its copy of the code holds into the copy of the other: nothing of it may ' +
+        'be left that is not on main.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: idProperty,
+          into: { ...idProperty, description: 'Id of the item whose session does the work from now on.' },
+          reason: { type: 'string', maxLength: 200, description: 'Why, in a sentence the user reads.' },
+        },
+        required: ['id', 'into'],
+        additionalProperties: false,
+      },
+      async run({ id, into, reason }) {
+        await requireLanded(id);
+        await request('POST', `/feedback/${encodeURIComponent(id)}/join`, { withId: into, reason });
+        // So that resolving it checks the copy its work is now in.
+        const unshared = process.env.FEEDBACK_COPY_COMMAND
+          ? await promisify(execFile)(process.env.FEEDBACK_COPY_COMMAND, ['join', id, into])
+            .then(() => '', (error) => ` Its copy stays its own: ${error.stderr?.trim() || error.message}`)
+          : '';
+        return { content: [textBlock(`Recorded: ${id} is worked as one with ${into}.${unshared}`)] };
+      },
+    },
+    {
+      name: 'split_feedback',
+      description:
+        'Take an item out of the work it was joined to, when that will not deliver it: it gets a session of its own. ' +
+        'Leave nothing of it in what you ship.',
+      inputSchema: {
+        type: 'object', properties: { id: idProperty }, required: ['id'], additionalProperties: false,
+      },
+      async run({ id }) {
+        await request('POST', `/feedback/${encodeURIComponent(id)}/split`, {});
+        return { content: [textBlock('Split off. It waits for a session of its own.')] };
       },
     },
     {
@@ -346,9 +400,20 @@ runStdioMcpServer({
             type: 'array',
             minItems: 1,
             maxItems: 12,
-            items: { type: 'string', maxLength: 120 },
+            items: {
+              anyOf: [
+                { type: 'string', maxLength: 120 },
+                {
+                  type: 'object',
+                  properties: { title: { type: 'string', maxLength: 120 }, item: idProperty },
+                  required: ['title', 'item'],
+                  additionalProperties: false,
+                },
+              ],
+            },
             description: 'The steps of this job in order, each a few plain words, such as "Time it against a local server". '
-              + 'Left out, the ones sent before stay.',
+              + 'When items are worked as one, report one plan on the main one, and give each step that serves a '
+              + 'particular item as { title, item: that id }. Left out, the ones sent before stay.',
           },
           done: { type: 'integer', minimum: 0, description: 'How many are finished, counted from the first. The next is what you are on.' },
         },

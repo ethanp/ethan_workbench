@@ -19,9 +19,8 @@ class const SecondsRange(final double low, final double high) {
     (json['high'] as num).toDouble(),
   );
 
-  static SecondsRange? fromJsonOrNull(Object? json) => json == null
-      ? null
-      : SecondsRange.fromJson(json as Map<String, dynamic>);
+  static SecondsRange? fromJsonOrNull(Object? json) =>
+      json == null ? null : SecondsRange.fromJson(json as Map<String, dynamic>);
 
   static String secondsCaption(double seconds) {
     final int rounded = seconds.round();
@@ -160,8 +159,7 @@ class const TrainProgress({
     final bool isOnlyOfKind =
         steps.where((other) => other.kind == step.kind).length == 1;
     return switch (step.kind) {
-      'analyze' =>
-        isOnlyOfKind ? 'Analyze' : 'Analyze ${step._folderWords}',
+      'analyze' => isOnlyOfKind ? 'Analyze' : 'Analyze ${step._folderWords}',
       'test' =>
         isOnlyOfKind ? 'App tests' : '${step._folderWords.capitalize} tests',
       'smoke' => '${step._folderWords.capitalize} smoke test',

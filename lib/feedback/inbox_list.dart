@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project_app_icon_tile.dart';
@@ -34,6 +35,9 @@ class const InboxEntry({
   final String? lastSaid,
   final FeedbackChangeCounts? changeCounts,
   final FeedbackBeforeAfter? beforeAfter,
+
+  /// The entries of the items worked as one under this one.
+  final List<InboxEntry> joined = const [],
 }) {
   static const _summaryLength = 400;
 
@@ -101,7 +105,10 @@ class const InboxEntry({
     stateTone: feedback.status == FeedbackStatus.resolved
         ? null
         : feedback.status.tone,
-    currentStep: feedback.block != null
+    currentStep:
+        feedback.joint != null && feedback.status != FeedbackStatus.resolved
+        ? 'Joined at ${DateFormat.jm().format(feedback.joint!.at.toLocal())}'
+        : feedback.block != null
         ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
               '${blocker?.headline ?? 'other feedback'}'
         : feedback.stoppedByUserAt != null
@@ -129,6 +136,22 @@ class const InboxEntry({
     },
     changeCounts: feedback.changeCounts,
     beforeAfter: beforeAfter,
+  );
+
+  /// This entry as the head of the [entries] worked as one with it.
+  InboxEntry withJoined(List<InboxEntry> entries) => InboxEntry(
+    id: id,
+    title: title,
+    summary: summary,
+    moment: moment,
+    appIcon: appIcon,
+    stateLabel: stateLabel,
+    stateTone: stateTone,
+    currentStep: currentStep,
+    lastSaid: lastSaid,
+    changeCounts: changeCounts,
+    beforeAfter: beforeAfter,
+    joined: entries,
   );
 }
 
@@ -162,7 +185,8 @@ class const InboxList({
             (section) => section.entries.isNotEmpty,
           )) ...[
             _sectionHeader(section),
-            for (final entry in section.entries) _row(entry),
+            for (final entry in section.entries)
+              entry.joined.isEmpty ? _row(entry) : _jointWork(entry),
           ],
         ],
       ),
@@ -181,9 +205,73 @@ class const InboxList({
     child: Text(section.title.toUpperCase(), style: InboxText.sectionLabel),
   );
 
-  Widget _row(InboxEntry entry) {
+  /// The items of one work, bracketed, with how it stands said once.
+  Widget _jointWork(InboxEntry lead) {
+    final bool isSelected = [
+      lead,
+      ...lead.joined,
+    ].any((entry) => entry.id == selectedId);
+    return Container(
+      margin: const EdgeInsets.all(ELayout.spaceXs),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: EColors.accentGlow.withValues(alpha: isSelected ? 1 : 0.5),
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Material(
+        color: isSelected ? EColors.accentSoft : Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _jointWorkHeader(lead),
+            _row(lead, isInJointWork: true),
+            for (final entry in lead.joined) _row(entry, isInJointWork: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _jointWorkHeader(InboxEntry lead) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      ELayout.spaceMd,
+      ELayout.spaceSm,
+      ELayout.spaceMd,
+      0,
+    ),
+    child: Row(
+      children: [
+        Icon(
+          Icons.link_rounded,
+          size: ELayout.typeSize(16),
+          color: EColors.accentGlow,
+        ),
+        ELayout.hSpace.xs,
+        Expanded(
+          child: Text(
+            'One piece of work · ${lead.joined.length + 1} items',
+            style: InboxText.meta.copyWith(color: EColors.accentGlow),
+          ),
+        ),
+        if (lead.stateTone case final tone?)
+          Text(
+            lead.stateLabel!,
+            style: InboxText.meta.copyWith(
+              color: tone.foreground,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _row(InboxEntry entry, {bool isInJointWork = false}) {
     return Material(
-      color: entry.id == selectedId ? EColors.accentSoft : Colors.transparent,
+      color: !isInJointWork && entry.id == selectedId
+          ? EColors.accentSoft
+          : Colors.transparent,
       child: InkWell(
         onTap: () => onEntrySelected(entry.id),
         child: Container(
@@ -191,9 +279,11 @@ class const InboxList({
             horizontal: ELayout.spaceMd,
             vertical: ELayout.spaceSm,
           ),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: EColors.border)),
-          ),
+          decoration: isInJointWork
+              ? null
+              : const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: EColors.border)),
+                ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -202,7 +292,9 @@ class const InboxList({
                 size: ELayout.typeSize(24),
               ),
               ELayout.hSpace.sm,
-              Expanded(child: _titleAndSummary(entry)),
+              Expanded(
+                child: _titleAndSummary(entry, isInJointWork: isInJointWork),
+              ),
             ],
           ),
         ),
@@ -210,8 +302,9 @@ class const InboxList({
     );
   }
 
-  Widget _titleAndSummary(InboxEntry entry) {
-    final EStatusTone? tone = entry.stateTone;
+  Widget _titleAndSummary(InboxEntry entry, {required bool isInJointWork}) {
+    // Its header says how a joint work stands.
+    final EStatusTone? tone = isInJointWork ? null : entry.stateTone;
     final String? currentStep = entry.currentStep;
     final Widget? changes = switch (entry.changeCounts) {
       null => null,

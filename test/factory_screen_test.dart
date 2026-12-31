@@ -45,11 +45,18 @@ void main() {
     /// Its session ended: the factory has it.
     DateTime? shippedAt,
     bool isShipmentLanded = false,
+
+    /// The id of the item it is worked as one with.
+    String? joinedTo,
   }) => ReceivedFeedback(
+    joint: joinedTo == null
+        ? null
+        : JointWorkLink(withId: joinedTo, at: ago(5)),
     shippedAt: shippedAt,
     isShipmentLanded: isShipmentLanded,
     baySession:
         shippedAt != null ||
+            joinedTo != null ||
             status != FeedbackStatus.working
         ? null
         : isShared
@@ -400,7 +407,9 @@ void main() {
         kind: 'analyze',
         folder: 'Flutter/workouts',
         state: TrainTestState.passed,
-        tests: [TrainTest(file: 'flutter analyze', state: TrainTestState.passed)],
+        tests: [
+          TrainTest(file: 'flutter analyze', state: TrainTestState.passed),
+        ],
       ),
       TrainStep(
         kind: 'test',
@@ -548,17 +557,11 @@ void main() {
       Color? colorOf(String text) =>
           tester.widget<Text>(find.text(text)).style?.color;
 
-      for (final text in [
-        'Editing series_shelf.dart',
-        'for 16m',
-      ]) {
+      for (final text in ['Editing series_shelf.dart', 'for 16m']) {
         expect(colorOf(text), EColors.warning, reason: text);
       }
       // 15 minutes is not over it.
-      for (final text in [
-        'Running the finances chart tests',
-        'for 15m',
-      ]) {
+      for (final text in ['Running the finances chart tests', 'for 15m']) {
         expect(colorOf(text), isNot(EColors.warning), reason: text);
       }
     });
@@ -592,7 +595,10 @@ void main() {
     // waits.
     expect(find.textContaining('Waiting: '), findsNothing);
     expect(find.text('3 of 4 bays · a card here is a bay'), findsOneWidget);
-    expect(find.text('lands, installs and resolves · no session'), findsOneWidget);
+    expect(
+      find.text('lands, installs and resolves · no session'),
+      findsOneWidget,
+    );
     expect(find.textContaining('one session, 2 changes'), findsOneWidget);
     expect(find.text('2 bays'), findsOneWidget);
     expect(find.text('1 bay · 1 of 2 test slots'), findsOneWidget);
@@ -607,6 +613,33 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('183%'), findsOneWidget);
+  });
+
+  testWidgets('items worked as one share a card and take one bay', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+      feedback: [
+        item('lead0001', 'workbench', 'Factory model', progress: progress()),
+        item(
+          'join0001',
+          'workbench',
+          'Release train widget',
+          joinedTo: 'lead0001-0000-0000-0000',
+        ),
+      ],
+    );
+
+    expect(find.text('Factory model\nRelease train widget'), findsOneWidget);
+    expect(find.text('1 of 4 bays · a card here is a bay'), findsOneWidget);
+    if (autoUpdateGoldenFiles) {
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/factory_joint_work.png'),
+      );
+    }
   });
 
   testWidgets('full test slots nothing waits for stop nothing', (tester) async {
@@ -635,7 +668,10 @@ void main() {
       ],
     );
 
-    expect(find.textContaining('2 of 2 test slots · 1 waiting'), findsOneWidget);
+    expect(
+      find.textContaining('2 of 2 test slots · 1 waiting'),
+      findsOneWidget,
+    );
     expect(
       find.text('Testing: 2 stopped · 2 of 2 test slots taken'),
       findsOneWidget,

@@ -80,6 +80,8 @@ An ETA or a holdup can only rest on what is recorded.
 [session bay](RULES.md#session-bays) turned out. **Agents** shows sessions,
 **Feedback** one item at a time and **Deploys** the deploy queue.
 
+Items worked as one share one card, named with each of them, in the station of the first.
+
 | Station | What stands in it |
 | --- | --- |
 | Waiting | Feedback no session has begun |

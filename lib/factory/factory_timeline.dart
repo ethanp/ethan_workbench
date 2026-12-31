@@ -79,6 +79,8 @@ class const FactoryTimeline({
           : null;
       // What waits for the user holds no bay.
       if (startedAt == null ||
+          // Its time is the item's it is worked as one with.
+          item.joint != null ||
           item.status == FeedbackStatus.waiting ||
           item.status == FeedbackStatus.blocked ||
           item.status.needsUser ||

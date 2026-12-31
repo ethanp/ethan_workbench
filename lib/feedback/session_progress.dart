@@ -18,6 +18,10 @@ class const PlanStep({
 
   /// Null until the session says it has finished the step.
   final DateTime? doneAt,
+
+  /// The id of the feedback it serves, of those worked as one; null for a step
+  /// that serves them all.
+  final String? item,
 });
 
 /// From [startedAt] until the next span, the session was at [activity].
@@ -130,6 +134,7 @@ class const FeedbackProgress({
           PlanStep(
             title: planStep['title'] as String,
             doneAt: DateTime.tryParse(planStep['doneAt'] as String? ?? ''),
+            item: planStep['item'] as String?,
           ),
       ],
       diary: [

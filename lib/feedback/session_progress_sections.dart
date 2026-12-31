@@ -4,6 +4,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inbox_style.dart';
+import 'joint_work.dart';
 import 'session_activity_color.dart';
 import 'session_progress.dart';
 
@@ -17,6 +18,9 @@ class const SessionSections({
 
   /// A past session: nothing in it is still to happen.
   final bool isOver = false,
+
+  /// Set when the plan is of several items worked as one.
+  final JointWork? jointWork,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -30,6 +34,7 @@ class const SessionSections({
             beganAt: progress.spans.firstOrNull?.startedAt,
             isStopped: isStopped,
             isOver: isOver,
+            jointWork: jointWork,
           ),
         if (isOver || progress.tokens != null) ...[
           if (progress.plan.isNotEmpty) divider,
@@ -49,6 +54,7 @@ class const SessionPlanSection({
   required final DateTime? beganAt,
   required final bool isStopped,
   required final bool isOver,
+  final JointWork? jointWork,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -63,7 +69,8 @@ class const SessionPlanSection({
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          "CLAUDE'S PLAN  ·  $doneCount OF ${plan.length} DONE",
+          '${jointWork == null ? "CLAUDE'S PLAN" : 'ONE PLAN'}  ·  '
+          '$doneCount OF ${plan.length} DONE',
           style: InboxText.sectionLabel,
         ),
         for (final planStep in plan)
@@ -71,6 +78,7 @@ class const SessionPlanSection({
             _CheckRow(
               mark: _CheckMark.done,
               label: planStep.title,
+              itemColor: _itemColor(planStep),
               trailing: stepBegan == null
                   ? null
                   : _minutesBetween(stepBegan, stepBegan = doneAt),
@@ -79,13 +87,21 @@ class const SessionPlanSection({
             _CheckRow(
               mark: _CheckMark.current,
               label: planStep.title,
+              itemColor: _itemColor(planStep),
               trailing: isStopped ? 'stopped' : 'now',
             )
           else
-            _CheckRow(mark: _CheckMark.pending, label: planStep.title),
+            _CheckRow(
+              mark: _CheckMark.pending,
+              label: planStep.title,
+              itemColor: _itemColor(planStep),
+            ),
       ],
     );
   }
+
+  Color? _itemColor(PlanStep planStep) =>
+      planStep.item == null ? null : jointWork?.colorOf(planStep.item!);
 
   String _minutesBetween(DateTime start, DateTime end) {
     final int minutes = end.difference(start).inMinutes;
@@ -214,6 +230,9 @@ class const _CheckRow({
   required final _CheckMark mark,
   required final String label,
   final String? trailing,
+
+  /// Marks which of the joint items the step serves.
+  final Color? itemColor,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
@@ -234,6 +253,18 @@ class const _CheckRow({
         if (trailing != null) ...[
           ELayout.hSpace.sm,
           Text(trailing!, style: InboxText.meta),
+        ],
+        if (itemColor != null) ...[
+          ELayout.hSpace.sm,
+          Padding(
+            // Level with the middle of the mark at the other end.
+            padding: EdgeInsets.only(top: ELayout.typeSize(3)),
+            child: Icon(
+              Icons.circle,
+              size: ELayout.typeSize(10),
+              color: itemColor,
+            ),
+          ),
         ],
       ],
     ),

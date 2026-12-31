@@ -31,6 +31,9 @@
 //   POST /feedback/<uuid>/never-began  that session ended before it did anything
 //   POST /feedback/<uuid>/hand-back    a session it was given to while at work
 //                                      does not take it
+//   POST /feedback/<uuid>/join         { withId, reason? } from now on worked
+//                                      on as one with that item, by its session
+//   POST /feedback/<uuid>/split        { byUser? } back to a session of its own
 //   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress.mjs
@@ -88,7 +91,7 @@
 //   GET  /health                      no password
 //
 // Everything else needs `Authorization: Bearer <FEEDBACK_PASSWORD>`.
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { isInFollowUpOfThisRound, spokenQuestion, unreadFollowUps } from './conversation.mjs';
@@ -97,7 +100,7 @@ import {
   answersRoutingWithinMs, currentRound, designFirstStep, designReviewOf, openReview, openRouting, openSession, pastSessions, queueOf, served,
   shipIt, statusOf,
 } from './feedback_status.mjs';
-import { FeedbackStore } from './feedback_store.mjs';
+import { FeedbackStore, JoinedUnresolved, joinedTo } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { questionOfRouting, routeOptions } from './route_question.mjs';
 import { activities, servedProgress } from './session_progress.mjs';
@@ -115,7 +118,7 @@ const maxPlanSteps = 12;
 const maxPlanStepLength = 120;
 const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const feedbackPath =
-  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/ship|\/landed|\/send-back|\/resolve|\/review|\/read|\/conversation|\/before-screenshot|\/after-screenshot|\/work|\/changes)?$/;
+  /^\/feedback\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/screenshot|\/marked-screenshot|\/start|\/route-question|\/never-began|\/hand-back|\/progress|\/plan|\/stop|\/stopped|\/interrupt|\/interrupted|\/ship|\/landed|\/send-back|\/resolve|\/review|\/read|\/conversation|\/join|\/split|\/before-screenshot|\/after-screenshot|\/work|\/changes)?$/;
 
 const picturePath = /^\/feedback\/([0-9a-f-]{36})\/pictures\/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$/;
 
@@ -341,6 +344,20 @@ export function createFeedbackServer({ store, password, questions = new Question
 
   const servedWithId = async (id) => (await allServed()).find((item) => item.id === id);
 
+  /** The id `joining` may become one work with, which `other` asks for. */
+  function checkedJoin(joining, other, all) {
+    const refuse = (reason) => { throw new RequestError(409, reason); };
+    if (!other) refuse('No feedback to work it with');
+    if (other.id === joining.id) refuse('An item cannot be worked as one with itself');
+    if (currentRound(joining).result || currentRound(other).result) refuse('Both items must be unresolved');
+    if (currentRound(other).joint) refuse(`${other.id} is itself worked with ${currentRound(other).joint.withId}: join that one`);
+    if (joinedTo(all, joining.id).length > 0) refuse('Others are worked as one with it: split them first');
+    if (currentRound(joining).shipment || currentRound(other).shipment) refuse('The factory already has one of them');
+    if (openReview(joining)) refuse('It waits for the user to answer its review');
+    if (![null, 'ship'].includes(designFirstStep(joining))) refuse('Its designs are the user\'s to pick, so it needs a session of its own');
+    return other.id;
+  }
+
   /** What a session shows the user, checked. */
   async function reviewIn(request) {
     const { kind, question, context = '', options, pictures } = await readJson(request);
@@ -511,7 +528,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, id, part] = pathname.match(feedbackPath) ?? [];
     const action = id && `${request.method} ${part ?? ''}`;
     if (action === 'PUT ') return sendJson(response, 200, await receive(request, id));
-    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /ship', 'POST /landed', 'POST /send-back', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation', 'POST /changes'].includes(action)) {
+    if (!['GET ', 'GET /work', 'GET /changes', 'GET /screenshot', 'GET /marked-screenshot', 'GET /before-screenshot', 'GET /after-screenshot', 'POST /start', 'POST /route-question', 'POST /never-began', 'POST /hand-back', 'POST /progress', 'POST /plan', 'POST /stop', 'POST /stopped', 'POST /interrupt', 'POST /interrupted', 'POST /ship', 'POST /landed', 'POST /send-back', 'POST /resolve', 'POST /review', 'POST /read', 'POST /conversation', 'POST /changes', 'POST /join', 'POST /split'].includes(action)) {
       throw new RequestError(404, 'Not found');
     }
 
@@ -550,6 +567,7 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (claudeSession !== undefined && typeof claudeSession !== 'string') throw new RequestError(400, 'claudeSession must be text');
       if (joinReason !== undefined && typeof joinReason !== 'string') throw new RequestError(400, 'joinReason must be text');
       if (isResolved) throw new RequestError(409, 'Already resolved');
+      if (currentRound(feedback).joint) throw new RequestError(409, 'It is worked as one with another item: split it first');
       if (openReview(feedback)) throw new RequestError(409, 'It waits for the user to answer its review');
       await store.start(id, { claudeSession, isIsolated: isIsolated === true, hasJoined: hasJoined === true, joinReason });
     } else if (action === 'POST /route-question') {
@@ -573,6 +591,25 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (!openSession(feedback)?.hasJoined) throw new RequestError(409, 'Only feedback given to a session already at work can be handed back');
       await store.handBack(id);
       arrivals.note();
+    } else if (action === 'POST /join') {
+      const { withId, reason } = await readJson(request);
+      if (reason !== undefined && typeof reason !== 'string') throw new RequestError(400, 'reason must be text');
+      await store.join(id, checkedJoin(feedback, typeof withId === 'string' ? await store.find(withId) : null, await store.all()), reason?.trim());
+      arrivals.note();
+    } else if (action === 'POST /split') {
+      const { joint } = currentRound(feedback);
+      if (!joint || isResolved) throw new RequestError(409, 'It is not worked as one with another');
+      const { byUser } = await readJson(request);
+      await store.split(id);
+      // The session at work on the other may hold this one's part already.
+      if (byUser === true && (await servedWithId(joint.withId))?.status === 'working') {
+        await store.followUp(joint.withId, randomUUID(), {
+          at: new Date().toISOString(),
+          text: `I split “${(feedback.summary ?? feedback.message).slice(0, 120)}” (${id}) off: it gets a session of its own, so leave its part out of what you ship.`,
+          pictures: [],
+        });
+      }
+      arrivals.note();
     } else if (action === 'POST /progress') {
       await store.progress(id, progressReport(await readJson(request)));
     } else if (action === 'POST /changes') {
@@ -586,14 +623,19 @@ export function createFeedbackServer({ store, password, questions = new Question
       if (summary !== undefined && (typeof summary !== 'string' || !summary.trim() || summary.trim().length > maxSummaryLength)) {
         throw new RequestError(400, `summary must be one sentence of at most ${maxSummaryLength} characters`);
       }
-      const isStep = (title) => typeof title === 'string' && title.trim() && title.length <= maxPlanStepLength;
+      if (currentRound(feedback).joint) {
+        throw new RequestError(409, `It is worked as one with ${currentRound(feedback).joint.withId}: report the plan there, naming this item on its steps`);
+      }
+      const isTitle = (title) => typeof title === 'string' && title.trim() && title.length <= maxPlanStepLength;
+      const stepOf = (step) => (typeof step === 'string' ? { title: step } : { title: step?.title, item: step?.item });
+      const isStep = (step) => isTitle(stepOf(step).title) && ['undefined', 'string'].includes(typeof stepOf(step).item);
       if (steps !== undefined && (!Array.isArray(steps) || steps.length === 0 || steps.length > maxPlanSteps || !steps.every(isStep))) {
         throw new RequestError(400, `steps must be 1 to ${maxPlanSteps} short titles`);
       }
       if (!Number.isInteger(done) || done < 0 || done > (steps?.length ?? maxPlanSteps)) {
         throw new RequestError(400, 'done must count the steps finished, from the first');
       }
-      if (!(await store.plan(id, { steps, done, summary: summary?.trim() }))) {
+      if (!(await store.plan(id, { steps: steps?.map(stepOf), done, summary: summary?.trim() }))) {
         throw new RequestError(409, 'done counts more steps than the plan has: send steps');
       }
     } else if (action === 'POST /stop') {
@@ -638,6 +680,10 @@ export function createFeedbackServer({ store, password, questions = new Question
       }
       checkResolution({ resolution, changeSummary, preApprovalQuote }, feedback);
       if (isResolved) throw new RequestError(409, 'Already resolved');
+      const unshipped = joinedTo(await store.all(), id).filter((other) => !currentRound(other).shipment);
+      if (unshipped.length > 0) {
+        throw new RequestError(409, `Ship what is joined to it first, or split it off: ${unshipped.map((other) => other.id).join(', ')}`);
+      }
       if (preApprovalQuote === undefined && !currentRound(feedback).earlierResult && ![null, 'ship'].includes(designFirstStep(feedback))) {
         throw new RequestError(409, 'The user has not approved what was built yet. Ask with review_build first');
       }
@@ -692,6 +738,7 @@ export function createFeedbackServer({ store, password, questions = new Question
     try {
       await answer(request, response);
     } catch (error) {
+      if (error instanceof JoinedUnresolved) error.status = 409;
       if (!error.status) console.error(error);
       // The rest of a refused body is never read, so the connection cannot be reused.
       response.setHeader('Connection', 'close');

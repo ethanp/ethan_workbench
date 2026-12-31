@@ -4,6 +4,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'design_first_steps.dart';
+import 'joint_work.dart';
 import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
@@ -27,6 +28,9 @@ class const FeedbackProgressPanel({
   /// The other item of the session that has this one, when they share it.
   final ReceivedFeedback? sessionmate,
   required final ValueChanged<String> onFeedbackSelected,
+
+  /// Set when [feedback] leads work of several items, whose plan this is.
+  final JointWork? jointWork,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -71,6 +75,7 @@ class const FeedbackProgressPanel({
     key: ValueKey(('sections', feedback.id)),
     progress: progress,
     isStopped: feedback.status == FeedbackStatus.stopped,
+    jointWork: jointWork,
   );
 
   Widget _statusBand(FeedbackOutbox? outbox) => Container(

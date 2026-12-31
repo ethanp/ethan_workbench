@@ -28,6 +28,7 @@ FeedbackService sampleFeedbackService({
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request cancel)? onFollowUpUnsent,
   void Function(http.Request stop)? onStopPosted,
+  void Function(http.Request split)? onSplitPosted,
   void Function(http.Request interrupt)? onInterruptPosted,
 
   /// What a picture kept with a review or message is, by its file name.
@@ -51,6 +52,8 @@ FeedbackService sampleFeedbackService({
           )
         : request.url.path.endsWith('/stop')
         ? _takeStop(request, onStopPosted)
+        : request.url.path.endsWith('/split')
+        ? _takeStop(request, onSplitPosted)
         : request.url.path.endsWith('/interrupt')
         ? _takeInterrupt(request, onInterruptPosted)
         : request.url.path.contains('/pictures/') && keptPicture != null
@@ -166,6 +169,12 @@ FeedbackService sampleFeedbackService({
                           .toIso8601String(),
                       'summary': ?feedback.summary,
                       'workedInSession': ?feedback.workedInSession,
+                      if (feedback.joint case final joint?)
+                        'joint': {
+                          'withId': joint.withId,
+                          'at': joint.at.toIso8601String(),
+                          'reason': ?joint.reason,
+                        },
                       'resolution': ?feedback.resolution,
                       'changeSummary': ?feedback.changeSummary,
                       'pictures': [
@@ -269,7 +278,11 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
   'stoppedAt': ?_utcOrNull(progress.stoppedAt),
   'plan': [
     for (final planStep in progress.plan)
-      {'title': planStep.title, 'doneAt': ?_utcOrNull(planStep.doneAt)},
+      {
+        'title': planStep.title,
+        'doneAt': ?_utcOrNull(planStep.doneAt),
+        'item': ?planStep.item,
+      },
   ],
   'diary': [
     for (final sentence in progress.diary)

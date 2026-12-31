@@ -69,6 +69,18 @@ Each item still has to be right by itself:
   take its changes out of the copy so that the others can ship.
 - When you ask me something, say which item it is about.
 
+## One item's work moving to another
+
+When an item's work moves to another session, or you take another's on, record
+it with join_feedback: the two are then one work, and nothing reads as stopped.
+A notice that another item is now worked on as one with yours makes it yours.
+
+- Report one plan, on the main item, and give each step that serves a particular
+  item as `{ title, item }` with its id.
+- Call `ship_feedback` for each, the joined ones before the main one, which is
+  refused until then. split_feedback one that will not ship with it: it then gets
+  a session of its own.
+
 ## Your copy of the code
 
 The folder named at the end holds every repo but `agent-rules` laid out as under `Active/`, as last

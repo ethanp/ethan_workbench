@@ -1,5 +1,6 @@
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'joint_work.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
 
@@ -45,6 +46,25 @@ class FeedbackQueue({
   ReceivedFeedback? sessionmateOf(ReceivedFeedback feedback) {
     final SharedFeedbackSession? shared = feedback.sharedSession;
     return shared == null ? null : find(shared.feedbackId);
+  }
+
+  /// The unresolved items worked as one under [feedback], oldest first.
+  List<ReceivedFeedback> joinedTo(ReceivedFeedback feedback) =>
+      _received.whereL(
+        (other) =>
+            other.status != FeedbackStatus.resolved &&
+            other.joint?.withId == feedback.id,
+      );
+
+  /// The work [feedback] is part of, when it is worked as one with others.
+  JointWork? jointWorkOf(ReceivedFeedback feedback) {
+    final String? leadId = feedback.status == FeedbackStatus.resolved
+        ? null
+        : feedback.joint?.withId;
+    final ReceivedFeedback? lead = leadId == null ? feedback : find(leadId);
+    if (lead == null) return null;
+    final List<ReceivedFeedback> joined = joinedTo(lead);
+    return joined.isEmpty ? null : JointWork(lead: lead, joined: joined);
   }
 
   /// The feedback the asking session was opened for, when it was.

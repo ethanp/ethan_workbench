@@ -334,7 +334,7 @@ The processor's load, averaged over the past minute, as a percentage of its core
 
 ## Session bays
 
-One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it shipped it. Test runs show inside it, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay.
+One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it shipped it. Test runs show inside it, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay. An item worked as one with another holds none either: its time is in the other's bar.
 
 ## How long a train takes
 

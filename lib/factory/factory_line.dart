@@ -33,7 +33,10 @@ class const FactoryLine({
               stage.color,
             ),
           if (stage == PipelineStage.merging)
-            _groupCaption('Factory · no session', PipelineStage.deploying.color),
+            _groupCaption(
+              'Factory · no session',
+              PipelineStage.deploying.color,
+            ),
           _stageStop(stage),
         ],
         if (pipeline.yourCards.isNotEmpty) _yourShelf(),

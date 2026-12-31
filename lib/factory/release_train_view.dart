@@ -76,10 +76,7 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
           style: FactoryText.summary,
         ),
       if (waiting.isNotEmpty)
-        Text(
-          'Next train: ${waiting.join(' · ')}',
-          style: FactoryText.note,
-        ),
+        Text('Next train: ${waiting.join(' · ')}', style: FactoryText.note),
     ];
   }
 
@@ -207,11 +204,7 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final group in [
-          _underWay(step),
-          _nextUp(step),
-          _justPassed(step),
-        ])
+        for (final group in [_underWay(step), _nextUp(step), _justPassed(step)])
           if (group.isNotEmpty) ...[...group, ELayout.vSpace.sm],
       ],
     );

@@ -4,7 +4,7 @@
 // Feedback is worked on in rounds. The first begins when it is sent, and each
 // follow-up on a resolved item begins another. A round is what happened in it:
 //
-//   { sessions, routing?, reviews?, shipment?, result?, earlierResult? }
+//   { sessions, routing?, reviews?, shipment?, joint?, result?, earlierResult? }
 //
 // `shipment` is what the session that shipped it left for the factory: `{ at,
 // apps, resolution, changeSummary, preApprovalQuote?, before?, after?, landed? }`,
@@ -20,6 +20,11 @@
 // unsure: `{ id, askedAt, reason, options: [{ label, description,
 // claudeSession? }], answeredAt?, answer? }`. The option without a session is one
 // of the item's own, which is also what silence gets.
+//
+// `joint` says the item is worked on as one with another, `{ withId, at, reason?,
+// isUnread? }`: it has no session of its own, the one on `withId` does its work,
+// and it is resolved before that one is, or split off. `isUnread` until that
+// session has been told. `withId` is never itself joined to a third.
 //
 // `reviews` is every time design-first feedback was handed to the user in that
 // round, oldest first, each `{ kind: design | build, ... }` and, once answered,
@@ -41,6 +46,7 @@
 // to have what it runs cut off so it reads their follow-up now; the Mac stops it
 // and continues the same session. `end` is why it never will:
 //   resolved     it closed the feedback
+//   joined       the item became one work with another, whose session does it
 //   handedOver   it asked the user for a review
 //   shipped      it left a finished change to the factory
 //   neverBegan   it ended, or was given up on, before it did anything
@@ -146,6 +152,8 @@ export function statusOf(feedback, now) {
   if (openReview(feedback)) return 'review';
   // Also with an unread follow-up: the factory sends it back when it gets there.
   if (shipment) return 'working';
+  // Never stopped or waiting itself: where the work stands is the other's to say.
+  if (currentRound(feedback).joint) return 'working';
   const session = sessions.at(-1);
   if (!session) return 'waiting';
   const wroteSince = (time) => unreadFollowUps(feedback).some(({ at }) => at > time);
@@ -251,6 +259,10 @@ function sharedSessionOf(feedback, all) {
   return closest && { id: closest.id, isUnread: session.isUnread === true, reason: session.joinReason };
 }
 
+/** The session that last worked on it in its current or an earlier round. */
+const workedInSessionOf = ({ rounds }) => rounds.flatMap(({ sessions }) => sessions)
+  .findLast(({ claudeSession }) => claudeSession)?.claudeSession;
+
 /** Shown until the session that was given it while at work begins on it. */
 const notReadYet = ({ startedAt }) => ({ step: 'Given to a session already at work, which reads it next', updatedAt: startedAt });
 
@@ -293,7 +305,7 @@ function shipmentOf({ shipment }) {
  */
 export function served(feedback, { now, blockedOn, all = [] }) {
   const { rounds, ...sent } = feedback;
-  const { sessions, result } = currentRound(feedback);
+  const { sessions, result, joint } = currentRound(feedback);
   const status = statusOf(feedback, now);
   const session = openSession(feedback);
   const stoppedByUser = status === 'stopped' && sessions.at(-1).end === 'stoppedByUser' ? sessions.at(-1) : undefined;
@@ -302,7 +314,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
   const reviews = allReviews(feedback);
   const interruptible = canInterrupt(feedback, now);
   // Moot once the session has read the follow-up, or has stopped by itself.
-  const interruptRequestedAt = status === 'working' && unreadFollowUps(feedback).length > 0
+  const interruptRequestedAt = status === 'working' && session && unreadFollowUps(feedback).length > 0
     ? session.interruptRequestedAt
     : undefined;
   const superseded = supersededSessions(feedback);
@@ -318,10 +330,9 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     shipment: result ? undefined : shipmentOf(currentRound(feedback)),
     // When its session let go of its bay, kept once resolved.
     shippedAt: result ? result.shippedAt : currentRound(feedback).shipment?.at,
-    // When its session let go of its bay, kept once resolved.
-    shippedAt: result ? result.shippedAt : currentRound(feedback).shipment?.at,
     blockedOn,
     sharedSession: sharedSessionOf(feedback, all),
+    joint,
     // For the Mac: what was decided about an item the user was asked about.
     route: status === 'waiting' ? settledRoute(feedback, now) : undefined,
     designFirstStep: designFirstStep(feedback) ?? undefined,
@@ -333,7 +344,7 @@ export function served(feedback, { now, blockedOn, all = [] }) {
     isNewToSession: session?.isUnread,
     claudeSession: session?.claudeSession,
     // Which session slot it took, also once resolved: items sharing one took no other.
-    workedInSession: sessions.findLast(({ claudeSession }) => claudeSession)?.claudeSession,
+    workedInSession: workedInSessionOf(joint ? all.find(({ id }) => id === joint.withId) ?? feedback : feedback),
     supersededSessions: superseded.length > 0 ? superseded : undefined,
     sessionStartedAt: session?.startedAt,
     progress: session?.isUnread ? servedProgress(notReadYet(session)) : servedProgress(shownLive?.progress, shownLive?.stoppedAt ?? shownLive?.endedAt),

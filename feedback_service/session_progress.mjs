@@ -51,12 +51,13 @@ export function progressAfter(progress, report, now) {
 }
 
 /**
- * The steps Claude wrote, of which the first `done` are done. A step keeps the
- * time it was first done, by its title.
+ * The steps Claude wrote, each `{ title, item? }`, of which the first `done` are
+ * done. `item` is the id of the one it serves, of those worked as one. A step
+ * keeps the time it was first done, by its title.
  */
 export function planAfter(plan = [], { steps, done }, now) {
   const doneAt = new Map(plan.map((step) => [step.title, step.doneAt]));
-  return steps.map((title, index) => (index < done ? { title, doneAt: doneAt.get(title) ?? now } : { title }));
+  return steps.map((step, index) => (index < done ? { ...step, doneAt: doneAt.get(step.title) ?? now } : step));
 }
 
 /** Progress as it is served, with what follows from the files worked out. */

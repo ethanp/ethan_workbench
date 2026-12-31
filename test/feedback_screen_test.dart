@@ -1413,6 +1413,76 @@ void main() {
       }
     });
 
+    testWidgets('items worked as one show as one group and one page, and '
+        'can be split ($name)', (tester) async {
+      final lead = ReceivedFeedback(
+        id: 'factory-model',
+        app: 'workbench',
+        message: 'The factory model does not cohere.',
+        sentAt: ago(const Duration(minutes: 25)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 22)),
+        progress: FeedbackProgress(
+          step: 'Running workbench tests',
+          updatedAt: ago(const Duration(seconds: 20)),
+          plan: [
+            PlanStep(
+              title: 'Free a bay when a change ships',
+              doneAt: ago(const Duration(minutes: 8)),
+              item: 'factory-model',
+            ),
+            const PlanStep(title: 'Draw the train lanes', item: 'train-widget'),
+            const PlanStep(title: 'Update the docs', item: 'factory-model'),
+            const PlanStep(title: 'Ship both'),
+          ],
+        ),
+      );
+      final joined = ReceivedFeedback(
+        id: 'train-widget',
+        app: 'workbench',
+        message: 'Give the release train its own widget on Factory.',
+        sentAt: ago(const Duration(minutes: 14)),
+        platform: 'iOS 430x932',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: ago(const Duration(minutes: 13)),
+        joint: JointWorkLink(
+          withId: lead.id,
+          at: ago(const Duration(minutes: 6)),
+          reason: 'Merged into one session.',
+        ),
+      );
+      final split = <String>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [lead, joined],
+          onSplitPosted: (request) => split.add(request.url.path),
+        ),
+      );
+      expect(find.text('One piece of work · 2 items'), findsOneWidget);
+      expect(find.text('CLAUDE IS ON IT · 2'), findsOneWidget);
+      if (screen == EScreenFixture.ethansIphone) {
+        await updateScreenshot(tester, 'feedback-joint-list-$name');
+      }
+
+      await tester.tap(find.text(joined.message).first);
+      await tester.pumpAndSettle();
+      expect(find.text('One piece of work'), findsOneWidget);
+      expect(find.text('ONE PLAN  ·  1 OF 4 DONE'), findsOneWidget);
+      expect(find.text('Merged into one session.'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-joint-work-$name');
+
+      await tester.ensureVisible(find.text('Split them'));
+      await tester.tap(find.text('Split them'));
+      await tester.pumpAndSettle();
+      expect(split, ['/feedback/train-widget/split']);
+    });
+
     testWidgets('feedback whose session stopped needs the user ($name)', (
       tester,
     ) async {

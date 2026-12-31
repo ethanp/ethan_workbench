@@ -70,6 +70,19 @@ class const FeedbackBlock({
   );
 }
 
+/// That an item is worked on as one with [withId], whose session does its work.
+class const JointWorkLink({
+  required final String withId,
+  required final DateTime at,
+  final String? reason,
+}) {
+  factory fromJson(Map<String, dynamic> json) => JointWorkLink(
+    withId: json['withId'] as String,
+    at: DateTime.parse(json['at'] as String),
+    reason: json['reason'] as String?,
+  );
+}
+
 /// The session that was already at work when it was given this feedback.
 class const SharedFeedbackSession({
   /// Another item that session is on, or was.
@@ -188,6 +201,10 @@ class const ReceivedFeedback({
   /// Whether a release train has put what was shipped on main.
   final bool isShipmentLanded = false,
 
+  /// Set while it is worked on as one with another item, and kept once that
+  /// has resolved it.
+  final JointWorkLink? joint,
+
   /// What was said about it since, oldest first.
   final List<FeedbackMessage> conversation = const [],
 }) {
@@ -291,12 +308,16 @@ class const ReceivedFeedback({
     shippedAt: json['shippedAt'] == null
         ? null
         : DateTime.parse(json['shippedAt'] as String),
-    isShipmentLanded: (json['shipment'] as Map<String, dynamic>?)?['landed'] != null,
+    isShipmentLanded:
+        (json['shipment'] as Map<String, dynamic>?)?['landed'] != null,
     sharedSession: json['sharedSession'] == null
         ? null
         : SharedFeedbackSession.fromJson(
             json['sharedSession'] as Map<String, dynamic>,
           ),
+    joint: json['joint'] == null
+        ? null
+        : JointWorkLink.fromJson(json['joint'] as Map<String, dynamic>),
     workedInSession: json['workedInSession'] as String?,
     progress: json['progress'] == null
         ? null

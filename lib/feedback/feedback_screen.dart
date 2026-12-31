@@ -436,6 +436,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     appIcon: _iconsByApp[feedback.app],
     blocker: _queue?.blockerOf(feedback),
     sessionmate: _queue?.sessionmateOf(feedback),
+    jointWork: _queue?.jointWorkOf(feedback),
     onFeedbackSelected: _showItem,
     deployEvidence: _evidenceFor(feedback),
     onDeploySelected: (jobId) => unawaited(_showDeploy(jobId)),
@@ -532,7 +533,24 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       deployEvidence: _evidenceFor(feedback),
       beforeAfter: _beforeAfters.of(feedback),
     );
-    final List<ReceivedFeedback> openBesidesQuestions = _openBesidesQuestions;
+    // Listed under the one they are worked with, when that one is listed.
+    final List<ReceivedFeedback> listed = _openBesidesQuestions;
+    final Set<String> listedIds = {for (final feedback in listed) feedback.id};
+    final List<ReceivedFeedback> openBesidesQuestions = listed.whereL(
+      (feedback) => !listedIds.contains(feedback.joint?.withId),
+    );
+    InboxEntry groupOf(ReceivedFeedback feedback) =>
+        entryOf(feedback).withJoined([
+          for (final joined in queue.joinedTo(feedback))
+            if (listedIds.contains(joined.id)) entryOf(joined),
+        ]);
+    int itemsIn(List<ReceivedFeedback> section) => listed
+        .where(
+          (item) => section.any(
+            (lead) => lead.id == item.id || lead.id == item.joint?.withId,
+          ),
+        )
+        .length;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(
       (feedback) => feedback.status.needsUser,
     );
@@ -567,7 +585,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
               onBeforeAfterSelected: _showBeforeAfter,
               sections: [
                 InboxSection(
-                  title: 'Needs you · ${_questions.length + needsUser.length}',
+                  title:
+                      'Needs you · ${_questions.length + itemsIn(needsUser)}',
                   entries: [
                     for (final question in _questions)
                       InboxEntry.ofQuestion(
@@ -575,20 +594,20 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                         about: queue.askedAbout(question),
                         appIcon: _iconsByApp[queue.askedAbout(question)?.app],
                       ),
-                    ...needsUser.map(entryOf),
+                    ...needsUser.map(groupOf),
                   ],
                 ),
                 InboxSection(
-                  title: 'Claude is on it · ${underWay.length}',
-                  entries: underWay.mapL(entryOf),
+                  title: 'Claude is on it · ${itemsIn(underWay)}',
+                  entries: underWay.mapL(groupOf),
                 ),
                 InboxSection(
-                  title: 'Shipping · ${shipping.length}',
-                  entries: shipping.mapL(entryOf),
+                  title: 'Shipping · ${itemsIn(shipping)}',
+                  entries: shipping.mapL(groupOf),
                 ),
                 InboxSection(
-                  title: 'Blocked · ${blocked.length}',
-                  entries: blocked.mapL(entryOf),
+                  title: 'Blocked · ${itemsIn(blocked)}',
+                  entries: blocked.mapL(groupOf),
                 ),
                 InboxSection(
                   title: queue.resolved.length > _resolvedShown
