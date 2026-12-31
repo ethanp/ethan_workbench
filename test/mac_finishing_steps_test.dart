@@ -40,7 +40,7 @@ void main() {
       (500, isA<FinishingInterrupted>()),
     ]) {
       await expectLater(
-        _answeredWith(status).sendBack(_change, reason: 'why'),
+        _answeredWith(status).sendBack(_change, reason: 'why', cause: 'what'),
         throwsA(failure),
       );
     }
