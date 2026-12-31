@@ -256,6 +256,23 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 - A session on several items counts its tokens on each: all of them on the one it was started for, and on one given to it later, those used from then on. Adding items together counts some twice.
 - A session with no count says **Tokens not counted**, as all from before they were counted do. The heading then says how many sessions its total is from.
 
+## What a test run records
+
+`agent_work/timed_test_run.mjs` keeps a file for each run in `~/.claude/test-times/`, for 7 days:
+
+- how long it waited for a test slot, and how long it then ran;
+- the Claude session it ran in, the feedback items of its copy, and whether it was the release train's;
+- what each test file took, and whether the run passed, failed or was stopped. A run stopped while waiting or running keeps its wait and length, and no files. One killed outright leaves nothing.
+
+Given `*.test.mjs` files the script runs `node --test` and records them the same way. Those take no test slot, so their wait is zero.
+
+`node agent_work/test_time_report.mjs` (`--hours 24` by default) adds them up: in all and per session, with the files that cost most.
+
+Two things shorten what sessions spend testing:
+
+- In a feedback session's copy the whole suite is refused unless `--whole-suite` is given: the release train runs it, and it holds a test slot for minutes.
+- A failed run of up to five tests prints the command that reruns only those.
+
 ## What slow checks lists
 
 Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 days.

@@ -119,7 +119,8 @@ out of commands. The feedback service's `progress_hook.mjs` uses it too.
 ## Feedback service
 
 `feedback_service/` runs on the home server and on this Mac, not in the app. Its
-README covers both, and `node --test` there runs its tests.
+README covers both. Run its tests by file through
+`agent_work/timed_test_run.mjs`, so their time is recorded.
 
 - Installing Workbench does not update it. After a change to the server's files,
   run `infra/deploy.sh --up` from `Active/`; the container, its volume and the

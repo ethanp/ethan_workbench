@@ -105,7 +105,8 @@ class const SlowTestFile({
   static const typicalOfRuns = 5;
 
   @override
-  String get title => file.split('/').last.replaceFirst('.dart', '');
+  String get title =>
+      file.split('/').last.replaceFirst(RegExp(r'(\.dart|\.test\.mjs)$'), '');
 
   @override
   String get scope => project;

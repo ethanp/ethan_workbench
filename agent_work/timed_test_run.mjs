@@ -4,11 +4,21 @@
 // prints only failures, the slowest files and the verdict, so that a session
 // reads no more than it needs.
 //
+// Given `*.test.mjs` files it runs them with `node --test` instead, timed the
+// same way. Those take no test slot.
+//
 // Each run becomes one file in ~/.claude/test-times/, kept for 7 days:
 //   {"project": "books", "startedAt": ms, "endedAt": ms, "isWholeSuite": true,
-//    "load": 3.2,
+//    "load": 3.2, "waitedMs": 0, "outcome": "passed", "session": "<Claude id>",
+//    "feedbackIds": [], "isForTrain": false,
 //    "files": [{"file": "test/shelf_test.dart", "ms": 900,
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
+// `waitedMs` is what it waited for a test slot, before `startedAt`. A run that
+// was stopped, waiting or running, is kept with `outcome` "stopped" and no
+// files. test_time_report.mjs adds them up per session.
+//
+// In a feedback session's copy the whole suite runs only with `--whole-suite`:
+// the release train runs it anyway, and it holds a test slot for minutes.
 // While it runs, ~/.claude/test-times/running/<pid> exists.
 // With `--untimed` first, no file is written for it.
 // With no other arguments the whole suite runs as bundles (test_bundles.mjs).
@@ -24,8 +34,11 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, loadavg, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { reasonToHold } from '../factory/factory_hold.mjs';
+import { feedbackIdsIn } from '../factory/release_train_state.mjs';
 import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
+import { nodeFileTimes } from './node_file_times_reporter.mjs';
 import { stuckAfterSeconds, unfinishedTests, watchForStuckTest } from './stuck_test_watch.mjs';
 import { keepUnbundled, readTestReport, writeTestBundles } from './test_bundles.mjs';
 import { flutterTestFailures } from './test_failures.mjs';
@@ -47,7 +60,18 @@ async function forgetOldRuns(runsFolder) {
 }
 
 const isTimed = process.argv[2] !== '--untimed';
-const testArguments = process.argv.slice(isTimed ? 2 : 3);
+const givenArguments = process.argv.slice(isTimed ? 2 : 3);
+const testArguments = givenArguments.filter((argument) => argument !== '--whole-suite');
+const isNodeRun = testArguments.some((argument) => argument.endsWith('.mjs'));
+const namesFiles = testArguments.some((argument) => /\.(?:dart|mjs)$/.test(argument) || argument.startsWith('test'));
+const isWholeSuite = !namesFiles && !testArguments.some((argument) => narrowing.test(argument));
+const isForTrain = process.env.RELEASE_TRAIN_TEST_RUN === '1';
+const [, activeRoot, copy = null] = /^(.*)\/\.feedback_copies\/(copy_[^/]+)/.exec(process.cwd()) ?? [];
+if (isWholeSuite && copy && !isForTrain && !givenArguments.includes('--whole-suite')) {
+  console.error('Not run: in a feedback copy, name the test files your change touches, as the release train '
+    + 'runs the whole suite. If you do need all of it here, add --whole-suite.');
+  process.exit(64);
+}
 const callerId = process.ppid;
 const reportPath = join(tmpdir(), `test-report-${process.pid}.jsonl`);
 const namedFailuresFile = process.env.TEST_FAILURES_FILE;
@@ -66,8 +90,39 @@ async function keepFailures(failures) {
   if (!namedFailuresFile) await forgetOldRuns(failedFolder);
 }
 
+const project = basename(process.cwd());
+let waitStartedAt;
+let startedAt;
+let loadAtStart = loadavg()[0];
+
+async function keepRunRecord(outcome, files = []) {
+  if (!isTimed) return;
+  const endedAt = Date.now();
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, `${endedAt}-${process.pid}.json`), JSON.stringify({
+    project,
+    startedAt: startedAt ?? endedAt,
+    endedAt,
+    // The busier of the two, as the one-minute load lags behind what starts.
+    load: Math.max(loadAtStart, loadavg()[0]),
+    waitedMs: waitStartedAt === undefined ? 0 : (startedAt ?? endedAt) - waitStartedAt,
+    outcome,
+    session: process.env.CLAUDE_CODE_SESSION_ID ?? null,
+    feedbackIds: copy ? await feedbackIdsIn(join(activeRoot, '.feedback_copies'), copy) : [],
+    isForTrain,
+    // A run that timed no file says nothing of how long the suite takes.
+    isWholeSuite: isWholeSuite && files.length > 0,
+    files,
+  }));
+  await forgetOldRuns(folder);
+}
+
 let testRun;
+let isStopping = false;
 async function stop(exitCode) {
+  if (isStopping) return;
+  isStopping = true;
+  await keepRunRecord('stopped');
   const report = await readReport();
   await keepFailures(flutterTestFailures(report, process.cwd(), {
     unfinishedIds: [...unfinishedTests(report).keys()],
@@ -90,8 +145,9 @@ if (holdReason) {
   console.error(holdReason);
   process.exit(75);
 }
+if (!isNodeRun) waitStartedAt = Date.now();
 // Referred to again at the end, so that node does not collect it, and free the slot, mid-run.
-const testRunSlot = await takeTestRunSlot();
+const testRunSlot = isNodeRun ? null : await takeTestRunSlot();
 const runningMarker = join(folder, 'running', String(process.pid));
 await mkdir(join(folder, 'running'), { recursive: true });
 
@@ -135,11 +191,35 @@ async function runFlutterTest(targets, { bundles, isOutputHeld = false } = {}) {
   };
 }
 
-const project = basename(process.cwd());
-const startedAt = Date.now();
-const loadAtStart = loadavg()[0];
+/** `node --test` of the files named, timed per file by node_file_times_reporter.mjs. */
+async function runNodeTest() {
+  testRun = await holdTestRun(runningMarker);
+  const reporter = fileURLToPath(new URL('./node_file_times_reporter.mjs', import.meta.url));
+  const exitCode = await new Promise((done) => {
+    spawn(process.execPath, ['--test', '--test-timeout=60000',
+      '--test-reporter=dot', '--test-reporter-destination=stdout',
+      `--test-reporter=${reporter}`, `--test-reporter-destination=${reportPath}`, ...testArguments],
+    { stdio: 'inherit', env: testRun.environment }).on('close', (code) => done(code ?? 1));
+  });
+  await testRun.end();
+  const report = await readReport();
+  await rm(reportPath, { force: true });
+  return { exitCode, report, files: nodeFileTimes(report, process.cwd()) };
+}
+
+/** A command that reruns [failures] alone, so that fixing one does not repeat its whole file. */
+function rerunCommand(failures) {
+  const files = [...new Set(failures.map((failure) => failure.file))];
+  if (failures.length === 0 || failures.length > 5 || files.some((file) => !file)) return null;
+  const names = failures.map((failure) => failure.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  const quoted = `'${`^(${names})$`.replaceAll("'", "'\\''")}'`;
+  return `node ${fileURLToPath(import.meta.url)} ${files.join(' ')} --name ${quoted}`;
+}
+
+startedAt = Date.now();
+loadAtStart = loadavg()[0];
 const bundled = testArguments.length === 0 ? await writeTestBundles(process.cwd(), { project }) : null;
-let outcome = await runFlutterTest(bundled?.targets ?? testArguments, { bundles: bundled?.bundles, isOutputHeld: bundled !== null });
+let outcome = isNodeRun ? await runNodeTest() : await runFlutterTest(bundled?.targets ?? testArguments, { bundles: bundled?.bundles, isOutputHeld: bundled !== null });
 let { files } = outcome;
 if (bundled) {
   await bundled.remove();
@@ -165,31 +245,25 @@ if (bundled) {
 }
 const { exitCode, report, stuckTestId } = outcome;
 const endedAt = Date.now();
-// The busier of the two, as the one-minute load lags behind what starts.
-const load = Math.max(loadAtStart, loadavg()[0]);
 
-if (exitCode !== 0) {
-  await keepFailures(flutterTestFailures(report, process.cwd(), {
+if (exitCode !== 0 && !isNodeRun) {
+  const failures = flutterTestFailures(report, process.cwd(), {
     unfinishedIds: stuckTestId === undefined ? [] : [stuckTestId],
     unfinishedError: `Had not finished after ${stuckAfterSeconds}s, so the run was stopped.`,
-  }));
+  });
+  await keepFailures(failures);
+  const rerun = rerunCommand(failures);
+  if (rerun) console.log(`Rerun only what failed:\n  ${rerun}`);
 }
-if (isTimed && files.length > 0) {
-  const namesFiles = testArguments.some((argument) => argument.endsWith('.dart') || argument.startsWith('test'));
-  await writeFile(join(folder, `${endedAt}-${process.pid}.json`), JSON.stringify({
-    project,
-    startedAt,
-    endedAt,
-    load,
-    isWholeSuite: !namesFiles && !testArguments.some((argument) => narrowing.test(argument)),
-    files,
-  }));
-  await forgetOldRuns(folder);
+await keepRunRecord(exitCode === 0 ? 'passed' : 'failed', files);
+if (isTimed) {
   for (const { file, ms } of files.toSorted((a, b) => b.ms - a.ms).slice(0, listedSlowest)) {
     console.log(`${(ms / 1000).toFixed(1)}s ${file}`);
   }
 }
-console.log(`${files.length} test files in ${Math.round((endedAt - startedAt) / 1000)}s`);
+const waitedSeconds = waitStartedAt === undefined ? 0 : Math.round((startedAt - waitStartedAt) / 1000);
+console.log(`${files.length} test files in ${Math.round((endedAt - startedAt) / 1000)}s`
+  + (waitedSeconds > 0 ? `, after waiting ${waitedSeconds}s for a test slot` : ''));
 console.log(exitCode === 0 ? 'All tests passed!' : 'Some tests failed.');
-await testRunSlot.close();
+await testRunSlot?.close();
 process.exitCode = exitCode;
