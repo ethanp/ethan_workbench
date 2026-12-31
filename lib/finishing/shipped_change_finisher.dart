@@ -37,7 +37,11 @@ class const ShippedChangeFinisher({
           changes.first.landed ?? await steps.land(changes);
       log(outcome.message);
       if (!outcome.isLanded) {
-        await _sendBack(changes, outcome.message);
+        await _sendBack(
+          changes,
+          outcome.message,
+          cause: outcome.cause ?? 'The release train did not take it',
+        );
         return;
       }
       if (changes.first.landed == null) {
@@ -62,7 +66,7 @@ class const ShippedChangeFinisher({
         await steps.resolve(change, resolution: '${change.resolution}$leftOut');
       }
     } on FinishingFailure catch (failure) {
-      await _sendBackUnfinished(changes, failure.message);
+      await _sendBackUnfinished(changes, failure.message, cause: failure.cause);
     } on FeedbackServiceFailure catch (failure) {
       await _sendBackUnfinished(changes, failure.message);
     }
@@ -70,15 +74,24 @@ class const ShippedChangeFinisher({
 
   Future<void> _sendBackUnfinished(
     List<ShippedChange> changes,
-    String why,
-  ) async {
+    String why, {
+    String cause = 'The factory could not finish it',
+  }) async {
     log(why);
-    await _sendBack(changes, 'The factory could not finish this: $why');
+    await _sendBack(
+      changes,
+      'The factory could not finish this: $why',
+      cause: cause,
+    );
   }
 
-  Future<void> _sendBack(List<ShippedChange> changes, String reason) async {
+  Future<void> _sendBack(
+    List<ShippedChange> changes,
+    String reason, {
+    required String cause,
+  }) async {
     for (final change in changes) {
-      await steps.sendBack(change, reason: reason);
+      await steps.sendBack(change, reason: reason, cause: cause);
     }
   }
 
@@ -88,6 +101,7 @@ class const ShippedChangeFinisher({
       throw FinishingFailure(
         'it is on main, but these deploys could not be queued: '
         '${outcome.notQueued.join(', ')}.',
+        cause: 'Install could not be queued',
       );
     }
     // Before the apps that write the new columns reach a device.

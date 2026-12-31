@@ -23,6 +23,7 @@ import 'joint_work_panel.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
+import 'shipping_progress.dart';
 
 /// One piece of feedback in full, with its screenshot and what became of it.
 class const FeedbackDetail({
@@ -49,6 +50,11 @@ class const FeedbackDetail({
   final Iterable<FeedbackDeployEvidence> deployEvidence = const [],
   final ValueChanged<String>? onDeploySelected,
   final FeedbackBeforeAfter? beforeAfter,
+
+  /// What the Mac says of its release train and deploys; null while nothing
+  /// needs it or the Mac does not answer.
+  final ShippingReading? shippingReading,
+  final VoidCallback? onReleaseTrainSelected,
 }) extends StatelessWidget {
   /// The one whose session does the work, and so whose progress is shown.
   ReceivedFeedback get _worked => jointWork?.lead ?? feedback;
@@ -151,12 +157,13 @@ class const FeedbackDetail({
   Widget _progress() => FeedbackProgressPanel(
     key: ValueKey(('progress', _worked.id)),
     feedback: _worked,
-    stage: stage,
     jointWork: jointWork,
     service: service,
     blocker: blocker,
     sessionmate: sessionmate,
     onFeedbackSelected: onFeedbackSelected,
+    shippingReading: shippingReading,
+    onReleaseTrainSelected: onReleaseTrainSelected,
   );
 
   Widget _screenshotAndTimes() => InboxPanel(

@@ -148,8 +148,19 @@ FeedbackService sampleFeedbackService({
                       'shippedAt': ?feedback.shippedAt
                           ?.toUtc()
                           .toIso8601String(),
-                      if (feedback.isShipmentLanded)
-                        'shipment': {'landed': <String, Object?>{}},
+                      if (feedback.shippedAt != null)
+                        'shipment': {
+                          if (feedback.landed case final landed?)
+                            'landed': {
+                              'jobIds': landed.jobIds,
+                              'afterAnyWorkout': landed.afterAnyWorkout,
+                            },
+                        },
+                      if (feedback.sentBack case final sentBack?)
+                        'sentBack': {
+                          'cause': sentBack.cause,
+                          'reason': sentBack.reason,
+                        },
                       if (feedback.sharedSession case final shared?)
                         'sharedSession': {
                           'id': shared.feedbackId,

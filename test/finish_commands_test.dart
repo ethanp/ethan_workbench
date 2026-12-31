@@ -38,8 +38,11 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
     required String resolution,
   }) async => done.add('resolve ${change.feedbackId}');
   @override
-  Future<void> sendBack(ShippedChange change, {required String reason}) async =>
-      done.add('send back ${change.feedbackId}');
+  Future<void> sendBack(
+    ShippedChange change, {
+    required String reason,
+    required String cause,
+  }) async => done.add('send back ${change.feedbackId}');
 }
 
 Map<String, Object?> _shipped(String id, {bool isLanded = false}) => {

@@ -57,6 +57,8 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       'This answers what Claude asked, and a session goes on from it.',
     FeedbackStatus.resolved =>
       'This reopens it, and a Claude session goes on from here.',
+    FeedbackStatus.shipping when widget.feedback.isWithFactory =>
+      'The factory has this: it goes back to a Claude session, which reads it.',
     FeedbackStatus.working || FeedbackStatus.shipping
         when widget.feedback.canInterrupt =>
       _whatClaudeIsDoing,

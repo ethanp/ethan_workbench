@@ -1,7 +1,6 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'release_train.dart';
 
@@ -11,7 +10,7 @@ import 'release_train.dart';
 /// longest are listed.
 class const ReleaseTrainView({
   super.key,
-  required final FactoryPipeline pipeline,
+  required final TrainBoard board,
   final bool isCompact = false,
 }) extends StatefulWidget {
   @override
@@ -27,7 +26,7 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
   String? _selectedStepId;
   String? _pickedFile;
 
-  TrainProgress? get _progress => widget.pipeline.releaseTrain.progress;
+  TrainProgress? get _progress => widget.board.releaseTrain.progress;
 
   String _nameOf(TrainTest test) =>
       widget.isCompact ? test.shortName : test.name;
@@ -67,8 +66,8 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
   }
 
   List<Widget> _changes() {
-    final List<String> aboard = widget.pipeline.titlesOn(.running);
-    final List<String> waiting = widget.pipeline.titlesOn(.next);
+    final List<String> aboard = widget.board.aboardTitles;
+    final List<String> waiting = widget.board.waitingTitles;
     return [
       if (aboard.isNotEmpty)
         Text(
@@ -201,7 +200,7 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
   }
 
   String _elapsedCaption(TrainTest test) => SecondsRange.secondsCaption(
-    test.runningFor(widget.pipeline.readAt).inSeconds.toDouble(),
+    test.runningFor(widget.board.readAt).inSeconds.toDouble(),
   );
 
   Widget _lists(TrainStep step) {
@@ -223,8 +222,8 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
     final List<TrainTest> running = step.testsIn(.running)
       ..sort(
         (left, right) => right
-            .runningFor(widget.pipeline.readAt)
-            .compareTo(left.runningFor(widget.pipeline.readAt)),
+            .runningFor(widget.board.readAt)
+            .compareTo(left.runningFor(widget.board.readAt)),
       );
     final int listed = widget.isCompact
         ? _compactRunningListed

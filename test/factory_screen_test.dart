@@ -60,7 +60,7 @@ void main() {
         ? null
         : JointWorkLink(withId: joinedTo, at: ago(5)),
     shippedAt: shippedAt,
-    isShipmentLanded: isShipmentLanded,
+    landed: isShipmentLanded ? const LandedShipment() : null,
     baySession:
         shippedAt != null ||
             joinedTo != null ||

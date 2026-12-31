@@ -77,6 +77,19 @@ class const TrainCheck({
     files: files,
   );
 
+  /// `Workbench tests failed`, for whoever sent the change.
+  String get failureCaption {
+    final String package = path.basename(folder).replaceAll('_', ' ');
+    final String what = switch (kind) {
+      TrainCheckKind.analyze => 'analysis',
+      TrainCheckKind.test || TrainCheckKind.node => 'tests',
+      TrainCheckKind.smoke => 'smoke test',
+      TrainCheckKind.buildMacos => 'Mac build',
+      TrainCheckKind.buildIos => 'iPhone build',
+    };
+    return '${package[0].toUpperCase()}${package.substring(1)} $what failed';
+  }
+
   /// A whole check and a run of a few of its files are one.
   String get wholeKey => '${kind.key} $folder';
 

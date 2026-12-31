@@ -57,6 +57,22 @@ The details have their own homes:
 An app that only takes a changed shared package deploys later, once no
 feedback session is working.
 
+### Where a shipped item says it is
+
+**Feedback** shows an item the factory has as one line with a bar in the list,
+and as its steps on the item: handed to the factory, release train checks,
+install, resolved. The check under way, the checks passed and **Release train**
+come from the Mac's train; the platforms installed or building from its deploy
+queue and history. An item sent back says what failed until a session takes it.
+While the Mac does not answer, only what the feedback service knows is said.
+
+The install time is a range: the 10th to the 90th percentile of the last 20
+deploys of the app and platform that built and installed, for this item's
+deploys and every one queued ahead of them. The stages a running deploy has
+finished narrow it. It is left out with under 5 such deploys, or while the
+deploy is held for another session, which is named instead; a deploy past the
+90th percentile is **taking longer than usual**.
+
 ## Daemon restarts
 
 The daemon runs from the checkout's source, so landed code reaches it only when

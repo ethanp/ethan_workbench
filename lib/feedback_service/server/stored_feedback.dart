@@ -7,7 +7,10 @@ import 'stored_json.dart';
 /// Feedback is worked on in rounds. The first begins when it is sent, and each
 /// follow-up on a resolved item begins another. A round is what happened in it:
 ///
-///     { sessions, routing?, reviews?, shipment?, joint?, result?, earlierResult? }
+///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, result?,
+///       earlierResult? }
+///
+/// `sentBack` is what the factory last gave back: `{ at, cause, reason }`.
 ///
 /// `shipment` is what the session that shipped it left for the factory: `{ at,
 /// apps, resolution, changeSummary, preApprovalQuote?, before?, after?,
@@ -153,6 +156,7 @@ extension type const FeedbackRound(Map<String, dynamic> json)
   List<Map<String, dynamic>> get reviews => json.objects('reviews');
   Map<String, dynamic>? get routing => json.object('routing');
   Map<String, dynamic>? get shipment => json.object('shipment');
+  Map<String, dynamic>? get sentBack => json.object('sentBack');
   Map<String, dynamic>? get joint => json.object('joint');
   Map<String, dynamic>? get result => json.object('result');
   Map<String, dynamic>? get earlierResult => json.object('earlierResult');

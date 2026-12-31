@@ -5,7 +5,6 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../factory/feedback_stages.dart';
 import '../feedback/feedback_before_after.dart';
 import '../feedback/feedback_conversation_panel.dart';
 import '../feedback/feedback_progress_panel.dart';
@@ -188,12 +187,6 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       final Widget progress = FeedbackProgressPanel(
         key: ValueKey(('progress', ask.id)),
         feedback: ask,
-        // Without the Mac's test runs: the panel names no stage, and only
-        // needs to know whether the factory has it.
-        stage: FeedbackStages(
-          feedback: session.asks,
-          testRuns: const [],
-        ).stageOf(ask),
         service: widget.feedbackService,
         sessionmate: session.asks
             .where((other) => other.id == ask.sharedSession?.feedbackId)

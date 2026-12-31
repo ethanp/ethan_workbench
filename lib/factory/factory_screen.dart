@@ -71,6 +71,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   /// Also what the release train's own screen redraws from.
   final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
+
+  /// Of [_pipelineReadings], for the release train's own screen.
+  final ValueNotifier<TrainBoard?> _trainBoards = ValueNotifier(null);
   Object? _loadError;
 
   Timer? _trainPoll;
@@ -114,6 +117,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   void dispose() {
     _trainPoll?.cancel();
     _pipelineReadings.dispose();
+    _trainBoards.dispose();
     widget.feed.removeListener(_followFeedback);
     unawaited(_activeDeploy.dispose());
     _pipelinePoll?.cancel();
@@ -232,6 +236,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       projects: _projects ?? const [],
       now: widget.clock(),
     );
+    _trainBoards.value = _pipelineReadings.value!.trainBoard;
   }
 
   int get _failedDeployCount =>
@@ -315,7 +320,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _isTrainScreenOpen = true;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReleaseTrainScreen(pipelineReadings: _pipelineReadings),
+        builder: (_) => ReleaseTrainScreen(boards: _trainBoards),
       ),
     );
     _isTrainScreenOpen = false;

@@ -33,6 +33,9 @@ class const TrainOutcome({
   required final bool isLanded,
   required final String message,
 
+  /// Why it did not land, in a few words; null once landed.
+  final String? cause,
+
   /// What landed, by path under `Active/`.
   final List<String> files = const [],
 
@@ -48,6 +51,7 @@ class const TrainOutcome({
   Map<String, Object?> toJson() => {
     'isShipped': isLanded,
     'message': message,
+    'cause': ?cause,
     'files': files,
     'jobIds': jobIds,
     'notQueued': notQueued,
@@ -60,6 +64,7 @@ class const TrainOutcome({
     return TrainOutcome(
       isLanded: json['isShipped'] as bool,
       message: json['message'] as String,
+      cause: json['cause'] as String?,
       files: list('files'),
       jobIds: list('jobIds'),
       notQueued: list('notQueued'),

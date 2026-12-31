@@ -8,8 +8,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
 import '../factory/factory_report.dart';
+import '../deploy/deploy_queue.dart';
+import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
+import '../factory/release_train.dart';
+import '../factory/release_train_screen.dart';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
@@ -21,6 +25,7 @@ import 'feedback_detail.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
 import 'feedback_status.dart';
+import 'feedback_status_appearance.dart';
 import 'inbox_list.dart';
 import 'inbox_style.dart';
 import 'open_question.dart';
@@ -28,6 +33,7 @@ import 'question_detail.dart';
 import 'received_feedback.dart';
 import 'received_feedback_feed.dart';
 import 'route_question_detail.dart';
+import 'shipping_progress.dart';
 import 'remembered_sync_apps.dart';
 import 'stale_feedback_notice.dart';
 
@@ -74,6 +80,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   /// Tells a feedback screen opened from the list that there is a newer queue.
   final ValueNotifier<FeedbackQueue?> _latestQueue = ValueNotifier(null);
 
+  /// Where the factory's changes stand on the Mac, followed by the screens
+  /// opened from the list too.
+  final ValueNotifier<ShippingReading?> _shippingReading = ValueNotifier(null);
+
+  /// For the release train's own screen.
+  final ValueNotifier<TrainBoard?> _trainBoards = ValueNotifier(null);
+  bool _isReadingShipping = false;
+
   /// What of the feed [_queue] was made from.
   List<ReceivedFeedback>? _shownReceived;
 
@@ -102,6 +116,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     _questionPoll = Timer.periodic(_questionPollInterval, (_) {
       unawaited(_loadQuestions());
       unawaited(_loadTestRuns());
+      unawaited(_loadShippingReading());
     });
     unawaited(_loadQuestions());
     unawaited(_loadTestRuns());
@@ -116,6 +131,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     _questionPoll?.cancel();
     widget.feed.removeListener(_showReceived);
     _latestQueue.dispose();
+    _shippingReading.dispose();
+    _trainBoards.dispose();
     _deployEvidence.dispose();
     super.dispose();
   }
@@ -169,6 +186,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     });
     _reportOpenCount();
     unawaited(_loadDeployEvidence(queue, shownQueue));
+    unawaited(_loadShippingReading());
     if (!_hasMacListedApps) unawaited(_loadApps());
   }
 
@@ -199,6 +217,68 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     if (!mounted || shownQueue != _shownQueueCount) return;
     setState(() => _deployEvidence.value = evidence);
   }
+
+  /// Read only while the factory has something. A Mac that does not answer
+  /// leaves what the feedback service says, with no times that would go stale.
+  Future<void> _loadShippingReading() async {
+    final List<ReceivedFeedback> withFactory = [
+      ...?_queue?.open.where((feedback) => feedback.isWithFactory),
+    ];
+    if (withFactory.isEmpty || _isReadingShipping) return;
+    _isReadingShipping = true;
+    ShippingReading? reading;
+    try {
+      final (
+        ReleaseTrain releaseTrain,
+        DeployQueue deployQueue,
+        List<DeployRunRecord> history,
+      ) = await (
+        widget.trigger.fetchReleaseTrain(),
+        widget.trigger.fetchDeployQueue(),
+        withFactory.any((feedback) => feedback.isShipmentLanded)
+            ? widget.trigger.listDeployHistory()
+            : Future.value(const <DeployRunRecord>[]),
+      ).wait;
+      reading = ShippingReading(
+        releaseTrain: releaseTrain,
+        deployQueue: deployQueue,
+        history: history,
+        readAt: DateTime.now(),
+      );
+    } catch (error) {
+      _log.log('Could not read where shipped changes stand: $error');
+    }
+    _isReadingShipping = false;
+    if (!mounted) return;
+    setState(() {
+      _shippingReading.value = reading;
+      _trainBoards.value = reading == null
+          ? _trainBoards.value
+          : _trainBoard(reading);
+    });
+  }
+
+  TrainBoard _trainBoard(ShippingReading reading) {
+    List<String> titles({required bool isOnTrain}) => [
+      for (final rider in reading.releaseTrain.riders)
+        if (rider.isOnTrain == isOnTrain)
+          for (final feedback in _queue!.open)
+            if (rider.feedbackIds.any(feedback.id.startsWith))
+              feedback.headline,
+    ];
+    return TrainBoard(
+      releaseTrain: reading.releaseTrain,
+      aboardTitles: titles(isOnTrain: true),
+      waitingTitles: titles(isOnTrain: false),
+      readAt: reading.readAt,
+    );
+  }
+
+  Future<void> _showReleaseTrain() => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ReleaseTrainScreen(boards: _trainBoards),
+    ),
+  );
 
   Future<void> _loadQuestions() async {
     final List<OpenQuestion> questions;
@@ -472,6 +552,8 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     deployEvidence: _evidenceFor(feedback),
     onDeploySelected: (jobId) => unawaited(_showDeploy(jobId)),
     beforeAfter: _beforeAfters.of(feedback),
+    shippingReading: _shippingReading.value,
+    onReleaseTrainSelected: () => unawaited(_showReleaseTrain()),
   );
 
   void _showChanges(String feedbackId) {
@@ -545,9 +627,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   /// Follows the polls, as the pane beside a wide list does.
   Widget _liveFeedbackDetail(ReceivedFeedback opened) => ValueListenableBuilder(
     valueListenable: _latestQueue,
-    builder: (_, queue, _) => ValueListenableBuilder(
-      valueListenable: _deployEvidence,
-      builder: (_, _, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
+    builder: (_, queue, _) => ListenableBuilder(
+      listenable: Listenable.merge([_deployEvidence, _shippingReading]),
+      builder: (_, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
     ),
   );
 
@@ -564,6 +646,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       sessionmate: queue.sessionmateOf(feedback),
       deployEvidence: _evidenceFor(feedback),
       beforeAfter: _beforeAfters.of(feedback),
+      shipping: ShippingProgress.of(feedback, _shippingReading.value),
     );
     // Listed under the one they are worked with, when that one is listed.
     final List<ReceivedFeedback> listed = _openBesidesQuestions;

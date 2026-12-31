@@ -23,10 +23,10 @@ class const ReleaseTrainPanel({
               Expanded(
                 child: Text('Release train', style: FactoryText.sectionTitle),
               ),
-              Text(pipeline.trainCaption, style: FactoryText.trainTime),
+              Text(pipeline.trainBoard.caption, style: FactoryText.trainTime),
             ],
           ),
-          ReleaseTrainView(pipeline: pipeline),
+          ReleaseTrainView(board: pipeline.trainBoard),
         ],
       ),
     );

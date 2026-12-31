@@ -172,11 +172,12 @@ class const FactoryPipeline({
       if (card.mergeTrain == train) ...card.titles,
   ];
 
-  /// When the running train should land, or why none runs.
-  String get trainCaption {
-    if (releaseTrain.startedAt == null) return 'none running';
-    return releaseTrain.progress?.landingCaption ?? '';
-  }
+  TrainBoard get trainBoard => TrainBoard(
+    releaseTrain: releaseTrain,
+    aboardTitles: titlesOn(.running),
+    waitingTitles: titlesOn(.next),
+    readAt: readAt,
+  );
 
   PipelineHoldup? holdupAt(PipelineStage stage) =>
       holdups.where((holdup) => holdup.stage == stage).firstOrNull;

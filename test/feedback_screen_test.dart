@@ -1947,7 +1947,7 @@ void main() {
         hasScreenshot: false,
         startedAt: ago(const Duration(minutes: 50)),
         shippedAt: shippedAt,
-        isShipmentLanded: isShipmentLanded,
+        landed: isShipmentLanded ? const LandedShipment() : null,
       );
       final merging = atWork(
         'merging0',

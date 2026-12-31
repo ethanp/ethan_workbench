@@ -20,6 +20,7 @@ class _RecordedSteps implements FinishingSteps {
   final bool isDaemonStuck;
   final String? failingStep;
   final List<String> done = [];
+  final List<String> causes = [];
 
   Future<void> _step(String step) async {
     if (step == failingStep) throw FinishingFailure('$step failed');
@@ -55,8 +56,14 @@ class _RecordedSteps implements FinishingSteps {
   Future<void> resolve(ShippedChange change, {required String resolution}) =>
       _step('resolve: $resolution');
   @override
-  Future<void> sendBack(ShippedChange change, {required String reason}) =>
-      _step('send back: $reason');
+  Future<void> sendBack(
+    ShippedChange change, {
+    required String reason,
+    required String cause,
+  }) {
+    causes.add(cause);
+    return _step('send back: $reason');
+  }
 }
 
 const _change = ShippedChange(

@@ -3,26 +3,27 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
-import 'factory_pipeline.dart';
+import 'release_train.dart';
 import 'factory_style.dart';
 import 'release_train_view.dart';
 
-/// The release train on a phone, opened from its card on Factory.
+/// The release train on a screen of its own, opened from its card on a
+/// phone's Factory and from a shipped feedback item.
 class const ReleaseTrainScreen({
   super.key,
-  required final ValueListenable<FactoryPipeline?> pipelineReadings,
+  required final ValueListenable<TrainBoard?> boards,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<FactoryPipeline?>(
-      valueListenable: pipelineReadings,
-      builder: (context, pipeline, _) => EScaffoldShell(
+    return ValueListenableBuilder<TrainBoard?>(
+      valueListenable: boards,
+      builder: (context, board, _) => EScaffoldShell(
         appBar: EAppHeader(
           eyebrow: AppIdentity.displayName,
           title: 'Release train',
         ),
         body: EPageScrollView(
-          child: !pipeline!.releaseTrain.isUnderWay
+          child: !board!.releaseTrain.isUnderWay
               ? Text(
                   'No train is running and no change waits for one.',
                   style: FactoryText.lineSummary,
@@ -30,9 +31,9 @@ class const ReleaseTrainScreen({
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(pipeline.trainCaption, style: FactoryText.trainTime),
+                    Text(board.caption, style: FactoryText.trainTime),
                     ELayout.vSpace.xs,
-                    ReleaseTrainView(pipeline: pipeline, isCompact: true),
+                    ReleaseTrainView(board: board, isCompact: true),
                   ],
                 ),
         ),

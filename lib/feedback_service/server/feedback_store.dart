@@ -847,7 +847,11 @@ class FeedbackStore(final String root) {
       });
 
   /// The factory could not finish it, and says why. Another session takes it up.
-  Future<void> sendBack(String id, String reason) async {
+  Future<void> sendBack(
+    String id,
+    String reason, {
+    String cause = 'The factory could not finish it',
+  }) async {
     final List<StoredFeedback> every = await all();
     await _update(id, (feedback) {
       if (feedback.currentRound.shipment == null) return feedback;
@@ -857,7 +861,15 @@ class FeedbackStore(final String root) {
         (other) => other.id == joint?['withId'] && other.isResolved,
       );
       return feedback
-          .withCurrentRound({'shipment': null, if (isLeftAlone) 'joint': null})
+          .withCurrentRound({
+            'shipment': null,
+            'sentBack': {
+              'at': DateTime.now().asServiceTime,
+              'cause': cause,
+              'reason': reason,
+            },
+            if (isLeftAlone) 'joint': null,
+          })
           .patched({
             'conversation': feedback.conversation
                 .withMessage(from: 'claude', text: reason)

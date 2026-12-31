@@ -70,10 +70,17 @@ void main() {
     'what the factory cannot finish waits for another session, with the reason',
     () async {
       await post('ship', _shipment);
-      await post('send-back', {'reason': 'Not shipped: the tests fail.'});
+      await post('send-back', {
+        'reason': 'Not shipped: the tests fail.',
+        'cause': 'Workbench tests failed',
+      });
       final Map<String, dynamic> sentBack = await served();
       expect(sentBack['status'], 'waiting');
       expect(sentBack['shipment'], isNull);
+      expect(sentBack['sentBack'], {
+        'cause': 'Workbench tests failed',
+        'reason': 'Not shipped: the tests fail.',
+      });
       expect(
         (sentBack['conversation'] as List).last['text'],
         'Not shipped: the tests fail.',

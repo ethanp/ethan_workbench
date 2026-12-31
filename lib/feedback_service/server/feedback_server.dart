@@ -58,7 +58,7 @@
 //   POST /feedback/<uuid>/ship         { apps, resolution, ... } a committed
 //                                      change left to the factory
 //   POST /feedback/<uuid>/landed       { outcome } and
-//   POST /feedback/<uuid>/send-back    { reason } are the factory's
+//   POST /feedback/<uuid>/send-back    { reason, cause? } are the factory's
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      preApprovalQuote?: the user's own words
 //                                      from a follow-up, which stand in for the
@@ -1170,8 +1170,16 @@ class FeedbackServer({
       case 'send-back':
         final Map<String, dynamic> body = await _readJson(request);
         final String reason = _checkedReason(body);
+        final Object? cause = body['cause'];
+        if (cause != null && (cause is! String || cause.trim().isEmpty)) {
+          throw const FeedbackRefusal(400, 'cause must be a few words');
+        }
         if (feedback.currentRound.shipment == null) throw _notShipped;
-        await store.sendBack(id, reason);
+        if (cause is String) {
+          await store.sendBack(id, reason, cause: cause.trim());
+        } else {
+          await store.sendBack(id, reason);
+        }
         _arrivals.note();
       case 'resolve':
         await _resolve(request, feedback);

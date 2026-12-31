@@ -194,6 +194,24 @@ class const TrainProgress({
       steps.lastOrNull;
 }
 
+/// The release train as its full view draws it.
+class const TrainBoard({
+  required final ReleaseTrain releaseTrain,
+
+  /// The changes aboard the running train, and waiting for the next.
+  required final List<String> aboardTitles,
+  required final List<String> waitingTitles,
+
+  /// The time this was read at.
+  required final DateTime readAt,
+}) {
+  /// When the running train should land, or why none runs.
+  String get caption {
+    if (releaseTrain.startedAt == null) return 'none running';
+    return releaseTrain.progress?.landingCaption ?? '';
+  }
+}
+
 /// What the release train holds now, and how long trains take.
 class const ReleaseTrain({
   final List<TrainRider> riders = const [],

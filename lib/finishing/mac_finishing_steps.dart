@@ -57,6 +57,7 @@ class MacFinishingSteps({
   Future<List<String>> _succeed(
     String executable,
     List<String> arguments, {
+    required String cause,
     String? workingDirectory,
   }) async {
     final result = await _run(
@@ -68,6 +69,7 @@ class MacFinishingSteps({
     throw FinishingFailure(
       '`${[path.basename(executable), ...arguments].join(' ')}` failed:\n'
       '${result.lines.reversed.take(20).toList().reversed.join('\n')}',
+      cause: cause,
     );
   }
 
@@ -102,26 +104,34 @@ class MacFinishingSteps({
       });
 
   @override
-  Future<void> deployServer() =>
-      _succeed('/bin/bash', ['infra/deploy.sh', '--up']);
+  Future<void> deployServer() => _succeed('/bin/bash', [
+    'infra/deploy.sh',
+    '--up',
+  ], cause: 'Server deploy failed');
 
   @override
   Future<void> migrate(String migrationPath) {
     final List<String> segments = path.split(migrationPath);
     // `Flutter/<app>/db/migrations/<file>`, which the script takes from `db/`.
-    return _succeed('/bin/bash', [
-      'scripts/migrate.sh',
-      path.joinAll(segments.skip(3)),
-    ], workingDirectory: path.join(codeRoot, segments[0], segments[1]));
+    return _succeed(
+      '/bin/bash',
+      ['scripts/migrate.sh', path.joinAll(segments.skip(3))],
+      workingDirectory: path.join(codeRoot, segments[0], segments[1]),
+      cause: 'Migration failed',
+    );
   }
 
   @override
   Future<void> waitForDeploys(List<String> jobIds) =>
-      _succeed(_workbench, ['wait', ...jobIds]);
+      _succeed(_workbench, ['wait', ...jobIds], cause: 'Install failed');
 
   @override
   Future<bool> installWorkoutsOnPhone() async {
-    await _succeed(_workbench, ['agents', 'workouts', '--wait']);
+    await _succeed(_workbench, [
+      'agents',
+      'workouts',
+      '--wait',
+    ], cause: 'Install failed');
     final workout = await _run('/bin/bash', [
       'Flutter/workouts/scripts/wait_for_open_workout.sh',
     ]);
@@ -130,7 +140,11 @@ class MacFinishingSteps({
     if (workout.exitCode != 0) {
       throw const FinishingFailure('Could not tell whether a workout is open.');
     }
-    await _succeed(_workbench, ['deploy', 'workouts', '--wait']);
+    await _succeed(_workbench, [
+      'deploy',
+      'workouts',
+      '--wait',
+    ], cause: 'Install failed');
     return true;
   }
 
@@ -222,8 +236,12 @@ class MacFinishingSteps({
   }
 
   @override
-  Future<void> sendBack(ShippedChange change, {required String reason}) =>
-      feedbackService.post('/feedback/${change.feedbackId}/send-back', {
-        'reason': reason,
-      });
+  Future<void> sendBack(
+    ShippedChange change, {
+    required String reason,
+    required String cause,
+  }) => feedbackService.post('/feedback/${change.feedbackId}/send-back', {
+    'reason': reason,
+    'cause': cause,
+  });
 }

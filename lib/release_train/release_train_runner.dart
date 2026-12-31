@@ -293,10 +293,15 @@ class ReleaseTrainRunner(
     _log('${rider.name}: ${outcome.message}');
   }
 
-  void _sendBack(QueuedRider rider, String why) => _answer(
-    rider,
-    TrainOutcome(isLanded: false, message: 'Not shipped: $why'),
-  );
+  void _sendBack(QueuedRider rider, String why, {required String cause}) =>
+      _answer(
+        rider,
+        TrainOutcome(
+          isLanded: false,
+          message: 'Not shipped: $why',
+          cause: cause,
+        ),
+      );
 
   /// Runs [action] and notes what it took in timings.jsonl, to see what is worth
   /// speeding up.
@@ -540,6 +545,7 @@ class ReleaseTrainRunner(
           '${failure.check.label} fails with your commits and passes without them. '
           'Run it in your copy after `git rebase` onto main, fix, commit and ship again.\n'
           '${_lastFailure[failure.check.wholeKey]!.report}',
+          cause: failure.check.failureCaption,
         );
         riders = [
           for (final each in riders)
@@ -621,6 +627,9 @@ class ReleaseTrainRunner(
           picked.error ??
               'It conflicts in ${picked.conflictsIn}. '
                   "In your copy, `git rebase` onto that repo's main, resolve, run your checks and ship again.",
+          cause: picked.error == null
+              ? 'Conflicts with main'
+              : 'Its commits could not be stacked',
         );
       }
     }
@@ -747,6 +756,7 @@ class ReleaseTrainRunner(
       '${check.label} fails on main itself, so nothing can ship until it passes. '
       'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.\n'
       '${_lastFailure[check.wholeKey]!.report}',
+      cause: '${check.failureCaption} on main',
     );
   }
 
@@ -866,7 +876,7 @@ class ReleaseTrainRunner(
       }
       if (!error.message.contains('was not pushed')) {
         for (final each in train.stacked) {
-          _sendBack(each.rider, error.message);
+          _sendBack(each.rider, error.message, cause: 'Could not be landed');
         }
         return true;
       }

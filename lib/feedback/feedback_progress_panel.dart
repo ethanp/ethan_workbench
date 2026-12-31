@@ -3,8 +3,6 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../factory/factory_pipeline.dart';
-
 import 'design_first_steps.dart';
 import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
@@ -14,6 +12,8 @@ import 'received_feedback.dart';
 import 'resume_session_button.dart';
 import 'session_progress.dart';
 import 'session_progress_sections.dart';
+import 'shipping_progress.dart';
+import 'shipping_steps.dart';
 import 'stop_session_button.dart';
 import 'design_first_step.dart';
 
@@ -26,9 +26,6 @@ class const FeedbackProgressPanel({
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
 
-  /// The Factory stage it is in; null once resolved.
-  required final PipelineStage? stage,
-
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
 
@@ -38,6 +35,11 @@ class const FeedbackProgressPanel({
 
   /// Set when [feedback] leads work of several items, whose plan this is.
   final JointWork? jointWork,
+
+  /// What the Mac says of its release train and deploys, for a change the
+  /// factory has; without it no times are given.
+  final ShippingReading? shippingReading,
+  final VoidCallback? onReleaseTrainSelected,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -58,20 +60,33 @@ class const FeedbackProgressPanel({
         service: service,
         status: feedback.status == FeedbackStatus.resolved
             ? null
-            : _panel([_statusBand(outbox)]),
+            : _panel(_whereItStands(outbox)),
         sessionSoFar: progress == null
             ? null
             : _panel([_sessionSoFar(progress)]),
       );
     }
     return _panel([
-      _statusBand(outbox),
+      ..._whereItStands(outbox),
       if (progress != null) ...[
         const Divider(height: ELayout.spaceXl, color: EColors.border),
         _sessionSoFar(progress),
       ],
     ], heading: 'Progress');
   }
+
+  /// The factory's steps once it has this, and what a session does or did
+  /// otherwise: a change sent back shows both.
+  List<Widget> _whereItStands(FeedbackOutbox? outbox) => [
+    if (ShippingProgress.of(feedback, shippingReading) case final shipping?) ...[
+      ShippingSteps(
+        shipping: shipping,
+        onReleaseTrainSelected: onReleaseTrainSelected,
+      ),
+      if (!feedback.isWithFactory) ELayout.vSpace.md,
+    ],
+    if (!feedback.isWithFactory) _statusBand(outbox),
+  ];
 
   Widget _panel(List<Widget> children, {String? heading}) => InboxPanel(
     heading: heading,
@@ -124,8 +139,6 @@ class const FeedbackProgressPanel({
     final bool isStopped = feedback.status == FeedbackStatus.stopped;
     final DateTime? stoppedByUserAt = feedback.stoppedByUserAt;
     final DateTime? takenBackAt = feedback.takenBackAt;
-    // What its session said last is over once the factory has it.
-    final bool isWithFactory = stage?.isWithFactory ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -134,10 +147,6 @@ class const FeedbackProgressPanel({
               ? 'You stopped it'
               : takenBackAt != null
               ? 'You took it back'
-              : isWithFactory
-              ? (stage == PipelineStage.merging
-                    ? 'The factory is putting it on main.'
-                    : 'On main. The factory is installing it.')
               : progress?.step ?? _whatItWaitsFor,
           style: isStopped
               ? InboxText.rowTitle.copyWith(color: EColors.warning)
@@ -153,11 +162,6 @@ class const FeedbackProgressPanel({
           Text(
             '${takenBackAt.relativeTimeAgo().capitalize}. '
             'No session has it until you start one.',
-            style: InboxText.meta,
-          )
-        else if (isWithFactory)
-          Text(
-            'Shipped ${feedback.shippedAt!.relativeTimeAgo()}.',
             style: InboxText.meta,
           )
         else if (progress != null)

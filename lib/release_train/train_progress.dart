@@ -96,7 +96,8 @@ class TrainProgressReading({
     return times;
   }
 
-  static double _percentile(List<double> sorted, double share) {
+  /// Of [sorted], between its two nearest where [share] falls between them.
+  static double percentile(List<double> sorted, double share) {
     final double place = (sorted.length - 1) * share;
     final int below = place.floor();
     return sorted[below] +
@@ -112,7 +113,7 @@ class TrainProgressReading({
     final List<double> nearest = [
       for (final sample in byNearness.take(samplesAtLoad)) sample.seconds,
     ]..sort();
-    return _Range(_percentile(nearest, 0.1), _percentile(nearest, 0.9));
+    return _Range(percentile(nearest, 0.1), percentile(nearest, 0.9));
   }
 
   /// How long a check of test files still takes at one end of the ranges: the
@@ -129,7 +130,7 @@ class TrainProgressReading({
       for (final test in tests)
         if (test.range != null) test.range!.at(isHigh: isHigh),
     ]..sort();
-    final double standIn = usual.isEmpty ? 1 : _percentile(usual, 0.5);
+    final double standIn = usual.isEmpty ? 1 : percentile(usual, 0.5);
     var total = 0.0;
     var left = 0.0;
     var longest = 0.0;

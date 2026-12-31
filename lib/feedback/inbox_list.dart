@@ -18,6 +18,8 @@ import 'feedback_status_chip.dart';
 import 'inbox_style.dart';
 import 'open_question.dart';
 import 'received_feedback.dart';
+import 'shipping_progress.dart';
+import 'shipping_steps.dart';
 
 /// One thing in the inbox: a session's question or a piece of feedback.
 class const InboxEntry({
@@ -35,6 +37,10 @@ class const InboxEntry({
 
   /// What its session is doing now.
   final String? currentStep,
+
+  /// Where it is once its session has handed it to the factory, which then
+  /// stands in place of [currentStep].
+  final ShippingProgress? shipping,
 
   /// The last thing said about it since it was sent, and by whom.
   final String? lastSaid,
@@ -91,6 +97,7 @@ class const InboxEntry({
     ReceivedFeedback? sessionmate,
     Iterable<FeedbackDeployEvidence> deployEvidence = const [],
     FeedbackBeforeAfter? beforeAfter,
+    ShippingProgress? shipping,
   }) => InboxEntry(
     id: feedback.id,
     title: feedback.app,
@@ -100,8 +107,10 @@ class const InboxEntry({
     chip: feedback.status == FeedbackStatus.resolved
         ? null
         : FeedbackStatusChip(status: feedback.status, stage: stage),
-    currentStep:
-        feedback.joint != null && feedback.status != FeedbackStatus.resolved
+    shipping: shipping,
+    currentStep: shipping != null
+        ? null
+        : feedback.joint != null && feedback.status != FeedbackStatus.resolved
         ? 'Joined at ${DateFormat.jm().format(feedback.joint!.at.toLocal())}'
         : feedback.block != null
         ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
@@ -118,9 +127,6 @@ class const InboxEntry({
               )
               .toSet()
               .join(' · ')
-        // The last step of a session that is gone is no longer happening.
-        : stage?.isWithFactory ?? false
-        ? null
         : feedback.isUnreadBySession
         ? 'Given to the session on: '
               '${sessionmate?.headline ?? 'other feedback'}'
@@ -154,6 +160,7 @@ class const InboxEntry({
     chip: chip,
     isAwaitingAnswer: isAwaitingAnswer,
     currentStep: currentStep,
+    shipping: shipping,
     lastSaid: lastSaid,
     changeCounts: changeCounts,
     beforeAfter: beforeAfter,
@@ -352,7 +359,7 @@ class const InboxList({
                 onSelected: () => onBeforeAfterSelected(entry.id),
               ),
             // With a step to tell of, it goes beside that instead.
-            if (currentStep == null) ?changes,
+            if (currentStep == null && entry.shipping == null) ?changes,
           ],
         ),
         if (currentStep != null)
@@ -370,6 +377,8 @@ class const InboxList({
               ?changes,
             ],
           ),
+        if (entry.shipping case final shipping?)
+          ShippingLine(shipping: shipping, trailing: changes),
         if (entry.lastSaid != null)
           Text(
             entry.lastSaid!,

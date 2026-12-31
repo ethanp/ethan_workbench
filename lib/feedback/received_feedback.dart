@@ -56,6 +56,36 @@ class const SharedFeedbackSession({
   );
 }
 
+/// What a release train that landed a shipped change left to install.
+class const LandedShipment({
+  /// The deploys the train queued.
+  final List<String> jobIds = const [],
+
+  /// Deploys held back for an open workout, such as `workouts ios`.
+  final List<String> afterAnyWorkout = const [],
+}) {
+  factory fromJson(Map<String, dynamic> json) => LandedShipment(
+    jobIds: (json['jobIds'] as List<dynamic>? ?? const []).cast<String>(),
+    afterAnyWorkout: (json['afterAnyWorkout'] as List<dynamic>? ?? const [])
+        .cast<String>(),
+  );
+}
+
+/// That the factory could not finish a shipped change, and it waits to be taken
+/// up again.
+class const FactorySendBack({
+  /// What failed in a few words, such as `Workbench tests failed`.
+  required final String cause,
+
+  /// All the factory said about it.
+  required final String reason,
+}) {
+  factory fromJson(Map<String, dynamic> json) => FactorySendBack(
+    cause: json['cause'] as String,
+    reason: json['reason'] as String,
+  );
+}
+
 /// Feedback as the service on the nucbox keeps it.
 class const ReceivedFeedback({
   required final String id,
@@ -153,8 +183,12 @@ class const ReceivedFeedback({
   /// When its session committed it and ended, leaving the rest to the factory.
   final DateTime? shippedAt,
 
-  /// Whether a release train has put what was shipped on main.
-  final bool isShipmentLanded = false,
+  /// Set once a release train has put what was shipped on main.
+  final LandedShipment? landed,
+
+  /// Set from when the factory sends a shipped change back until a session
+  /// takes it up.
+  final FactorySendBack? sentBack,
 
   /// Set while it is worked on as one with another item, and kept once that
   /// has resolved it.
@@ -200,6 +234,8 @@ class const ReceivedFeedback({
   /// Whether the session on it holds one of the factory's session bays.
   bool get holdsBay => baySession != null && status.isAtWork;
 
+  bool get isShipmentLanded => landed != null;
+
   /// [platform] without the sender's screen size, which only helps whoever
   /// fixes it.
   String get platformName => platform.replaceFirst(RegExp(r' \d+x\d+$'), '');
@@ -210,7 +246,11 @@ class const ReceivedFeedback({
     message: json['message'] as String,
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
-    status: json['isShipping'] == true
+    // Shipped, it has no session: the factory has it until it is resolved.
+    status:
+        json['isShipping'] == true ||
+            (json['status'] == FeedbackStatus.working.name &&
+                json['shipment'] != null)
         ? FeedbackStatus.shipping
         : FeedbackStatus.values.byName(json['status'] as String),
     hasScreenshot: json['hasScreenshot'] as bool,
@@ -269,8 +309,13 @@ class const ReceivedFeedback({
     shippedAt: json['shippedAt'] == null
         ? null
         : DateTime.parse(json['shippedAt'] as String),
-    isShipmentLanded:
-        (json['shipment'] as Map<String, dynamic>?)?['landed'] != null,
+    landed: switch ((json['shipment'] as Map<String, dynamic>?)?['landed']) {
+      final Map<String, dynamic> landed => LandedShipment.fromJson(landed),
+      _ => null,
+    },
+    sentBack: json['sentBack'] == null
+        ? null
+        : FactorySendBack.fromJson(json['sentBack'] as Map<String, dynamic>),
     sharedSession: json['sharedSession'] == null
         ? null
         : SharedFeedbackSession.fromJson(

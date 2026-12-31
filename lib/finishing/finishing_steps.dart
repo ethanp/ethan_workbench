@@ -31,7 +31,16 @@ abstract interface class FinishingSteps {
   Future<void> resolve(ShippedChange change, {required String resolution});
 
   /// Gives the item back, so that another session takes it up.
-  Future<void> sendBack(ShippedChange change, {required String reason});
+  Future<void> sendBack(
+    ShippedChange change, {
+    required String reason,
+    required String cause,
+  });
 }
 
-class const FinishingFailure(final String message) implements Exception;
+class const FinishingFailure(
+  final String message, {
+
+  /// What failed, in a few words.
+  final String cause = 'The factory could not finish it',
+}) implements Exception;

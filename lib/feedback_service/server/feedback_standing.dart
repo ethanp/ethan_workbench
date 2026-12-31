@@ -319,6 +319,21 @@ extension FeedbackStanding on StoredFeedback {
     };
   }
 
+  /// What the factory sent back, until a session takes it up or it ships again.
+  Map<String, dynamic>? get _servedSentBack {
+    final Map<String, dynamic>? sentBack = currentRound.sentBack;
+    if (sentBack == null ||
+        currentRound.shipment != null ||
+        currentRound.result != null ||
+        currentRound.sessions.any(
+          (session) =>
+              session.startedAt.compareTo(sentBack['at'] as String) > 0,
+        )) {
+      return null;
+    }
+    return {'cause': sentBack['cause'], 'reason': sentBack['reason']};
+  }
+
   /// As it is served: what was sent and said, and where the current round
   /// stands. `status` is that of [statusAt], or `blocked` for what waits behind
   /// another item. [all] is every piece of feedback, which `sharedSession` is
@@ -381,6 +396,7 @@ extension FeedbackStanding on StoredFeedback {
       'holdsBay': holdsBay(now) ? true : null,
       // For the factory, which finishes it: pictures are served on their own.
       'shipment': result != null ? null : _servedShipment,
+      'sentBack': _servedSentBack,
       // When its session let go of its bay, kept once resolved.
       'shippedAt': result != null
           ? result['shippedAt']
