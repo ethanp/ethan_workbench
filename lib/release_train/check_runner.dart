@@ -32,6 +32,19 @@ class CheckRunner(
   /// time.
   Future<void> _generating = Future.value();
 
+  /// Resolves the dependencies of the package in [folder], writing its lock
+  /// file. False when pub could not.
+  Future<bool> resolveDependencies(String folder) async {
+    final (int exitCode, String output) = await _printedBy(
+      _flutter,
+      ['pub', 'get'],
+      folder,
+      const {},
+    );
+    if (exitCode != 0) stdout.writeln(output);
+    return exitCode == 0;
+  }
+
   /// Runs [check] on the code in [folder]. Null when it passes. A run of tests
   /// appends how far along each file is to [progressFile], when given one. What
   /// a whole suite saw fail and then pass alone goes to [onPassedAlone],

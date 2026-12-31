@@ -310,10 +310,10 @@ Whichever waiting session holds the train's lock ships everything queued
    one of these with no such test file, and another shared package the change
    reaches, run just their smoke test, the one test tagged `smoke` (under 30
    seconds); and every
-   `node --test` in a repo whose scripts changed. A change under `ios/` or
-   `macos/`, or to a `pubspec.yaml`, also builds the apps it reaches for that
-   platform. Nothing lands while a check
-   fails. The first item that breaks one goes back and the rest are checked
+   `node --test` in a repo whose scripts changed. An app is also built where
+   the change reaches
+   [what goes into its native build](../docs/product/RULES.md#what-a-train-builds).
+   Nothing lands while a check fails. The first item that breaks one goes back and the rest are checked
    again. When main fails it without them, the first item's session is told to
    fix main and the others wait in the queue, for up to an hour. One that no
    train has tried since main broke is tried once, in case it brings the fix.

@@ -26,6 +26,17 @@ class const GitCheckout(
     ...arguments,
   ];
 
+  /// The text of [file], by its path in the repo, as [revision] committed it,
+  /// or null when it has none. Blocks while git reads it.
+  String? committedText(String revision, String file) {
+    final ProcessResult git = Process.runSync(
+      'git',
+      _arguments(['show', '$revision:$file']),
+      stdoutEncoding: utf8,
+    );
+    return git.exitCode == 0 ? git.stdout as String : null;
+  }
+
   /// Resolves to what it printed, without the trailing newline. Throws
   /// [GitFailure] when it fails.
   Future<String> run(List<String> arguments) async {

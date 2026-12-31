@@ -129,6 +129,7 @@ void main() {
       final outcome = await ReleaseTrainRunner(
         FeedbackCopies(workspace.root),
         runCheck: (check, folder, {progressFile, onPassedAlone}) async => null,
+        resolveDependencies: (folder) async => true,
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
         fileFailedSuite:

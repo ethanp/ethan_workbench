@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import 'affected_tests.dart';
+import 'native_build_changes.dart';
 import 'train_check.dart';
 
 /// An app under `Flutter/` that a change reaches.
@@ -32,6 +33,10 @@ class const AffectedChecks({
 
   /// The whole suites that [checks] run only part of, or none of.
   required final List<TrainCheck> partlyRunSuites,
+
+  /// The folders of the apps whose dependencies may resolve differently than
+  /// before the change.
+  required final List<String> appsToResolve,
 }) {
   /// [changed] are paths under [root]. Each package reached is analyzed. Those
   /// changed themselves and the apps [asked] for (project ids) run the test
@@ -40,11 +45,14 @@ class const AffectedChecks({
   /// such test file, and another shared package, run only their smoke test,
   /// since every suite under a shared package holds a ship for many minutes,
   /// and another app nothing more, as it is not deployed. An app is also built
-  /// for a platform whose native code or dependencies changed.
+  /// for a platform whose native build the change reaches (see
+  /// [NativeBuildChanges]), judged against [before] and the dependencies
+  /// resolved in [root].
   static AffectedChecks of(
     String root,
     List<String> changed, {
     List<String> asked = const [],
+    BeforeChange? before,
   }) {
     final _CodeTree tree = _CodeTree(root);
     final List<String> packages = tree.dartPackages('', 4);
@@ -115,22 +123,30 @@ class const AffectedChecks({
             ),
     ];
     // Last, being the slowest.
+    final List<String> appsToResolve = [];
     for (final app in apps) {
       // Another app's native code and dependencies are not in this one's build.
       final Set<String> builtFrom = {
         ..._withDependencies('Flutter/${app.id}', takes, {}),
       };
-      final List<String> changedInBuild = [
-        for (final file in changed)
-          if (builtFrom.contains(_homeOf(file, packages.contains))) file,
-      ];
+      final nativeChanges = NativeBuildChanges(
+        root: root,
+        appFolder: 'Flutter/${app.id}',
+        changed: {
+          for (final file in changed)
+            if (_homeOf(file, packages.contains) case final String folder
+                when builtFrom.contains(folder))
+              file: folder,
+        },
+        before: before,
+      );
+      if (NativeBuildChanges.mayChangeDependencies(
+        nativeChanges.changed.keys,
+      )) {
+        appsToResolve.add(nativeChanges.appFolder);
+      }
       for (final platform in app.platforms) {
-        final bool isNativelyChanged = changedInBuild.any(
-          (file) =>
-              file.split('/').contains(platform) ||
-              file.endsWith('pubspec.yaml'),
-        );
-        if (!isNativelyChanged) continue;
+        if (!nativeChanges.reaches(platform)) continue;
         checks.add(
           check(
             platform == 'ios'
@@ -145,6 +161,7 @@ class const AffectedChecks({
       checks: checks,
       apps: apps,
       partlyRunSuites: partlyRunSuites,
+      appsToResolve: appsToResolve,
     );
   }
 

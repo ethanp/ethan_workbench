@@ -15,6 +15,7 @@ import 'flaky_tests.dart';
 import 'git_checkout.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
+import 'native_build_changes.dart';
 import 'owed_full_suites.dart';
 import 'train_check.dart';
 import 'train_progress_folder.dart';
@@ -156,6 +157,10 @@ class ReleaseTrainRunner(
     void Function(PassedAloneRun passedAlone)? onPassedAlone,
   })
   runCheck,
+
+  /// Resolves the dependencies of the package in [folder], writing its lock
+  /// file. False when pub could not.
+  required final Future<bool> Function(String folder) resolveDependencies,
 
   /// Puts one app in Workbench's deploy queue and resolves to the job's id.
   required final Future<String?> Function(String appId, String platform) deploy,
@@ -334,10 +339,18 @@ class ReleaseTrainRunner(
           path.join(repo, file),
       ]);
     }
+    // The builds are as far as the copy tells them: the train resolves the
+    // dependencies and decides again.
     final AffectedChecks affected = AffectedChecks.of(
       folder,
       changed,
       asked: apps,
+      before: BeforeChange(
+        textOf: _textsAt(folder, {
+          for (final MapEntry(key: repo, value: commits) in heads.entries)
+            repo: commits.base,
+        }),
+      ),
     );
     if (_resultFile(name).existsSync()) _resultFile(name).deleteSync();
     queue.save(
@@ -634,11 +647,7 @@ class ReleaseTrainRunner(
       riders = [for (final each in train.stacked) each.rider];
       if (riders.isEmpty) return;
       _aboard = [for (final rider in riders) rider.name];
-      final AffectedChecks affected = AffectedChecks.of(
-        train.folder,
-        _changedFiles(train.stacked),
-        asked: [for (final rider in riders) ...rider.apps],
-      );
+      final AffectedChecks affected = await _affectedBy(train);
       final List<TrainCheck> checks = affected.checks;
       final List<TrainCheck> toRun = await _withoutRecentPass(
         checks,
@@ -690,6 +699,53 @@ class ReleaseTrainRunner(
         'main or its pending edits moved while the checks ran. Stacking and checking again.',
       );
     }
+  }
+
+  /// What to run on the stack. Resolves the dependencies of the apps whose
+  /// lock files may change, to see which packages the change brings them.
+  Future<AffectedChecks> _affectedBy(_Train train) async {
+    final List<String> changed = _changedFiles(train.stacked);
+    final Set<String> unresolved = {};
+    for (final app in AffectedChecks.of(train.folder, changed).appsToResolve) {
+      final bool isResolved = await _timed(
+        'flutter pub get in $app',
+        () => resolveDependencies(path.join(train.folder, app)),
+      );
+      if (!isResolved) unresolved.add(app);
+    }
+    final Map<String, String> bases = {};
+    for (final each in train.stacked) {
+      for (final (:range, files: _) in each.ranges) {
+        bases.putIfAbsent(range.repo, () => range.base);
+      }
+    }
+    return AffectedChecks.of(
+      train.folder,
+      changed,
+      asked: [for (final each in train.stacked) ...each.rider.apps],
+      before: BeforeChange(
+        textOf: _textsAt(train.folder, bases),
+        unresolvedApps: unresolved,
+      ),
+    );
+  }
+
+  /// Reads a file under [folder] as its repo had it at the commit [bases] names
+  /// for it, or at its head where the repo takes no commits.
+  String? Function(String file) _textsAt(
+    String folder,
+    Map<String, String> bases,
+  ) {
+    final List<String> repos = copies.repos();
+    return (file) {
+      final String? repo = repos
+          .where((each) => file.startsWith('$each/'))
+          .firstOrNull;
+      if (repo == null) return null;
+      return GitCheckout(
+        path.join(folder, repo),
+      ).committedText(bases[repo] ?? 'HEAD', file.substring(repo.length + 1));
+    };
   }
 
   Future<String> _freshStaging() => _freshCopyOfMain(FeedbackCopies.stagingId);

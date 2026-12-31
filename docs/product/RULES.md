@@ -386,7 +386,7 @@ A running or waiting train is timed by what it checks, so one that changes a sha
 - Each check takes the average of its last 5 passed runs. A check never run takes the usual one of its sort.
 - Each package's checks run one after another, two packages side by side, and builds after all of them. Stacking and landing add their usual times.
 - A check that a recent pass stands for is not counted.
-- A waiting train checks what its riders need between them.
+- A waiting train checks what its riders need between them. Its builds are judged without resolving dependencies, so the running train may add or drop some.
 
 These headline times do not adjust for how busy the Mac is. The time until the running train lands, and each test file's range, come from past runs at a load like now's. Scaling every estimate by the load was replayed on Dec 31, 2026 knowing only the load before each started, and did no better: median error 34% against 35% on 39 checks, 44% against 37% on 14 whole trains, and 48% against 49% on 8,570 test file runs. Each step records the load at its start (`loadAtStart`) as well as the higher of start and end (`load`), so a later replay need not guess it.
 
@@ -425,6 +425,19 @@ Factory lights a stage only where a change cannot move on until a limit frees up
 
 ## What ships together
 
-Feedback sessions do not land or deploy their own work: they ship it to the factory and end. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and built where native code or dependencies changed. Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to Waiting with what failed, for a new session, and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
+Feedback sessions do not land or deploy their own work: they ship it to the factory and end. All that waits is stacked on main and checked once: analyzed and tested wherever the change reaches, and [built where the native build changed](#what-a-train-builds). Documents, screenshots and node scripts with their own tests neither check nor deploy the app. An item that conflicts or breaks a check goes back to Waiting with what failed, for a new session, and the rest ship. Nothing ships while a check fails. When main fails one by itself, one session is sent to fix it and the others wait; after an hour without a fix another is sent.
+
+### What a train builds
+
+An app is built for iPhone or Mac only when the change reaches what goes into that native build, in the app or a package it takes by path:
+
+| Change | Builds |
+|---|---|
+| A file under `ios/`, `macos/` or `darwin/`, or under `hook/` or `src/` of a plugin or a package with a build step | That platform (`darwin/`: both) |
+| A plugin, or a package with its own build step, is added, removed or changes version | The platforms it is native on |
+| The `flutter:` section or SDK limits of a `pubspec.yaml` | Both |
+| A Dart-only dependency, and all other Dart | Nothing |
+
+Where a `pubspec.yaml` or `pubspec.lock` changed, the train runs `flutter pub get` for each app it reaches and compares the lock file with the one committed before the change. Where it cannot tell (dependencies do not resolve, no committed lock file, a package no longer on disk), it builds. A build that fails for a reason this misses fails at deploy instead.
 
 Each changed app deploys once. An app that only takes a changed shared package is analyzed and not deployed, unless the feedback came from it: it gets the change with its next deploy. Each item then waits only for the deploys of [its own apps](DOMAIN.md#shipments): a deploy that fails, or an open workout, holds the items that reach that app and no other.

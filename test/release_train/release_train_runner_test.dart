@@ -91,6 +91,7 @@ ReleaseTrainRunner runner({
   PassedAloneRun? Function(TrainCheck check)? passedAlone,
   void Function(String line)? writeLine,
   MacLoad Function()? macLoad,
+  Future<bool> Function(String folder)? resolveDependencies,
 }) => ReleaseTrainRunner(
   copies,
   runCheck: (check, folder, {progressFile, onPassedAlone}) async {
@@ -101,6 +102,7 @@ ReleaseTrainRunner runner({
     if (runCheck != null) return runCheck(check, folder);
     return readingTheApp(check, folder);
   },
+  resolveDependencies: resolveDependencies ?? (folder) async => true,
   deploy:
       deploy ??
       (appId, platform) async {
@@ -1015,6 +1017,7 @@ void main() {
           suiteRuns.add(check.files);
           return failingAppTest;
         },
+        resolveDependencies: (folder) async => true,
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
         fileFailedSuite: ({

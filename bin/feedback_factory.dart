@@ -62,9 +62,11 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
   late final FeedbackServiceClient feedbackService =
       FeedbackServiceClient.fromEnvironment(Platform.environment, httpClient);
 
+  late final CheckRunner checkRunner = CheckRunner(codeRoot);
   late final ReleaseTrainRunner releaseTrain = ReleaseTrainRunner(
     copies,
-    runCheck: CheckRunner(codeRoot).run,
+    runCheck: checkRunner.run,
+    resolveDependencies: checkRunner.resolveDependencies,
     deploy: MacTrainSteps(codeRoot).deploy,
     fileFlakyTests: (tests) =>
         MacTrainSteps.fileFlakyTests(feedbackService, tests),
