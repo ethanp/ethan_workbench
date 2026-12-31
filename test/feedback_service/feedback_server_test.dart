@@ -321,6 +321,77 @@ void main() {
     expect((await service.item(id))['status'], 'resolved');
   });
 
+  test(
+    'a session has a bay stint on each side of a wait, shared by its items',
+    () async {
+      final String first = _newId();
+      final String second = _newId();
+      await service.send(first);
+      await service.send(second);
+      final String since = DateTime.now()
+          .toUtc()
+          .subtract(const Duration(seconds: 1))
+          .toIso8601String();
+      Future<List<Object?>> itemsAndEnds() async => [
+        for (final stint
+            in (await answered('GET', '/bay-stints?since=$since'))['stints']
+                as List<dynamic>)
+          if (stint['claudeSession'] == 'bay1')
+            [stint['itemIds'], stint['endedAt'] != null],
+      ];
+
+      await service.call('POST', '/feedback/$first/start', {
+        'claudeSession': 'bay1',
+      });
+      await service.call('POST', '/feedback/$second/start', {
+        'claudeSession': 'bay1',
+        'hasJoined': true,
+        'joinReason': 'same screen',
+      });
+      // Not yet read, so none of the session's time is its own.
+      expect(await itemsAndEnds(), [
+        [
+          [first],
+          false,
+        ],
+      ]);
+      await service.call('POST', '/feedback/$second/read', {
+        'messageIds': <String>[],
+      });
+      expect(await itemsAndEnds(), [
+        [
+          [first, second],
+          false,
+        ],
+      ]);
+
+      for (final id in [first, second]) {
+        await service.call('POST', '/feedback/$id/resolve', {
+          'resolution': 'done',
+        });
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+      await service.call('PUT', '/feedback/$first/follow-ups/${_newId()}', {
+        'text': 'again',
+        'sentAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      await service.call('POST', '/feedback/$first/start', {
+        'claudeSession': 'bay1',
+      });
+      expect(await itemsAndEnds(), [
+        [
+          [first, second],
+          true,
+        ],
+        [
+          [first],
+          false,
+        ],
+      ]);
+      expect(await status('GET', '/bay-stints?since=yesterday'), 400);
+    },
+  );
+
   test('the work record keeps each finished session, through a resolve and a reopening', () async {
     final String id = _newId();
     await service.send(id);

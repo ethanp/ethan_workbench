@@ -45,6 +45,7 @@ void main() {
       fetchFactoryReport: () => throw UnimplementedError(),
       fetchReleaseTrain: () => throw UnimplementedError(),
       fetchTestRuns: () => throw UnimplementedError(),
+      fetchFactoryTimeline: () => throw UnimplementedError(),
       pauseFactory: () async {},
       resumeFactory: () async {},
       stopFactory: ({ownerId}) async {},

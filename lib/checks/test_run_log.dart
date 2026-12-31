@@ -21,7 +21,7 @@ class const TestRunLog(final Directory folder) {
 
   Future<SlowChecks> readSlowChecks({DateTime? now}) async {
     final DateTime since = (now ?? DateTime.now()).subtract(_period);
-    final List<TimedTestRun> runs = await _runsSince(since);
+    final List<TimedTestRun> runs = await runsSince(since);
     final ProcessResult load = await Process.run('/usr/sbin/sysctl', [
       '-n',
       'vm.loadavg',
@@ -41,8 +41,8 @@ class const TestRunLog(final Directory folder) {
     );
   }
 
-  /// Oldest first.
-  Future<List<TimedTestRun>> _runsSince(DateTime since) async {
+  /// Those that ended after [since], oldest first.
+  Future<List<TimedTestRun>> runsSince(DateTime since) async {
     if (!await folder.exists()) return [];
     final runs = <TimedTestRun>[];
     await for (final entry in folder.list()) {

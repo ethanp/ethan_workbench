@@ -9,7 +9,12 @@ enum SessionActivity() {
   shipping,
 
   /// A dialog of its is open, for the user to answer.
-  waiting,
+  waiting;
+
+  /// What its time is told as. A command that reads as a test run says what the
+  /// session is doing now, not how long testing took: `scripts/timed_test`
+  /// measures that.
+  SessionActivity get timedAs => this == testing ? running : this;
 }
 
 /// One step of the plan the session wrote for itself.

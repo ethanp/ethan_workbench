@@ -264,7 +264,9 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 - the Claude session it ran in, the feedback items of its copy, and whether it was the release train's;
 - what each test file took, and whether the run passed, failed or was stopped. A run stopped while waiting or running keeps its wait and length, and no files. One killed outright leaves nothing.
 
-Given `*.test.mjs` files the script runs `node --test` and records them the same way. Those take no test slot, so their wait is zero.
+Given JavaScript files, or `--node` where none is named, the script runs `node --test` and records them the same way. Those take no test slot, so their wait is zero.
+
+A Claude session's bare `flutter test` or `node --test` is refused by `lib/session_hooks/test_runner_hook.dart`, which says what to run instead. Feedback sessions always have it; `agent_work/install-test-runner-hook.sh` registers it for every other session on this Mac. A terminal, scripts and other coding tools are not covered.
 
 `scripts/test_times` (`--hours 24` by default) adds them up: in all and per session, with the files that cost most.
 
@@ -336,7 +338,9 @@ The processor's load, averaged over the past minute, as a percentage of its core
 
 ## Session bays
 
-One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it shipped it. Test runs show inside it, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay. An item worked as one with another holds none either: its time is in the other's bar.
+One bay per feedback session that may work at once. The Factory draws what each had in the past 24 hours: a bar per session, from when it was given an item until it had ended its work on all it was given (shipped, asked for a review, resolved or stopped). A session continued after a wait for you has a bar on each side of the wait. A session you opened yourself holds no bay. Which bay a session took is not recorded, so each goes in the first one free when it began, or the one it had before if that is free; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs).
+
+Testing inside a bar is what the [test runner](#what-a-test-run-records) timed for that session, so a run shows once it has ended. The **Train** lane under the bays has each release train with the items it carried and, inside it, the time of its test steps, the wait for a test slot included. The Workbench daemon reads all of it when asked: the sessions from the feedback service, the test runs and trains from this Mac. None of it is stored again.
 
 ## How long a train takes
 

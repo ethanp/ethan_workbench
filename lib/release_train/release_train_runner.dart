@@ -298,7 +298,11 @@ class ReleaseTrainRunner(
 
   /// Runs [action] and notes what it took in timings.jsonl, to see what is worth
   /// speeding up.
-  Future<T> _timed<T>(String step, Future<T> Function() action) async {
+  Future<T> _timed<T>(
+    String step,
+    Future<T> Function() action, {
+    Map<String, Object> noted = const {},
+  }) async {
     final startedAt = DateTime.now().toUtc();
     // The busier of the two, as the one-minute load lags behind what starts.
     final double loadAtStart = oneMinuteLoad();
@@ -316,6 +320,7 @@ class ReleaseTrainRunner(
           'seconds': seconds,
           'load': max(loadAtStart, oneMinuteLoad()),
           if (outcome case final bool passed) 'passed': passed,
+          ...noted,
         },
       ]);
       _log('$step: ${seconds}s');
@@ -451,6 +456,11 @@ class ReleaseTrainRunner(
       await _timed(
         'train of ${riders.length}',
         () => _carry(riders, startedAt),
+        noted: {
+          'items': [
+            for (final rider in riders) ...copies.sharersOf(rider.name),
+          ],
+        },
       );
     } finally {
       // After the riders have their answers, so that filing holds none of them

@@ -34,8 +34,9 @@ class const _Outcome({
 /// arguments `flutter test` takes. It prints only failures, the slowest files
 /// and the verdict, so that a session reads no more than it needs.
 ///
-/// Given `*.test.mjs` files it runs them with `node --test` instead, timed the
-/// same way. Those take no test slot.
+/// Given JavaScript files, or `--node` first among the arguments where none is
+/// named, it runs `node --test` with them instead, timed the same way. Those
+/// take no test slot.
 ///
 /// Each run is kept as a [TimedTestRun]. In a feedback session's copy the whole
 /// suite runs only with `--whole-suite`: the release train runs it anyway, and
@@ -109,14 +110,14 @@ class TimedTest(
     final List<String> given = _isTimed ? arguments : arguments.sublist(1);
     _testArguments = [
       for (final argument in given)
-        if (argument != '--whole-suite') argument,
+        if (argument != '--whole-suite' && argument != '--node') argument,
     ];
-    final bool isNodeRun = _testArguments.any(
-      (argument) => argument.endsWith('.mjs'),
-    );
+    final bool isNodeRun =
+        given.contains('--node') ||
+        _testArguments.any(RegExp(r'\.[mc]?[jt]s$').hasMatch);
     final bool namesFiles = _testArguments.any(
       (argument) =>
-          RegExp(r'\.(?:dart|mjs)$').hasMatch(argument) ||
+          RegExp(r'\.(?:dart|[mc]?[jt]s)$').hasMatch(argument) ||
           argument.startsWith('test'),
     );
     _isWholeSuite = !namesFiles && !_testArguments.any(_narrowing.hasMatch);

@@ -14,6 +14,7 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
       ..get('/factory', _report)
       ..get('/factory/release-train', _releaseTrain)
       ..get('/factory/test-runs', _testRuns)
+      ..get('/factory/timeline', _timeline)
       ..post('/factory/pause', (_) => _answer(factoryCommand.pause))
       ..post('/factory/resume', (_) => _answer(factoryCommand.resume))
       ..post('/factory/stop', _stop);
@@ -30,6 +31,8 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
       for (final testRun in await factoryCommand.testRuns()) testRun.toJson(),
     ],
   });
+  Future<Response> _timeline(Request request) async =>
+      jsonOk((await factoryCommand.timeline()).toJson());
 
   Future<Response> _stop(Request request) async {
     final body =

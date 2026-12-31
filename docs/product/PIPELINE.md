@@ -39,7 +39,7 @@ with everything in it.
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
 | Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 bays held, factory paused, under 20 GB free, or a question about which session takes it | |
-| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 4 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (feedback sessions cannot run a bare `flutter test`) |
+| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 4 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
@@ -72,13 +72,13 @@ An ETA or a holdup can only rest on what is recorded.
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
 | Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one. For runs through the timing script, Node ones included: what each waited for a slot and ran, what each file took, which session and items it was, and each failing test's error and stack, for 7 days; [what is kept](RULES.md#what-a-test-run-records), [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs, such as the release train's Node checks |
-| Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which items a finished step was for |
+| Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took and which items each train carried ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which of a train's items a step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
 **Factory** follows each change from sent to resolved: a station per stage, the
 [stages stopping changes](RULES.md#where-changes-are-stopped) lit, when each change
 [should be resolved](RULES.md#resolved-by) and what each
-[session bay](RULES.md#session-bays) turned out. **Agents** shows sessions,
+[session bay and the release train](RULES.md#session-bays) did. **Agents** shows sessions,
 **Feedback** one item at a time and **Deploys** the deploy queue.
 
 Items worked as one share one card, named with each of them, in the station of the first.

@@ -17,6 +17,7 @@ import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
 import 'package:workbench/factory/factory_utilization_chart.dart';
 import 'package:workbench/factory/factory_timeline.dart';
+import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
@@ -334,6 +335,45 @@ void main() {
     ],
   );
 
+  SessionRun sessionRun(
+    int bay,
+    List<String> idStarts, {
+    required int from,
+    int? to,
+    List<(int, int)> tested = const [],
+  }) => SessionRun(
+    bay: bay,
+    itemIds: [for (final idStart in idStarts) '$idStart-0000-0000-0000'],
+    startedAt: ago(from),
+    endedAt: to == null ? null : ago(to),
+    testRuns: [
+      for (final (testedFrom, testedTo) in tested)
+        TimelineSpan(from: ago(testedFrom), to: ago(testedTo)),
+    ],
+  );
+
+  TrainRun trainRun(List<String> idStarts, {required int from, int? to}) =>
+      TrainRun(
+        startedAt: ago(from),
+        endedAt: to == null ? null : ago(to),
+        itemIdStarts: idStarts,
+        testRuns: [TimelineSpan(from: ago(from - 1), to: ago((to ?? 0) + 2))],
+      );
+
+  final pastDay = FactoryTimelineRecord(
+    sessions: [
+      sessionRun(0, ['ship0001'], from: 170, to: 120, tested: [(140, 128)]),
+      sessionRun(1, ['ship0002'], from: 150, to: 70, tested: [(130, 118)]),
+      sessionRun(0, ['work0001'], from: 55, tested: [(30, 22), (12, 8)]),
+      sessionRun(1, ['test0001'], from: 35, tested: [(9, 3)]),
+    ],
+    trains: [
+      trainRun(['ship0001'], from: 116, to: 100),
+      trainRun(['ship0002'], from: 66, to: 48),
+      trainRun(['ship0001', 'ship0002'], from: 14),
+    ],
+  );
+
   Future<List<String?>> openFactory(
     WidgetTester tester, {
     required EScreenFixture screen,
@@ -345,6 +385,7 @@ void main() {
     List<TestRun> testRuns = const [testingFireChart],
     Duration? usualRunningTrain,
     TrainProgress? trainProgress,
+    FactoryTimelineRecord? timeline,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -363,6 +404,7 @@ void main() {
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
+            factoryTimeline: timeline ?? pastDay,
           ),
           feed: ReceivedFeedbackFeed(
             sampleFeedbackService(
@@ -673,6 +715,12 @@ void main() {
           joinedTo: 'lead0001-0000-0000-0000',
         ),
       ],
+      timeline: FactoryTimelineRecord(
+        sessions: [
+          sessionRun(0, ['lead0001', 'join0001'], from: 10, tested: [(6, 4)]),
+        ],
+        trains: const [],
+      ),
     );
 
     expect(find.text('Factory model\nRelease train widget'), findsOneWidget);
@@ -963,111 +1011,88 @@ void main() {
     expect(find.text('Nothing is in flight'), findsOneWidget);
   });
 
-  testWidgets(
-    'selecting a bar tells how long that change spent in each stage',
-    (tester) async {
-      final DateTime landedAt = ago(6);
-      await openFactory(
-        tester,
-        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-        feedback: [
-          item(
-            'gant0001',
-            'health',
-            'Trend line for sleep',
-            status: FeedbackStatus.resolved,
-            startedMinutesAgo: 40,
-            resolvedAt: ago(2),
-            shippedAt: ago(10),
-            progress: FeedbackProgress(
-              step: 'Shipping',
-              updatedAt: ago(2),
-              landedAt: landedAt,
-              spans: [
-                ActivitySpan(
-                  activity: SessionActivity.testing,
-                  startedAt: ago(30),
-                ),
-                ActivitySpan(
-                  activity: SessionActivity.changing,
-                  startedAt: ago(20),
-                ),
-                ActivitySpan(
-                  activity: SessionActivity.shipping,
-                  startedAt: ago(10),
-                ),
-              ],
-            ),
+  testWidgets('selecting a session bar tells its times and measured testing', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+      feedback: [
+        item(
+          'gant0001',
+          'health',
+          'Trend line for sleep',
+          status: FeedbackStatus.resolved,
+          startedMinutesAgo: 40,
+          resolvedAt: ago(2),
+          shippedAt: ago(10),
+        ),
+      ],
+      timeline: FactoryTimelineRecord(
+        sessions: [
+          SessionRun(
+            bay: 0,
+            itemIds: const ['gant0001-0000-0000-0000'],
+            startedAt: ago(40),
+            endedAt: ago(10),
+            testRuns: [TimelineSpan(from: ago(30), to: ago(20))],
           ),
         ],
-      );
-      await tester.tap(find.byTooltip('health: Trend line for sleep'));
-      await tester.pumpAndSettle();
-
-      // Begun 40 minutes ago and shipped 10 ago, which freed its bay.
-      expect(
-        find.textContaining('Working 30m, testing 10m of it'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('Merging 4m'), findsNothing);
-    },
-  );
-
-  test(
-    'changes of one session share a bay, and others never overlap in one',
-    () {
-      ReceivedFeedback past(
-        String id, {
-        required int from,
-        required int to,
-        String? session,
-      }) => ReceivedFeedback(
-        id: '$id-0000-0000-0000',
-        app: 'books',
-        message: id,
-        sentAt: ago(from),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.resolved,
-        hasScreenshot: false,
-        startedAt: ago(from),
-        resolvedAt: ago(to),
-        workedInSession: session,
-      );
-      final timeline = FactoryTimeline.from(
-        feedback: [
-          past('first', from: 100, to: 40, session: 'aaaa'),
-          past('shared', from: 90, to: 40, session: 'aaaa'),
-          past('beside', from: 80, to: 50),
-          past('after', from: 30, to: 10),
-          past('yesterday', from: 1600, to: 1500),
+        trains: [
+          TrainRun(
+            startedAt: ago(9),
+            endedAt: ago(3),
+            itemIdStarts: const ['gant0001'],
+            testRuns: [TimelineSpan(from: ago(8), to: ago(4))],
+          ),
         ],
-        expectedBy: const {},
-        titleOf: (item) => item.message,
-        iconOf: (_) => null,
-        now: now,
-      );
+      ),
+    );
+    expect(find.text('Train'), findsOneWidget);
+    await tester.tap(find.byTooltip('health: Trend line for sleep').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Working 30m, testing 10m of it'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('health: Trend line for sleep').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Running 6m, testing 4m of it'), findsOneWidget);
+  });
 
-      expect(
-        [
-          for (final bay in timeline.bays)
-            [
-              for (final row in bay.rows)
-                [for (final change in row) change.title],
-            ],
+  test('the timeline keeps the past day, cut where it begins', () {
+    SessionRun session({required int from, int? to, int bay = 0}) => SessionRun(
+      bay: bay,
+      itemIds: const ['work0001-0000-0000-0000'],
+      startedAt: ago(from),
+      endedAt: to == null ? null : ago(to),
+      testRuns: [TimelineSpan(from: ago(from), to: ago(from - 30))],
+    );
+    final timeline = FactoryTimeline.from(
+      record: FactoryTimelineRecord(
+        sessions: [
+          session(from: 1600, to: 1500),
+          session(from: 1450, to: 1400),
+          session(from: 60, bay: 1),
         ],
-        [
-          [
-            ['first', 'after'],
-            ['shared'],
-          ],
-          [
-            ['beside'],
-          ],
-        ],
-      );
-      expect(timeline.resolvedCount, 4);
-    },
-  );
+        trains: const [],
+      ),
+      feedback: const [],
+      expectedBy: {'work0001-0000-0000-0000': ago(-20)},
+      titleOf: (item) => item.message,
+      iconOf: (_) => null,
+      now: now,
+    );
+
+    expect(timeline.sessionCount, 2);
+    expect(timeline.bays[0].single.length, const Duration(minutes: 40));
+    expect(timeline.bays[0].single.tested, const Duration(minutes: 20));
+    expect(timeline.bays[0].single.expectedBy, isNull);
+    expect(timeline.bays[1].single.isOngoing, isTrue);
+    expect(timeline.bays[1].single.expectedBy, ago(-20));
+  });
 
   testWidgets('the intake switch and the emergency stop say what they do', (
     tester,

@@ -39,12 +39,6 @@ void main() {
       endsWith('Your copy of the code: /copies/x\n\nFeedback id: x'),
     );
 
-    // Bare, a test run would take no test slot.
-    const bareTestRuns = [
-      'Bash(flutter test:*)',
-      'Bash(/opt/homebrew/bin/flutter test:*)',
-      'Bash(/opt/homebrew/share/flutter/bin/flutter test:*)',
-    ];
     Map<String, dynamic> permissions({bool isDesignFirst = false}) =>
         (jsonDecode(
               feedback(isDesignFirst: isDesignFirst).sessionSettings(
@@ -64,13 +58,9 @@ void main() {
         'WebFetch',
         'mcp__feedback__review_designs',
         'mcp__feedback__review_build',
-        ...bareTestRuns,
       ],
     });
-    expect(permissions(isDesignFirst: true)['deny'], [
-      'WebFetch',
-      ...bareTestRuns,
-    ]);
+    expect(permissions(isDesignFirst: true)['deny'], ['WebFetch']);
   });
 
   test("an owner's settings apply without displacing the progress hook", () {
@@ -94,6 +84,24 @@ void main() {
       settings['hooks']['PreToolUse'][0]['hooks'][0]['command'],
       '"/hook.sh" x',
     );
+  });
+
+  test('a session is refused a bare test run by the hook beside its progress '
+      'hook', () {
+    final settings = jsonDecode(
+      feedback().sessionSettings(
+        '/workbench/feedback_service/mac/feedback-progress-hook.sh',
+      ),
+    ) as Map<String, dynamic>;
+    expect(settings['hooks']['PreToolUse'][1], {
+      'matcher': 'Bash',
+      'hooks': [
+        {
+          'type': 'command',
+          'command': '"/workbench/agent_work/require-test-runner-hook.sh"',
+        },
+      ],
+    });
   });
 
   test('a session takes over what an earlier one left unfinished', () {

@@ -1,7 +1,9 @@
 import '../checks/test_run_log.dart';
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
@@ -10,6 +12,7 @@ import 'agent_http_routes.dart';
 import 'feedback_deploy_lookup.dart';
 import 'daemon_restart_after_queue.dart';
 import '../agents/agents_at_work.dart';
+import '../app_identity.dart';
 import '../agents/changes_since_install.dart';
 import '../agents/deploy_holds.dart';
 import '../backups/backup_report.dart';
@@ -98,6 +101,10 @@ class DeployServer({
   final BuildLocks _buildLocks = BuildLocks();
   late final _factoryCommand = FactoryCommand(
     path.dirname(_config.deployRbPath),
+    fetchBayStints: _fetchBayStints,
+  );
+  late final _feedbackService = FeedbackService.fromEnv(
+    app: AppIdentity.syncAppName,
   );
   late final _backupReportReader = BackupReportReader(
     flutterRoots: _config.flutterRoots,
@@ -144,6 +151,7 @@ class DeployServer({
     fetchFactoryReport: _factoryCommand.report,
     fetchReleaseTrain: _factoryCommand.releaseTrain,
     fetchTestRuns: _factoryCommand.testRuns,
+    fetchFactoryTimeline: _factoryCommand.timeline,
     pauseFactory: _factoryCommand.pause,
     resumeFactory: _factoryCommand.resume,
     stopFactory: _factoryCommand.stop,
@@ -166,6 +174,14 @@ class DeployServer({
     jobUpdates: jobUpdates,
     queueUpdates: queueUpdates,
   );
+
+  Future<Map<String, dynamic>> _fetchBayStints(DateTime since) async {
+    final response = await _feedbackService.request(
+      'GET',
+      '/bay-stints?since=${since.toUtc().toIso8601String()}',
+    );
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
 
   Handler buildHandler() => _httpServer.buildHandler();
 

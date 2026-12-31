@@ -1,17 +1,27 @@
 import 'package:path/path.dart' as path;
 
-enum TrainCheckKind({required final String key}) {
-  analyze(key: 'analyze'),
-  test(key: 'test'),
-  smoke(key: 'smoke'),
-  node(key: 'node'),
-  buildMacos(key: 'build-macos'),
-  buildIos(key: 'build-ios');
+enum TrainCheckKind({
+  required final String key,
+
+  /// What a check of this kind is labelled and timed as, before its folder.
+  required final String said,
+}) {
+  analyze(key: 'analyze', said: 'flutter analyze'),
+  test(key: 'test', said: 'flutter test'),
+  smoke(key: 'smoke', said: 'smoke test'),
+  node(key: 'node', said: 'node --test'),
+  buildMacos(key: 'build-macos', said: 'flutter build macos'),
+  buildIos(key: 'build-ios', said: 'flutter build ios');
 
   bool get isBuild => this == buildMacos || this == buildIos;
 
   /// Whether it runs test files, which can be run again a few at a time.
   bool get runsTestFiles => this == test || this == smoke || this == node;
+
+  /// Whether the step [label] in `timings.jsonl` ran test files.
+  static bool isTestRunStep(String label) => values.any(
+    (kind) => kind.runsTestFiles && label.startsWith('${kind.said} in '),
+  );
 
   static TrainCheckKind fromKey(String key) =>
       values.firstWhere((kind) => kind.key == key);

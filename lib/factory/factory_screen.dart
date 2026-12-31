@@ -24,6 +24,7 @@ import 'factory_pipeline.dart';
 import 'factory_processes_screen.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
+import 'factory_timeline_record.dart';
 import 'release_train.dart';
 import 'release_train_card.dart';
 import 'release_train_panel.dart';
@@ -63,6 +64,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   static const _timeBetweenTrainReads = Duration(seconds: 5);
 
   FactoryReport? _report;
+
+  /// The last one read.
+  FactoryTimelineRecord _timelineRecord = FactoryTimelineRecord.empty;
+  bool _isTimelineUnread = false;
 
   /// Also what the release train's own screen redraws from.
   final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
@@ -132,6 +137,8 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         _loadProjects(),
         widget.feed.refresh(),
       ).wait;
+      // The feedback service is asked for it, so the page does not wait.
+      unawaited(_loadTimeline());
       if (!mounted) return;
       setState(() {
         _report = report;
@@ -152,6 +159,21 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       ].nonNulls.first;
       await _showLoadError(first.error);
     }
+  }
+
+  Future<void> _loadTimeline() async {
+    FactoryTimelineRecord? timelineRecord;
+    try {
+      timelineRecord = await widget.trigger.fetchFactoryTimeline();
+    } catch (error, stackTrace) {
+      _log.warn('Could not read the timeline', error, stackTrace);
+    }
+    if (!mounted) return;
+    setState(() {
+      _isTimelineUnread = timelineRecord == null;
+      _timelineRecord = timelineRecord ?? _timelineRecord;
+      _readPipeline();
+    });
   }
 
   Future<void> _followReleaseTrain() async {
@@ -198,6 +220,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     final FactoryReport? report = _report;
     if (report == null) return;
     _pipelineReadings.value = FactoryPipeline.from(
+      timelineRecord: _timelineRecord,
       feedback: widget.feed.received ?? const [],
       report: report,
       queue: DeployQueue(
@@ -352,7 +375,14 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               report: report,
               onStopSelected: _isActing ? null : _stopAllWork,
             ),
-            if (pipeline.timeline.bays.isNotEmpty) ...[
+            if (_isTimelineUnread) ...[
+              ELayout.vSpace.lg,
+              Text(
+                'Could not read what the bays did in the past 24 hours.',
+                style: FactoryText.note,
+              ),
+            ],
+            if (!pipeline.timeline.isEmpty) ...[
               ELayout.vSpace.lg,
               FactoryGantt(
                 timeline: pipeline.timeline,

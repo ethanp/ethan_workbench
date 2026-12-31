@@ -73,28 +73,26 @@ class const AffectedChecks({
     }
     final Set<String> tested = {...own, for (final id in asked) 'Flutter/$id'};
     final List<String> ordered = reached.toList()..sort();
-    TrainCheck check(TrainCheckKind kind, String folder, String said) =>
-        TrainCheck(
-          kind: kind,
-          folder: folder,
-          label: '$said in $folder',
-          needs: kind == TrainCheckKind.node
-              ? null
-              : _withDependencies(folder, takes, {}),
-        );
+    TrainCheck check(TrainCheckKind kind, String folder) => TrainCheck(
+      kind: kind,
+      folder: folder,
+      label: '${kind.said} in $folder',
+      needs: kind == TrainCheckKind.node
+          ? null
+          : _withDependencies(folder, takes, {}),
+    );
     final List<TrainCheck> checks = [
-      for (final folder in ordered)
-        check(TrainCheckKind.analyze, folder, 'flutter analyze'),
+      for (final folder in ordered) check(TrainCheckKind.analyze, folder),
       for (final folder in ordered)
         if (tested.contains(folder) &&
             Directory(path.join(root, folder, 'test')).existsSync())
-          check(TrainCheckKind.test, folder, 'flutter test'),
+          check(TrainCheckKind.test, folder),
       for (final folder in ordered)
         if (!tested.contains(folder) &&
             smokeTestFiles(path.join(root, folder)).isNotEmpty)
-          check(TrainCheckKind.smoke, folder, 'smoke test'),
+          check(TrainCheckKind.smoke, folder),
       for (final folder in tree.nodeTestFoldersReachedBy(changed))
-        check(TrainCheckKind.node, folder, 'node --test'),
+        check(TrainCheckKind.node, folder),
     ];
     final List<AffectedApp> apps = [
       for (final folder in reached)
@@ -130,7 +128,6 @@ class const AffectedChecks({
                 ? TrainCheckKind.buildIos
                 : TrainCheckKind.buildMacos,
             'Flutter/${app.id}',
-            'flutter build $platform',
           ),
         );
       }

@@ -785,6 +785,13 @@ void main() {
         'train of 1',
       ]),
     );
+    // What the Factory's timeline says the train carried.
+    expect(
+      (jsonDecode(
+        workspace.read('$train/timings.jsonl').trim().split('\n').last,
+      ) as Map)['items'],
+      [first.substring(0, 8)],
+    );
   });
 
   test('the queue and the running train name what will be checked, for the '

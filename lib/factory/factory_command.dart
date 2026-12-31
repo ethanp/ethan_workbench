@@ -3,20 +3,36 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as path;
 
+import '../checks/test_run_log.dart';
 import '../release_train/release_train_state.dart';
 import 'factory_control.dart';
 import 'factory_hold.dart';
 import 'factory_report.dart';
+import 'factory_timeline_reader.dart';
+import 'factory_timeline_record.dart';
 import 'release_train.dart';
 import 'test_run_slot.dart';
 
 /// The factory as the daemon reads and stops it.
-class const FactoryCommand(final String workbenchRoot) {
+class const FactoryCommand(
+  final String workbenchRoot, {
+
+  /// The feedback service's answer to `GET /bay-stints?since=`.
+  required final Future<Map<String, dynamic>> Function(DateTime since)
+  fetchBayStints,
+}) {
   FactoryControl get _control =>
       FactoryControl(workbenchRoot, FactoryHold.onThisMac());
 
   /// Why no new work may start, or null.
   Future<String?> reasonNotToStart() => FactoryHold.onThisMac().reason();
+
+  /// Throws when the feedback service does not answer.
+  Future<FactoryTimelineRecord> timeline() => FactoryTimelineReader(
+    path.dirname(path.dirname(workbenchRoot)),
+    fetchBayStints: fetchBayStints,
+    testRunLog: TestRunLog.onThisMac(),
+  ).read(DateTime.now());
 
   Future<FactoryReport> report() async =>
       FactoryReport.fromJson(await rawReport());

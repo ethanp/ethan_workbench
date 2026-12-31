@@ -9,15 +9,15 @@ import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
 
-/// A lane per session bay over the past day, so idle capacity shows as gaps.
-/// Selecting a bar tells that change's whole story.
+/// A lane per session bay over the past day, so idle capacity shows as gaps,
+/// and one under them for the release train. Selecting a bar tells its times.
 class const FactoryGantt({
   super.key,
   required final FactoryTimeline timeline,
   required final int bayLimit,
 }) extends StatelessWidget {
   static const _labelWidth = 56.0;
-  static const _rowHeight = 28.0;
+  static const _laneHeight = 32.0;
   static const _barHeight = 24.0;
   static const _axisHeight = 18.0;
 
@@ -51,13 +51,18 @@ class const FactoryGantt({
           ],
         ),
         Text(
-          '${timeline.resolvedCount} resolved in the past 24 hours · outlined '
-          'is still to come · select a bar for its times',
+          '${_counted(timeline.sessionCount, 'session')} and '
+          '${_counted(timeline.trains.length, 'release train')} in the past '
+          '24 hours · testing as the test runner timed it · outlined is still '
+          'to come · select a bar for its times',
           style: FactoryText.note,
         ),
       ],
     );
   }
+
+  static String _counted(int count, String thing) =>
+      '$count $thing${count == 1 ? '' : 's'}';
 
   double _width(double available) => max(
     available,
@@ -71,26 +76,24 @@ class const FactoryGantt({
       spacing: ELayout.spaceMd,
       runSpacing: ELayout.spaceXs,
       children: [
-        Text(
-          'What each session bay turned out',
-          style: FactoryText.sectionTitle,
-        ),
+        Text('What each session bay did', style: FactoryText.sectionTitle),
         Wrap(
           spacing: ELayout.spaceMd,
           children: [
-            for (final stage in const [
-              PipelineStage.working,
-              PipelineStage.testing,
+            for (final (color, label) in [
+              (PipelineStage.working.color, PipelineStage.working.title),
+              (PipelineStage.testing.color, PipelineStage.testing.title),
+              (PipelineStage.merging.color, 'Train run'),
             ])
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: ELayout.spaceXs,
                 children: [
                   ColoredBox(
-                    color: stage.color,
+                    color: color,
                     child: const SizedBox.square(dimension: 9),
                   ),
-                  Text(stage.title, style: FactoryText.note),
+                  Text(label, style: FactoryText.note),
                 ],
               ),
           ],
@@ -106,21 +109,23 @@ class const FactoryGantt({
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: _axisHeight),
-          for (final (index, bay) in timeline.bays.indexed)
-            SizedBox(
-              height: _rowHeight * bay.rows.length + ELayout.spaceSm,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  index < bayLimit ? 'Bay ${index + 1}' : 'Over $bayLimit',
-                  style: FactoryText.note,
-                ),
-              ),
+          for (var index = 0; index < timeline.bays.length; index++)
+            _laneLabel(
+              index < bayLimit ? 'Bay ${index + 1}' : 'Over $bayLimit',
             ),
+          if (timeline.trains.isNotEmpty) _laneLabel('Train'),
         ],
       ),
     );
   }
+
+  Widget _laneLabel(String label) => SizedBox(
+    height: _laneHeight,
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Text(label, style: FactoryText.note),
+    ),
+  );
 
   Widget _lanes(BuildContext context, {required double width}) {
     final int spanMicroseconds = timeline.to
@@ -179,24 +184,13 @@ class const FactoryGantt({
                 ),
               ),
               for (final bay in timeline.bays)
-                SizedBox(
-                  height: _rowHeight * bay.rows.length + ELayout.spaceSm,
-                  child: Stack(
-                    children: [
-                      for (final (rowIndex, row) in bay.rows.indexed)
-                        for (final change in row)
-                          Positioned(
-                            left: x(change.startedAt),
-                            top: ELayout.spaceXs + rowIndex * _rowHeight,
-                            width: max(
-                              3,
-                              x(change.drawnUntil) - x(change.startedAt) - 1,
-                            ),
-                            height: _barHeight,
-                            child: _bar(context, change, x),
-                          ),
-                    ],
-                  ),
+                _lane(context, bay, x, color: PipelineStage.working.color),
+              if (timeline.trains.isNotEmpty)
+                _lane(
+                  context,
+                  timeline.trains,
+                  x,
+                  color: PipelineStage.merging.color,
                 ),
             ],
           ),
@@ -214,14 +208,36 @@ class const FactoryGantt({
     );
   }
 
+  Widget _lane(
+    BuildContext context,
+    List<TimelineBar> bars,
+    double Function(DateTime time) x, {
+    required Color color,
+  }) => SizedBox(
+    height: _laneHeight,
+    child: Stack(
+      children: [
+        for (final bar in bars)
+          Positioned(
+            left: x(bar.startedAt),
+            top: ELayout.spaceXs,
+            width: max(3, x(bar.drawnUntil) - x(bar.startedAt) - 1),
+            height: _barHeight,
+            child: _bar(context, bar, x, color: color),
+          ),
+      ],
+    ),
+  );
+
   Widget _bar(
     BuildContext context,
-    TimelineChange change,
-    double Function(DateTime time) x,
-  ) {
-    final double left = x(change.startedAt);
-    final double solidWidth = x(change.until) - left;
-    final double wholeWidth = x(change.drawnUntil) - left;
+    TimelineBar bar,
+    double Function(DateTime time) x, {
+    required Color color,
+  }) {
+    final double left = x(bar.startedAt);
+    final double solidWidth = x(bar.until) - left;
+    final double wholeWidth = x(bar.drawnUntil) - left;
     // The name stands on the solid part in dark, or with too little of that,
     // over what is still to come in light.
     final bool isNamedOnSolid = solidWidth >= wholeWidth / 2;
@@ -233,19 +249,17 @@ class const FactoryGantt({
       child: ColoredBox(color: color),
     );
     return Tooltip(
-      message: '${change.app}: ${change.title}',
+      message: bar.items.map((item) => '${item.app}: ${item.title}').join('\n'),
       child: GestureDetector(
-        onTap: () => _showChangeTimes(context, change),
+        onTap: () => _showBarTimes(context, bar, color),
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Stack(
             children: [
-              for (final MapEntry(key: stage, value: stageSpan)
-                  in change.stages.entries)
-                span(stageSpan.from, stageSpan.to, stage.color),
-              for (final run in change.testRuns)
+              span(bar.startedAt, bar.until, color),
+              for (final run in bar.testRuns)
                 span(run.from, run.to, PipelineStage.testing.color),
-              if (change.drawnUntil.isAfter(change.until))
+              if (bar.drawnUntil.isAfter(bar.until))
                 Positioned(
                   left: solidWidth,
                   right: 0,
@@ -253,10 +267,8 @@ class const FactoryGantt({
                   bottom: 0,
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: change.reachedStage.color.withValues(alpha: 0.18),
-                      border: Border.all(
-                        color: change.reachedStage.color.withValues(alpha: 0.7),
-                      ),
+                      color: color.withValues(alpha: 0.18),
+                      border: Border.all(color: color.withValues(alpha: 0.7)),
                     ),
                   ),
                 ),
@@ -269,7 +281,7 @@ class const FactoryGantt({
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      change.title,
+                      bar.title,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -289,46 +301,41 @@ class const FactoryGantt({
     );
   }
 
-  Future<void> _showChangeTimes(BuildContext context, TimelineChange change) {
-    String length(TimelineSpan span) =>
-        FactoryPipeline.lengthCaption(span.length);
-    final Duration tested = change.testRuns.fold(
-      Duration.zero,
-      (total, run) => total + run.length,
-    );
+  Future<void> _showBarTimes(
+    BuildContext context,
+    TimelineBar bar,
+    Color color,
+  ) {
+    final bool isTrain = color == PipelineStage.merging.color;
     final List<String> times = [
-      'Sent ${FactoryPipeline.clock(change.sentAt)}',
-      'Begun ${FactoryPipeline.clock(change.startedAt)}',
-      for (final MapEntry(key: stage, value: span) in change.stages.entries)
-        if (stage == PipelineStage.working && tested > Duration.zero)
-          '${stage.title} ${length(span)}, '
-              'testing ${FactoryPipeline.lengthCaption(tested)} of it'
-        else
-          '${stage.title} ${length(span)}',
-      if (change.resolvedAt != null)
-        'Resolved ${FactoryPipeline.clock(change.resolvedAt!)}'
-      else if (change.expectedBy != null)
-        'Should be resolved ~${FactoryPipeline.clock(change.expectedBy!)}',
+      '${isTrain ? 'Left' : 'Took its bay'} '
+          '${FactoryPipeline.clock(bar.startedAt)}',
+      if (!bar.isOngoing)
+        '${isTrain ? 'Ended' : 'Let it go'} ${FactoryPipeline.clock(bar.until)}',
+      '${isTrain ? 'Running' : 'Working'} '
+          '${FactoryPipeline.lengthCaption(bar.length)}, '
+          '${bar.testRuns.isEmpty ? 'no test run timed' : 'testing ${FactoryPipeline.lengthCaption(bar.tested)} of it'}',
+      if (bar.expectedBy != null)
+        'Should be resolved ~${FactoryPipeline.clock(bar.expectedBy!)}',
     ];
     return showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Row(
-          spacing: ELayout.spaceSm,
-          children: [
-            ProjectAppIconTile(iconPngBytes: change.iconPngBytes, size: 20),
-            Expanded(
-              child: Text(change.title, style: FactoryText.sectionTitle),
-            ),
-          ],
+        title: Text(
+          isTrain ? 'Release train' : 'Session',
+          style: FactoryText.sectionTitle,
         ),
         content: SelectionArea(
-          child: Text(
-            [
-              ...times,
-              if (change.resolution != null) '\n${change.resolution}',
-            ].join('\n'),
-            style: FactoryText.summary,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: ELayout.spaceMd,
+              children: [
+                Text(times.join('\n'), style: FactoryText.summary),
+                for (final item in bar.items) _itemTold(item),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -340,4 +347,30 @@ class const FactoryGantt({
       ),
     );
   }
+
+  Widget _itemTold(TimelineItem item) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: ELayout.spaceSm,
+    children: [
+      ProjectAppIconTile(iconPngBytes: item.iconPngBytes, size: 20),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(item.title, style: FactoryText.changeTitle),
+            Text(
+              [
+                'Sent ${FactoryPipeline.clock(item.sentAt)}',
+                if (item.resolvedAt != null)
+                  'resolved ${FactoryPipeline.clock(item.resolvedAt!)}',
+              ].join(' · '),
+              style: FactoryText.note,
+            ),
+            if (item.resolution != null)
+              Text(item.resolution!, style: FactoryText.summary),
+          ],
+        ),
+      ),
+    ],
+  );
 }

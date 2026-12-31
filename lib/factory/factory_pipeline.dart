@@ -21,6 +21,7 @@ import 'feedback_stages.dart';
 import 'release_train.dart';
 import 'factory_timeline.dart';
 import '../feedback/design_first_step.dart';
+import 'factory_timeline_record.dart';
 
 /// Where a change is between being asked for and being installed, in order.
 enum PipelineStage() {
@@ -125,7 +126,7 @@ class const FactoryPipeline({
   required final List<PipelineHoldup> holdups,
   required final String headline,
 
-  /// What each session bay has had over the past day.
+  /// What each session bay and the release train did over the past day.
   required final FactoryTimeline timeline,
 
   /// Session bays in use: one [PipelineCard] stands for each.
@@ -147,6 +148,7 @@ class const FactoryPipeline({
     required List<AgentWork> agents,
     required List<WorkbenchProject> projects,
     required DateTime now,
+    FactoryTimelineRecord timelineRecord = FactoryTimelineRecord.empty,
   }) => _PipelineReading(
     feedback: feedback,
     report: report,
@@ -154,6 +156,7 @@ class const FactoryPipeline({
     history: history,
     agents: agents,
     projects: projects,
+    timelineRecord: timelineRecord,
     now: now,
   ).read();
 
@@ -202,6 +205,7 @@ class _PipelineReading({
   required final List<DeployRunRecord> history,
   required final List<AgentWork> agents,
   required final List<WorkbenchProject> projects,
+  required final FactoryTimelineRecord timelineRecord,
   required final DateTime now,
 }) {
   /// Resolved items the usual time is the median of.
@@ -267,6 +271,7 @@ class _PipelineReading({
       holdups: _holdups(cardsByStage),
       headline: _headline(cards),
       timeline: FactoryTimeline.from(
+        record: timelineRecord,
         feedback: feedback,
         expectedBy: {
           for (final (index, items) in _bays.indexed)

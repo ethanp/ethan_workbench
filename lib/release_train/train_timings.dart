@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'past_run.dart';
+import 'recorded_train.dart';
 import 'train_check.dart';
 
 /// What `timings.jsonl` says about how long trains take. A train's line follows
@@ -33,21 +34,8 @@ class TrainTimings {
     List<Map<String, dynamic>> records, {
     required this.packagesAtOnce,
   }) {
-    var steps = <Map<String, dynamic>>[];
-    for (final record in records) {
-      final String step = record['step'] as String;
-      if (!step.startsWith('train of ')) {
-        steps.add(record);
-        continue;
-      }
-      // A killed train leaves steps and no line of its own.
-      final List<Map<String, dynamic>> own = [
-        for (final each in steps)
-          if ((each['at'] as String).compareTo(record['at'] as String) >= 0)
-            each,
-      ];
-      steps = [];
-      _noteTrain((record['seconds'] as num).toDouble(), own);
+    for (final train in RecordedTrain.finishedIn(records)) {
+      _noteTrain(train.length.inMilliseconds / 1000, train.steps);
     }
   }
 

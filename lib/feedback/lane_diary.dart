@@ -146,7 +146,7 @@ class LaneDiary {
           ? spans[index + 1].startedAt
           : until;
       final stretch = DiaryStretch(
-        activity: span.activity,
+        activity: span.activity.timedAs,
         start: span.startedAt,
         end: spanEnd.isBefore(span.startedAt) ? span.startedAt : spanEnd,
       );

@@ -26,6 +26,7 @@ import 'package:workbench/session_hooks/change_record_hook.dart';
 import 'package:workbench/session_hooks/hook_reply.dart';
 import 'package:workbench/session_hooks/progress_hook.dart';
 import 'package:workbench/session_hooks/question_hook.dart';
+import 'package:workbench/session_hooks/test_runner_hook.dart';
 import 'package:workbench/session_starter/mac_starter_steps.dart';
 import 'package:workbench/session_starter/session_pass.dart';
 import 'package:workbench/session_starter/session_starter.dart';
@@ -47,7 +48,7 @@ const _usage = '''Usage: feedback_factory <command>
   test-times [--hours <count>] what testing cost each session
   feedback-mcp                 the feedback MCP server, over stdio
   question-hook                Claude Code hooks, each given its event on stdin:
-  progress-hook <id> | record-change-hook''';
+  progress-hook <id> | record-change-hook | test-runner-hook''';
 
 class _Factory(final String codeRoot, final http.Client httpClient) {
   late final FeedbackCopies copies = FeedbackCopies(codeRoot);
@@ -205,6 +206,12 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
             'agent-work',
           ),
         ).note(await _hookEvent());
+      case ('test-runner-hook', []):
+        _giveBack(
+          TestRunnerHook(
+            runnerPath: path.join(workbenchRoot, 'scripts', 'timed_test'),
+          ).hear(await _hookEvent()),
+        );
       case ('factory', _):
         await _runFactory(arguments);
       case ('build-sweep', [] || ['--dry-run']):

@@ -7,6 +7,7 @@ import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
@@ -446,6 +447,7 @@ DeployTrigger sampleDeployTrigger(
     bootedSimulators: [],
   ),
   List<String?>? stoppedOwnerIds,
+  FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
   bool isMacAsleep = false,
   AgentsAtWork? agentsAtWork,
   OpenAgents openAgents = const OpenAgents(agents: []),
@@ -505,6 +507,7 @@ DeployTrigger sampleDeployTrigger(
     fetchFactoryReport: () async => factoryReport,
     fetchReleaseTrain: () async => factoryReport.releaseTrain,
     fetchTestRuns: () async => factoryReport.testRuns,
+    fetchFactoryTimeline: () async => factoryTimeline,
     pauseFactory: () async {},
     resumeFactory: () async {},
     stopFactory: ({ownerId}) async => stoppedOwnerIds?.add(ownerId),

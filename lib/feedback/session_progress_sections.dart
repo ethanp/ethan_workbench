@@ -140,7 +140,7 @@ class const SessionSpendSection({
     final List<({SessionActivity activity, Duration length})> stretches = [
       for (final (index, span) in spans.indexed)
         (
-          activity: span.activity,
+          activity: span.activity.timedAs,
           length:
               (index + 1 < spans.length
                       ? spans[index + 1].startedAt

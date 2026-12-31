@@ -6,6 +6,10 @@
 //   GET  /feedback?status=open&app=x   list, oldest first; open means
 //                                      not resolved, so it includes started
 //   GET  /feedback/<uuid>              one
+//   GET  /bay-stints?since=<time>      { stints: [{ claudeSession, itemIds,
+//                                      startedAt, endedAt? }] } when each
+//                                      session had a bay, for the Factory's
+//                                      timeline
 //   GET  /feedback/<uuid>/work         { sessions: [{ startedAt, progress }] } what
 //                                      earlier sessions on it planned, did and said,
 //                                      oldest first
@@ -881,6 +885,18 @@ class FeedbackServer({
       final DateTime time = now();
       final StoredFeedback? next = FeedbackQueue(await store.all(), time).next;
       return _sendJson(request, {'feedback': next?.served(now: time)});
+    }
+    if (method == 'GET' && path == '/bay-stints') {
+      final DateTime? since = DateTime.tryParse(query['since'] ?? '');
+      if (since == null) {
+        throw const FeedbackRefusal(400, 'since must be a time');
+      }
+      return _sendJson(request, {
+        'stints': [
+          for (final stint in BayStint.since(await store.all(), since))
+            stint.toJson(),
+        ],
+      });
     }
     if (method == 'GET' && path == '/arrivals') {
       return _sendJson(request, {

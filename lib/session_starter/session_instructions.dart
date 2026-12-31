@@ -62,6 +62,13 @@ extension SessionSetup on ServedFeedback {
         ],
       },
     ];
+    // A bare test run takes no test slot, so it is refused.
+    final String testRunnerHook = path.normalize(
+      path.join(
+        path.dirname(hookPath),
+        '../../agent_work/require-test-runner-hook.sh',
+      ),
+    );
     final permissions =
         ownerSettings['permissions'] as Map<String, dynamic>? ?? const {};
     return jsonEncode({
@@ -72,14 +79,6 @@ extension SessionSetup on ServedFeedback {
         'deny': [
           ...?permissions['deny'] as List<dynamic>?,
           if (!isDesignFirst) ..._reviewTools,
-          // A bare `flutter test` takes no test slot;
-          // `scripts/timed_test` does.
-          for (final flutter in const [
-            'flutter',
-            '/opt/homebrew/bin/flutter',
-            '/opt/homebrew/share/flutter/bin/flutter',
-          ])
-            'Bash($flutter test:*)',
         ],
       },
       'disabledMcpjsonServers': [
@@ -87,7 +86,15 @@ extension SessionSetup on ServedFeedback {
         ...leftOutMcpServers,
       ],
       'hooks': {
-        'PreToolUse': report(),
+        'PreToolUse': [
+          ...report(),
+          {
+            'matcher': 'Bash',
+            'hooks': [
+              {'type': 'command', 'command': '"$testRunnerHook"'},
+            ],
+          },
+        ],
         'UserPromptSubmit': report(),
         'PostToolUse': report(),
         'PostToolUseFailure': report(),

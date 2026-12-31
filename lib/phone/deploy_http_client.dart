@@ -10,6 +10,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
 import '../factory/factory_report.dart';
+import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
 import '../agents/agent_work.dart';
 import '../feedback/feedback_deploy_evidence.dart';
@@ -588,6 +589,8 @@ class DeployServerClient({
         in (await getJson('/factory/test-runs'))['testRuns'] as List<dynamic>)
       TestRun.fromJson(testRun as Map<String, dynamic>),
   ];
+  Future<FactoryTimelineRecord> fetchFactoryTimeline() async =>
+      FactoryTimelineRecord.fromJson(await getJson('/factory/timeline'));
 
   Future<void> pauseFactory() => _postToFactory('pause');
 
