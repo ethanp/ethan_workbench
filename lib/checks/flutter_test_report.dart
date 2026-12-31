@@ -6,7 +6,10 @@ import '../release_train/check_failure.dart';
 import 'timed_test_run_record.dart';
 
 /// A test the JSON reporter has started and not finished.
-class const UnfinishedTest({required final String name, required final String? file});
+class const UnfinishedTest({
+  required final String name,
+  required final String? file,
+});
 
 /// How far along a test file of a run is: `running` until all its tests are
 /// done, then `passed` or `failed`.

@@ -12,7 +12,20 @@ class const ShippedChangeFinisher({
   required final FinishingSteps steps,
   required final void Function(String line) log,
 }) {
-  static const _serverScripts = 'Flutter/workbench/feedback_service/';
+  /// What the home server's feedback service is built from, in Workbench. A test
+  /// holds it to what the service imports.
+  static const _serverSources = [
+    'bin/feedback_service.dart',
+    'feedback_service/Dockerfile',
+    'feedback_service/build-server.sh',
+    'lib/feedback/design_first_step.dart',
+    'lib/feedback/feedback_review.dart',
+    'lib/feedback/feedback_status.dart',
+    'lib/feedback/session_progress.dart',
+    'lib/feedback_service/random_id.dart',
+    'lib/feedback_service/server/',
+    'lib/feedback_service/session_contract.dart',
+  ];
   static final _migration = RegExp(r'^Flutter/[^/]+/db/migrations/.+\.sql$');
 
   /// [changes] were shipped from one copy of the code, so they land together
@@ -79,12 +92,12 @@ class const ShippedChangeFinisher({
     return ' Not installed on the iPhone: a workout stayed open.';
   }
 
-  /// What runs in the home server's containers. The `mac/` scripts and tests
-  /// there are not deployed.
+  /// What runs in the home server's containers.
   static bool _isServerFile(String file) =>
       file.startsWith('infra/') ||
-      (file.startsWith(_serverScripts) &&
-          !file.startsWith('${_serverScripts}mac/') &&
-          file.endsWith('.mjs') &&
-          !file.endsWith('.test.mjs'));
+      _serverSources.any(
+        (source) => source.endsWith('/')
+            ? file.startsWith('Flutter/workbench/$source')
+            : file == 'Flutter/workbench/$source',
+      );
 }

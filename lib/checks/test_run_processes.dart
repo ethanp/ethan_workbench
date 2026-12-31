@@ -156,7 +156,10 @@ class const TestRunProcesses() {
 }
 
 /// A run whose processes this one owns. Start them with [environment].
-class HeldTestRun._(final String marker, final Future<void> Function() _endAll) {
+class HeldTestRun._(
+  final String marker,
+  final Future<void> Function() _endAll,
+) {
   Future<void>? _ending;
 
   Map<String, String> get environment => {

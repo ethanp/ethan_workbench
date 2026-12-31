@@ -34,6 +34,8 @@ import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 import 'support/screens_drawn_this_run.dart';
 
+import 'package:workbench/feedback/design_first_step.dart';
+
 /// The Feedback tab on the phone and on the Mac.
 /// Sends without touching the disk, which a widget test's fake clock stalls.
 class _InstantOutbox(final FeedbackService _service) implements FeedbackOutbox {

@@ -1,0 +1,1429 @@
+// Receives feedback (a message, often with a screenshot) from apps and hands it
+// to Claude Code through the feedback MCP server.
+//
+//   PUT  /feedback/<uuid>              an app, or send_feedback, sends; repeating
+//                                      it is harmless
+//   GET  /feedback?status=open&app=x   list, oldest first; open means
+//                                      not resolved, so it includes started
+//   GET  /feedback/<uuid>              one
+//   GET  /feedback/<uuid>/work         { sessions: [{ startedAt, progress }] } what
+//                                      earlier sessions on it planned, did and said,
+//                                      oldest first
+//   GET  /feedback/<uuid>/screenshot   PNG, cropped as the user cropped it
+//   GET  /feedback/<uuid>/marked-screenshot
+//                                      the same with the user's marks drawn on
+//   GET  /next                         { feedback } the one a new session should
+//                                      take now, or null
+//   GET  /arrivals?after=<n>           { arrivals } a number that changes when
+//                                      the user sends feedback, follows up or
+//                                      answers a review. While it is still
+//                                      <n>, the reply is held back, for a while
+//   POST /feedback/<uuid>/start        { claudeSession?, isIsolated?, hasJoined?,
+//                                      joinReason? } a session took it: its id
+//                                      for Claude Code, whether it has a copy of
+//                                      the code, whether it was already at work,
+//                                      and if so why it went there
+//   POST /feedback/<uuid>/route-question
+//                                      { reason, candidates: [{ claudeSession,
+//                                      note }] } asks the user which session takes
+//                                      new feedback; listed and answered under
+//                                      /questions, by the feedback's own id
+//   POST /feedback/<uuid>/never-began  that session ended before it did anything
+//   POST /feedback/<uuid>/hand-back    a session it was given to while at work
+//                                      does not take it
+//   POST /feedback/<uuid>/join         { withId, reason? } from now on worked
+//                                      on as one with that item, by its session
+//   POST /feedback/<uuid>/split        { byUser? } back to a session of its own
+//   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
+//                                      session on it is doing, and what that
+//                                      shows: see session_progress_record.dart
+//   POST /feedback/<uuid>/plan         { steps: [title], done, summary? } the
+//                                      plan the session wrote, how many are done,
+//                                      and what the feedback is about, for lists
+//   POST /feedback/<uuid>/stop         the user wants the session on it stopped. One
+//                                      that has yet to read it goes on without it
+//   POST /feedback/<uuid>/stopped      the Mac has stopped it
+//   POST /feedback/<uuid>/interrupt    cut off what the session runs, so it reads
+//                                      the user's follow-up now
+//   POST /feedback/<uuid>/interrupted  the Mac has done so
+//   POST /feedback/<uuid>/ship         { apps, resolution, ... } a committed
+//                                      change left to the factory
+//   POST /feedback/<uuid>/landed       { outcome } and
+//   POST /feedback/<uuid>/send-back    { reason } are the factory's
+//   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
+//                                      preApprovalQuote?: the user's own words
+//                                      from a follow-up, which stand in for the
+//                                      reviews of design-first feedback,
+//                                      beforeScreenshotPngBase64?,
+//                                      afterScreenshotPngBase64? } what was done,
+//                                      in full and in one short sentence for
+//                                      lists, with PNGs of the fix when it shows
+//   POST /feedback/<uuid>/review       { kind: design | build, question, context?,
+//                                      options: [{ label, description? }],
+//                                      pictures: [{ label, option?, data }] }
+//                                      asks the user about design-first feedback;
+//                                      listed and answered under /questions, by
+//                                      the feedback's own id
+//   PUT  /feedback/<uuid>/follow-ups/<uuid>
+//                                      { text, sentAt, pictures: [{ pngBase64,
+//                                      markedPngBase64?, markup? }] } the user
+//                                      adds to it, at any time; reopens it when
+//                                      resolved. Repeating it is harmless
+//   DELETE /feedback/<uuid>/follow-ups/<uuid>
+//                                      the user unsends one no session has
+//                                      read, and what sending it did; 409 once read
+//   POST /feedback/<uuid>/read         { messageIds } a session read it, and these
+//   POST /feedback/<uuid>/conversation { from: user | claude, text, question? }
+//                                      what was said in its session
+//   GET  /feedback/<uuid>/pictures/<file>
+//                                      one of its reviews, results or conversation
+//
+// What is served says where it stands in `status`: see feedback_standing.dart.
+//
+//   POST /feedback/<uuid>/changes      { changesSoFar } the diff of unresolved
+//                                      feedback as it stands, or null for none
+//   GET  /feedback/<uuid>/before-screenshot
+//   GET  /feedback/<uuid>/after-screenshot
+//   PUT  /questions/<session uuid>     a hook posts or keeps up a question;
+//                                      the reply holds its answers, once given,
+//                                      and the pictures it still lacks
+//   PUT  /questions/<session uuid>/pictures/<n>   { data: base64 PNG or JPEG }
+//   GET  /questions/<session uuid>/pictures/<n>
+//   GET  /questions                    the open ones, oldest first
+//   POST /questions/<session uuid>/answer   { id, answers }
+//   DELETE /questions/<session uuid>   it was dealt with in the session
+//   GET  /health                      no password
+//
+// Everything else needs `Authorization: Bearer <FEEDBACK_PASSWORD>`.
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart';
+
+import '../random_id.dart';
+import '../../feedback/feedback_review.dart';
+import '../../feedback/feedback_status.dart';
+import '../session_contract.dart';
+import 'arrivals.dart';
+import 'feedback_refusal.dart';
+import 'feedback_standing.dart';
+import 'feedback_store.dart';
+import 'question_board.dart';
+import 'questions_of_feedback.dart';
+import 'session_progress_record.dart';
+import 'stored_feedback.dart';
+import 'stored_json.dart';
+
+const _uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+
+class FeedbackServer({
+  required final FeedbackStore store,
+  required final String password,
+  QuestionBoard? questions,
+  final DateTime Function() now = DateTime.now,
+  final Duration arrivalHold = const Duration(seconds: 25),
+
+  /// Where it says what arrived and what failed.
+  required final void Function(String line) log,
+}) {
+  final QuestionBoard _questions = questions ?? QuestionBoard();
+  final Arrivals _arrivals = Arrivals();
+
+  // Marked-up pictures arrive twice, clean and marked, and one request can have
+  // several.
+  static const _maxBodyBytes = 100 * 1024 * 1024;
+  static const _maxMessageLength = 10000;
+  static const _maxAppNameLength = 100;
+
+  // What a phone's list shows whole, in two lines.
+  static const _maxChangeSummaryLength = 90;
+  static const _maxSummaryLength = 140;
+
+  // How many the user can attach to feedback, or to one follow-up.
+  static const _maxAttachedPictures = 6;
+  static const _maxPlanSteps = 12;
+  static const _maxPlanStepLength = 120;
+  static const _pngSignature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+  static final _feedbackPath = RegExp('^/feedback/($_uuid)(?:/([a-z-]+))?\$');
+  static final _picturePath = RegExp(
+    r'^/feedback/([0-9a-f-]{36})/pictures/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$',
+  );
+  static final _followUpPath = RegExp(
+    '^/feedback/($_uuid)/follow-ups/($_uuid)\$',
+  );
+  static final _questionPath = RegExp(
+    '^/questions/($_uuid)(?:(/answer)|/pictures/(\\d{1,2}))?\$',
+  );
+
+  Future<HttpServer> listen(Object address, int port) async {
+    final HttpServer server = await HttpServer.bind(address, port);
+    server.listen((request) => unawaited(_serve(request)));
+    return server;
+  }
+
+  Future<void> _serve(HttpRequest request) async {
+    try {
+      await _answer(request);
+    } on FeedbackRefusal catch (refusal) {
+      await _refuse(request, refusal.status, refusal.message);
+    } on Object catch (error, stackTrace) {
+      log('$error\n$stackTrace');
+      await _refuse(request, HttpStatus.internalServerError, 'Server error');
+    }
+  }
+
+  Future<void> _refuse(HttpRequest request, int status, String message) async {
+    // The rest of a refused body is never read, so the connection cannot be
+    // reused.
+    request.response.persistentConnection = false;
+    try {
+      await _sendJson(request, {'error': message}, status: status);
+    } on IOException catch (error) {
+      log('The refusal was not delivered: $error');
+    }
+  }
+
+  static Future<void> _sendJson(
+    HttpRequest request,
+    Map<String, dynamic> body, {
+    int status = HttpStatus.ok,
+  }) => _sendBytes(
+    request,
+    utf8.encode(jsonEncode(body)),
+    'application/json',
+    status: status,
+  );
+
+  static Future<void> _sendBytes(
+    HttpRequest request,
+    List<int> bytes,
+    String? contentType, {
+    int status = HttpStatus.ok,
+  }) {
+    final HttpResponse response = request.response
+      ..statusCode = status
+      ..contentLength = bytes.length;
+    if (contentType != null) {
+      response.headers.set(HttpHeaders.contentTypeHeader, contentType);
+    }
+    response.add(bytes);
+    return response.close();
+  }
+
+  static Future<Map<String, dynamic>> _readJson(HttpRequest request) async {
+    final BytesBuilder received = BytesBuilder(copy: false);
+    await for (final chunk in request) {
+      received.add(chunk);
+      if (received.length > _maxBodyBytes) {
+        throw const FeedbackRefusal(413, 'Feedback is too large');
+      }
+    }
+    if (received.isEmpty) return {};
+    try {
+      final Object? body = jsonDecode(utf8.decode(received.takeBytes()));
+      if (body is Map<String, dynamic>) return body;
+    } on FormatException {
+      // Refused below, with what is not an object.
+    }
+    throw const FeedbackRefusal(400, 'Body must be a JSON object');
+  }
+
+  void _requirePassword(HttpRequest request) {
+    final List<int> given = sha256
+        .convert(
+          utf8.encode(
+            request.headers.value(HttpHeaders.authorizationHeader) ?? '',
+          ),
+        )
+        .bytes;
+    final List<int> expected = sha256
+        .convert(utf8.encode('Bearer $password'))
+        .bytes;
+    // Every byte compared, so that how long it takes says nothing.
+    int difference = 0;
+    for (int index = 0; index < expected.length; index++) {
+      difference |= expected[index] ^ given[index];
+    }
+    if (difference != 0) throw const FeedbackRefusal(401, 'Wrong password');
+  }
+
+  static bool _isText(Object? value) =>
+      value is String && value.trim().isNotEmpty;
+
+  static bool _isTime(Object? value) =>
+      value is String && DateTime.tryParse(value) != null;
+
+  static Uint8List _bytesOfBase64(Object? data) {
+    if (data is! String) return Uint8List(0);
+    try {
+      return base64Decode(base64.normalize(data));
+    } on FormatException {
+      return Uint8List(0);
+    }
+  }
+
+  /// The bytes of an optional base64 PNG field, or null when it was not sent.
+  static Uint8List? _decodePng(Object? data, String field) {
+    if (data == null || data == '') return null;
+    final Uint8List png = _bytesOfBase64(data);
+    if (png.length < _pngSignature.length ||
+        !const ListEquality<int>().equals(
+          png.sublist(0, _pngSignature.length),
+          _pngSignature,
+        )) {
+      throw FeedbackRefusal(400, '$field must be a PNG');
+    }
+    return png;
+  }
+
+  /// Null for anything but a PNG or JPEG.
+  static String? _imageType(Uint8List bytes) {
+    bool startsWith(List<int> signature) =>
+        bytes.length >= signature.length &&
+        signature.indexed.every((byte) => bytes[byte.$1] == byte.$2);
+    if (startsWith(const [0x89, 0x50, 0x4e, 0x47])) return 'image/png';
+    if (startsWith(const [0xff, 0xd8, 0xff])) return 'image/jpeg';
+    return null;
+  }
+
+  /// The attached `pictures` of a request, as the store keeps them.
+  static List<AttachedPicture> _decodePictures(Object? pictures) {
+    if (pictures is! List || pictures.length > _maxAttachedPictures) {
+      throw const FeedbackRefusal(
+        400,
+        'pictures must be a list of at most $_maxAttachedPictures',
+      );
+    }
+    return [
+      for (final picture in pictures)
+        if (picture is Map<String, dynamic>)
+          AttachedPicture(
+            bytes:
+                _decodePng(picture['pngBase64'], 'pngBase64') ??
+                (throw const FeedbackRefusal(
+                  400,
+                  'Each picture needs its pngBase64',
+                )),
+            markedBytes: _decodePng(
+              picture['markedPngBase64'],
+              'markedPngBase64',
+            ),
+            markup: picture['markup'],
+          )
+        else
+          throw const FeedbackRefusal(400, 'Each picture needs its pngBase64'),
+    ];
+  }
+
+  static FixScreenshots _decodeFixScreenshots(Map<String, dynamic> body) =>
+      FixScreenshots(
+        before: _decodePng(
+          body['beforeScreenshotPngBase64'],
+          'beforeScreenshotPngBase64',
+        ),
+        after: _decodePng(
+          body['afterScreenshotPngBase64'],
+          'afterScreenshotPngBase64',
+        ),
+      );
+
+  Future<Map<String, dynamic>> _receive(HttpRequest request, String id) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? app = body['app'];
+    final Object? message = body['message'];
+    final Object? sentAt = body['sentAt'];
+    final Object? platform = body['platform'];
+    final Object? screenshotMarkup = body['screenshotMarkup'];
+    if (app is! String ||
+        app.trim().isEmpty ||
+        app.length > _maxAppNameLength) {
+      throw const FeedbackRefusal(
+        400,
+        'app must be a name of at most $_maxAppNameLength characters',
+      );
+    }
+    if (message is! String || message.length > _maxMessageLength) {
+      throw const FeedbackRefusal(
+        400,
+        'message must be text of at most $_maxMessageLength characters',
+      );
+    }
+    if (!_isTime(sentAt)) {
+      throw const FeedbackRefusal(400, 'sentAt must be an ISO 8601 time');
+    }
+    if (platform is! String) {
+      throw const FeedbackRefusal(400, 'platform is required');
+    }
+    final Uint8List? screenshot = _decodePng(
+      body['screenshotPngBase64'],
+      'screenshotPngBase64',
+    );
+    final Uint8List? markedScreenshot = _decodePng(
+      body['markedScreenshotPngBase64'],
+      'markedScreenshotPngBase64',
+    );
+    if (screenshotMarkup != null &&
+        (screenshotMarkup is! Map || screenshotMarkup['marks'] is! List)) {
+      throw const FeedbackRefusal(
+        400,
+        'screenshotMarkup must be an object with a marks list',
+      );
+    }
+    if (screenshot == null &&
+        (markedScreenshot != null || screenshotMarkup != null)) {
+      throw const FeedbackRefusal(400, 'Markup needs the screenshot it marks');
+    }
+    final List<AttachedPicture> attached = _decodePictures(
+      body['pictures'] ?? const [],
+    );
+    if (message.trim().isEmpty && screenshot == null && attached.isEmpty) {
+      throw const FeedbackRefusal(400, 'Send a message, a picture, or both');
+    }
+    await store.save(
+      {
+        'id': id,
+        'app': app,
+        'message': message,
+        'sentAt': DateTime.parse(sentAt as String).asServiceTime,
+        'platform': platform,
+        'hasScreenshot': screenshot != null,
+        if (markedScreenshot != null) 'hasMarkedScreenshot': true,
+        'screenshotMarkup': ?screenshotMarkup,
+        if (body['designFirst'] == true) 'designFirst': true,
+        if (body['ownSession'] == true) 'ownSession': true,
+      },
+      screenshot: screenshot,
+      markedScreenshot: markedScreenshot,
+      pictures: attached,
+    );
+    _arrivals.note();
+    log('[$app] feedback $id from $platform');
+    return {'ok': true};
+  }
+
+  Future<void> _requireFeedback(String id) async {
+    if (await store.find(id) == null) {
+      throw FeedbackRefusal(404, 'No feedback $id');
+    }
+  }
+
+  Future<Map<String, dynamic>> _receiveFollowUp(
+    HttpRequest request,
+    String id,
+    String messageId,
+  ) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? text = body['text'];
+    final Object? sentAt = body['sentAt'];
+    final Object interrupt = body['interrupt'] ?? false;
+    if (text is! String || text.length > _maxMessageLength) {
+      throw const FeedbackRefusal(
+        400,
+        'text must be text of at most $_maxMessageLength characters',
+      );
+    }
+    if (!_isTime(sentAt)) {
+      throw const FeedbackRefusal(400, 'sentAt must be an ISO 8601 time');
+    }
+    if (interrupt is! bool) {
+      throw const FeedbackRefusal(400, 'interrupt must be true or false');
+    }
+    final List<AttachedPicture> attached = _decodePictures(
+      body['pictures'] ?? const [],
+    );
+    if (text.trim().isEmpty && attached.isEmpty) {
+      throw const FeedbackRefusal(400, 'Send text, pictures, or both');
+    }
+    await _requireFeedback(id);
+    await store.followUp(
+      id,
+      messageId,
+      at: DateTime.parse(sentAt as String).asServiceTime,
+      text: text.trim(),
+      pictures: attached,
+      interrupt: interrupt,
+    );
+    _arrivals.note();
+    return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> _unsendFollowUp(
+    String id,
+    String messageId,
+  ) async {
+    await _requireFeedback(id);
+    await store.unsendFollowUp(id, messageId);
+    _arrivals.note();
+    return {'ok': true};
+  }
+
+  /// Keeps an answer given here with the feedback its session is on, if it is on
+  /// one.
+  Future<void> _keepAnswers(
+    Map<String, dynamic> question,
+    Map<String, dynamic> answers,
+  ) async {
+    final String? idStart = RegExp(r'^Feedback ([0-9a-f]{8})$')
+        .firstMatch(question.text('title') ?? '')
+        ?.group(1);
+    if (idStart == null) return;
+    final StoredFeedback? feedback = (await store.all()).firstWhereOrNull(
+      (feedback) => feedback.id.startsWith(idStart),
+    );
+    if (feedback == null) return;
+    for (final prompt in question.objects('questions')) {
+      final String? text = (answers[prompt['question']] as String?)?.trim();
+      if (text != null && text.isNotEmpty) {
+        await store.say(
+          feedback.id,
+          from: 'user',
+          text: text,
+          question: _asClaudeAskedIt(prompt),
+        );
+      }
+    }
+  }
+
+  /// A question as listed under /questions, as Claude would say it.
+  static String _asClaudeAskedIt(Map<String, dynamic> prompt) {
+    final String question = prompt.text('question')!;
+    final int requestStart = question.indexOf('\n\n');
+    final Object? header = prompt['header'];
+    if ((header != 'Permission' && header != 'Plan') || requestStart < 0) {
+      return question;
+    }
+    final String opening = header == 'Plan'
+        ? 'Proposed this plan:'
+        : 'Asked for permission:';
+    return '$opening${question.substring(requestStart)}';
+  }
+
+  Future<List<Map<String, dynamic>>> _allServed() async {
+    final List<StoredFeedback> all = await store.all();
+    final DateTime time = now();
+    final FeedbackQueue queue = FeedbackQueue(all, time);
+    return [
+      for (final feedback in all)
+        feedback.served(
+          now: time,
+          blockedOn: queue.blockedOn[feedback.id],
+          all: all,
+        ),
+    ];
+  }
+
+  Future<Map<String, dynamic>?> _servedWithId(String id) async =>
+      (await _allServed()).firstWhereOrNull((item) => item['id'] == id);
+
+  Future<Map<String, dynamic>> _list(Map<String, String> query) async {
+    final String status = query['status'] ?? 'open';
+    final String? app = query['app'];
+    final String resolved = FeedbackStatus.resolved.name;
+    return {
+      'feedback': [
+        for (final item in await _allServed())
+          if ((app == null || app.isEmpty || item['app'] == app) &&
+              (status == 'all' ||
+                  (status == resolved) == (item['status'] == resolved)))
+            item,
+      ],
+    };
+  }
+
+  /// The id [joining] may become one work with, which [other] asks for.
+  static String _checkedJoin(
+    StoredFeedback joining,
+    StoredFeedback? other,
+    List<StoredFeedback> all,
+  ) {
+    Never refuse(String reason) => throw FeedbackRefusal(409, reason);
+    if (other == null) refuse('No feedback to work it with');
+    if (other.id == joining.id) {
+      refuse('An item cannot be worked as one with itself');
+    }
+    if (joining.isResolved || other.isResolved) {
+      refuse('Both items must be unresolved');
+    }
+    final Map<String, dynamic>? otherJoint = other.currentRound.joint;
+    if (otherJoint != null) {
+      refuse(
+        '${other.id} is itself worked with ${otherJoint['withId']}: join that one',
+      );
+    }
+    if (all.joinedTo(joining.id).isNotEmpty) {
+      refuse('Others are worked as one with it: split them first');
+    }
+    if (joining.currentRound.shipment != null ||
+        other.currentRound.shipment != null) {
+      refuse('The factory already has one of them');
+    }
+    if (joining.openReview != null) {
+      refuse('It waits for the user to answer its review');
+    }
+    if (joining.isAwaitingApprovalOfBuild) {
+      refuse(
+        "Its designs are the user's to pick, so it needs a session of its own",
+      );
+    }
+    return other.id;
+  }
+
+  /// What a session shows the user, checked and kept with feedback [id].
+  Future<void> _askReview(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? kind = body['kind'];
+    final Object? question = body['question'];
+    final Object context = body['context'] ?? '';
+    final Object? options = body['options'];
+    final Object? pictures = body['pictures'];
+    final FeedbackReviewKind? reviewKind = FeedbackReviewKind.values
+        .asNameMap()[kind];
+    if (reviewKind == null || !_isText(question) || context is! String) {
+      throw const FeedbackRefusal(
+        400,
+        'A review needs a kind (design or build) and a question',
+      );
+    }
+    if (options is! List ||
+        !options.every((option) => option is Map && _isText(option['label'])) ||
+        pictures is! List ||
+        !pictures.every((picture) => picture is Map)) {
+      throw const FeedbackRefusal(
+        400,
+        'A review needs options with labels, and a pictures list',
+      );
+    }
+    final Set<Object?> labels = {
+      for (final option in options) (option as Map)['label'],
+    };
+    if (reviewKind == FeedbackReviewKind.design &&
+        (labels.length != designCount ||
+            pictures.length != designCount ||
+            !pictures.every(
+              (picture) => labels.remove((picture as Map)['option']),
+            ))) {
+      throw const FeedbackRefusal(
+        400,
+        'A design review needs $designCount designs with different names, and one picture of each',
+      );
+    }
+    if (reviewKind == FeedbackReviewKind.build &&
+        !labels.contains(shipItAnswer)) {
+      throw const FeedbackRefusal(
+        400,
+        'A build review needs the option "$shipItAnswer"',
+      );
+    }
+    final List<PictureForReview> shown = [
+      for (final picture in pictures.cast<Map<String, dynamic>>())
+        if ((picture['label'], _bytesOfBase64(picture['data']))
+            case (final String label, final Uint8List bytes)
+            when _isText(label) && _imageType(bytes) != null)
+          PictureForReview(
+            label: label,
+            bytes: bytes,
+            option: picture['option'] as String?,
+          )
+        else
+          throw const FeedbackRefusal(
+            400,
+            'Each picture needs a label and a PNG or JPEG',
+          ),
+    ];
+    if (feedback.isResolved) {
+      throw const FeedbackRefusal(409, 'Already resolved');
+    }
+    if (!feedback.isDesignFirst) {
+      throw const FeedbackRefusal(
+        409,
+        'The user did not ask to see designs first',
+      );
+    }
+    if (reviewKind == FeedbackReviewKind.build &&
+        feedback.designReview?['answeredAt'] == null) {
+      throw const FeedbackRefusal(409, 'The user has not picked a design yet');
+    }
+    await store.askReview(
+      feedback.id,
+      reviewKind.name,
+      question: question as String,
+      context: context,
+      options: [
+        for (final option in options.cast<Map<String, dynamic>>())
+          {
+            'label': option['label'],
+            'description': option['description'] ?? '',
+          },
+      ],
+      pictures: shown,
+    );
+  }
+
+  /// The feedback with this id whose review the user has yet to answer.
+  Future<StoredFeedback?> _inReview(String id) async {
+    final StoredFeedback? feedback = await store.find(id);
+    return feedback?.openReview != null ? feedback : null;
+  }
+
+  Future<List<Map<String, dynamic>>> _allQuestions() async {
+    final List<StoredFeedback> all = await store.all();
+    final DateTime time = now();
+    final List<Map<String, dynamic>> open = [
+      ..._questions.open(),
+      for (final feedback in all)
+        if (feedback.openReview != null) feedback.reviewQuestion,
+      for (final feedback in all)
+        if (feedback.openRouting(time) != null) feedback.routingQuestion,
+    ];
+    mergeSort(
+      open,
+      compare: (a, b) => a.text('askedAt')!.compareTo(b.text('askedAt')!),
+    );
+    return open;
+  }
+
+  Future<Uint8List?> _questionPicture(String sessionId, int index) async {
+    final StoredFeedback? feedback = await _inReview(sessionId);
+    if (feedback == null) return _questions.picture(sessionId, index);
+    final List<Map<String, dynamic>> pictures = feedback.openReview!.objects(
+      'pictures',
+    );
+    return index < pictures.length
+        ? store.picture(sessionId, pictures[index].text('file')!)
+        : null;
+  }
+
+  Future<Map<String, dynamic>> _answerQuestion(
+    String sessionId,
+    Object? questionId,
+    Map<String, dynamic> answers,
+  ) async {
+    final StoredFeedback? reviewed = await _inReview(sessionId);
+    if (reviewed != null) {
+      final String? answer =
+          (answers[reviewed.openReview!['question']] as String?)?.trim();
+      if (answer == null || answer.isEmpty) {
+        throw const FeedbackRefusal(400, 'The answer is empty');
+      }
+      if (await store.answerReview(sessionId, questionId, answer)) {
+        _arrivals.note();
+        return {'ok': true};
+      }
+    }
+    final StoredFeedback? unrouted = await store.find(sessionId);
+    if (unrouted != null && unrouted.openRouting(now()) != null) {
+      final Map<String, dynamic> asked = unrouted.routingQuestion
+          .objects('questions')
+          .single;
+      final String question = asked.text('question')!;
+      final String? answer = (answers[question] as String?)?.trim();
+      if (answer == null ||
+          !asked
+              .objects('options')
+              .any((option) => option['label'] == answer)) {
+        throw const FeedbackRefusal(400, 'Choose one of the options');
+      }
+      if (await store.answerRouting(sessionId, questionId, answer, question)) {
+        _arrivals.note();
+        return {'ok': true};
+      }
+    }
+    final Map<String, dynamic>? question = _questions.open().firstWhereOrNull(
+      (open) => open['sessionId'] == sessionId,
+    );
+    if (!_questions.answer(sessionId, questionId, answers)) {
+      throw const FeedbackRefusal(409, 'That question is no longer open');
+    }
+    await _keepAnswers(question!, answers);
+    return {'ok': true};
+  }
+
+  /// The reply to a request under /questions, or null when there is no such
+  /// route.
+  Future<Map<String, dynamic>?> _questionReply(HttpRequest request) async {
+    final String path = request.uri.path;
+    if (request.method == 'GET' && path == '/questions') {
+      return {'questions': await _allQuestions()};
+    }
+    final RegExpMatch? match = _questionPath.firstMatch(path);
+    if (match == null) return null;
+    final String sessionId = match.group(1)!;
+    final bool isAnswer = match.group(2) != null;
+    final String? pictureIndex = match.group(3);
+    if (pictureIndex != null) {
+      if (request.method != 'PUT') return null;
+      final Uint8List bytes = _bytesOfBase64(
+        (await _readJson(request))['data'],
+      );
+      if (_imageType(bytes) == null) {
+        throw const FeedbackRefusal(400, 'A picture must be a PNG or JPEG');
+      }
+      if (!_questions.keepPicture(sessionId, int.parse(pictureIndex), bytes)) {
+        throw const FeedbackRefusal(404, 'No such picture');
+      }
+      return {'ok': true};
+    }
+    if (request.method == 'PUT' && !isAnswer) {
+      final Map<String, dynamic> asked = await _readJson(request);
+      final Object? prompts = asked['questions'];
+      if (asked['id'] is! String ||
+          prompts is! List ||
+          prompts.isEmpty ||
+          !prompts.every((prompt) => prompt is Map)) {
+        throw const FeedbackRefusal(
+          400,
+          'A question needs an id and a questions list',
+        );
+      }
+      // A permission prompt is about a command, not about the feedback.
+      final bool isAboutItsWork = !const [
+        'Permission',
+        'Plan',
+      ].contains((prompts.first as Map)['header']);
+      if (isAboutItsWork && !_questions.holds(sessionId, asked.text('id')!)) {
+        await store.reopenForQuestion(sessionId);
+      }
+      return _questions.keep(sessionId, asked);
+    }
+    if (request.method == 'POST' && isAnswer) {
+      final Map<String, dynamic> body = await _readJson(request);
+      final Object? answers = body['answers'];
+      if (answers is! Map<String, dynamic> ||
+          answers.values.any((text) => text is! String)) {
+        throw const FeedbackRefusal(
+          400,
+          'answers must map each question to text',
+        );
+      }
+      return _answerQuestion(sessionId, body['id'], answers);
+    }
+    if (request.method == 'DELETE' && !isAnswer) {
+      _questions.withdraw(sessionId);
+      return {'ok': true};
+    }
+    return null;
+  }
+
+  /// What both shipping and resolving say was done.
+  static _SaidResolution _checkedResolution(
+    Map<String, dynamic> body,
+    StoredFeedback feedback,
+  ) {
+    final Object? resolution = body['resolution'];
+    final Object? changeSummary = body['changeSummary'];
+    final Object? quote = body['preApprovalQuote'];
+    if (resolution is! String || resolution.trim().isEmpty) {
+      throw const FeedbackRefusal(400, 'resolution must say what was done');
+    }
+    if (changeSummary != null &&
+        (changeSummary is! String ||
+            changeSummary.trim().isEmpty ||
+            changeSummary.trim().length > _maxChangeSummaryLength)) {
+      throw const FeedbackRefusal(
+        400,
+        'changeSummary must be one sentence of at most $_maxChangeSummaryLength characters',
+      );
+    }
+    if (quote != null &&
+        (quote is! String ||
+            !feedback.conversation.isQuotedInFollowUpOfThisRound(quote))) {
+      throw const FeedbackRefusal(
+        409,
+        'preApprovalQuote must be words from a follow-up the user sent since it was last resolved',
+      );
+    }
+    return _SaidResolution(
+      resolution: resolution.trim(),
+      changeSummary: (changeSummary as String?)?.trim(),
+      preApprovalQuote: (quote as String?)?.trim(),
+    );
+  }
+
+  static const _unapprovedBuild = FeedbackRefusal(
+    409,
+    'The user has not approved what was built yet. Ask with review_build first',
+  );
+
+  static bool _isChanges(Object? changes) {
+    if (changes is! Map) return false;
+    final Object? commits = changes['commits'];
+    final Object? repos = changes['repos'];
+    return commits is List &&
+        commits.every(
+          (run) =>
+              run is Map &&
+              [run['repo'], run['base'], run['head']].every((v) => v is String),
+        ) &&
+        changes['commitCount'] is int &&
+        repos is List &&
+        repos.every(
+          (one) => one is Map && one['repo'] is String && one['diff'] is String,
+        );
+  }
+
+  Future<void> _answer(HttpRequest request) async {
+    final String path = request.uri.path;
+    final String method = request.method;
+    if (method == 'GET' && path == '/health') {
+      return _sendJson(request, {'ok': true});
+    }
+    _requirePassword(request);
+    final Map<String, String> query = request.uri.queryParameters;
+    if (method == 'GET' && path == '/feedback') {
+      return _sendJson(request, await _list(query));
+    }
+    if (method == 'GET' && path == '/next') {
+      final DateTime time = now();
+      final StoredFeedback? next = FeedbackQueue(await store.all(), time).next;
+      return _sendJson(request, {'feedback': next?.served(now: time)});
+    }
+    if (method == 'GET' && path == '/arrivals') {
+      return _sendJson(request, {
+        'arrivals': await _arrivals.since(query['after'], arrivalHold),
+      });
+    }
+
+    final RegExpMatch? questionPicture = _questionPath.firstMatch(path);
+    if (method == 'GET' && questionPicture?.group(3) != null) {
+      final Uint8List? bytes = await _questionPicture(
+        questionPicture!.group(1)!,
+        int.parse(questionPicture.group(3)!),
+      );
+      if (bytes == null) throw const FeedbackRefusal(404, 'No such picture');
+      return _sendBytes(request, bytes, _imageType(bytes));
+    }
+
+    final Map<String, dynamic>? reply = await _questionReply(request);
+    if (reply != null) return _sendJson(request, reply);
+
+    if (_followUpPath.firstMatch(path) case final followUp?) {
+      final String id = followUp.group(1)!;
+      final String messageId = followUp.group(2)!;
+      if (method == 'PUT') {
+        return _sendJson(
+          request,
+          await _receiveFollowUp(request, id, messageId),
+        );
+      }
+      if (method == 'DELETE') {
+        return _sendJson(request, await _unsendFollowUp(id, messageId));
+      }
+    }
+
+    if (_picturePath.firstMatch(path) case final picture?
+        when method == 'GET') {
+      final Uint8List? bytes = await store.picture(
+        picture.group(1)!,
+        picture.group(2)!,
+      );
+      if (bytes == null) throw const FeedbackRefusal(404, 'No such picture');
+      return _sendBytes(request, bytes, _imageType(bytes));
+    }
+
+    final RegExpMatch? match = _feedbackPath.firstMatch(path);
+    if (match == null) throw const FeedbackRefusal(404, 'Not found');
+    final String id = match.group(1)!;
+    final String part = match.group(2) ?? '';
+    if (method == 'PUT' && part.isEmpty) {
+      return _sendJson(request, await _receive(request, id));
+    }
+    if (method == 'GET') return _answerReading(request, id, part);
+    if (method != 'POST') throw const FeedbackRefusal(404, 'Not found');
+    await _act(request, id, part);
+    return _sendJson(request, await _servedWithId(id) ?? const {});
+  }
+
+  Future<void> _answerReading(
+    HttpRequest request,
+    String id,
+    String part,
+  ) async {
+    if (part == 'before-screenshot' || part == 'after-screenshot') {
+      final String moment = part.split('-').first;
+      final Uint8List? screenshot = await store.fixScreenshotOf(id, moment);
+      if (screenshot == null) {
+        throw FeedbackRefusal(404, 'No $moment screenshot for $id');
+      }
+      return _sendBytes(request, screenshot, 'image/png');
+    }
+    if (part == 'screenshot' || part == 'marked-screenshot') {
+      final Uint8List? screenshot = part == 'screenshot'
+          ? await store.screenshotOf(id)
+          : await store.markedScreenshotOf(id);
+      if (screenshot == null) {
+        throw FeedbackRefusal(404, 'No screenshot for $id');
+      }
+      return _sendBytes(request, screenshot, 'image/png');
+    }
+    if (!const ['', 'work', 'changes'].contains(part)) {
+      throw const FeedbackRefusal(404, 'Not found');
+    }
+    final StoredFeedback? feedback = await store.find(id);
+    if (feedback == null) throw FeedbackRefusal(404, 'No feedback $id');
+    // Asked for one item at a time: the diaries of everything ever resolved
+    // would swell the list the apps poll.
+    if (part == 'work') {
+      return _sendJson(request, {
+        'sessions': [
+          for (final session in feedback.pastSessions(feedback.statusAt(now())))
+            {
+              'startedAt': session.startedAt,
+              'progress': ?(session.progress == null
+                  ? null
+                  : SessionProgressRecord(session.progress!).served()),
+            },
+        ],
+      });
+    }
+    if (part == 'changes') {
+      final Uint8List? changes = await store.changesOf(id);
+      if (changes == null) {
+        throw FeedbackRefusal(404, 'No changes kept for $id');
+      }
+      return _sendBytes(request, changes, 'application/json');
+    }
+    return _sendJson(request, await _servedWithId(id) ?? const {});
+  }
+
+  /// Does what `POST /feedback/<id>/<action>` asks.
+  Future<void> _act(HttpRequest request, String id, String action) async {
+    if (!const [
+      'start',
+      'route-question',
+      'never-began',
+      'hand-back',
+      'progress',
+      'plan',
+      'stop',
+      'stopped',
+      'interrupt',
+      'interrupted',
+      'ship',
+      'landed',
+      'send-back',
+      'resolve',
+      'review',
+      'read',
+      'conversation',
+      'changes',
+      'join',
+      'split',
+    ].contains(action)) {
+      throw const FeedbackRefusal(404, 'Not found');
+    }
+    final StoredFeedback? feedback = await store.find(id);
+    if (feedback == null) throw FeedbackRefusal(404, 'No feedback $id');
+    switch (action) {
+      case 'start':
+        await _start(request, feedback);
+      case 'route-question':
+        await _routeQuestion(request, feedback);
+      case 'never-began':
+        await store.neverBegan(id);
+      case 'hand-back':
+        if (feedback.openSession?.hasJoined != true) {
+          throw const FeedbackRefusal(
+            409,
+            'Only feedback given to a session already at work can be handed back',
+          );
+        }
+        await store.handBack(id);
+        _arrivals.note();
+      case 'join':
+        await _join(request, feedback);
+      case 'split':
+        await _split(request, feedback);
+      case 'progress':
+        await store.progress(id, _checkedProgress(await _readJson(request)));
+      case 'changes':
+        final Map<String, dynamic> body = await _readJson(request);
+        final Object? changes = body['changesSoFar'];
+        if (!body.containsKey('changesSoFar') ||
+            (changes != null && !_isChanges(changes))) {
+          throw const FeedbackRefusal(
+            400,
+            'changesSoFar must be null, or commits, a commitCount, and repos of repo and diff',
+          );
+        }
+        await store.keepChangesSoFar(id, changes as Map<String, dynamic>?);
+      case 'plan':
+        await _plan(request, feedback);
+      case 'stop':
+        if ((await _servedWithId(id))?['canStop'] != true) {
+          throw const FeedbackRefusal(409, 'No session on it can be stopped');
+        }
+        await store.requestStop(id);
+        _arrivals.note();
+      case 'stopped':
+        await store.stopped(id);
+      case 'interrupt':
+        if ((await _servedWithId(id))?['canInterrupt'] != true ||
+            unreadFollowUpsIn(feedback.json).isEmpty) {
+          throw const FeedbackRefusal(409, 'There is nothing to interrupt for');
+        }
+        await store.requestInterrupt(id);
+        _arrivals.note();
+      case 'interrupted':
+        await store.interrupted(id);
+      case 'read':
+        final Object? messageIds = (await _readJson(request))['messageIds'];
+        if (messageIds is! List) {
+          throw const FeedbackRefusal(400, 'messageIds must be a list');
+        }
+        await store.read(id, messageIds);
+      case 'conversation':
+        await _keepSaid(request, id);
+      case 'review':
+        await _askReview(request, feedback);
+      case 'ship':
+        await _ship(request, feedback);
+      case 'landed':
+        final Map<String, dynamic> body = await _readJson(request);
+        final Object? outcome = body['outcome'];
+        if (outcome is! Map<String, dynamic> || outcome['message'] is! String) {
+          throw const FeedbackRefusal(
+            400,
+            'outcome must be what the release train said',
+          );
+        }
+        if (feedback.currentRound.shipment == null) throw _notShipped;
+        await store.noteLanded(id, outcome);
+      case 'send-back':
+        final Map<String, dynamic> body = await _readJson(request);
+        final String reason = _checkedReason(body);
+        if (feedback.currentRound.shipment == null) throw _notShipped;
+        await store.sendBack(id, reason);
+        _arrivals.note();
+      case 'resolve':
+        await _resolve(request, feedback);
+    }
+  }
+
+  static const _notShipped = FeedbackRefusal(
+    409,
+    'The factory does not have it',
+  );
+
+  static String _checkedReason(Map<String, dynamic> body) {
+    final Object? reason = body['reason'];
+    if (reason is! String || reason.trim().isEmpty) {
+      throw const FeedbackRefusal(400, 'reason must say what failed');
+    }
+    final String trimmed = reason.trim();
+    return trimmed.length > _maxMessageLength
+        ? trimmed.substring(0, _maxMessageLength)
+        : trimmed;
+  }
+
+  static Map<String, dynamic> _checkedProgress(Map<String, dynamic> report) {
+    final List<String> wrong = SessionProgressRecord.wrongFieldsOf(report);
+    if (report['step'] is! String || wrong.isNotEmpty) {
+      throw FeedbackRefusal(
+        400,
+        'Progress needs a step, and known fields: ${wrong.join(', ')}',
+      );
+    }
+    return report;
+  }
+
+  Future<void> _start(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? claudeSession = body['claudeSession'];
+    final Object? joinReason = body['joinReason'];
+    if (claudeSession != null && claudeSession is! String) {
+      throw const FeedbackRefusal(400, 'claudeSession must be text');
+    }
+    if (joinReason != null && joinReason is! String) {
+      throw const FeedbackRefusal(400, 'joinReason must be text');
+    }
+    if (feedback.isResolved) {
+      throw const FeedbackRefusal(409, 'Already resolved');
+    }
+    if (feedback.currentRound.joint != null) {
+      throw const FeedbackRefusal(
+        409,
+        'It is worked as one with another item: split it first',
+      );
+    }
+    if (feedback.openReview != null) {
+      throw const FeedbackRefusal(
+        409,
+        'It waits for the user to answer its review',
+      );
+    }
+    await store.start(
+      feedback.id,
+      claudeSession: claudeSession as String?,
+      isIsolated: body['isIsolated'] == true,
+      hasJoined: body['hasJoined'] == true,
+      joinReason: joinReason as String?,
+    );
+  }
+
+  Future<void> _routeQuestion(
+    HttpRequest request,
+    StoredFeedback feedback,
+  ) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? reason = body['reason'];
+    final Object? candidates = body['candidates'];
+    if (!_isText(reason) ||
+        candidates is! List ||
+        !candidates.every(
+          (one) =>
+              one is Map &&
+              _isText(one['claudeSession']) &&
+              _isText(one['note']),
+        )) {
+      throw const FeedbackRefusal(
+        400,
+        'A routing question needs a reason, and candidates of claudeSession and note',
+      );
+    }
+    if (feedback.currentRound.sessions.isNotEmpty ||
+        feedback.currentRound.routing != null ||
+        feedback.isResolved) {
+      throw const FeedbackRefusal(
+        409,
+        'Only new feedback is asked about, once',
+      );
+    }
+    final List<Map<String, dynamic>> options = FeedbackQuestions.routeOptions(
+      candidates.cast<Map<String, dynamic>>(),
+      await store.all(),
+    );
+    if (options.length < 2) {
+      throw const FeedbackRefusal(409, 'No session is at work to choose');
+    }
+    await store.askRouting(
+      feedback.id,
+      reason: (reason as String).trim(),
+      options: options,
+    );
+    _arrivals.note();
+    // Silence decides it too, and whoever starts sessions is to hear of that.
+    Timer(FeedbackStanding.answersRoutingWithin, _arrivals.note);
+  }
+
+  Future<void> _join(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? withId = body['withId'];
+    final Object? reason = body['reason'];
+    if (reason != null && reason is! String) {
+      throw const FeedbackRefusal(400, 'reason must be text');
+    }
+    final StoredFeedback? other = withId is String
+        ? await store.find(withId)
+        : null;
+    await store.join(
+      feedback.id,
+      _checkedJoin(feedback, other, await store.all()),
+      (reason as String?)?.trim(),
+    );
+    _arrivals.note();
+  }
+
+  Future<void> _split(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic>? joint = feedback.currentRound.joint;
+    if (joint == null || feedback.isResolved) {
+      throw const FeedbackRefusal(409, 'It is not worked as one with another');
+    }
+    final Map<String, dynamic> body = await _readJson(request);
+    await store.split(feedback.id);
+    final String withId = joint.text('withId')!;
+    // The session at work on the other may hold this one's part already.
+    if (body['byUser'] == true &&
+        (await _servedWithId(withId))?['status'] ==
+            FeedbackStatus.working.name) {
+      final String about = feedback.summary ?? feedback.message;
+      await store.followUp(
+        withId,
+        randomId(),
+        at: DateTime.now().asServiceTime,
+        text:
+            'I split “${about.length > 120 ? about.substring(0, 120) : about}” (${feedback.id}) off: it gets a session of its own, so leave its part out of what you ship.',
+      );
+    }
+    _arrivals.note();
+  }
+
+  Future<void> _plan(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? steps = body['steps'];
+    final Object? done = body['done'];
+    final Object? summary = body['summary'];
+    if (summary != null &&
+        (summary is! String ||
+            summary.trim().isEmpty ||
+            summary.trim().length > _maxSummaryLength)) {
+      throw const FeedbackRefusal(
+        400,
+        'summary must be one sentence of at most $_maxSummaryLength characters',
+      );
+    }
+    final Map<String, dynamic>? joint = feedback.currentRound.joint;
+    if (joint != null) {
+      throw FeedbackRefusal(
+        409,
+        'It is worked as one with ${joint['withId']}: report the plan there, naming this item on its steps',
+      );
+    }
+    Map<String, dynamic> stepOf(Object? step) => step is String
+        ? {'title': step}
+        : {
+            if (step is Map) ...{
+              'title': ?step['title'],
+              'item': ?step['item'],
+            },
+          };
+    bool isStep(Object? step) {
+      final Map<String, dynamic> parts = stepOf(step);
+      final Object? title = parts['title'];
+      return _isText(title) &&
+          (title as String).length <= _maxPlanStepLength &&
+          parts['item'] is String?;
+    }
+
+    if (steps != null &&
+        (steps is! List ||
+            steps.isEmpty ||
+            steps.length > _maxPlanSteps ||
+            !steps.every(isStep))) {
+      throw const FeedbackRefusal(
+        400,
+        'steps must be 1 to $_maxPlanSteps short titles',
+      );
+    }
+    final int most = steps == null ? _maxPlanSteps : (steps as List).length;
+    if (done is! int || done < 0 || done > most) {
+      throw const FeedbackRefusal(
+        400,
+        'done must count the steps finished, from the first',
+      );
+    }
+    final bool isKept = await store.plan(
+      feedback.id,
+      steps: (steps as List?)?.map(stepOf).toList(),
+      done: done,
+      summary: (summary as String?)?.trim(),
+    );
+    if (!isKept) {
+      throw const FeedbackRefusal(
+        409,
+        'done counts more steps than the plan has: send steps',
+      );
+    }
+  }
+
+  Future<void> _keepSaid(HttpRequest request, String id) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? from = body['from'];
+    final Object? text = body['text'];
+    final Object? question = body['question'];
+    if ((from != 'user' && from != 'claude') || !_isText(text)) {
+      throw const FeedbackRefusal(
+        400,
+        'A message needs from (user or claude) and text',
+      );
+    }
+    if (question != null && (question is! String || from != 'user')) {
+      throw const FeedbackRefusal(
+        400,
+        'question must be text that the user answered',
+      );
+    }
+    final String said = (text as String).trim();
+    await store.say(
+      id,
+      from: from as String,
+      text: said.length > _maxMessageLength
+          ? said.substring(0, _maxMessageLength)
+          : said,
+      question: question as String?,
+    );
+  }
+
+  Future<void> _ship(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? apps = body['apps'];
+    if (apps is! List ||
+        !apps.every((app) => app is String && app.isNotEmpty)) {
+      throw const FeedbackRefusal(400, 'apps must list project ids');
+    }
+    final said = _checkedResolution(body, feedback);
+    if (feedback.isResolved) {
+      throw const FeedbackRefusal(409, 'Already resolved');
+    }
+    final List<StoredFeedback> unshipped = [
+      for (final other in (await store.all()).joinedTo(feedback.id))
+        if (other.currentRound.shipment == null) other,
+    ];
+    if (unshipped.isNotEmpty) {
+      throw FeedbackRefusal(
+        409,
+        'Ship what is joined to it first, or split it off: ${unshipped.map((other) => other.id).join(', ')}',
+      );
+    }
+    // What was resolved before was approved, or needed no approval.
+    if (said.preApprovalQuote == null &&
+        feedback.currentRound.earlierResult == null &&
+        feedback.isAwaitingApprovalOfBuild) {
+      throw _unapprovedBuild;
+    }
+    await store.ship(
+      feedback.id,
+      apps: apps.cast<String>(),
+      resolution: said.resolution,
+      changeSummary: said.changeSummary,
+      preApprovalQuote: said.preApprovalQuote,
+      screenshots: _decodeFixScreenshots(body),
+    );
+    // The factory and the session starter both act on it.
+    _arrivals.note();
+  }
+
+  Future<void> _resolve(HttpRequest request, StoredFeedback feedback) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? changes = body['changes'];
+    if (changes != null && !_isChanges(changes)) {
+      throw const FeedbackRefusal(
+        400,
+        'changes needs commits, a commitCount, and repos of repo and diff',
+      );
+    }
+    final said = _checkedResolution(body, feedback);
+    final bool isDropped = body['isDropped'] == true;
+    // What a question reopened was approved, or needed no approval, when first
+    // resolved.
+    final bool wasResolved =
+        feedback.isResolved || feedback.currentRound.earlierResult != null;
+    if (!wasResolved &&
+        feedback.currentRound.shipment == null &&
+        !isDropped &&
+        said.preApprovalQuote == null &&
+        feedback.isAwaitingApprovalOfBuild) {
+      throw _unapprovedBuild;
+    }
+    await store.resolve(
+      feedback.id,
+      said.resolution,
+      changeSummary: said.changeSummary,
+      isDropped: isDropped,
+      preApprovalQuote: said.preApprovalQuote,
+      changes: changes as Map<String, dynamic>?,
+      screenshots: _decodeFixScreenshots(body),
+    );
+  }
+}
+
+/// A checked account of what was done, trimmed.
+class const _SaidResolution({
+  required final String resolution,
+  required final String? changeSummary,
+  required final String? preApprovalQuote,
+});

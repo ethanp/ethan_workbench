@@ -108,11 +108,10 @@ class MacFinishingSteps({
   Future<void> migrate(String migrationPath) {
     final List<String> segments = path.split(migrationPath);
     // `Flutter/<app>/db/migrations/<file>`, which the script takes from `db/`.
-    return _succeed(
-      '/bin/bash',
-      ['scripts/migrate.sh', path.joinAll(segments.skip(3))],
-      workingDirectory: path.join(codeRoot, segments[0], segments[1]),
-    );
+    return _succeed('/bin/bash', [
+      'scripts/migrate.sh',
+      path.joinAll(segments.skip(3)),
+    ], workingDirectory: path.join(codeRoot, segments[0], segments[1]));
   }
 
   @override
@@ -145,8 +144,7 @@ class MacFinishingSteps({
       final String projectFolder = 'Flutter/${fields[0].split('/').first}/';
       final Iterable<String> touched = landedFiles.where(
         (file) =>
-            file.startsWith(projectFolder) ||
-            file.startsWith('Flutter/ethan_'),
+            file.startsWith(projectFolder) || file.startsWith('Flutter/ethan_'),
       );
       if (touched.isEmpty) continue;
       final bool needsRebuild = touched.any(

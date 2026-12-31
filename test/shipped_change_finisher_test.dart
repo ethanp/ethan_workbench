@@ -1,3 +1,7 @@
+import 'package:path/path.dart' as path;
+
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/finishing/finishing_steps.dart';
 import 'package:workbench/finishing/shipped_change.dart';
@@ -63,7 +67,7 @@ void main() {
         message: 'On main',
         files: [
           'Flutter/books/db/migrations/002_add.sql',
-          'Flutter/workbench/feedback_service/server.mjs',
+          'Flutter/workbench/lib/feedback_service/server/feedback_server.dart',
         ],
         jobIds: ['job'],
       ),
@@ -85,7 +89,7 @@ void main() {
         message: 'On main',
         files: [
           'Flutter/workbench/feedback_service/mac/feedback-copy.sh',
-          'Flutter/workbench/feedback_service/shipment.test.mjs',
+          'Flutter/workbench/test/feedback_service/shipment_test.dart',
         ],
       ),
     );
@@ -94,6 +98,37 @@ void main() {
       'refresh',
       'resolve: Fixed.',
     ]);
+  });
+
+  test('a change to any file the server is built from redeploys it', () async {
+    final Set<String> built = {};
+    void follow(String file) {
+      if (!built.add(file)) return;
+      for (final directive in RegExp(
+        r"^(?:import|export|part) '([^']+)'",
+        multiLine: true,
+      ).allMatches(File(file).readAsStringSync())) {
+        final String imported = directive.group(1)!;
+        if (imported.startsWith('package:workbench/')) {
+          follow(imported.replaceFirst('package:workbench/', 'lib/'));
+        } else if (!imported.contains(':')) {
+          follow(path.normalize(path.join(path.dirname(file), imported)));
+        }
+      }
+    }
+
+    follow('bin/feedback_service.dart');
+    for (final file in built) {
+      final steps = _RecordedSteps(
+        TrainOutcome(
+          isLanded: true,
+          message: 'On main',
+          files: ['Flutter/workbench/$file'],
+        ),
+      );
+      expect(await _finished(steps), contains('server'), reason: file);
+    }
+    expect(built, contains('lib/feedback_service/server/feedback_store.dart'));
   });
 
   test('what did not land goes back with what the train said', () async {

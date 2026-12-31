@@ -1,0 +1,1231 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:collection/collection.dart';
+import 'package:path/path.dart' as path;
+
+import '../session_contract.dart';
+import '../random_id.dart';
+import 'conversation.dart';
+import 'feedback_refusal.dart';
+import 'feedback_standing.dart';
+import 'session_progress_record.dart';
+import 'stored_feedback.dart';
+import 'stored_json.dart';
+
+/// A picture the user attached, as it arrived.
+class const AttachedPicture({
+  required final Uint8List bytes,
+  final Uint8List? markedBytes,
+  final Object? markup,
+});
+
+/// A picture a session hands over with a review; [option] is the design it
+/// shows.
+class const PictureForReview({
+  required final String label,
+  required final Uint8List bytes,
+  final String? option,
+});
+
+/// PNGs of a fix, shown before and after.
+class const FixScreenshots({final Uint8List? before, final Uint8List? after});
+
+/// The unresolved items of [all] that are worked as one under [id].
+extension JoinedFeedback on List<StoredFeedback> {
+  List<StoredFeedback> joinedTo(String id) => [
+    for (final feedback in this)
+      if (!feedback.isResolved && feedback.currentRound.joint?['withId'] == id)
+        feedback,
+  ];
+}
+
+/// Feedback on disk, one folder each: `<id>/feedback.json`, plus
+/// `<id>/screenshot.png` when one was sent and `<id>/marked_screenshot.png` when
+/// the user marked it, `<id>/review_*` for the pictures of its reviews,
+/// `<id>/message_*` for those the user sent with it or said since, and
+/// `<id>/result_<round>_*` for those of each round's fix, and
+/// `<id>/changes.json` for the combined diff of the code it put on main. What
+/// feedback.json holds is described on [StoredFeedback] and [Conversation]. A
+/// folder without feedback.json is a save that never finished and does not count
+/// as feedback.
+class FeedbackStore(final String root) {
+  /// Said for a follow-up that is only pictures.
+  static const _picturesOnly = 'See the pictures.';
+
+  static const _unreadFollowUp = FeedbackRefusal(
+    409,
+    'The user added a follow-up. Read it with get_feedback and do what it asks first',
+  );
+
+  /// Settles when the latest change has been written.
+  Future<void> _changes = Future.value();
+
+  /// Keeps the first save of an id, so a sender that missed the reply can send
+  /// again.
+  Future<void> save(
+    Map<String, dynamic> feedback, {
+    Uint8List? screenshot,
+    Uint8List? markedScreenshot,
+    List<AttachedPicture> pictures = const [],
+  }) async {
+    final String id = feedback.text('id')!;
+    if (await find(id) != null) return;
+    await Directory(path.join(root, id)).create(recursive: true);
+    if (screenshot != null) {
+      await _file(id, 'screenshot.png').writeAsBytes(screenshot);
+    }
+    if (markedScreenshot != null) {
+      await _file(id, 'marked_screenshot.png').writeAsBytes(markedScreenshot);
+    }
+    // Named as those of a message, the one that began the conversation.
+    final List<Map<String, dynamic>> kept = await _keepPictures(
+      id,
+      id,
+      pictures,
+    );
+    await _write(
+      StoredFeedback({
+        ...feedback,
+        if (kept.isNotEmpty) 'pictures': kept,
+        'rounds': [
+          {'sessions': <Map<String, dynamic>>[]},
+        ],
+      }),
+    );
+  }
+
+  /// Oldest first.
+  Future<List<StoredFeedback>> all() async {
+    final List<FileSystemEntity> entries = await Directory(root)
+        .list()
+        .toList();
+    final List<StoredFeedback?> found = await Future.wait([
+      for (final folder in entries.whereType<Directory>())
+        find(path.basename(folder.path)),
+    ]);
+    final List<StoredFeedback> feedback = found.nonNulls.toList();
+    mergeSort(feedback, compare: (a, b) => a.sentAt.compareTo(b.sentAt));
+    return feedback;
+  }
+
+  Future<StoredFeedback?> find(String id) async {
+    final Uint8List? stored = await _readOrNull(id, 'feedback.json');
+    if (stored == null) return null;
+    final Map<String, dynamic> json =
+        jsonDecode(utf8.decode(stored)) as Map<String, dynamic>;
+    return StoredFeedback(json).withReviewsListed.withFinishedPlansTicked;
+  }
+
+  Future<Uint8List?> screenshotOf(String id) =>
+      _readOrNull(id, 'screenshot.png');
+
+  Future<Uint8List?> markedScreenshotOf(String id) =>
+      _readOrNull(id, 'marked_screenshot.png');
+
+  /// A session takes it, now, from any that had it. [hasJoined] when that
+  /// session is at work on something else and has yet to be told, with why it
+  /// went there.
+  Future<void> start(
+    String id, {
+    String? claudeSession,
+    bool isIsolated = false,
+    bool hasJoined = false,
+    String? joinReason,
+  }) {
+    final String startedAt = DateTime.now().asServiceTime;
+    return _update(
+      id,
+      (feedback) => feedback.withCurrentRound({
+        'joint': null,
+        'sessions': [
+          ...feedback.sessionsEnded('replaced'),
+          {
+            'startedAt': startedAt,
+            'claudeSession': ?claudeSession,
+            'isIsolated': isIsolated,
+            if (hasJoined) ...{
+              'hasJoined': true,
+              'joinReason': ?joinReason,
+              'isUnread': true,
+            },
+          },
+        ],
+      }),
+    );
+  }
+
+  /// From now on it is worked on as one with the item [withId], by whatever
+  /// session has that one: its own session, if it has one, is over.
+  Future<void> join(String id, String withId, String? reason) => _update(
+    id,
+    (feedback) => feedback.withCurrentRound({
+      'joint': {
+        'withId': withId,
+        'at': DateTime.now().asServiceTime,
+        'reason': ?reason,
+        'isUnread': true,
+      },
+      'routing': null,
+      'sessions': feedback.sessionsEnded('joined'),
+    }),
+  );
+
+  /// It goes back to waiting for a session of its own.
+  Future<void> split(String id) =>
+      _update(id, (feedback) => feedback.withCurrentRound({'joint': null}));
+
+  /// Asks the user which session takes it: see [StoredFeedback].
+  Future<void> askRouting(
+    String id, {
+    required String reason,
+    required List<Map<String, dynamic>> options,
+  }) {
+    final Map<String, dynamic> routing = {
+      'id': randomId(),
+      'askedAt': DateTime.now().asServiceTime,
+      'reason': reason,
+      'options': options,
+    };
+    return _update(
+      id,
+      (feedback) => feedback.withCurrentRound({'routing': routing}),
+    );
+  }
+
+  /// False when that question is no longer open. [answer] is the label of one of
+  /// its options.
+  Future<bool> answerRouting(
+    String id,
+    Object? routingId,
+    String answer,
+    String question,
+  ) async {
+    bool isTaken = false;
+    await _update(id, (feedback) {
+      final Map<String, dynamic>? routing = feedback.currentRound.routing;
+      if (routing == null ||
+          routing['id'] != routingId ||
+          routing['answeredAt'] != null) {
+        return feedback;
+      }
+      isTaken = true;
+      final String answeredAt = DateTime.now().asServiceTime;
+      return feedback.patched({
+        'rounds': feedback.roundsWithCurrent({
+          'routing': {...routing, 'answer': answer, 'answeredAt': answeredAt},
+        }),
+        'conversation': feedback.conversation
+            .withExchange(question: question, answer: answer, at: answeredAt)
+            .messages,
+      });
+    });
+    return isTaken;
+  }
+
+  /// Its session is over, or cannot start, and had done nothing.
+  Future<void> neverBegan(String id) => _update(
+    id,
+    (feedback) => feedback.withCurrentRound({
+      'sessions': feedback.sessionsEnded('neverBegan'),
+    }),
+  );
+
+  /// The session it was given to while at work on something else does not take
+  /// it. One the user no longer wanted there waits for them, not for another
+  /// session.
+  Future<void> handBack(String id) => _update(
+    id,
+    (feedback) => feedback.withCurrentRound({
+      'sessions': feedback.sessionsEnded(
+        feedback.openSession?.stopRequestedAt != null
+            ? 'takenBack'
+            : 'handedBack',
+      ),
+    }),
+  );
+
+  /// The user wants the session on it stopped, which the Mac has yet to do. A
+  /// session that has yet to read it is at work on something else: the item is
+  /// taken back from it at once, and it is not stopped.
+  Future<void> requestStop(String id) {
+    final String at = DateTime.now().asServiceTime;
+    return _update(id, (feedback) {
+      final bool isTakenBack = feedback.openSession?.isUnread ?? false;
+      final StoredFeedback stopping = isTakenBack
+          ? feedback.withCurrentRound({
+              'sessions': feedback.sessionsEnded(
+                'takenBack',
+                marks: {'stopRequestedAt': at},
+              ),
+            })
+          : feedback.withLatestSession({'stopRequestedAt': at});
+      return stopping.patched({
+        'conversation': feedback.conversation
+            .withMessage(
+              from: 'user',
+              text: isTakenBack ? 'Take it back.' : 'Stop the session.',
+              at: at,
+            )
+            .messages,
+      });
+    });
+  }
+
+  /// The user wants the session on it to read their follow-up now.
+  Future<void> requestInterrupt(String id) => _update(
+    id,
+    (feedback) => feedback.withLatestSession({
+      'interruptRequestedAt': DateTime.now().asServiceTime,
+    }),
+  );
+
+  /// The open sessions that are the one on [id], by the items they are on.
+  Future<List<String>> _idsSharingSessionWith(String? claudeSession) async => [
+    for (final feedback in await all())
+      if (feedback.openSession != null &&
+          feedback.openSession!.claudeSession == claudeSession)
+        feedback.id,
+  ];
+
+  /// The Mac has interrupted the session on [id], which answers what was asked
+  /// on every item that session has.
+  Future<void> interrupted(String id) async {
+    final String? claudeSession = (await find(id))?.openSession?.claudeSession;
+    if (claudeSession == null) return;
+    for (final sharingId in await _idsSharingSessionWith(claudeSession)) {
+      await _update(
+        sharingId,
+        (feedback) => feedback.openSession?.interruptRequestedAt != null
+            ? feedback.withLatestSession({'interruptRequestedAt': null})
+            : feedback,
+      );
+    }
+  }
+
+  /// The Mac has stopped the session on [id], as the user asked. Other items it
+  /// shared were not to be stopped, and go to another session.
+  Future<void> stopped(String id) async {
+    final FeedbackSession? stoppedSession = (await find(id))?.openSession;
+    if (stoppedSession?.stopRequestedAt == null) return;
+    for (final sharingId in await _idsSharingSessionWith(
+      stoppedSession!.claudeSession,
+    )) {
+      await _update(
+        sharingId,
+        (feedback) => feedback.withCurrentRound({
+          'sessions': feedback.sessionsEnded(
+            feedback.openSession?.stopRequestedAt != null
+                ? 'stoppedByUser'
+                : 'replaced',
+          ),
+        }),
+      );
+    }
+  }
+
+  /// Hands design-first feedback to the user. [kind] is `design` or `build`;
+  /// asking again before an answer replaces that review.
+  Future<void> askReview(
+    String id,
+    String kind, {
+    required String question,
+    required String context,
+    required List<Map<String, dynamic>> options,
+    required List<PictureForReview> pictures,
+  }) async {
+    final String reviewId = randomId();
+    final List<Map<String, dynamic>> kept = [];
+    for (final (int index, PictureForReview picture) in pictures.indexed) {
+      final String file = 'review_${reviewId}_$index';
+      await _file(id, file).writeAsBytes(picture.bytes);
+      kept.add({
+        'label': picture.label,
+        'option': ?picture.option,
+        'file': file,
+      });
+    }
+    final String askedAt = DateTime.now().asServiceTime;
+    await _update(id, (feedback) {
+      if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
+        throw _unreadFollowUp;
+      }
+      final Map<String, dynamic>? designReview = feedback.designReview;
+      // Shown beside what was built, to compare them.
+      final Map<String, dynamic>? picked = designReview
+          ?.objects('pictures')
+          .firstWhereOrNull(
+            (picture) =>
+                picture['option'] != null &&
+                picture['option'] == designReview['answer'],
+          );
+      return feedback.withCurrentRound({
+        'reviews': [
+          ...feedback.currentRound.reviews.where(
+            (review) => review['answeredAt'] != null,
+          ),
+          {
+            'id': reviewId,
+            'kind': kind,
+            'askedAt': askedAt,
+            'question': question,
+            'context': context,
+            'options': options,
+            'pictures': [
+              if (kind == 'build' && picked != null)
+                {'label': 'The design you picked', 'file': picked['file']},
+              ...kept,
+            ],
+          },
+        ],
+        'sessions': feedback.sessionsEnded('handedOver'),
+      });
+    });
+  }
+
+  /// False when that review is no longer open.
+  Future<bool> answerReview(String id, Object? reviewId, String answer) async {
+    bool isTaken = false;
+    await _update(id, (feedback) {
+      final Map<String, dynamic>? review = feedback.openReview;
+      if (review == null || review['id'] != reviewId) return feedback;
+      isTaken = true;
+      final String answeredAt = DateTime.now().asServiceTime;
+      final _ReviewExchange exchange = _ReviewExchange.of(feedback, answer);
+      return _withReviewAnswered(feedback, answer, answeredAt).patched({
+        'conversation': feedback.conversation
+            .withExchange(
+              question: exchange.question,
+              askedAt: exchange.askedAt,
+              pictures: exchange.pictures,
+              answer: answer,
+              at: answeredAt,
+              isRead: false,
+            )
+            .messages,
+      });
+    });
+    return isTaken;
+  }
+
+  /// Keeps what a session heard from the user or told them. Text of Claude's is
+  /// the reply it ended a turn with: kept when it answers the user or leaves the
+  /// feedback open, since otherwise the resolution or the review says the same.
+  Future<void> say(
+    String id, {
+    required String from,
+    required String text,
+    String? question,
+  }) => _update(id, (feedback) {
+    final Conversation conversation = feedback.conversation;
+    if (question != null && question.isNotEmpty) {
+      return feedback.patched({
+        'conversation': conversation
+            .withExchange(question: question, answer: text)
+            .messages,
+      });
+    }
+    final bool isDue =
+        from == 'user' ||
+        conversation.messages.lastOrNull?['from'] == 'user' ||
+        text.endsWith('?') ||
+        !(feedback.isResolved || feedback.openReview != null);
+    return isDue
+        ? feedback.patched({
+            'conversation': conversation
+                .withMessage(from: from, text: text)
+                .messages,
+          })
+        : feedback;
+  });
+
+  /// A session that resolved feedback and then asks the user something has not
+  /// finished: the feedback it closed last is its own again, until it resolves
+  /// it again. One that still has other feedback open asks under that.
+  Future<void> reopenForQuestion(String claudeSessionId) async {
+    bool isOfAsker(FeedbackSession? session) {
+      final String? claudeSession = session?.claudeSession;
+      return claudeSession != null &&
+          claudeSession.isNotEmpty &&
+          claudeSessionId.startsWith(claudeSession);
+    }
+
+    final List<StoredFeedback> every = await all();
+    if (every.any((feedback) => isOfAsker(feedback.openSession))) return;
+    final List<StoredFeedback> closedByAsker = [
+      for (final feedback in every)
+        if (feedback.currentRound.sessions.lastOrNull case final resolving?
+            when resolving.end == 'resolved' && isOfAsker(resolving))
+          feedback,
+    ];
+    mergeSort(
+      closedByAsker,
+      compare: (a, b) => b.currentRound.sessions.last.endedAt!.compareTo(
+        a.currentRound.sessions.last.endedAt!,
+      ),
+    );
+    if (closedByAsker.isEmpty) return;
+    await _update(closedByAsker.first.id, (feedback) {
+      final Map<String, dynamic>? result = feedback.currentRound.result;
+      if (result == null) return feedback;
+      return feedback
+          .withLatestSession({'end': null, 'endedAt': null})
+          .withCurrentRound({
+            'result': null,
+            // Resolving again builds on it, pictures and first time included.
+            'earlierResult': result,
+          })
+          .patched({
+            'conversation': _withResult(feedback.conversation, result).messages,
+          });
+    });
+  }
+
+  /// Writes what the user attached to [messageId], and returns how it is listed.
+  Future<List<Map<String, dynamic>>> _keepPictures(
+    String id,
+    String messageId,
+    List<AttachedPicture> pictures,
+  ) async {
+    final List<Map<String, dynamic>> kept = [];
+    for (final (int index, AttachedPicture picture) in pictures.indexed) {
+      final String file = 'message_${messageId}_$index';
+      await _file(id, file).writeAsBytes(picture.bytes);
+      final Uint8List? markedBytes = picture.markedBytes;
+      if (markedBytes != null) {
+        await _file(id, '${file}_marked').writeAsBytes(markedBytes);
+      }
+      kept.add({
+        'label': pictures.length == 1 ? 'Picture' : 'Picture ${index + 1}',
+        'file': file,
+        if (markedBytes != null) 'markedFile': '${file}_marked',
+        'markup': ?picture.markup,
+      });
+    }
+    return kept;
+  }
+
+  /// Adds what the user has to say since. Repeating a [messageId] changes
+  /// nothing. It answers an open review, and begins another round of resolved
+  /// feedback, whose result then becomes part of the conversation. With
+  /// [interrupt], a session at work on it is to be interrupted for it.
+  Future<void> followUp(
+    String id,
+    String messageId, {
+    required String at,
+    required String text,
+    List<AttachedPicture> pictures = const [],
+    bool interrupt = false,
+  }) async {
+    final List<Map<String, dynamic>> kept = await _keepPictures(
+      id,
+      messageId,
+      pictures,
+    );
+    final String said = text.isEmpty ? _picturesOnly : text;
+    Conversation withFollowUp(Conversation conversation) =>
+        conversation.withMessage(
+          id: messageId,
+          at: at,
+          from: 'user',
+          kind: 'followUp',
+          text: said,
+          pictures: kept.isEmpty ? null : kept,
+        );
+    await _update(id, (feedback) {
+      final Conversation conversation = feedback.conversation;
+      // Unsent stays so, though the sender's retry can arrive after.
+      if ((feedback.json['unsentMessageIds'] as List? ?? const []).contains(
+            messageId,
+          ) ||
+          conversation.messages.any((message) => message['id'] == messageId)) {
+        return feedback;
+      }
+      if (feedback.openReview != null) {
+        final _ReviewExchange exchange = _ReviewExchange.of(feedback, said);
+        final Conversation asked = conversation.withMessage(
+          from: 'claude',
+          text: exchange.question,
+          at: exchange.askedAt,
+          pictures: exchange.pictures,
+        );
+        return _withReviewAnswered(
+          feedback,
+          said,
+          at,
+        ).patched({'conversation': withFollowUp(asked).messages});
+      }
+      final Map<String, dynamic>? result = feedback.currentRound.result;
+      if (result != null) {
+        return feedback.patched({
+          'conversation': withFollowUp(_withResult(conversation, result))
+              .messages,
+          'rounds': [
+            ...feedback.json.objects('rounds'),
+            {'sessions': <Map<String, dynamic>>[]},
+          ],
+        });
+      }
+      final bool isInterrupting =
+          interrupt && feedback.openSession?.claudeSession != null;
+      return (isInterrupting
+              ? feedback.withLatestSession({
+                  'interruptRequestedAt': DateTime.now().asServiceTime,
+                })
+              : feedback)
+          .patched({'conversation': withFollowUp(conversation).messages});
+    });
+  }
+
+  /// Unsends a follow-up no session has read, with what sending it did: an
+  /// interrupt asked for it, the answer it gave a review, and the round it
+  /// began, unless a session has started on that. One that has not arrived is
+  /// refused when it does.
+  Future<void> unsendFollowUp(String id, String messageId) async {
+    List<String> pictureFiles = const [];
+    await _update(id, (feedback) {
+      final Map<String, dynamic>? message = feedback.conversation.messages
+          .firstWhereOrNull((said) => said['id'] == messageId);
+      if (message != null &&
+          (message['kind'] != 'followUp' || message['isRead'] == true)) {
+        throw const FeedbackRefusal(
+          409,
+          'A session has already read that follow-up',
+        );
+      }
+      final Set<Object?> unsentMessageIds = {
+        ...feedback.json['unsentMessageIds'] as List? ?? const [],
+        messageId,
+      };
+      final StoredFeedback marked = feedback.patched({
+        'unsentMessageIds': unsentMessageIds.toList(),
+      });
+      if (message == null) return marked;
+      pictureFiles = [
+        for (final picture in message.objects('pictures')) ...[
+          picture.text('file')!,
+          ?picture.text('markedFile'),
+        ],
+      ];
+      return _withFollowUpUnsent(marked, messageId);
+    });
+    for (final file in pictureFiles) {
+      await _removeIfPresent(_file(id, file));
+    }
+  }
+
+  /// A session has read it, with these follow-ups and any answer to a review it
+  /// had yet to get.
+  Future<void> read(String id, List<Object?> messageIds) {
+    final String pickedUpAt = DateTime.now().asServiceTime;
+    bool isPickedUp(Map<String, dynamic> message) =>
+        message['isRead'] != true &&
+        (messageIds.contains(message['id']) ||
+            (message['kind'] != 'followUp' && message['isRead'] == false));
+    return _update(id, (feedback) {
+      StoredFeedback read = feedback.patched({
+        'conversation': [
+          for (final message in feedback.conversation.messages)
+            isPickedUp(message)
+                ? {...message, 'isRead': true, 'pickedUpAt': pickedUpAt}
+                : message,
+        ],
+      });
+      final Map<String, dynamic>? joint = feedback.currentRound.joint;
+      if (joint != null && joint['isUnread'] == true) {
+        read = read.withCurrentRound({
+          'joint': joint.patched({'isUnread': null}),
+        });
+      }
+      // A request to interrupt is for what was unread then, not for a later one.
+      return read.openSession == null
+          ? read
+          : read.withLatestSession({
+              'isUnread': null,
+              'interruptRequestedAt': null,
+            });
+    });
+  }
+
+  /// [file] is as a review, a result or a message of the conversation names it.
+  Future<Uint8List?> picture(String id, String file) => _readOrNull(id, file);
+
+  /// What the session on it reports. What is left out stays as it was. Nothing
+  /// changes when no session has it: one that handed it over or closed it still
+  /// reports its own end.
+  Future<void> progress(String id, Map<String, dynamic> report) =>
+      _update(id, (feedback) {
+        final FeedbackSession? session = feedback.openSession;
+        if (session == null) return feedback;
+        final String now = DateTime.now().asServiceTime;
+        return feedback.withLatestSession({
+          'progress': SessionProgressRecord(session.progress ?? const {})
+              .after({...report}..remove('hasStopped'), now)
+              .json,
+          'stoppedAt': report['hasStopped'] == true ? now : null,
+        });
+      });
+
+  /// The steps the session on it means to take, and how many of them it has.
+  /// One that plans it knows of it. [steps] left out, those it wrote before
+  /// stay, and nothing changes unless [done] of them exist: it then returns
+  /// false. [summary] says what the feedback is about and outlasts the session;
+  /// left out, the one before stays.
+  Future<bool> plan(
+    String id, {
+    List<Map<String, dynamic>>? steps,
+    required int done,
+    String? summary,
+  }) async {
+    bool isShort = false;
+    await _update(id, (feedback) {
+      final FeedbackSession? session = feedback.openSession;
+      if (session == null) return feedback;
+      final List<Map<String, dynamic>> planned =
+          steps ??
+          [
+            for (final step in session.progress?.objects('plan') ?? const [])
+              {'title': step['title'], 'item': ?step['item']},
+          ];
+      isShort = done > planned.length || planned.isEmpty;
+      if (isShort) return feedback;
+      final String now = DateTime.now().asServiceTime;
+      final SessionProgressRecord progress = session.progress != null
+          ? SessionProgressRecord(session.progress!)
+          : const SessionProgressRecord({}).after({'step': 'Planning'}, now);
+      return feedback
+          .withLatestSession({
+            'isUnread': null,
+            'progress': progress.planned(planned, done: done, now: now).json,
+          })
+          .patched({'summary': ?summary});
+    });
+    return !isShort;
+  }
+
+  /// The session on it is done: the change is committed in its copy, and this is
+  /// what the factory resolves it with once it is installed.
+  Future<void> ship(
+    String id, {
+    required List<String> apps,
+    required String resolution,
+    String? changeSummary,
+    String? preApprovalQuote,
+    FixScreenshots screenshots = const FixScreenshots(),
+  }) async {
+    final StoredFeedback? found = await find(id);
+    if (found == null) return;
+    if (unreadFollowUpsIn(found.json).isNotEmpty) throw _unreadFollowUp;
+    final Map<String, String> kept = await _keepFixScreenshots(
+      found,
+      screenshots,
+    );
+    await _update(id, (feedback) {
+      // Again, for one that came while the pictures were being written.
+      if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
+        throw _unreadFollowUp;
+      }
+      return feedback.withCurrentRound({
+        'sessions': feedback.sessionsEnded('shipped'),
+        'shipment': {
+          'at': DateTime.now().asServiceTime,
+          'apps': apps,
+          'resolution': resolution,
+          'changeSummary': ?changeSummary,
+          'preApprovalQuote': ?preApprovalQuote,
+          ...kept,
+        },
+      });
+    });
+  }
+
+  /// Kept, so that a factory cut off after landing still knows what is left to
+  /// do.
+  Future<void> noteLanded(String id, Map<String, dynamic> outcome) =>
+      _update(id, (feedback) {
+        final Map<String, dynamic>? shipment = feedback.currentRound.shipment;
+        if (shipment == null) return feedback;
+        return feedback.withCurrentRound({
+          'shipment': {...shipment, 'landed': outcome},
+        });
+      });
+
+  /// The factory could not finish it, and says why. Another session takes it up.
+  Future<void> sendBack(String id, String reason) async {
+    final List<StoredFeedback> every = await all();
+    await _update(id, (feedback) {
+      if (feedback.currentRound.shipment == null) return feedback;
+      final Map<String, dynamic>? joint = feedback.currentRound.joint;
+      // With the other resolved, no session is left that would do this one too.
+      final bool isLeftAlone = every.any(
+        (other) => other.id == joint?['withId'] && other.isResolved,
+      );
+      return feedback
+          .withCurrentRound({'shipment': null, if (isLeftAlone) 'joint': null})
+          .patched({
+            'conversation': feedback.conversation
+                .withMessage(from: 'claude', text: reason)
+                .messages,
+          });
+    });
+  }
+
+  Future<Map<String, String>> _keepFixScreenshots(
+    StoredFeedback found,
+    FixScreenshots screenshots,
+  ) async {
+    final Map<String, String> kept = {};
+    for (final MapEntry(key: moment, value: bytes) in {
+      'before': screenshots.before,
+      'after': screenshots.after,
+    }.entries) {
+      if (bytes == null) continue;
+      final String file = 'result_${found.rounds.length - 1}_$moment';
+      kept[moment] = file;
+      await _file(found.id, file).writeAsBytes(bytes);
+    }
+    return kept;
+  }
+
+  /// Closes it with what was done, which ticks off what is left of the resolving
+  /// session's plan unless [isDropped]. Resolving again rewrites the note, its
+  /// summary and any picture given, and keeps when it was first resolved.
+  /// [changes] is the whole diff of every round so far; left out, the one kept
+  /// stays.
+  Future<void> resolve(
+    String id,
+    String resolution, {
+    String? changeSummary,
+    bool isDropped = false,
+    String? preApprovalQuote,
+    FixScreenshots screenshots = const FixScreenshots(),
+    Map<String, dynamic>? changes,
+  }) async {
+    final StoredFeedback? found = await find(id);
+    if (found == null) return;
+    if (unreadFollowUpsIn(found.json).isNotEmpty) throw _unreadFollowUp;
+    // What the factory already has resolves on its own, in either order.
+    final List<StoredFeedback> joined = [
+      for (final other in (await all()).joinedTo(id))
+        if (other.currentRound.shipment == null) other,
+    ];
+    if (joined.isNotEmpty && !isDropped) {
+      throw FeedbackRefusal(
+        409,
+        'Worked as one with this and not resolved yet: ${joined.map((other) => other.id).join(', ')}. '
+        'Resolve each whose part has shipped, and split_feedback any that has not, so it gets a session of its own.',
+      );
+    }
+    // What was to come of a dropped item does not go with it.
+    for (final follower in joined) {
+      await split(follower.id);
+    }
+    final Map<String, String> kept = await _keepFixScreenshots(
+      found,
+      screenshots,
+    );
+    if (changes != null) await _writeChanges(id, changes);
+    // Nothing landed, so what was shown of the unfinished work is not what it
+    // did.
+    final bool isNeverLanded =
+        changes == null && found.json.object('changes')?['commitCount'] == 0;
+    if (isNeverLanded) await _removeIfPresent(_file(id, 'changes.json'));
+    await _update(id, (feedback) {
+      // Again, for one that came while the pictures were being written.
+      if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
+        throw _unreadFollowUp;
+      }
+      final Map<String, dynamic>? result =
+          feedback.currentRound.result ?? feedback.currentRound.earlierResult;
+      final Map<String, dynamic>? shipment = feedback.currentRound.shipment;
+      final Map<String, dynamic> resolved = <String, dynamic>{...?result}
+          .patched({
+            // What was not given of the shipment leaves what an earlier result
+            // had.
+            if (shipment != null) ...{
+              'shippedAt': shipment['at'],
+              for (final field in const ['before', 'after', 'preApprovalQuote'])
+                if (shipment[field] != null) field: shipment[field],
+            },
+            'at': result?['at'] ?? DateTime.now().asServiceTime,
+            'resolution': resolution,
+            // Left out, an earlier summary goes: it may no longer say what was
+            // done.
+            'changeSummary': changeSummary,
+            if (preApprovalQuote != null && preApprovalQuote.isNotEmpty)
+              'preApprovalQuote': preApprovalQuote,
+            ...kept,
+          });
+      // Ticked here too, so that a question reopening the session finds them
+      // ticked.
+      return feedback
+          .withCurrentRound({
+            'sessions': feedback.sessionsEnded(
+              'resolved',
+              marks: {if (isDropped) 'isDropped': true},
+            ),
+            'earlierResult': null,
+            'shipment': null,
+            'result': resolved,
+          })
+          .withFinishedPlansTicked
+          .patched({
+            if (changes != null) 'changes': _countsOf(changes),
+            if (changes == null && isNeverLanded) 'changes': null,
+          });
+    });
+  }
+
+  /// Keeps the diff of unresolved feedback as it stands, or none for null. That
+  /// of resolved feedback is what it put on main, and stays.
+  Future<void> keepChangesSoFar(
+    String id,
+    Map<String, dynamic>? changes,
+  ) async {
+    final StoredFeedback? found = await find(id);
+    if (found == null || found.isResolved) return;
+    if (changes != null) {
+      await _writeChanges(id, changes);
+    } else {
+      await _removeIfPresent(_file(id, 'changes.json'));
+    }
+    await _update(
+      id,
+      (feedback) => feedback.patched({
+        'changes': changes == null ? null : _countsOf(changes),
+      }),
+    );
+  }
+
+  Future<Uint8List?> changesOf(String id) => _readOrNull(id, 'changes.json');
+
+  /// [moment] is `before` or `after`.
+  Future<Uint8List?> fixScreenshotOf(String id, String moment) async {
+    final Object? file = (await find(id))?.currentRound.result?[moment];
+    return file is String ? picture(id, file) : null;
+  }
+
+  /// The feedback as [changedFrom] what it was, written; nothing happens when
+  /// there is none with that id. One change at a time, so a progress report
+  /// cannot write over a resolve.
+  Future<void> _update(
+    String id,
+    StoredFeedback Function(StoredFeedback feedback) changedFrom,
+  ) {
+    final Future<void> change = _changes.then((_) async {
+      final StoredFeedback? feedback = await find(id);
+      if (feedback == null) return;
+      await _write(changedFrom(feedback));
+    });
+    _changes = change.then((_) {}, onError: (Object _) {});
+    return change;
+  }
+
+  File _file(String id, String name) => File(path.join(root, id, name));
+
+  Future<Uint8List?> _readOrNull(String id, String name) async {
+    try {
+      return await _file(id, name).readAsBytes();
+    } on PathNotFoundException {
+      return null;
+    }
+  }
+
+  Future<void> _removeIfPresent(File file) async {
+    try {
+      await file.delete();
+    } on PathNotFoundException {
+      return;
+    }
+  }
+
+  Future<void> _writeChanges(String id, Map<String, dynamic> changes) =>
+      _file(id, 'changes.json').writeAsString(jsonEncode(changes));
+
+  Future<void> _write(StoredFeedback feedback) async {
+    final File file = _file(feedback.id, 'feedback.json');
+    // Renamed into place so a crash mid-write cannot leave half a file.
+    final File partial = File('${file.path}.partial');
+    await partial.writeAsString(
+      const JsonEncoder.withIndent('  ').convert(feedback.json),
+    );
+    await partial.rename(file.path);
+  }
+
+  static StoredFeedback _withReviewAnswered(
+    StoredFeedback feedback,
+    String answer,
+    String answeredAt,
+  ) {
+    final Object? reviewId = feedback.openReview!['id'];
+    return feedback.patched({
+      'rounds': [
+        for (final round in feedback.json.objects('rounds'))
+          round['reviews'] == null
+              ? round
+              : {
+                  ...round,
+                  'reviews': [
+                    for (final review in round.objects('reviews'))
+                      review['id'] == reviewId
+                          ? {
+                              ...review,
+                              'answer': answer,
+                              'answeredAt': answeredAt,
+                            }
+                          : review,
+                  ],
+                },
+      ],
+    });
+  }
+
+  /// [feedback] as it was had the unread follow-up [messageId] never been sent.
+  static StoredFeedback _withFollowUpUnsent(
+    StoredFeedback feedback,
+    String messageId,
+  ) {
+    final Map<String, dynamic> followUp = feedback.conversation.messages
+        .firstWhere((said) => said['id'] == messageId);
+    List<Map<String, dynamic>> conversation = [
+      for (final said in feedback.conversation.messages)
+        if (said['id'] != messageId) said,
+    ];
+    List<Map<String, dynamic>> rounds = feedback.json.objects('rounds');
+    final FeedbackRound round = feedback.currentRound;
+    // Sessions that never began leave things as they were when it arrived.
+    final List<FeedbackSession> begun = [
+      for (final session in round.sessions)
+        if (session.end != 'neverBegan') session,
+    ];
+
+    final Map<String, dynamic>? answered = round.reviews.firstWhereOrNull(
+      (review) =>
+          review['answeredAt'] == followUp['at'] &&
+          review['answer'] == followUp['text'],
+    );
+    if (answered != null && (begun.isEmpty || begun.last.end == 'handedOver')) {
+      final Map<String, dynamic>? next =
+          unreadFollowUpsIn({'conversation': conversation}).firstWhereOrNull(
+            (other) => other.text('at')!.compareTo(followUp.text('at')!) >= 0,
+          );
+      rounds = [
+        ...rounds.take(rounds.length - 1),
+        {
+          ...round.json,
+          'reviews': [
+            for (final review in round.reviews)
+              review == answered
+                  ? review.patched({
+                      'answer': next?['text'],
+                      'answeredAt': next?['at'],
+                    })
+                  : review,
+          ],
+        },
+      ];
+      if (next == null) {
+        conversation = [
+          for (final said in conversation)
+            if (said['from'] != 'claude' || said['at'] != answered['askedAt'])
+              said,
+        ];
+      }
+    }
+
+    final Map<String, dynamic>? reopened = rounds.length < 2
+        ? null
+        : rounds[rounds.length - 2].object('result');
+    final int resultIndex = conversation.lastIndexWhere(
+      (said) => said['kind'] == 'result' && said['at'] == reopened?['at'],
+    );
+    final bool isStillFollowedUp = conversation
+        .skip(resultIndex + 1)
+        .any((said) => said['kind'] == 'followUp');
+    if (reopened != null &&
+        begun.isEmpty &&
+        round.result == null &&
+        round.earlierResult == null &&
+        resultIndex >= 0 &&
+        !isStillFollowedUp) {
+      rounds = rounds.sublist(0, rounds.length - 1);
+      conversation = [...conversation]..removeAt(resultIndex);
+    }
+
+    final StoredFeedback changed = feedback.patched({
+      'conversation': conversation,
+      'rounds': rounds,
+    });
+    if (changed.openSession?.interruptRequestedAt == null ||
+        unreadFollowUpsIn(changed.json).isNotEmpty) {
+      return changed;
+    }
+    return changed.withLatestSession({'interruptRequestedAt': null});
+  }
+
+  /// What the list says of a diff, so that the apps need not fetch it to offer
+  /// it.
+  static Map<String, dynamic> _countsOf(Map<String, dynamic> changes) {
+    final List<Map<String, dynamic>> repos = changes.objects('repos');
+    int added = 0;
+    int removed = 0;
+    for (final repo in repos) {
+      bool isInHunk = false;
+      for (final line in repo.text('diff')!.split('\n')) {
+        // Before a file's first hunk, `+++` and `---` name it.
+        if (line.startsWith('diff --git ')) isInHunk = false;
+        if (line.startsWith('@@')) isInHunk = true;
+        if (!isInHunk) continue;
+        if (line.startsWith('+')) added += 1;
+        if (line.startsWith('-')) removed += 1;
+      }
+    }
+    return {
+      'commitCount': changes['commitCount'],
+      'repoCount': repos.length,
+      'added': added,
+      'removed': removed,
+    };
+  }
+
+  static Conversation _withResult(
+    Conversation conversation,
+    Map<String, dynamic> result,
+  ) {
+    final List<Map<String, dynamic>> pictures = [
+      if (result['before'] != null)
+        {'label': 'Before', 'file': result['before']},
+      if (result['after'] != null) {'label': 'After', 'file': result['after']},
+    ];
+    return conversation.withMessage(
+      at: result.text('at'),
+      from: 'claude',
+      kind: 'result',
+      text: result.text('resolution')!,
+      pictures: pictures.isEmpty ? null : pictures,
+    );
+  }
+}
+
+/// The open review as Claude asked it, with the pictures an answer was about.
+class const _ReviewExchange({
+  required final String question,
+  required final String askedAt,
+  required final List<Map<String, dynamic>> pictures,
+}) {
+  factory of(StoredFeedback feedback, String answer) {
+    final Map<String, dynamic> review = feedback.openReview!;
+    final List<Map<String, dynamic>> shown = review.objects('pictures');
+    final List<Map<String, dynamic>> picked = [
+      for (final picture in shown)
+        if (picture['option'] == answer) picture,
+    ];
+    final Set<Object?> designFiles = {
+      if (feedback.buildReview != null)
+        for (final picture
+            in feedback.designReview?.objects('pictures') ??
+                const <Map<String, dynamic>>[])
+          picture['file'],
+    };
+    return _ReviewExchange(
+      question: [
+        review.text('context'),
+        review.text('question'),
+      ].nonNulls.where((part) => part.isNotEmpty).join('\n\n'),
+      askedAt: review.text('askedAt')!,
+      pictures: [
+        for (final picture in picked.isNotEmpty ? picked : shown)
+          if (!designFiles.contains(picture['file']))
+            {'label': picture['label'], 'file': picture['file']},
+      ],
+    );
+  }
+}
+
+/// How what an earlier version kept is read.
+extension on StoredFeedback {
+  /// Feedback saved before every review was kept has `designReview` and
+  /// `buildReview` on its rounds, a design one repeated on each later round.
+  StoredFeedback get withReviewsListed {
+    final Set<Object?> listed = {for (final review in allReviews) review['id']};
+    return patched({
+      'rounds': [
+        for (final round in this.json.objects('rounds'))
+          _withReviewsListed(round, listed),
+      ],
+    });
+  }
+
+  static Map<String, dynamic> _withReviewsListed(
+    Map<String, dynamic> round,
+    Set<Object?> listed,
+  ) {
+    final List<Map<String, dynamic>> earlier = [
+      for (final MapEntry(:key, value: kind) in const {
+        'designReview': 'design',
+        'buildReview': 'build',
+      }.entries)
+        if (round.object(key) case final review?
+            when !listed.contains(review['id']))
+          {'kind': kind, ...review},
+    ];
+    listed.addAll([for (final review in earlier) review['id']]);
+    final Map<String, dynamic> rest = {...round}
+      ..remove('designReview')
+      ..remove('buildReview');
+    return earlier.isEmpty
+        ? rest
+        : {
+            ...rest,
+            'reviews': [...earlier, ...rest.objects('reviews')],
+          };
+  }
+}
+
+/// Once feedback is resolved, or handed to the user for a review, no session on
+/// it until then has anything left to do, whatever it last reported of its plan:
+/// not the one that got it there, nor one it took over from. So the steps left
+/// are done when each ended, and no session has to spend a report saying so.
+extension on StoredFeedback {
+  StoredFeedback get withFinishedPlansTicked {
+    final List<FeedbackSession> sessions = sessionsOfAllRounds.toList();
+    final int delivered = sessions.lastIndexWhere(
+      (session) =>
+          session.end == 'handedOver' ||
+          (session.end == 'resolved' && session.json['isDropped'] != true),
+    );
+    final int finishedCount = delivered + 1;
+    int index = 0;
+    return patched({
+      'rounds': [
+        for (final round in this.json.objects('rounds'))
+          {
+            ...round,
+            'sessions': [
+              for (final session in round.objects('sessions'))
+                index++ < finishedCount ? _ticked(session) : session,
+            ],
+          },
+      ],
+    });
+  }
+
+  static Map<String, dynamic> _ticked(Map<String, dynamic> session) {
+    final Map<String, dynamic>? progress = session.object('progress');
+    final List<Map<String, dynamic>> plan =
+        progress?.objects('plan') ?? const [];
+    if (plan.every((step) => step['doneAt'] != null)) return session;
+    return {
+      ...session,
+      'progress': {
+        ...progress!,
+        'plan': [
+          for (final step in plan)
+            step.patched({'doneAt': step['doneAt'] ?? session['endedAt']}),
+        ],
+      },
+    };
+  }
+}

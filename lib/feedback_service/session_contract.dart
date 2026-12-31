@@ -1,6 +1,4 @@
-// What the feedback service and the programs of a session must agree on. The
-// service's own copies are in feedback_service/conversation.mjs, design_first.mjs
-// and feedback_status.mjs until it is Dart too.
+// What the feedback service and the programs of a session must agree on.
 
 /// The answer to a build review that lets it ship.
 const shipItAnswer = 'Ship it';

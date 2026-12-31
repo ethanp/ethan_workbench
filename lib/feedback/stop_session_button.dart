@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'cut_off_button.dart';
 import 'feedback_reading.dart';
 import 'received_feedback.dart';
+import 'design_first_step.dart';
 
 /// Stops the session on feedback. The Mac does the stopping, so it reads
 /// "Stopping" until it has. From a session at work that has yet to read the

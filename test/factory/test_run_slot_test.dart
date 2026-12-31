@@ -66,11 +66,10 @@ void main() {
     Directory(path.join(copies, 'copy_aaaa1111')).createSync(recursive: true);
     Link(path.join(copies, 'aaaa1111')).createSync('copy_aaaa1111');
     final String inCopy = path.join(copies, 'copy_aaaa1111/Flutter/workbench');
-    List<(List<String>, bool)> underWay() =>
-        [
-          for (final run in slots(1).underWay(activeRoot.path))
-            (run.feedbackIds, run.isWaiting),
-        ]..sort((a, b) => a.$2 ? 1 : -1);
+    List<(List<String>, bool)> underWay() => [
+      for (final run in slots(1).underWay(activeRoot.path))
+        (run.feedbackIds, run.isWaiting),
+    ]..sort((a, b) => a.$2 ? 1 : -1);
 
     final TestRunSlot held = await take(slots(1), runFolder: activeRoot.path);
     final Future<TestRunSlot> waiting = take(slots(1), runFolder: inCopy);

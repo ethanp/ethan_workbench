@@ -80,9 +80,7 @@ class const FactoryControl(
     return {
       'isPaused': hold.isPaused,
       'holdReason': holdReason,
-      'warnings': [
-        if (free < FactoryHold.leastFreeDiskGB) 'Disk nearly full',
-      ],
+      'warnings': [if (free < FactoryHold.leastFreeDiskGB) 'Disk nearly full'],
       'load': load,
       // Ends with the reading above, so the chart ends where the figure does.
       'loadHistory': [
@@ -133,10 +131,7 @@ class const FactoryControl(
     return lineage;
   }
 
-  Future<void> _endOwners(
-    List<OwnedProcesses> owners,
-    Set<int> spared,
-  ) async {
+  Future<void> _endOwners(List<OwnedProcesses> owners, Set<int> spared) async {
     for (final owned in owners) {
       if (owned.claudeId case final claudeId?) {
         await machine.printed(machine.claude, ['stop', claudeId]);
@@ -199,9 +194,7 @@ class const FactoryControl(
         );
       }
       final Object? active = queue['active'];
-      for (final job in [
-        if (active is List<dynamic>) ...active else ?active,
-      ]) {
+      for (final job in [if (active is List<dynamic>) ...active else ?active]) {
         await send(
           'DELETE',
           '/jobs/${(job as Map<String, dynamic>)['id']}/cancel',

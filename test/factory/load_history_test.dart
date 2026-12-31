@@ -14,8 +14,9 @@ void main() {
     final history = LoadHistory(
       File(path.join(scratch.path, 'nested', 'load-history.json')),
     );
-    DateTime hour(int hours) =>
-        DateTime.fromMillisecondsSinceEpoch(Duration(hours: hours).inMilliseconds);
+    DateTime hour(int hours) => DateTime.fromMillisecondsSinceEpoch(
+      Duration(hours: hours).inMilliseconds,
+    );
     List<(DateTime, double)> readAt(int hours) => [
       for (final reading in history.read(hour(hours)))
         (reading.at, reading.load),

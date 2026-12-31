@@ -147,7 +147,7 @@ class _Holding(final String? holdReason) implements FactoryHold {
 }
 
 Future<StartedWork?> pass() async {
-  await service.setClockAhead(passed);
+  service.setClockAhead(passed);
   return SessionStarter(
     feedbackService: service.client,
     steps: steps,

@@ -141,27 +141,30 @@ void main() {
     expect(keptRuns(), isEmpty);
   });
 
-  test('a run stopped while it waits for a slot keeps how long it waited', () async {
-    final factory = Directory(path.join(root.path, '.workbench-factory'))
-      ..createSync(recursive: true);
-    final List<ExclusiveFileLock> taken = [
-      for (var slot = 1; slot <= FactoryHold.testRunsAtOnce; slot++)
-        ExclusiveFileLock.tryTake(
-          path.join(factory.path, 'test-run-slot-$slot'),
-        )!,
-    ];
-    final run = await start(['test/shelf_test.dart']);
-    await until(() => '${run.printed}'.contains('Waiting:'));
-    run.process.kill();
-    expect(await run.ended, 143, reason: '${run.printed}');
-    for (final lock in taken) {
-      await lock.release();
-    }
-    final Map<String, dynamic> kept = keptRuns().single;
-    expect(kept['outcome'], 'stopped');
-    expect(kept['isWholeSuite'], isFalse);
-    expect(kept['startedAt'], kept['endedAt']);
-  });
+  test(
+    'a run stopped while it waits for a slot keeps how long it waited',
+    () async {
+      final factory = Directory(path.join(root.path, '.workbench-factory'))
+        ..createSync(recursive: true);
+      final List<ExclusiveFileLock> taken = [
+        for (var slot = 1; slot <= FactoryHold.testRunsAtOnce; slot++)
+          ExclusiveFileLock.tryTake(
+            path.join(factory.path, 'test-run-slot-$slot'),
+          )!,
+      ];
+      final run = await start(['test/shelf_test.dart']);
+      await until(() => '${run.printed}'.contains('Waiting:'));
+      run.process.kill();
+      expect(await run.ended, 143, reason: '${run.printed}');
+      for (final lock in taken) {
+        await lock.release();
+      }
+      final Map<String, dynamic> kept = keptRuns().single;
+      expect(kept['outcome'], 'stopped');
+      expect(kept['isWholeSuite'], isFalse);
+      expect(kept['startedAt'], kept['endedAt']);
+    },
+  );
 
   /// A test that says which processes are its, then never ends.
   String idling(String pidsFile) =>
@@ -180,9 +183,7 @@ void main() {
     await until(
       () => file.existsSync() && file.readAsStringSync().contains(' '),
     );
-    return [
-      for (final id in file.readAsStringSync().split(' ')) int.parse(id),
-    ];
+    return [for (final id in file.readAsStringSync().split(' ')) int.parse(id)];
   }
 
   test('stopping a run ends what it started', () async {
@@ -197,7 +198,10 @@ void main() {
   test('the next run ends what a killed one left, and leaves alone what only '
       'mentions the variable', () async {
     write('idle.test.mjs', idling('pids'));
-    write('quick.test.mjs', "import { test } from 'node:test';\ntest('ok', () => {});\n");
+    write(
+      'quick.test.mjs',
+      "import { test } from 'node:test';\ntest('ok', () => {});\n",
+    );
     final run = await start(['idle.test.mjs']);
     final List<int> started = await idlingProcesses('pids');
     final Process bystander = await Process.start('/bin/sh', [

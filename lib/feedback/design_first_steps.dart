@@ -12,6 +12,8 @@ import 'inbox_style.dart';
 import 'picture_columns.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
+import '../feedback_service/session_contract.dart';
+import 'design_first_step.dart';
 
 /// Where design-first feedback is, as its five steps, each opening what the user
 /// saw at it. A work step shows what Claude handed over at full size; the step
@@ -33,7 +35,6 @@ class const DesignFirstSteps({
 }
 
 class _DesignFirstStepsState() extends State<DesignFirstSteps> {
-  static const _shipAnswer = 'Ship it';
   static const _fullPictureMaxHeight = 560.0;
   static const _comparedPictureMaxHeight = 280.0;
 
@@ -184,7 +185,7 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
         DesignFirstStep.pick => latest.pickedDesign ?? 'Your notes',
         DesignFirstStep.build => 'Built',
         DesignFirstStep.review =>
-          latest.answer == _shipAnswer ? 'Approved' : 'Changes asked',
+          latest.answer == shipItAnswer ? 'Approved' : 'Changes asked',
         DesignFirstStep.ship => '',
       };
       final DateTime moment = step.isUsers

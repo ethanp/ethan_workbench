@@ -1,0 +1,150 @@
+import 'package:collection/collection.dart';
+
+import '../random_id.dart';
+import 'stored_json.dart';
+
+/// What the user and Claude said about a piece of feedback after it was sent,
+/// kept with it, oldest first:
+///
+///     { id, at, from: 'user' | 'claude', text, kind?, isRead?, pickedUpAt?, pictures? }
+///
+/// `kind` is `followUp` for what the user sent from Workbench, which a session
+/// has to be told of and which has `isRead` once one was; and `result` for what
+/// an earlier session did, before a follow-up reopened the feedback. `pictures`
+/// are `{ label, file, markedFile?, markup? }`, with files as
+/// `FeedbackStore.picture` takes them.
+///
+/// `isRead` is false on what no session has been told of: a follow-up, or an
+/// answer to a review, which the session that asked is no longer there to hear.
+/// `pickedUpAt` is when one was. What was typed or answered in the session
+/// itself has neither.
+extension type const Conversation(List<Map<String, dynamic>> messages) {
+  /// An answer given in Workbench is also reported by the session it reached.
+  static const _sameAnswerWithin = Duration(minutes: 2);
+
+  static final _pictureLink = RegExp(r'!\[[^\]]*\]\([^)\n]*\)');
+
+  static String _withoutPictureLinks(String text) =>
+      text.replaceAll(_pictureLink, '').trim();
+
+  Conversation withMessage({
+    required String from,
+    required String text,
+    String? id,
+    String? at,
+    String? kind,
+    bool? isRead,
+    List<Map<String, dynamic>>? pictures,
+  }) {
+    final List<Map<String, dynamic>> extended = [
+      ...messages,
+      {
+        'id': id ?? randomId(),
+        'at': at ?? DateTime.now().asServiceTime,
+        'text': _withoutPictureLinks(text),
+        'from': from,
+        'kind': ?kind,
+        'isRead': ?isRead,
+        'pictures': ?pictures,
+      },
+    ];
+    // Stable, so that what is said at one moment keeps its order.
+    mergeSort(
+      extended,
+      compare: (a, b) => a.text('at')!.compareTo(b.text('at')!),
+    );
+    return Conversation(extended);
+  }
+
+  /// Leaves out a question Claude's last message already asked, and an exchange
+  /// told twice.
+  Conversation withExchange({
+    required String question,
+    required String answer,
+    String? askedAt,
+    List<Map<String, dynamic>>? pictures,
+    String? at,
+    bool? isRead,
+  }) {
+    final String answeredAt = at ?? DateTime.now().asServiceTime;
+    final String asked = _withoutPictureLinks(question);
+    final bool isKept = messages.indexed.any((entry) {
+      final (int index, Map<String, dynamic> message) = entry;
+      return message['from'] == 'user' &&
+          message['text'] == answer.trim() &&
+          DateTime.parse(answeredAt)
+                  .difference(DateTime.parse(message.text('at')!))
+                  .abs() <
+              _sameAnswerWithin &&
+          messages
+              .take(index)
+              .any(
+                (earlier) =>
+                    earlier['from'] == 'claude' &&
+                    earlier.text('text')!.contains(asked),
+              );
+    });
+    if (isKept) return this;
+    final Map<String, dynamic>? last = messages.lastOrNull;
+    final bool isAsked =
+        last?['from'] == 'claude' && last!.text('text')!.endsWith(asked);
+    return (isAsked
+            ? this
+            : withMessage(
+                from: 'claude',
+                text: question,
+                at: askedAt ?? answeredAt,
+                pictures: pictures,
+              ))
+        .withMessage(
+          from: 'user',
+          text: answer,
+          at: answeredAt,
+          isRead: isRead,
+        );
+  }
+
+  /// The conversation as served: each message of the user's with `pickedUpAt`,
+  /// when a session got it, or `isAwaitingPickUp`. With neither, it was read and
+  /// nothing recorded when, as on feedback from before that was kept.
+  /// [reviewAnswers] is when each review was answered, which tells an old answer
+  /// to one from what was said straight to a session.
+  List<Map<String, dynamic>> withPickUps(Set<String?> reviewAnswers) => [
+    for (final message in messages) _withPickUp(message, reviewAnswers),
+  ];
+
+  static Map<String, dynamic> _withPickUp(
+    Map<String, dynamic> message,
+    Set<String?> reviewAnswers,
+  ) {
+    if (message['from'] != 'user' || message['pickedUpAt'] != null) {
+      return message;
+    }
+    final Object? isRead = message['isRead'];
+    final bool isFollowUp = message['kind'] == 'followUp';
+    if (isRead == false || (isFollowUp && isRead != true)) {
+      return {...message, 'isAwaitingPickUp': true};
+    }
+    if (isFollowUp || isRead == true || reviewAnswers.contains(message['at'])) {
+      return message;
+    }
+    return {...message, 'pickedUpAt': message['at']};
+  }
+
+  /// Whether the user wrote [quote] in a follow-up of the current round: since
+  /// the last result, when it has been reopened. Only the user can send a
+  /// follow-up, so this is what a session cannot make up to approve its own
+  /// work.
+  bool isQuotedInFollowUpOfThisRound(String quote) {
+    if (quote.trim().isEmpty) return false;
+    return messages
+        .skip(
+          messages.lastIndexWhere((message) => message['kind'] == 'result') + 1,
+        )
+        .any(
+          (message) =>
+              message['kind'] == 'followUp' &&
+              message.text('text')!.contains(quote.trim()),
+        );
+  }
+}

@@ -15,6 +15,7 @@ import 'resume_session_button.dart';
 import 'session_progress.dart';
 import 'session_progress_sections.dart';
 import 'stop_session_button.dart';
+import 'design_first_step.dart';
 
 /// What is being waited for on feedback: what its session is doing now, with a
 /// way to stop it or to resume it, then what it plans and what it has

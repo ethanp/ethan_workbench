@@ -1,0 +1,88 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../support/feedback_service_process.dart';
+
+const _shipment = {
+  'apps': ['workbench'],
+  'resolution': 'Fixed it.',
+  'changeSummary': 'Fixed it.',
+};
+
+const _id = '11111111-1111-4111-8111-111111111111';
+
+void main() {
+  late FeedbackServiceProcess service;
+
+  setUp(() async {
+    service = await FeedbackServiceProcess.start();
+    await service.send(_id);
+    await service.call('POST', '/feedback/$_id/start', {
+      'claudeSession': 's-1111',
+      'isIsolated': true,
+    });
+  });
+  tearDown(() => service.stop());
+
+  Future<Map<String, dynamic>> served() => service.item(_id);
+
+  Future<void> post(String action, Map<String, Object?> body) async {
+    final response = await service.call('POST', '/feedback/$_id/$action', body);
+    expect(response.statusCode, 200, reason: response.body);
+  }
+
+  Future<String> refusal(String action, Map<String, Object?> body) async {
+    final response = await service.call('POST', '/feedback/$_id/$action', body);
+    expect(response.statusCode, 409, reason: response.body);
+    return (jsonDecode(response.body) as Map)['error'] as String;
+  }
+
+  test('shipping frees the bay and leaves the item to the factory until it resolves', () async {
+    expect((await served())['holdsBay'], true);
+
+    await post('ship', _shipment);
+    final Map<String, dynamic> shipped = await served();
+    expect(shipped['status'], 'working');
+    expect(shipped['holdsBay'], isNull);
+    expect(shipped['claudeSession'], isNull);
+    expect(shipped['shipment']['apps'], ['workbench']);
+    expect((await service.served('/next'))['feedback'], isNull);
+
+    await post('landed', {
+      'outcome': {
+        'isShipped': true,
+        'message': 'On main',
+        'jobIds': ['job'],
+      },
+    });
+    expect((await served())['shipment']['landed']['jobIds'], ['job']);
+
+    await post('resolve', {
+      'resolution': _shipment['resolution'],
+      'changeSummary': _shipment['changeSummary'],
+    });
+    expect((await served())['status'], 'resolved');
+    expect((await served())['shipment'], isNull);
+  });
+
+  test(
+    'what the factory cannot finish waits for another session, with the reason',
+    () async {
+      await post('ship', _shipment);
+      await post('send-back', {'reason': 'Not shipped: the tests fail.'});
+      final Map<String, dynamic> sentBack = await served();
+      expect(sentBack['status'], 'waiting');
+      expect(sentBack['shipment'], isNull);
+      expect(
+        (sentBack['conversation'] as List).last['text'],
+        'Not shipped: the tests fail.',
+      );
+      expect((await service.served('/next'))['feedback']['id'], _id);
+      expect(
+        await refusal('send-back', {'reason': 'again'}),
+        contains('does not have it'),
+      );
+    },
+  );
+}

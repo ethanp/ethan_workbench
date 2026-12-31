@@ -1,0 +1,169 @@
+import 'conversation.dart';
+import 'stored_json.dart';
+
+/// Feedback as `feedback.json` holds it: what was sent, the conversation since,
+/// and the rounds of work on it.
+///
+/// Feedback is worked on in rounds. The first begins when it is sent, and each
+/// follow-up on a resolved item begins another. A round is what happened in it:
+///
+///     { sessions, routing?, reviews?, shipment?, joint?, result?, earlierResult? }
+///
+/// `shipment` is what the session that shipped it left for the factory: `{ at,
+/// apps, resolution, changeSummary, preApprovalQuote?, before?, after?,
+/// landed? }`, `landed` being what the release train answered. The
+/// session ends with it. The factory lands, installs and resolves it, or takes
+/// the shipment back, and then another session is needed.
+///
+/// A round with a result is resolved. A question its session asks afterwards
+/// takes the result back, as `earlierResult`, and reopens the round until the
+/// session resolves it again.
+///
+/// `routing` is the question of which session takes a new item, asked when that
+/// is unsure: `{ id, askedAt, reason, options: [{ label, description,
+/// claudeSession? }], answeredAt?, answer? }`. The option without a session is
+/// one of the item's own, which is also what silence gets.
+///
+/// `joint` says the item is worked on as one with another, `{ withId, at,
+/// reason?, isUnread? }`: it has no session of its own, the one on `withId` does
+/// its work, and it is resolved before that one is, or split off. `isUnread`
+/// until that session has been told. `withId` is never itself joined to a third.
+///
+/// `reviews` is every time design-first feedback was handed to the user in that
+/// round, oldest first, each `{ kind: design | build, ... }` and, once
+/// answered, with the answer. None is dropped when a later one is asked, so what
+/// was shown and decided can be looked up again.
+///
+/// and a session, which is one attempt by one Claude Code session:
+///
+///     { startedAt, claudeSession?, isIsolated?, hasJoined?, joinReason?, isUnread?,
+///       progress?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
+///
+/// `claudeSession` is its short id in `claude agents`; only sessions that the
+/// starter began have one. `isIsolated` says it works in a copy of the code of
+/// its own, or in one it shares with the session's other items. `hasJoined`
+/// says the session was at work on something else when it was given this, and
+/// `isUnread` that it has yet to read it. `stoppedAt` is when its turn ended
+/// with the feedback still open; it may go on from there. `stopRequestedAt` is
+/// when the user asked to have it stopped, which the Mac then does.
+/// `interruptRequestedAt` is when the user asked to have what it runs cut off so
+/// it reads their follow-up now; the Mac stops it and continues the same
+/// session. `end` is why it never will:
+///   resolved     it closed the feedback
+///   joined       the item became one work with another, whose session does it
+///   handedOver   it asked the user for a review
+///   shipped      it left a finished change to the factory
+///   neverBegan   it ended, or was given up on, before it did anything
+///   replaced     another session took the feedback over, or it was stopped for
+///                another item it shared
+///   handedBack   it was given this while at work on something else, and did not
+///                take it
+///   takenBack    it was given this while at work on something else, and the
+///                user took it back before it was read; that session goes on
+///                with the rest
+///   stoppedByUser
+extension type const StoredFeedback(Map<String, dynamic> json)
+    implements Object {
+  String get id => json.text('id')!;
+  String get sentAt => json.text('sentAt')!;
+  String? get summary => json.text('summary');
+  String get message => json.text('message')!;
+  bool get isDesignFirst => json['designFirst'] == true;
+
+  Conversation get conversation => Conversation(json.objects('conversation'));
+
+  /// A follow-up makes it an item for a session of its own, whatever was asked.
+  bool get isFollowedUp =>
+      conversation.messages.any((message) => message['kind'] == 'followUp');
+
+  List<FeedbackRound> get rounds =>
+      json.objects('rounds') as List<FeedbackRound>;
+
+  FeedbackRound get currentRound => rounds.last;
+
+  bool get isResolved => currentRound.result != null;
+
+  /// The session that has it, or null when none does.
+  FeedbackSession? get openSession {
+    final FeedbackSession? session = currentRound.sessions.lastOrNull;
+    return session?.end != null ? null : session;
+  }
+
+  /// The sessions of every round, oldest first.
+  Iterable<FeedbackSession> get sessionsOfAllRounds =>
+      rounds.expand((round) => round.sessions);
+
+  /// Every review of the feedback, oldest first.
+  List<Map<String, dynamic>> get allReviews => [
+    for (final round in rounds) ...round.reviews,
+  ];
+
+  StoredFeedback patched(Map<String, Object?> changes) =>
+      StoredFeedback(json.patched(changes));
+
+  /// The rounds with [changes] made to the current one.
+  List<Map<String, dynamic>> roundsWithCurrent(Map<String, Object?> changes) =>
+      [
+        ...json.objects('rounds').take(rounds.length - 1),
+        currentRound.json.patched(changes),
+      ];
+
+  StoredFeedback withCurrentRound(Map<String, Object?> changes) =>
+      patched({'rounds': roundsWithCurrent(changes)});
+
+  /// With [changes] made to the latest session of the current round.
+  StoredFeedback withLatestSession(Map<String, Object?> changes) {
+    final List<Map<String, dynamic>> sessions = currentRound.json.objects(
+      'sessions',
+    );
+    return withCurrentRound({
+      'sessions': [
+        ...sessions.take(sessions.length - 1),
+        sessions.last.patched(changes),
+      ],
+    });
+  }
+
+  /// The current round's sessions once the one that has it, if any, is over.
+  List<Map<String, dynamic>> sessionsEnded(
+    String end, {
+    Map<String, Object?> marks = const {},
+  }) => [
+    for (final session in currentRound.json.objects('sessions'))
+      session['end'] != null
+          ? session
+          : session.patched({
+              ...marks,
+              'stoppedAt': null,
+              'endedAt': DateTime.now().asServiceTime,
+              'end': end,
+            }),
+  ];
+}
+
+extension type const FeedbackRound(Map<String, dynamic> json)
+    implements Object {
+  List<FeedbackSession> get sessions =>
+      json.objects('sessions') as List<FeedbackSession>;
+  List<Map<String, dynamic>> get reviews => json.objects('reviews');
+  Map<String, dynamic>? get routing => json.object('routing');
+  Map<String, dynamic>? get shipment => json.object('shipment');
+  Map<String, dynamic>? get joint => json.object('joint');
+  Map<String, dynamic>? get result => json.object('result');
+  Map<String, dynamic>? get earlierResult => json.object('earlierResult');
+}
+
+extension type const FeedbackSession(Map<String, dynamic> json)
+    implements Object {
+  String get startedAt => json.text('startedAt')!;
+  String? get claudeSession => json.text('claudeSession');
+  bool get isIsolated => json['isIsolated'] == true;
+  bool get hasJoined => json['hasJoined'] == true;
+  bool get isUnread => json['isUnread'] == true;
+  Map<String, dynamic>? get progress => json.object('progress');
+  String? get stoppedAt => json.text('stoppedAt');
+  String? get stopRequestedAt => json.text('stopRequestedAt');
+  String? get interruptRequestedAt => json.text('interruptRequestedAt');
+  String? get endedAt => json.text('endedAt');
+  String? get end => json.text('end');
+}

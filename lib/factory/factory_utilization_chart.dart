@@ -59,11 +59,9 @@ class _UtilizationPainter(final FactoryReport report) extends CustomPainter {
     final List<double> percents = smoothedStretches.flattenedToList;
     // Room for the overloaded band even on a quiet day, and more when a peak
     // goes past it.
-    final double top = max(300, percents.isEmpty ? 0 : percents.max)
-        .toDouble();
+    final double top = max(300, percents.isEmpty ? 0 : percents.max).toDouble();
     final double axisTop = (top / 100).ceil() * 100;
-    double yOf(double percent) =>
-        plot.bottom - percent / axisTop * plot.height;
+    double yOf(double percent) => plot.bottom - percent / axisTop * plot.height;
 
     _paintZonesAsFaintBands(canvas, plot, yOf, axisTop);
     if (readings.isEmpty) return;
@@ -97,11 +95,7 @@ class _UtilizationPainter(final FactoryReport report) extends CustomPainter {
         color: EColors.textPrimary,
       ).paint(canvas);
     }
-    canvas.drawCircle(
-      points.last,
-      3.5,
-      Paint()..color = EColors.textPrimary,
-    );
+    canvas.drawCircle(points.last, 3.5, Paint()..color = EColors.textPrimary);
   }
 
   void _paintZonesAsFaintBands(

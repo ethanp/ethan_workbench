@@ -44,10 +44,11 @@ List<String> packagesWithBuildOutput(String flutterRoot, {int depth = 3}) {
 /// one configuration's products. Xcode's caches are not among them: it reads
 /// them without writing, so their age says nothing.
 List<String> _removableParts(String build) {
-  Iterable<String> kernels(String folder) => _entriesIn(folder)
-      .whereType<File>()
-      .map((file) => file.path)
-      .where((file) => file.endsWith('.dill'));
+  Iterable<String> kernels(String folder) =>
+      _entriesIn(folder)
+          .whereType<File>()
+          .map((file) => file.path)
+          .where((file) => file.endsWith('.dill'));
   Iterable<String> folders(String folder, [Pattern named = '']) =>
       _entriesIn(folder)
           .whereType<Directory>()
@@ -56,10 +57,7 @@ List<String> _removableParts(String build) {
   return [
     ...kernels(build),
     ...kernels(path.join(build, 'test_cache', 'build')),
-    ...folders(
-      path.join(build, 'ios'),
-      RegExp('Debug|Profile|Release|iphone'),
-    ),
+    ...folders(path.join(build, 'ios'), RegExp('Debug|Profile|Release|iphone')),
     ...folders(path.join(build, 'macos', 'Build', 'Products')),
   ];
 }
@@ -92,7 +90,9 @@ class const _Measured(final int bytes, final DateTime? writtenAt) {
 /// launchd (`factory/mac/install-build-sweep.sh`).
 class const BuildSweep(
   final String flutterRoot, {
-  required final Future<({List<MacProcess> processes, Map<int, String> workingFolders})>
+  required final Future<
+    ({List<MacProcess> processes, Map<int, String> workingFolders})
+  >
   Function()
   running,
   final void Function(String line) log = print,

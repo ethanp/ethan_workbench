@@ -124,10 +124,7 @@ class TestRunSlots(
         TestRun(
           feedbackIds: copy == null
               ? const []
-              : feedbackIdsIn(
-                  path.join(activeRoot, '.feedback_copies'),
-                  copy,
-                ),
+              : feedbackIdsIn(path.join(activeRoot, '.feedback_copies'), copy),
           isWaiting: record['isWaiting'] as bool,
         ),
       );

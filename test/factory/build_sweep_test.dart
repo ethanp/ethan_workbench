@@ -24,41 +24,45 @@ void main() {
 
   Future<int> sweep({bool isDryRun = false, MacProcess? running}) => BuildSweep(
     flutterRoot.path,
-    running: () async => (
-      processes: [?running],
-      workingFolders: <int, String>{},
-    ),
+    running: () async =>
+        (processes: [?running], workingFolders: <int, String>{}),
     log: (_) {},
   ).sweep(now: now, isDryRun: isDryRun);
 
-  test('removes only what nothing wrote for 3 days, in nested apps too', () async {
-    written('notes/pubspec.yaml', 9);
-    written('suite/apps/viewer/pubspec.yaml', 9);
-    final gone = [
-      written('notes/build/test_cache/build/old.cache.dill.track.dill', 4),
-      written('notes/build/old.cache.dill.track.dill', 30),
-      written('notes/build/ios/Debug-iphonesimulator/Runner.app/Runner', 3),
-      written(
-        'suite/apps/viewer/build/macos/Build/Products/Release/Viewer.app/Viewer',
-        100,
-      ),
-    ];
-    final kept = [
-      written('notes/build/test_cache/build/new.cache.dill.track.dill', 2),
-      written('notes/build/ios/Release-iphoneos/Runner.app/Runner', 0),
-      // One fresh file keeps the whole configuration.
-      written('notes/build/macos/Build/Products/Profile/Notes.app/Info.plist', 40),
-      written('notes/build/macos/Build/Products/Profile/Notes.app/Notes', 1),
-      written('notes/build/macos/ModuleCache.noindex/Foundation.pcm', 40),
-      written('notes/build/ios/SourcePackages/checkout', 40),
-      written('notes/build/.ios_built_source_hash', 40),
-    ];
+  test(
+    'removes only what nothing wrote for 3 days, in nested apps too',
+    () async {
+      written('notes/pubspec.yaml', 9);
+      written('suite/apps/viewer/pubspec.yaml', 9);
+      final gone = [
+        written('notes/build/test_cache/build/old.cache.dill.track.dill', 4),
+        written('notes/build/old.cache.dill.track.dill', 30),
+        written('notes/build/ios/Debug-iphonesimulator/Runner.app/Runner', 3),
+        written(
+          'suite/apps/viewer/build/macos/Build/Products/Release/Viewer.app/Viewer',
+          100,
+        ),
+      ];
+      final kept = [
+        written('notes/build/test_cache/build/new.cache.dill.track.dill', 2),
+        written('notes/build/ios/Release-iphoneos/Runner.app/Runner', 0),
+        // One fresh file keeps the whole configuration.
+        written(
+          'notes/build/macos/Build/Products/Profile/Notes.app/Info.plist',
+          40,
+        ),
+        written('notes/build/macos/Build/Products/Profile/Notes.app/Notes', 1),
+        written('notes/build/macos/ModuleCache.noindex/Foundation.pcm', 40),
+        written('notes/build/ios/SourcePackages/checkout', 40),
+        written('notes/build/.ios_built_source_hash', 40),
+      ];
 
-    await sweep();
+      await sweep();
 
-    expect(gone.where((file) => file.existsSync()), isEmpty);
-    expect(kept.where((file) => !file.existsSync()), isEmpty);
-  });
+      expect(gone.where((file) => file.existsSync()), isEmpty);
+      expect(kept.where((file) => !file.existsSync()), isEmpty);
+    },
+  );
 
   test('a dry run removes nothing and counts what it would', () async {
     written('notes/pubspec.yaml', 9);

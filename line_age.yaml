@@ -26,6 +26,7 @@ user_code:
     - lib/feedback
     - lib/feedback_service
     - lib/feedback_mcp
+    - bin/feedback_service.dart
     - feedback_service
   Release train:
     - lib/release_train

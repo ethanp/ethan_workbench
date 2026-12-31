@@ -109,9 +109,9 @@ class const TrainStep({
     kind: json['kind'] as String,
     folder: json['folder'] as String,
     state: TrainTestState.values.byName(json['state'] as String),
-    tests: (json['tests'] as List<dynamic>).map(
-      (test) => TrainTest.fromJson(test as Map<String, dynamic>),
-    ).toList(),
+    tests: (json['tests'] as List<dynamic>)
+        .map((test) => TrainTest.fromJson(test as Map<String, dynamic>))
+        .toList(),
     left: SecondsRange.fromJsonOrNull(json['left']),
   );
 
@@ -139,9 +139,9 @@ class const TrainProgress({
   final SecondsRange? left,
 }) {
   factory fromJson(Map<String, dynamic> json) => TrainProgress(
-    steps: (json['steps'] as List<dynamic>).map(
-      (step) => TrainStep.fromJson(step as Map<String, dynamic>),
-    ).toList(),
+    steps: (json['steps'] as List<dynamic>)
+        .map((step) => TrainStep.fromJson(step as Map<String, dynamic>))
+        .toList(),
     left: SecondsRange.fromJsonOrNull(json['left']),
   );
 
@@ -213,15 +213,18 @@ class const ReleaseTrain({
       seconds == null ? null : Duration(seconds: seconds as int);
 
   factory fromJson(Map<String, dynamic> json) => ReleaseTrain(
-    riders: (json['riders'] as List<dynamic>).map(
-      (rider) => TrainRider(
-        feedbackIds:
-            ((rider as Map<String, dynamic>)['feedbackIds'] as List<dynamic>)
-                .cast<String>(),
-        queuedAt: DateTime.parse(rider['queuedAt'] as String),
-        isOnTrain: rider['isOnTrain'] as bool,
-      ),
-    ).toList(),
+    riders: (json['riders'] as List<dynamic>)
+        .map(
+          (rider) => TrainRider(
+            feedbackIds:
+                ((rider as Map<String, dynamic>)['feedbackIds']
+                        as List<dynamic>)
+                    .cast<String>(),
+            queuedAt: DateTime.parse(rider['queuedAt'] as String),
+            isOnTrain: rider['isOnTrain'] as bool,
+          ),
+        )
+        .toList(),
     startedAt: json['startedAt'] == null
         ? null
         : DateTime.parse(json['startedAt'] as String),

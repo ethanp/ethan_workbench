@@ -74,26 +74,26 @@ void main() {
         for (final MapEntry(:key, :value) in report.progress.entries)
           key: (value.state, value.startedMs),
       },
-      {
-        'test/a_test.dart': ('running', 10),
-        'test/b_test.dart': ('failed', 40),
-      },
+      {'test/a_test.dart': ('running', 10), 'test/b_test.dart': ('failed', 40)},
     );
   });
 
-  test('a bundle that does not load, or never ends a test, names its files', () {
-    final report = FlutterTestReport(
-      _lines([
-        _suite('/app/bundle_test.dart'),
-        _started(1, 'loading /app/bundle_test.dart'),
-      ]),
-      packageFolder: '/app',
-      bundles: {
-        'bundle_test.dart': ['test/a_test.dart', 'test/b_test.dart'],
-      },
-    );
-    expect(report.failedFiles, {'test/a_test.dart', 'test/b_test.dart'});
-  });
+  test(
+    'a bundle that does not load, or never ends a test, names its files',
+    () {
+      final report = FlutterTestReport(
+        _lines([
+          _suite('/app/bundle_test.dart'),
+          _started(1, 'loading /app/bundle_test.dart'),
+        ]),
+        packageFolder: '/app',
+        bundles: {
+          'bundle_test.dart': ['test/a_test.dart', 'test/b_test.dart'],
+        },
+      );
+      expect(report.failedFiles, {'test/a_test.dart', 'test/b_test.dart'});
+    },
+  );
 
   final String failing = _lines([
     _suite('/app/test/screen_test.dart'),

@@ -3,8 +3,9 @@
 Takes the feedback sent from inside the apps and has Claude Code work through it.
 Workbench's Feedback tab shows it.
 
-- `server.mjs` receives a message, a screenshot, or both from each app and keeps
-  them on disk.
+- The service, `bin/feedback_service.dart` in Workbench, receives a message, a
+  screenshot, or both from each app and keeps them on disk. Its code is in
+  `lib/feedback_service/server`.
 - An MCP server (`lib/feedback_mcp`) gives Claude Code the queue: file
   an item, list it, look at a screenshot, mark an item in progress, resolve it with a sentence on
   what was done, a shorter one for the app's list, and, when the fix shows on screen, screenshots from before and
@@ -19,11 +20,12 @@ copies of the code and the release train (`lib/session_starter`,
 change and its session. They run as one compiled program,
 `bin/feedback_factory.dart`.
 
-The service itself takes Node 20 or later, no npm dependencies.
+Node tests of the reporters aside, nothing here needs Node.
 
 The home server's container, deploy and backups are in `infra`
 (`docker-compose.yml`, `deploy.sh`, `backup/`). Installing Workbench does not
-update the service: run `infra/deploy.sh --up`. The apps send feedback with the
+update the service: run `infra/deploy.sh --up`, which compiles it for Linux with
+`build-server.sh`. The apps send feedback with the
 client in `ethan_sync` (`lib/src/feedback`).
 
 ## Run the service
@@ -32,7 +34,7 @@ Pick one password. Your apps and Claude Code all use it.
 
 ```bash
 export FEEDBACK_PASSWORD="$(openssl rand -hex 32)"
-FEEDBACK_ROOT=./data node server.mjs
+FEEDBACK_ROOT=./data "$(./build-server.sh --host)"
 ```
 
 | Variable | Means |
@@ -41,7 +43,8 @@ FEEDBACK_ROOT=./data node server.mjs
 | `FEEDBACK_ROOT` | Folder the feedback is kept in. Default `/data` |
 | `PORT` | Default `3005` |
 
-Or with Docker: `docker build -t feedback-service .`, with a volume on `/data`.
+Or with Docker, for an x86-64 Linux: `./build-server.sh` then
+`docker build -t feedback-service .`, with a volume on `/data`.
 
 The service speaks plain HTTP, so the password and the screenshots cross the
 network unencrypted. Keep it on a home network or a VPN, or put it behind a TLS
@@ -438,7 +441,7 @@ The session starter registers it with `--settings` on the sessions it starts
 and no others; `FEEDBACK_PROGRESS_HOOK` names the command, which gets the
 id of the feedback the session was started for.
 
-Nothing guesses how far along a session is. `session_progress.mjs` keeps:
+Nothing guesses how far along a session is. `session_progress_record.dart` keeps:
 
 - **Current action**: what it is doing and when it began that, which the
   Factory shows on the change.
@@ -546,15 +549,16 @@ file items. Each gets `ownSession`, and `MCP` as its platform.
 Make the UUID once per piece of feedback. Sending the same one again changes
 nothing, so an app can retry until it gets a 200.
 
-The other routes are listed at the top of `server.mjs`.
+The other routes are listed at the top of
+`lib/feedback_service/server/feedback_server.dart`.
 
 ## Test
 
-From `Flutter/workbench`, by file: the Node tests of the server, and the Dart
-tests of the starter and the release train.
+From `Flutter/workbench`, by file: the tests of the server, the starter and the
+release train.
 
 ```bash
-scripts/timed_test feedback_service/app_feedback.test.mjs
+scripts/timed_test test/feedback_service/feedback_server_test.dart
 scripts/timed_test test/session_starter/session_starter_test.dart
 ```
 

@@ -277,10 +277,7 @@ class TimedTest(
     if (namedFile == null) _forgetOldRuns(failedFolder);
   }
 
-  Future<void> _keepRunRecord(
-    String outcome,
-    List<TimedTestFile> files,
-  ) async {
+  Future<void> _keepRunRecord(String outcome, List<TimedTestFile> files) async {
     if (!_isTimed) return;
     final endedAt = DateTime.now();
     final DateTime startedAt = _startedAt ?? endedAt;
@@ -308,18 +305,16 @@ class TimedTest(
       files: files,
     );
     Directory(_folder).createSync(recursive: true);
-    File(
-      path.join(_folder, '${endedAt.millisecondsSinceEpoch}-$pid.json'),
-    ).writeAsStringSync(jsonEncode(run.toJson()));
+    File(path.join(_folder, '${endedAt.millisecondsSinceEpoch}-$pid.json'))
+        .writeAsStringSync(jsonEncode(run.toJson()));
     _forgetOldRuns(_folder);
   }
 
   /// What the run starts gets this process's environment, without what is only
   /// for this run: not for the runs that the tests themselves start.
-  Map<String, String> _childEnvironment(HeldTestRun testRun) => {
-    ...environment,
-    ...testRun.environment,
-  }..removeWhere((name, _) => _ownVariables.contains(name));
+  Map<String, String> _childEnvironment(HeldTestRun testRun) =>
+      {...environment, ...testRun.environment}
+        ..removeWhere((name, _) => _ownVariables.contains(name));
 
   /// The last two are what the script that compiles this sets.
   static const _ownVariables = {
@@ -345,8 +340,9 @@ class TimedTest(
     void noteProgress() {
       if (progressFile == null) return;
       final changed = StringBuffer();
-      for (final MapEntry(key: file, value: progress)
-          in _flutterReport(bundles).progress.entries) {
+      for (final MapEntry(key: file, value: progress) in _flutterReport(
+        bundles,
+      ).progress.entries) {
         if (writtenStates[file] == progress.state) continue;
         writtenStates[file] = progress.state;
         changed.writeln(
@@ -360,9 +356,7 @@ class TimedTest(
         );
       }
       if (changed.isNotEmpty) {
-        File(
-          progressFile,
-        ).writeAsStringSync('$changed', mode: FileMode.append);
+        File(progressFile).writeAsStringSync('$changed', mode: FileMode.append);
       }
     }
 
@@ -441,8 +435,7 @@ class TimedTest(
     final Set<String> failedFiles = outcome.report!.failedFiles;
     // A failure that names no file, such as a crash, could be any bundled
     // one's.
-    final List<String> suspects =
-        outcome.exitCode != 0 && failedFiles.isEmpty
+    final List<String> suspects = outcome.exitCode != 0 && failedFiles.isEmpty
         ? bundledFiles
         : bundledFiles.where(failedFiles.contains).toList();
     if (suspects.isEmpty) {
@@ -515,8 +508,7 @@ class TimedTest(
           .add(test);
     }
     if (_report.existsSync()) _report.deleteSync();
-    int milliseconds(Map<String, dynamic> test) =>
-        (test['ms'] as num).round();
+    int milliseconds(Map<String, dynamic> test) => (test['ms'] as num).round();
     return _Outcome(
       exitCode: exitCode,
       files: [

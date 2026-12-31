@@ -132,14 +132,14 @@ class FeedbackSession._(
   /// Takes what the service says comes next, as the session starter does,
   /// [ahead] of now. Resolves to its id.
   Future<String?> startNext({Duration ahead = Duration.zero}) async {
-    await service.setClockAhead(ahead);
+    service.setClockAhead(ahead);
     try {
       final next = (await service.served('/next'))['feedback'] as Map?;
       if (next == null) return null;
       await post('/feedback/${next['id']}/start', <String, Object?>{});
       return next['id'] as String;
     } finally {
-      await service.setClockAhead(Duration.zero);
+      service.setClockAhead(Duration.zero);
     }
   }
 

@@ -26,7 +26,7 @@ String newId() => const Uuid().v4();
 /// One pass, [minutes] from now. Resolves to the feedback it did something for.
 Future<String?> pass({num minutes = 0}) async {
   final ahead = Duration(milliseconds: (minutes * 60000).round());
-  await service.setClockAhead(ahead);
+  service.setClockAhead(ahead);
   try {
     return (await SessionStarter(
       feedbackService: service.client,
@@ -34,7 +34,7 @@ Future<String?> pass({num minutes = 0}) async {
       log: (_) {},
     ).startNext(now: DateTime.now().add(ahead)))?.feedbackId;
   } finally {
-    await service.setClockAhead(Duration.zero);
+    service.setClockAhead(Duration.zero);
   }
 }
 

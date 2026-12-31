@@ -119,13 +119,16 @@ installs out of commands. The progress hook of feedback sessions uses it too.
 
 ## Feedback service
 
-`feedback_service/` runs on the home server and on this Mac, not in the app. Its
-README covers both. Run its tests by file through
+The service on the home server is `bin/feedback_service.dart` and
+`lib/feedback_service/server`; `feedback_service/` holds its image and what runs
+on this Mac, and its README covers both. Run its tests by file through
 `scripts/timed_test`, so their time is recorded.
 
-- Installing Workbench does not update it. After a change to the server's files,
-  run `infra/deploy.sh --up` from `Active/`; the container, its volume and the
-  backups are defined in `infra`. The scripts in `mac/` are live as saved.
+- Installing Workbench does not update it. After a change to what it is built
+  from, run `infra/deploy.sh --up` from `Active/`; the container, its volume and
+  the backups are defined in `infra`. The factory does this for a shipped change
+  to the files `ShippedChangeFinisher` lists, which a test holds to the server's
+  imports. The scripts in `mac/` are live as saved.
 - The session starter, the release train, timed test runs, `scripts/factory`,
   the feedback MCP server and the hooks are Dart (`lib/session_starter`,
   `lib/release_train`, `lib/checks`, `lib/factory`, `lib/feedback_mcp`,

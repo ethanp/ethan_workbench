@@ -1,7 +1,9 @@
-FROM node:20-alpine
-WORKDIR /app
-COPY package.json server.mjs feedback_store.mjs feedback_status.mjs design_first.mjs route_question.mjs conversation.mjs question_board.mjs session_progress.mjs ./
-RUN mkdir /data && chown node:node /data
-USER node
+# Takes the program feedback_service/build-server.sh compiled on the Mac.
+FROM debian:bookworm-slim
+COPY build/bundle /app
+# The ids the files in the volume have belonged to since the service's first
+# image.
+RUN mkdir /data && chown 1000:1000 /data
+USER 1000:1000
 EXPOSE 3005
-CMD ["node", "server.mjs"]
+CMD ["/app/bin/feedback_service"]

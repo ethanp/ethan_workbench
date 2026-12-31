@@ -26,9 +26,11 @@ class const TestRunLog(final Directory folder) {
       '-n',
       'vm.loadavg',
     ]);
-    final List<TimedTestRun> calmRuns = runs.where(
-      (run) => !run.isOverloaded(coreCount: Platform.numberOfProcessors),
-    ).toList();
+    final List<TimedTestRun> calmRuns = runs
+        .where(
+          (run) => !run.isOverloaded(coreCount: Platform.numberOfProcessors),
+        )
+        .toList();
     return SlowChecks(
       ranked: _ranked(runs, calmRuns: calmRuns),
       costliestSuite: _costliestSuite(calmRuns),
@@ -73,7 +75,9 @@ class const TestRunLog(final Directory folder) {
         (timings[(run.project, file.file)] ??= []).add(file);
       }
     }
-    final List<TimedTestRun> wholeRuns = runs.where((run) => run.isWholeSuite).toList();
+    final List<TimedTestRun> wholeRuns = runs
+        .where((run) => run.isWholeSuite)
+        .toList();
     final List<Duration> sharedTimes = wholeRuns
         .map((run) => run.timeBeside(wholeRuns))
         .where((shared) => shared > Duration.zero)

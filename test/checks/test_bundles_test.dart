@@ -68,11 +68,7 @@ void main() {
     final TestBundles bundled = bundler.write(folder, project: 'alone')!;
     expect(
       bundled.targets.where((target) => !bundled.bundles.containsKey(target)),
-      [
-        'test/leaky_test.dart',
-        'test/tagged_test.dart',
-        'test/waits_test.dart',
-      ],
+      ['test/leaky_test.dart', 'test/tagged_test.dart', 'test/waits_test.dart'],
     );
     expect(held(bundled), hasLength(10));
   });

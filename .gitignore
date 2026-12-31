@@ -59,3 +59,6 @@ app.*.map.json
 
 # Real-data snapshot from export_real_data_snapshot.sh (private rows)
 .real_data/
+
+# What feedback_service/build-server.sh compiles.
+feedback_service/build/

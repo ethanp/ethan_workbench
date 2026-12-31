@@ -97,11 +97,9 @@ class const FactoryMachine() {
   }
 
   Future<List<ClaudeProcess>> sessions() async {
-    final listed =
-        jsonDecode(
-              await printed(claude, ['agents', '--json'], otherwise: '[]'),
-            )
-            as List<dynamic>;
+    final listed = jsonDecode(
+      await printed(claude, ['agents', '--json'], otherwise: '[]'),
+    ) as List<dynamic>;
     return [
       for (final session in listed.cast<Map<String, dynamic>>())
         if (session['pid'] case final int sessionPid)
@@ -166,17 +164,15 @@ class const FactoryMachine() {
 
   /// Name by udid.
   Future<Map<String, String>> bootedSimulators() async {
-    final listed =
-        jsonDecode(
-              await printed('/usr/bin/xcrun', [
-                'simctl',
-                'list',
-                'devices',
-                'booted',
-                '-j',
-              ], otherwise: '{"devices":{}}'),
-            )
-            as Map<String, dynamic>;
+    final listed = jsonDecode(
+      await printed('/usr/bin/xcrun', [
+        'simctl',
+        'list',
+        'devices',
+        'booted',
+        '-j',
+      ], otherwise: '{"devices":{}}'),
+    ) as Map<String, dynamic>;
     return {
       for (final runtime in (listed['devices'] as Map<String, dynamic>).values)
         for (final device
@@ -226,7 +222,10 @@ class const FactoryMachine() {
     );
     final apps = [
       for (final MapEntry(key: name, value: total) in after.entries)
-        (name, ((total - (before[name] ?? 0)) / elapsedNanoseconds * 100).round()),
+        (
+          name,
+          ((total - (before[name] ?? 0)) / elapsedNanoseconds * 100).round(),
+        ),
     ]..sort((left, right) => right.$2.compareTo(left.$2));
     return {
       'devicePercent': device == null ? null : int.parse(device[1]!),
@@ -302,16 +301,14 @@ class const FactoryMachine() {
         path.join(activeRoot, '.feedback_copies'),
       ], isRegenerable: false),
     ]);
-    final runtimes =
-        jsonDecode(
-              await printed('/usr/bin/xcrun', [
-                'simctl',
-                'runtime',
-                'list',
-                '-j',
-              ], otherwise: '{}'),
-            )
-            as Map<String, dynamic>;
+    final runtimes = jsonDecode(
+      await printed('/usr/bin/xcrun', [
+        'simctl',
+        'runtime',
+        'list',
+        '-j',
+      ], otherwise: '{}'),
+    ) as Map<String, dynamic>;
     final num runtimeBytes = runtimes.values.fold(
       0,
       (sum, runtime) =>

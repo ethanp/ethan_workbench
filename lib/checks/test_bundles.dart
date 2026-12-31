@@ -26,10 +26,9 @@ class const TestBundler(final File unbundledList) {
 
   Map<String, List<String>> _unbundledByProject() => unbundledList.existsSync()
       ? {
-          for (final MapEntry(:key, :value)
-              in (jsonDecode(unbundledList.readAsStringSync())
-                      as Map<String, dynamic>)
-                  .entries)
+          for (final MapEntry(:key, :value) in (jsonDecode(
+            unbundledList.readAsStringSync(),
+          ) as Map<String, dynamic>).entries)
             key: (value as List<dynamic>).cast<String>(),
         }
       : {};
@@ -101,9 +100,8 @@ void _testFile(String name, String path, void Function() declareTests) {
     for (final file
         in entries.where((file) => file.endsWith('_test.dart')).toList()
           ..sort()) {
-      final String source = File(
-        path.join(packageFolder, file),
-      ).readAsStringSync();
+      final String source = File(path.join(packageFolder, file))
+          .readAsStringSync();
       if (unbundled.contains(file) || _cannotBeGrouped.hasMatch(source)) {
         alone.add(file);
       } else {
