@@ -155,11 +155,14 @@ async function generate(cwd) {
     { cwd, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
 }
 
+/** The test runner, which ends a run left behind; it times it unless told not to. */
+const testRunner = (codeRoot) => join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs');
+
 const commandOf = ({ kind }, codeRoot, cwd) => ({
   analyze: ['/opt/homebrew/bin/flutter', ['analyze', '--no-fatal-infos']],
-  test: ['/opt/homebrew/bin/node', [join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs'), ...cwd.tests]],
+  test: ['/opt/homebrew/bin/node', [testRunner(codeRoot), ...cwd.tests]],
   // Not timed: one test's time would read as its whole file's in Slow checks.
-  smoke: ['/opt/homebrew/bin/flutter', ['test', ...cwd.tests, '--tags', 'smoke']],
+  smoke: ['/opt/homebrew/bin/node', [testRunner(codeRoot), '--untimed', ...cwd.tests, '--tags', 'smoke']],
   node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...cwd.tests]],
   // In the mode a deploy builds, so that it fails here if it would fail there.
   'build-macos': ['/opt/homebrew/bin/flutter', ['build', 'macos', '--profile']],
@@ -212,7 +215,7 @@ export const runCheckIn = (codeRoot) => {
     console.log(`Checking: ${check.label}`);
     try {
       await generateFor(folder, check.needs ?? []);
-      const env = check.kind === 'test' ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1' } : process.env;
+      const env = ['test', 'smoke'].includes(check.kind) ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1' } : process.env;
       await run(command, args, { cwd, env, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
       return true;
     } catch (error) {

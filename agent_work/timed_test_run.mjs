@@ -10,6 +10,7 @@
 //    "files": [{"file": "test/shelf_test.dart", "ms": 900,
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
 // While it runs, ~/.claude/test-times/running/<pid> exists.
+// With `--untimed` first, no file is written for it.
 // A test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
 // Stopping this script, or the process that called it, ends everything the run
 // started. Each run first ends what an earlier one, killed outright, left behind.
@@ -66,7 +67,8 @@ async function forgetOldRuns() {
   }
 }
 
-const testArguments = process.argv.slice(2);
+const isTimed = process.argv[2] !== '--untimed';
+const testArguments = process.argv.slice(isTimed ? 2 : 3);
 const callerId = process.ppid;
 let testRun;
 async function stop(exitCode) {
@@ -122,7 +124,7 @@ await testRun.end();
 
 const files = filesIn(await readFile(reportPath, 'utf8').catch(() => ''));
 await rm(reportPath, { force: true });
-if (files.length > 0) {
+if (isTimed && files.length > 0) {
   const namesFiles = testArguments.some((argument) => argument.endsWith('.dart') || argument.startsWith('test'));
   await writeFile(join(folder, `${endedAt}-${process.pid}.json`), JSON.stringify({
     project: basename(process.cwd()),
