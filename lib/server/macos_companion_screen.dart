@@ -13,6 +13,7 @@ import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
+import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
 import '../projects/checkout_source_repos.dart';
 import '../run/local_run_registry.dart';
@@ -56,6 +57,8 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
 
   static const _feedbackTab = 2;
 
+  late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
+
   late final _sourceRepos = CheckoutSourceRepos(
     flutterRoots: ServerConfig().flutterRoots,
     agentsAtWork: AgentsAtWork.onThisMac(),
@@ -91,6 +94,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     _daemonSession?.close();
     unawaited(_inProcessServer?.dispose());
     unawaited(_syncedDeployLedger?.dispose());
+    _receivedFeedback.dispose();
     super.dispose();
   }
 
@@ -234,7 +238,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
           ),
           FeedbackScreen(
-            service: widget.feedbackService,
+            feed: _receivedFeedback,
             trigger: _deployTrigger,
             onReopenSelected: InstalledMacApp.running?.reopen,
             onOpenCountChanged: (openCount) =>
@@ -242,7 +246,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
           ),
           FactoryScreen(
             trigger: _deployTrigger,
-            feedbackService: widget.feedbackService,
+            feed: _receivedFeedback,
             onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
           ),
           _serverTab(),

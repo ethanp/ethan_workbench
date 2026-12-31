@@ -13,6 +13,7 @@ import 'package:workbench/deploy/deploys_screen.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_screen.dart';
 import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/session_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
@@ -235,9 +236,11 @@ void main() {
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
           ),
-          feedbackService: sampleFeedbackService(
-            received: feedback ?? [...resolved, ...inFlight],
-            isReachable: isReachable,
+          feed: ReceivedFeedbackFeed(
+            sampleFeedbackService(
+              received: feedback ?? [...resolved, ...inFlight],
+              isReachable: isReachable,
+            ),
           ),
           onTabBadgeChanged: onTabBadgeChanged,
           clock: () => now,
@@ -279,6 +282,29 @@ void main() {
       );
     });
   }
+
+  testWidgets('an item sent since the last report is soon under Waiting', (
+    tester,
+  ) async {
+    final onServer = <ReceivedFeedback>[];
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+      feedback: onServer,
+    );
+    final waiting = inFlight.firstWhere(
+      (item) => item.status == FeedbackStatus.waiting,
+    );
+    final String title = waiting.summary ?? waiting.message;
+    expect(find.text(title), findsNothing);
+
+    onServer.add(waiting);
+    // The Feedback tab's own interval, far short of the next report.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    expect(find.text(title), findsOneWidget);
+  });
 
   testWidgets('each change stands in the column of its stage', (tester) async {
     await openFactory(
@@ -454,7 +480,7 @@ void main() {
         theme: ETheme.material3Dark,
         home: FactoryScreen(
           trigger: sampleDeployTrigger(const []),
-          feedbackService: sampleFeedbackService(),
+          feed: ReceivedFeedbackFeed(sampleFeedbackService()),
           clock: () => now,
         ),
       ),

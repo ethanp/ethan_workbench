@@ -21,6 +21,7 @@ import 'package:workbench/feedback/feedback_status_appearance.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/question_picture.dart';
 import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/remembered_sync_apps.dart';
 import 'package:workbench/feedback/screenshot_thumbnail.dart';
 import 'package:workbench/feedback/session_progress.dart';
@@ -205,7 +206,7 @@ void main() {
               )
             : null,
         home: FeedbackScreen(
-          service: service,
+          feed: ReceivedFeedbackFeed(service),
           trigger: sampleDeployTrigger(checkouts.projects),
           onReopenSelected: onReopenSelected,
           onOpenCountChanged: openCounts.add,
@@ -1567,7 +1568,7 @@ void main() {
             routes: routes,
           ),
           home: FeedbackScreen(
-            service: service,
+            feed: ReceivedFeedbackFeed(service),
             trigger: sampleDeployTrigger(checkouts.projects),
             rememberedSyncApps: RememberedSyncApps(
               directory: () async => checkouts.flutterRoot,
@@ -1698,19 +1699,21 @@ void main() {
         EApp(
           displayName: 'Workbench',
           home: FeedbackScreen(
-            service: sampleFeedbackService(
-              received: [
-                for (final app in ['books', 'finances', 'health', 'workouts'])
-                  ReceivedFeedback(
-                    id: app,
-                    app: app,
-                    message: 'About $app',
-                    sentAt: ago(const Duration(hours: 1)),
-                    platform: 'iOS 430x932',
-                    status: FeedbackStatus.waiting,
-                    hasScreenshot: false,
-                  ),
-              ],
+            feed: ReceivedFeedbackFeed(
+              sampleFeedbackService(
+                received: [
+                  for (final app in ['books', 'finances', 'health', 'workouts'])
+                    ReceivedFeedback(
+                      id: app,
+                      app: app,
+                      message: 'About $app',
+                      sentAt: ago(const Duration(hours: 1)),
+                      platform: 'iOS 430x932',
+                      status: FeedbackStatus.waiting,
+                      hasScreenshot: false,
+                    ),
+                ],
+              ),
             ),
             trigger: sampleDeployTrigger(
               checkouts.projects,
@@ -2238,7 +2241,7 @@ void main() {
             routes: routes,
           ),
           home: FeedbackScreen(
-            service: service,
+            feed: ReceivedFeedbackFeed(service),
             trigger: sampleDeployTrigger(checkouts.projects),
             rememberedSyncApps: RememberedSyncApps(
               directory: () async => checkouts.flutterRoot,

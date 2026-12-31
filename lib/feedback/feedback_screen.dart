@@ -24,6 +24,7 @@ import 'inbox_style.dart';
 import 'open_question.dart';
 import 'question_detail.dart';
 import 'received_feedback.dart';
+import 'received_feedback_feed.dart';
 import 'route_question_detail.dart';
 import 'remembered_sync_apps.dart';
 import 'stale_feedback_notice.dart';
@@ -35,7 +36,7 @@ const _log = ELogger('FeedbackScreen');
 /// window shows one piece of feedback beside the rest.
 class const FeedbackScreen({
   super.key,
-  required final FeedbackService service,
+  required final ReceivedFeedbackFeed feed,
 
   /// Lists the projects, for their names and icons.
   required final DeployTrigger trigger,
@@ -57,9 +58,8 @@ class const FeedbackScreen({
 class _FeedbackScreenState() extends State<FeedbackScreen> {
   static const _resolvedShown = 20;
 
-  /// Often, since a session is stopped while it asks, and its progress is
-  /// watched while it works.
-  static const _pollInterval = Duration(seconds: 5);
+  /// Often, since a session is stopped while it asks.
+  static const _questionPollInterval = Duration(seconds: 5);
 
   FeedbackQueue? _queue;
   final ValueNotifier<List<FeedbackDeployEvidence>> _deployEvidence =
@@ -67,26 +67,25 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// Tells a feedback screen opened from the list that there is a newer queue.
   final ValueNotifier<FeedbackQueue?> _latestQueue = ValueNotifier(null);
-  DateTime? _lastAnsweredAt;
-  Object? _loadError;
+
+  /// What of the feed [_queue] was made from.
+  List<ReceivedFeedback>? _shownReceived;
 
   /// Every synced app the Mac listed, now or when it last could.
   Map<String, Uint8List?> _iconsByApp = const {};
   late final FeedbackBeforeAfters _beforeAfters = FeedbackBeforeAfters(
-    widget.service,
+    widget.feed.service,
   );
   bool _hasMacListedApps = false;
   int _openCount = 0;
-  Timer? _poll;
+  Timer? _questionPoll;
   List<OpenQuestion> _questions = const [];
 
   /// Answered here, and so hidden even if a poll that started earlier lists it.
   final Set<String> _answeredQuestionIds = {};
-  StreamSubscription<void>? _deliveries;
 
-  /// Count loads, so a slow answer never replaces a later one.
-  int _startedLoads = 0;
-  int _shownLoad = 0;
+  /// Counts the queues shown, so evidence for an older one is dropped.
+  int _shownQueueCount = 0;
 
   /// Null selects the first in the queue.
   String? _selectedId;
@@ -94,65 +93,58 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   @override
   void initState() {
     super.initState();
-    _poll = Timer.periodic(_pollInterval, (_) {
-      unawaited(_loadQuestions());
-      unawaited(_loadQueue());
-    });
-    unawaited(_loadQuestions());
-    _deliveries = widget.service.delivered.listen(
-      (_) => unawaited(_loadQueue()),
+    _questionPoll = Timer.periodic(
+      _questionPollInterval,
+      (_) => unawaited(_loadQuestions()),
     );
-    unawaited(_loadQueue());
+    unawaited(_loadQuestions());
+    widget.feed.addListener(_showReceived);
+    // The feed tells only of later answers, and may already hold one.
+    if (widget.feed.received != null) scheduleMicrotask(_showReceived);
     unawaited(_recallApps());
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _questionPoll?.cancel();
+    widget.feed.removeListener(_showReceived);
     _latestQueue.dispose();
     _deployEvidence.dispose();
-    unawaited(_deliveries?.cancel());
     super.dispose();
   }
 
-  Future<void> _loadQueue() async {
-    final int load = ++_startedLoads;
-    try {
-      final queue = FeedbackQueue(
-        received: await widget.service.fetchReceived(),
-      );
-      if (!mounted || load < _shownLoad) return;
-      _shownLoad = load;
-      _latestQueue.value = queue;
-      setState(() {
-        final previous = _queue;
-        _deployEvidence.value = [
-          for (final evidence in _deployEvidence.value)
-            if (mapEquals(
-              previous?.find(evidence.feedbackId)?.progress?.landedInputs,
-              queue.find(evidence.feedbackId)?.progress?.landedInputs,
-            ))
-              evidence,
-        ];
-        _queue = queue;
-        _lastAnsweredAt = DateTime.now();
-        _loadError = null;
-      });
-      _reportOpenCount();
-      unawaited(_loadDeployEvidence(queue, load));
-    } catch (error, stackTrace) {
-      _log.warn('Could not load feedback', error, stackTrace);
-      if (!mounted || load < _shownLoad) return;
-      _shownLoad = load;
-      setState(() => _loadError = error);
+  void _showReceived() {
+    if (!mounted) return;
+    final List<ReceivedFeedback>? received = widget.feed.received;
+    // A failed load: only what says so changes.
+    if (received == null || identical(received, _shownReceived)) {
+      setState(() {});
       return;
     }
-    if (!_hasMacListedApps) await _loadApps();
+    _shownReceived = received;
+    final queue = FeedbackQueue(received: received);
+    final int shownQueue = ++_shownQueueCount;
+    _latestQueue.value = queue;
+    setState(() {
+      final previous = _queue;
+      _deployEvidence.value = [
+        for (final evidence in _deployEvidence.value)
+          if (mapEquals(
+            previous?.find(evidence.feedbackId)?.progress?.landedInputs,
+            queue.find(evidence.feedbackId)?.progress?.landedInputs,
+          ))
+            evidence,
+      ];
+      _queue = queue;
+    });
+    _reportOpenCount();
+    unawaited(_loadDeployEvidence(queue, shownQueue));
+    if (!_hasMacListedApps) unawaited(_loadApps());
   }
 
   /// A failure keeps what was last seen; the queue's load is what reports an
   /// unreachable server.
-  Future<void> _loadDeployEvidence(FeedbackQueue queue, int load) async {
+  Future<void> _loadDeployEvidence(FeedbackQueue queue, int shownQueue) async {
     final fetch = widget.trigger.fetchFeedbackDeployEvidence;
     if (fetch == null) return;
     final requests = [
@@ -174,14 +166,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     } catch (error) {
       _log.log('Could not load feedback deploy evidence: $error');
     }
-    if (!mounted || load != _shownLoad) return;
+    if (!mounted || shownQueue != _shownQueueCount) return;
     setState(() => _deployEvidence.value = evidence);
   }
 
   Future<void> _loadQuestions() async {
     final List<OpenQuestion> questions;
     try {
-      questions = await widget.service.fetchOpenQuestions();
+      questions = await widget.feed.service.fetchOpenQuestions();
     } catch (error) {
       _log.log('Could not load open questions: $error');
       return;
@@ -200,7 +192,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     OpenQuestion question,
     Map<String, String> answers,
   ) async {
-    await widget.service.answerQuestion(question, answers);
+    await widget.feed.service.answerQuestion(question, answers);
     if (!mounted) return;
     setState(() {
       _answeredQuestionIds.add(question.id);
@@ -310,10 +302,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   Widget _body() {
     final FeedbackQueue? queue = _queue;
     if (queue == null) {
-      if (_loadError == null) {
+      if (widget.feed.loadError == null) {
         return const Center(child: CircularProgressIndicator());
       }
-      return _loadError is FeedbackServiceUnreachable
+      return widget.feed.loadError is FeedbackServiceUnreachable
           ? EEmptyState(
               icon: Icons.cloud_off_rounded,
               title: "Can't reach the home server",
@@ -321,14 +313,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                   'Feedback is kept there. It answers on the home Wi-Fi '
                   'or over Tailscale.',
               action: FilledButton(
-                onPressed: () => unawaited(_loadQueue()),
+                onPressed: () => unawaited(widget.feed.refresh()),
                 child: const Text('Try again'),
               ),
             )
           : ELoadErrorView(
               screenName: 'Feedback',
-              error: _loadError!,
-              onRetry: () => unawaited(_loadQueue()),
+              error: widget.feed.loadError!,
+              onRetry: () => unawaited(widget.feed.refresh()),
             );
     }
     // The same tree with and without the notice, so that a missed poll does not
@@ -336,12 +328,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_loadError != null)
+        if (widget.feed.loadError != null)
           Padding(
             padding: ELayout.pagePadding.copyWith(bottom: 0),
             child: StaleFeedbackNotice(
-              loadError: _loadError!,
-              lastUpdatedAt: _lastAnsweredAt!,
+              loadError: widget.feed.loadError!,
+              lastUpdatedAt: widget.feed.lastAnsweredAt!,
               onReopenSelected: widget.onReopenSelected,
             ),
           ),
@@ -420,7 +412,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       return RouteQuestionDetail(
         key: ValueKey(question.id),
         question: question,
-        service: widget.service,
+        service: widget.feed.service,
         about: about,
         appIcon: _iconsByApp[about?.app],
         onAnswered: onAnswered,
@@ -429,7 +421,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     return QuestionDetail(
       key: ValueKey(question.id),
       question: question,
-      service: widget.service,
+      service: widget.feed.service,
       about: about,
       appIcon: _iconsByApp[about?.app],
       onAnswered: onAnswered,
@@ -438,7 +430,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   Widget _feedbackDetail(ReceivedFeedback feedback) => FeedbackDetail(
     feedback: feedback,
-    service: widget.service,
+    service: widget.feed.service,
     sourceRepos: widget.trigger.sourceRepos,
     listProjects: widget.trigger.listProjects,
     appIcon: _iconsByApp[feedback.app],
@@ -458,7 +450,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
           context,
           feedbackId: feedbackId,
           changeCounts: changeCounts,
-          service: widget.service,
+          service: widget.feed.service,
           sourceRepos: widget.trigger.sourceRepos,
           listProjects: widget.trigger.listProjects,
         ),
@@ -557,7 +549,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
           !blocked.contains(feedback),
     );
     return EPullToRefresh(
-      onRefresh: _loadQueue,
+      onRefresh: widget.feed.refresh,
       child: EPageScrollView(
         selectable: false,
         physics: const AlwaysScrollableScrollPhysics(),

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,8 +11,7 @@ import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
-import '../feedback/feedback_reading.dart';
-import '../feedback/received_feedback.dart';
+import '../feedback/received_feedback_feed.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
@@ -33,7 +31,7 @@ const _log = ELogger('FactoryScreen');
 class const FactoryScreen({
   super.key,
   required final DeployTrigger trigger,
-  required final FeedbackService feedbackService,
+  required final ReceivedFeedbackFeed feed,
 
   /// Called when the count on the Factory tab changes: warnings and failed
   /// deploys in the latest batch, or with neither, the deploys ongoing and
@@ -57,15 +55,12 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   FactoryPipeline? _pipeline;
   Object? _loadError;
 
-  /// Set while the feedback service cannot be read, so its items are missing.
-  Object? _feedbackError;
   Timer? _pipelinePoll;
   bool _isActing = false;
   ETabBadge _tabBadge = const ETabBadge(
     count: 0,
     meaning: ETabBadgeMeaning.inProgress,
   );
-  List<ReceivedFeedback> _feedback = const [];
   List<DeployRunRecord> _history = const [];
   List<AgentWork> _agents = const [];
 
@@ -82,6 +77,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       trigger: widget.trigger,
       onActiveDeployChanged: () => unawaited(_followDeployQueue()),
     )..start();
+    widget.feed.addListener(_followFeedback);
     _pipelinePoll = Timer.periodic(
       _timeBetweenLoads,
       (_) => unawaited(_load()),
@@ -91,6 +87,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   @override
   void dispose() {
+    widget.feed.removeListener(_followFeedback);
     unawaited(_activeDeploy.dispose());
     _pipelinePoll?.cancel();
     super.dispose();
@@ -111,7 +108,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         _loadHistory(),
         widget.trigger.fetchOpenAgents(),
         _loadProjects(),
-        _loadFeedback(),
+        widget.feed.refresh(),
       ).wait;
       if (!mounted) return;
       setState(() {
@@ -151,11 +148,16 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _reportTabBadge();
   }
 
+  /// Moves items as soon as the feed hears of them, without a new report.
+  void _followFeedback() {
+    if (mounted) setState(_readPipeline);
+  }
+
   void _readPipeline() {
     final FactoryReport? report = _report;
     if (report == null) return;
     _pipeline = FactoryPipeline.from(
-      feedback: _feedback,
+      feedback: widget.feed.received ?? const [],
       report: report,
       queue: DeployQueue(
         active: _activeDeploy.ongoingJobs,
@@ -197,18 +199,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Future<void> _reload() {
     _projects = null;
     return _load();
-  }
-
-  /// Keeps what was last read when the service cannot be, and says so.
-  Future<void> _loadFeedback() async {
-    try {
-      _feedback = await widget.feedbackService.fetchReceived();
-      _feedbackError = null;
-    } on FeedbackServiceUnreachable catch (error) {
-      _feedbackError = error;
-    } on FeedbackRefused catch (error) {
-      _feedbackError = error;
-    }
   }
 
   Future<void> _showLoadError(Object error) async {
@@ -360,7 +350,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       for (final problem in [
         ...report.warnings,
         if (report.isPaused) 'Paused: nothing new starts',
-        if (_feedbackError != null)
+        if (widget.feed.loadError != null)
           'Feedback is missing: its service cannot be read',
         if (_loadError != null) 'Out of date: the last refresh failed',
       ])

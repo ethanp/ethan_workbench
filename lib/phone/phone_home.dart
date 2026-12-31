@@ -8,6 +8,7 @@ import '../agents/agents_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_screen.dart';
+import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
 import 'phone_session.dart';
 import 'server_sign_in_screen.dart';
@@ -26,6 +27,8 @@ class const PhoneHome({
 class _PhoneHomeState() extends State<PhoneHome> {
   static const _feedbackTab = 2;
 
+  late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
+
   late final PhoneSession _session = widget.session ?? PhoneSession();
   bool _loading = true;
   int _tabIndex = 0;
@@ -43,6 +46,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
   @override
   void dispose() {
     _session.close();
+    _receivedFeedback.dispose();
     super.dispose();
   }
 
@@ -98,14 +102,14 @@ class _PhoneHomeState() extends State<PhoneHome> {
             onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
           ),
           FeedbackScreen(
-            service: widget.feedbackService,
+            feed: _receivedFeedback,
             trigger: trigger,
             onOpenCountChanged: (openCount) =>
                 setState(() => _openFeedback = openCount),
           ),
           FactoryScreen(
             trigger: trigger,
-            feedbackService: widget.feedbackService,
+            feed: _receivedFeedback,
             onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
           ),
         ],
