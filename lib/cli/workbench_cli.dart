@@ -75,6 +75,8 @@ Usage: workbench <command>
       finishCommands: FinishCommands(
         workbenchPackage: workbenchPackage,
         writeLine: stdout.writeln,
+        environment: Platform.environment,
+        httpClient: http.Client(),
       ),
       agentCommands: AgentCommands(
         daemonClient: daemonClient,

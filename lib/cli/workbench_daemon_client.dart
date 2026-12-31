@@ -13,6 +13,10 @@ import 'workbench_package.dart';
 class const CommandFailure(final String message, {final int exitCode = 1})
     implements Exception;
 
+class const _DaemonUnreachable() extends CommandFailure {
+  this : super(WorkbenchDaemonClient.daemonDownHint);
+}
+
 /// HTTP to the workbench daemon on loopback.
 ///
 /// Request methods return the response on success and throw
@@ -26,6 +30,10 @@ class WorkbenchDaemonClient({
 
   /// The Claude session this process runs in; null outside one.
   final String? claudeSessionId,
+
+  /// How long [getPolling] waits for a daemon that does not answer: a restart,
+  /// which compiles the daemon before it listens again.
+  final Duration restartLimit = const Duration(minutes: 3),
 }) {
   static const daemonDownHint =
       'Workbench daemon is not running. Start it with:\n'
@@ -98,25 +106,35 @@ class WorkbenchDaemonClient({
     return response!;
   }
 
-  /// [get] for a status that is polled until it settles: a timed-out poll
-  /// is retried every 2s, reported through [onRetry]; real failures throw.
-  /// Giving up on a request does not stop the daemon working on it, so the
-  /// timeout is far above what a busy daemon takes to answer.
+  /// [get] for a status that is polled until it settles: a timed-out poll, or
+  /// a daemon away for no longer than [restartLimit], is retried every 2s,
+  /// reported through [onRetry]; real failures throw. Giving up on a request
+  /// does not stop the daemon working on it, so the timeout is far above what a
+  /// busy daemon takes to answer.
   Future<http.Response> getPolling(
     String path, {
     required void Function(String line) onRetry,
     bool notFoundOk = false,
   }) async {
+    Stopwatch? away;
     while (true) {
-      final response = await _send(
-        () => httpClient.get(Uri.parse('$baseUrl$path'), headers: _headers),
-        path: path,
-        timeout: const Duration(seconds: 60),
-        quietOnTimeout: true,
-        acceptedStatus: notFoundOk ? 404 : null,
-      );
-      if (response != null) return response;
-      onRetry('status poll timed out; retrying');
+      try {
+        final response = await _send(
+          () => httpClient.get(Uri.parse('$baseUrl$path'), headers: _headers),
+          path: path,
+          timeout: const Duration(seconds: 60),
+          quietOnTimeout: true,
+          acceptedStatus: notFoundOk ? 404 : null,
+        );
+        if (response != null) return response;
+        onRetry('status poll timed out; retrying');
+      } on _DaemonUnreachable {
+        if (away == null) {
+          onRetry('the daemon is not answering; waiting for it to come back');
+        }
+        away ??= Stopwatch()..start();
+        if (away.elapsed >= restartLimit) rethrow;
+      }
       await Future<void>.delayed(const Duration(seconds: 2));
     }
   }
@@ -141,7 +159,10 @@ class WorkbenchDaemonClient({
       if (quietOnTimeout) return null;
       throw CommandFailure('Timed out waiting for $baseUrl$path');
     } on SocketException {
-      throw const CommandFailure(daemonDownHint);
+      throw const _DaemonUnreachable();
+    } on http.ClientException {
+      // A connection the daemon closed on its way out.
+      throw const _DaemonUnreachable();
     }
   }
 

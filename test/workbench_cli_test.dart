@@ -257,6 +257,46 @@ void main() {
       );
     });
 
+    test(
+      'wait sits out a daemon restart, but not a daemon that stays away',
+      () async {
+        final lines = <String>[];
+        var polls = 0;
+        DeployCommands waiting({
+          required int pollsAway,
+          Duration restartLimit = const Duration(minutes: 1),
+        }) => DeployCommands(
+          writeLine: lines.add,
+          daemonClient: WorkbenchDaemonClient(
+            workbenchPackage: workbenchPackage,
+            restartLimit: restartLimit,
+            httpClient: MockClient((request) async {
+              if (polls++ < pollsAway) throw http.ClientException('refused');
+              return http.Response(
+                jsonEncode({'jobId': 'j1', 'status': 'succeeded'}),
+                200,
+              );
+            }),
+          ),
+        );
+
+        await waiting(pollsAway: 1).wait(['j1']);
+        expect(lines.last, 'j1\tsucceeded');
+
+        polls = 0;
+        await expectLater(
+          waiting(pollsAway: 1, restartLimit: Duration.zero).wait(['j1']),
+          throwsA(
+            isA<CommandFailure>().having(
+              (failure) => failure.message,
+              'message',
+              WorkbenchDaemonClient.daemonDownHint,
+            ),
+          ),
+        );
+      },
+    );
+
     test('says whom a held deploy waits for, once', () async {
       final lines = <String>[];
       var polls = 0;

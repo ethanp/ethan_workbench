@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
 import '../feedback_service/feedback_service_client.dart';
+import '../finishing/finishing_steps.dart';
 import '../finishing/mac_finishing_steps.dart';
 import '../finishing/shipped_change.dart';
 import '../finishing/shipped_change_finisher.dart';
@@ -15,35 +17,41 @@ import 'workbench_package.dart';
 class const FinishCommands({
   required final WorkbenchPackage workbenchPackage,
   required final void Function(String line) writeLine,
+
+  /// Where `FEEDBACK_URLS` and `FEEDBACK_PASSWORD` are read.
+  required final Map<String, String> environment,
+  required final http.Client httpClient,
+
+  /// Stands in for [MacFinishingSteps] in tests.
+  final FinishingSteps Function(void Function(String line) log)? stepsFor,
 }) {
   Future<void> finishShippedChanges() async {
-    final httpClient = http.Client();
     try {
       final feedbackService = FeedbackServiceClient.fromEnvironment(
-        Platform.environment,
+        environment,
         httpClient,
       );
-      final served = await feedbackService.get('/feedback?status=all');
       // At once, so that the copies waiting together share one release train.
       await Future.wait([
-        for (final MapEntry(key: copyName, value: changes) in _readyByCopy(
-          (served['feedback'] as List<dynamic>).cast<Map<String, dynamic>>(),
-        ).entries)
-          _finishUnlessTaken(copyName, changes, feedbackService),
+        for (final copyName in (await _readyByCopy(feedbackService)).keys)
+          _finishUnlessTaken(copyName, feedbackService),
       ]);
     } on FeedbackServiceFailure catch (failure) {
       throw CommandFailure(failure.message);
-    } finally {
-      httpClient.close();
     }
   }
 
   /// The shipped changes of each copy of the code. A copy a session still
   /// holds a bay in is left for later: the train takes a copy whole, and would
   /// refuse it for what that session has yet to commit.
-  Map<String, List<ShippedChange>> _readyByCopy(
-    List<Map<String, dynamic>> served,
-  ) {
+  Future<Map<String, List<ShippedChange>>> _readyByCopy(
+    FeedbackServiceClient feedbackService,
+  ) async {
+    final served =
+        ((await feedbackService.get('/feedback?status=all'))['feedback']
+                as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+
     String copyOf(Map<String, dynamic> item) {
       final String id = item['id'] as String;
       final link = Link(
@@ -66,17 +74,16 @@ class const FinishCommands({
       if (change == null) continue;
       final String copyName = copyOf(item);
       if (copiesAtWork.contains(copyName)) continue;
-      // What landed before is finished apart from what was shipped since.
-      final String batch = change.landed == null ? copyName : '$copyName landed';
-      byCopy.putIfAbsent(batch, () => []).add(change);
+      byCopy.putIfAbsent(copyName, () => []).add(change);
     }
     return byCopy;
   }
 
-  /// One finisher to a copy, held by a lock the kernel drops with it.
+  /// One finisher to a copy, held by a lock the kernel drops with it. It reads
+  /// what to finish only once it holds the lock: whoever held it before may
+  /// have resolved what an earlier list still shows as shipped.
   Future<void> _finishUnlessTaken(
     String copyName,
-    List<ShippedChange> changes,
     FeedbackServiceClient feedbackService,
   ) async {
     final lockFile = File(
@@ -94,15 +101,39 @@ class const FinishCommands({
       return;
     }
     void log(String line) => writeLine('$copyName $line');
+    final finisher = ShippedChangeFinisher(
+      steps:
+          stepsFor?.call(log) ??
+          MacFinishingSteps(
+            codeRoot: workbenchPackage.root.parent.parent.path,
+            feedbackService: feedbackService,
+            log: log,
+          ),
+      log: log,
+    );
     try {
-      await ShippedChangeFinisher(
-        steps: MacFinishingSteps(
-          codeRoot: workbenchPackage.root.parent.parent.path,
-          feedbackService: feedbackService,
-          log: log,
-        ),
-        log: log,
-      ).finish(changes);
+      final Set<String> takenIds = {};
+      // Again until nothing is left: what was shipped while this ran found the
+      // copy locked.
+      while (true) {
+        final List<ShippedChange> untaken = [
+          for (final change
+              in (await _readyByCopy(feedbackService))[copyName] ??
+                  const <ShippedChange>[])
+            if (!takenIds.contains(change.feedbackId)) change,
+        ];
+        if (untaken.isEmpty) return;
+        // What one train landed is finished apart from what another did, and
+        // from what was shipped since.
+        String trainOf(ShippedChange change) =>
+            jsonEncode(change.landed?.toJson());
+        final List<ShippedChange> fromOneTrain = [
+          for (final change in untaken)
+            if (trainOf(change) == trainOf(untaken.first)) change,
+        ];
+        takenIds.addAll(fromOneTrain.map((change) => change.feedbackId));
+        await finisher.finish(fromOneTrain);
+      }
     } finally {
       lock.closeSync();
     }
