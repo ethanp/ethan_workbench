@@ -116,12 +116,20 @@ class const FinishCommands({
       // Again until nothing is left: what was shipped while this ran found the
       // copy locked.
       while (true) {
-        final List<ShippedChange> untaken = [
-          for (final change
-              in (await _readyByCopy(feedbackService))[copyName] ??
-                  const <ShippedChange>[])
-            if (!takenIds.contains(change.feedbackId)) change,
-        ];
+        final List<ShippedChange> untaken =
+            [
+                for (final change
+                    in (await _readyByCopy(feedbackService))[copyName] ??
+                        const <ShippedChange>[])
+                  if (!takenIds.contains(change.feedbackId)) change,
+              ]
+              // Recorded landings first. A finisher cut off while recording one
+              // leaves the rest to land again, which then owes nothing twice.
+              ..sort(
+                (left, right) => (left.landed == null ? 1 : 0).compareTo(
+                  right.landed == null ? 1 : 0,
+                ),
+              );
         if (untaken.isEmpty) return;
         // What one train landed is finished apart from what another did, and
         // from what was shipped since.

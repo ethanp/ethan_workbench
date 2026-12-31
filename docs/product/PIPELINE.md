@@ -38,6 +38,11 @@ Shipping an item that is already resolved reopens it. One finisher works on a
 copy of the code at a time, and its waits for deploys sit out a restart of the
 daemon.
 
+Until the factory has finished it, the release train keeps what each copy put
+on main (`.release_train/owed_landings`). Shipping the copy again, after a
+finisher was cut off or a change was sent back, therefore applies its
+migrations, server deploy and installs even though nothing new lands.
+
 The unit is one piece of feedback. A session can hold several, each still
 its own item. The release train only carries and lands: what travels on it is
 checked as one stack, and each app it reaches deploys once with everything in

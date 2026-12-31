@@ -16,6 +16,7 @@ import 'git_checkout.dart';
 import 'json_lines.dart';
 import 'mac_load.dart';
 import 'native_build_changes.dart';
+import 'owed_landings.dart';
 import 'owed_full_suites.dart';
 import 'train_check.dart';
 import 'train_progress_folder.dart';
@@ -191,6 +192,7 @@ class ReleaseTrainRunner(
   late final FailedChecks failedChecks = FailedChecks(queue.folder);
   late final TrainProgressFolder progress = TrainProgressFolder(queue.folder);
   late final OwedFullSuites owedFullSuites = OwedFullSuites(queue.folder);
+  late final OwedLandings owedLandings = OwedLandings(queue.folder);
   late final FlakyTests flakyTests = FlakyTests(
     queue.folder,
     fileFlakyTests: fileFlakyTests,
@@ -1062,6 +1064,14 @@ class ReleaseTrainRunner(
       await git.run(['clean', '-fdq']);
     }
     var warning = '';
+    // Written first, so that a train cut off once main has moved still owes it.
+    for (final each in train.stacked) {
+      for (final (:range, :files) in each.ranges) {
+        owedLandings.noteLanding(each.rider.name, range, [
+          for (final file in files) path.join(range.repo, file),
+        ]);
+      }
+    }
     try {
       await copies.land(FeedbackCopies.stagingId, keepsBuildOutput: true);
     } on CannotLand catch (error) {
@@ -1095,11 +1105,20 @@ class ReleaseTrainRunner(
     final Map<String, dynamic>? inputs = inputsFile.existsSync()
         ? jsonDecode(inputsFile.readAsStringSync()) as Map<String, dynamic>
         : null;
+    // With what each landed before and was not finished, so that shipping it
+    // again, when that has nothing new, answers as it did the first time.
+    final Map<String, List<String>> owed = {
+      for (final each in train.stacked)
+        each.rider.name: await owedLandings.filesOnMain(
+          each.rider.name,
+          copies.codeRoot,
+        ),
+    };
     final Map<_Stacked, List<AffectedApp>> reached = {
       for (final each in train.stacked)
         each: AffectedChecks.of(
           folder,
-          _changedFiles([each]),
+          owed[each.rider.name]!,
         ).appsToInstall(folder, each.rider.apps),
     };
     final List<_QueuedDeploy> deploys = await _queueEachOnce(
@@ -1128,7 +1147,7 @@ class ReleaseTrainRunner(
         TrainOutcome(
           isLanded: true,
           message: 'On main: $repos. ${shipment.said}$warning$unmoved$flaky',
-          files: _changedFiles([each]),
+          files: owed[each.rider.name]!,
           jobIds: shipment.jobIds,
           notQueued: shipment.notQueued,
           afterAnyWorkout: shipment.afterAnyWorkout,

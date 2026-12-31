@@ -19,6 +19,10 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   }
 
   @override
+  Future<void> noteMigrated(ShippedChange change, String migrationPath) async {}
+  @override
+  Future<void> noteLandingFinished(ShippedChange change) async {}
+  @override
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) async {}
 
   @override

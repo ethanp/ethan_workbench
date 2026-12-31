@@ -17,6 +17,7 @@ class _RecordedSteps implements FinishingSteps {
     this.interruptedStep,
     this.supersededStep,
     this.holdReason,
+    this.cutOffAt,
   });
 
   final TrainOutcome outcome;
@@ -27,10 +28,13 @@ class _RecordedSteps implements FinishingSteps {
   final String? supersededStep;
   String? holdReason;
   TrainOutcome? noted;
+  final String? cutOffAt;
   final List<String> done = [];
+  bool isLandingFinished = false;
   final List<String> causes = [];
 
   Future<void> _step(String step) async {
+    if (step == cutOffAt) throw StateError('cut off at $step');
     if (step == failingStep) throw FinishingFailure('$step failed');
     if (step == interruptedStep) throw FinishingInterrupted('$step cut off');
     if (step == supersededStep) throw SupersededShipment('$step is stale');
@@ -40,6 +44,10 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<TrainOutcome> land(List<ShippedChange> changes) async => outcome;
   @override
+  Future<void> noteMigrated(ShippedChange change, String migrationPath) async {}
+  @override
+  Future<void> noteLandingFinished(ShippedChange change) async =>
+      isLandingFinished = true;
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) {
     noted = outcome;
     return _step('note landed');
@@ -176,6 +184,40 @@ void main() {
       expect(await _finished(steps), contains('server'), reason: file);
     }
     expect(built, contains('lib/feedback_service/server/feedback_store.dart'));
+  });
+
+  test('what a finisher cut off before recording the landing left is finished '
+      'by the next', () async {
+    const outcome = TrainOutcome(
+      isLanded: true,
+      message: 'On main.',
+      files: ['Flutter/a/db/migrations/001.sql'],
+      jobIds: ['1'],
+    );
+    final cutOff = _RecordedSteps(outcome, cutOffAt: 'note landed');
+    await expectLater(_finished(cutOff), throwsStateError);
+    expect(cutOff.done, isEmpty);
+    expect(cutOff.isLandingFinished, isFalse);
+    // Nothing on the item says it landed, so the next one asks the train again.
+    final next = _RecordedSteps(outcome);
+    expect(await _finished(next), [
+      'note landed',
+      'migrate',
+      'wait',
+      'refresh',
+      'daemon',
+      'resolve: Fixed.',
+    ]);
+    expect(next.isLandingFinished, isTrue);
+  });
+
+  test('a change sent back after landing is still owed', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(isLanded: true, message: 'On main.', jobIds: ['1']),
+      failingStep: 'wait',
+    );
+    await _finished(steps);
+    expect(steps.isLandingFinished, isFalse);
   });
 
   test('what did not land goes back with what the train said', () async {

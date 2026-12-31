@@ -7,6 +7,7 @@ import '../factory/factory_hold.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/mac_train_steps.dart';
+import '../release_train/owed_landings.dart';
 import '../release_train/train_queue.dart';
 import '../server/daemon_code.dart';
 import 'finishing_steps.dart';
@@ -221,7 +222,12 @@ class MacFinishingSteps({
   }
 
   @override
-  Future<void> migrate(String migrationPath) {
+  Future<void> migrate(String migrationPath) async {
+    // One a later commit renamed or dropped is still among what landed.
+    if (!File(path.join(codeRoot, migrationPath)).existsSync()) {
+      log('$migrationPath is no longer on main, so it is not applied.');
+      return;
+    }
     final List<String> segments = path.split(migrationPath);
     // `Flutter/<app>/db/migrations/<file>`, which the script takes from `db/`.
     return _timed(
@@ -234,6 +240,20 @@ class MacFinishingSteps({
       ),
     );
   }
+
+  OwedLandings get _owedLandings =>
+      OwedLandings(TrainQueue(FeedbackCopies(codeRoot).root).folder);
+
+  String _copyNameOf(ShippedChange change) =>
+      FeedbackCopies(codeRoot).copyNameOf(change.feedbackId);
+
+  @override
+  Future<void> noteMigrated(ShippedChange change, String migrationPath) async =>
+      _owedLandings.noteMigrated(_copyNameOf(change), migrationPath);
+
+  @override
+  Future<void> noteLandingFinished(ShippedChange change) async =>
+      _owedLandings.settle(_copyNameOf(change));
 
   @override
   Future<void> waitForDeploys(List<String> jobIds) =>

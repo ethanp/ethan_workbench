@@ -6,6 +6,8 @@ import 'package:path/path.dart' as path;
 
 import 'exclusive_file_lock.dart';
 import 'git_checkout.dart';
+import 'owed_landings.dart';
+import 'train_queue.dart';
 
 /// Something the session has to deal with, said so that it can.
 class const CannotLand(final String message) implements Exception {
@@ -859,6 +861,7 @@ class FeedbackCopies(
       if (sharersOf(name).isNotEmpty) continue;
       await _saveUnlanded(path.join(root, name), name);
       await _remove(path.join(root, name));
+      OwedLandings(TrainQueue(root).folder).settle(name);
       removed.add(name);
     }
     return removed;

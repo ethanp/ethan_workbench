@@ -24,6 +24,12 @@ abstract interface class FinishingSteps {
   /// Applies one new migration, by its path under `Active/`.
   Future<void> migrate(String migrationPath);
 
+  /// Records that [change]'s copy no longer owes [migrationPath].
+  Future<void> noteMigrated(ShippedChange change, String migrationPath);
+
+  /// Records that nothing is left to do for what [change]'s copy landed.
+  Future<void> noteLandingFinished(ShippedChange change);
+
   Future<void> waitForDeploys(List<String> jobIds);
 
   /// Waits for other sessions and any open workout, then installs on the phone.

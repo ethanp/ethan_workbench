@@ -749,6 +749,55 @@ void main() {
     expect(deployed, ['app macos', 'app ios']);
   });
 
+  group('a change that landed and was not finished', () {
+    const migration = 'Flutter/app/db/migrations/001_new_column.sql';
+
+    Future<void> commitMigration() async {
+      await copies.make(first);
+      workspace.write(inCopy(first, migration), 'alter table a;\n');
+      workspace.commit(inCopy(first, 'Flutter/app'), 'db');
+    }
+
+    test('is answered the same when shipped again, as after a finisher cut '
+        'off before recording it', () async {
+      await commitMigration();
+      final landed = await runner().ship(first);
+      deployed = [];
+      final again = await runner().ship(first);
+      expect(again.files, [migration]);
+      expect(again.files, landed.files);
+      expect(deployed, ['app macos', 'app ios']);
+    });
+
+    test('is still owed when the train was cut off once main had '
+        'moved', () async {
+      await commitMigration();
+      await expectLater(
+        runner(deploy: (appId, platform) => throw StateError('killed'))
+            .ship(first),
+        throwsStateError,
+      );
+      final again = await runner().ship(first);
+      expect(again.files, [migration]);
+      expect(deployed, ['app macos', 'app ios']);
+    });
+
+    test('is owed no longer once finished, and a migration that ran is not '
+        'owed again', () async {
+      await commitMigration();
+      await runner().ship(first);
+      final train = runner();
+      train.owedLandings.noteMigrated('copy_0a1b2c3d', migration);
+      expect((await train.ship(first)).files, isEmpty);
+      await commitInCopy(first, 'a.txt', 'second\n');
+      await train.ship(first);
+      train.owedLandings.settle('copy_0a1b2c3d');
+      deployed = [];
+      expect((await train.ship(first)).files, isEmpty);
+      expect(deployed, isEmpty);
+    });
+  });
+
   test('the answer to a ship says how to wait for the deploys it '
       'queued', () async {
     await commitInCopy(first, 'a.txt', 'first\n');
