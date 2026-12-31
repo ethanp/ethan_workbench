@@ -55,6 +55,12 @@ void main() {
       ),
       _running(51, 1, '/bin/flutter_tester --elsewhere'),
       _running(52, 1, '/Applications/Google Chrome.app/Contents/MacOS/Chrome'),
+      _running(
+        53,
+        1,
+        '/sdk/dartvm /Active/Flutter/workbench/builds/feedback_factory.dill '
+        'question-hook',
+      ),
     ],
     workingFolders: {51: '/Users/someone/other'},
   );
@@ -62,6 +68,10 @@ void main() {
       .where((owned) => owned.owner.id == id)
       .map((owned) => [...owned.pids]..sort())
       .firstOrNull;
+
+  test("the factory's kernel file on the Dart VM is not a build tool", () {
+    expect(owners.expand((owned) => owned.pids), isNot(contains(53)));
+  });
 
   test('each process goes to the session or service whose tree it is in', () {
     expect(pidsOf('session:mine'), [10, 11]);

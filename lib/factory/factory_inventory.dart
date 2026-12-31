@@ -3,9 +3,10 @@ import 'dart:math';
 import 'factory_machine.dart';
 import 'factory_report.dart';
 
-/// Processes that only building and testing start.
+/// Processes that only building and testing start. Not the factory's own kernel
+/// file, which a session's feedback tools and hooks run on `dart`.
 final _buildTool = RegExp(
-  r'(?:^|/)(?:flutter_tester|dartvm|dartaotruntime|dart|xcodebuild|swift-frontend|SWBBuildService|ld)(?:\s|$)|frontend_server|flutter_tools|\bnode\s+(?:--\S+\s+)*\S*\.test\.mjs|feedback_factory timed-test|deploy\.rb',
+  r'(?:^|/)(?:flutter_tester|dartvm|dartaotruntime|dart|xcodebuild|swift-frontend|SWBBuildService|ld)(?!.*feedback_factory\.dill)(?:\s|$)|frontend_server|flutter_tools|\bnode\s+(?:--\S+\s+)*\S*\.test\.mjs|feedback_factory timed-test|deploy\.rb',
 );
 
 /// What the daemon starts for a deploy or a local run, as opposed to itself.

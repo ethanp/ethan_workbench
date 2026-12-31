@@ -236,7 +236,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 |---|---|
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
-| `feedback-factory.sh` | Runs the compiled program, building it first when its source changed. The hooks run the last build, which the session starter keeps current |
+| `feedback-factory.sh` | Runs the compiled program, building it first when its source changed. The hooks run the last build, which the session starter keeps current. What a Claude session starts that calls the home server runs as a kernel file on `dart`, which macOS lets onto the local network |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
 | `feedback-copy.sh` | Makes, ships, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Shipping deletes the copy's build output |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |

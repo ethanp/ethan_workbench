@@ -9,4 +9,4 @@ ACTIVE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 source "$MAC_SCRIPTS/feedback-env.sh"
 
 # exec all the way keeps the session as the hook's parent, which it watches.
-exec /bin/bash "$MAC_SCRIPTS/feedback-factory.sh" --last-build question-hook
+exec /bin/bash "$MAC_SCRIPTS/feedback-factory.sh" --on-dart-vm --last-build question-hook

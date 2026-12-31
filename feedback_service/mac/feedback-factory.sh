@@ -7,6 +7,11 @@
 # --build only compiles. --last-build runs the last build without compiling
 # newer source first, for the hooks of a session, which every tool call waits
 # for; the session starter's next pass compiles it.
+#
+# --on-dart-vm, ahead of those, runs the build's kernel file on `dart`: for what
+# a Claude session starts that calls the home server. macOS grants the local
+# network program by program, and refuses it to the compiled one there, which is
+# signed anew by each build.
 set -euo pipefail
 
 MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -17,6 +22,7 @@ export FEEDBACK_WORKBENCH="$WORKBENCH"
 DART=/opt/homebrew/share/flutter/bin/cache/dart-sdk/bin/dart
 OUTPUT="$WORKBENCH/.workbench/feedback_factory"
 BINARY="$OUTPUT/current/bundle/bin/feedback_factory"
+KERNEL="$OUTPUT/current/feedback_factory.dill"
 
 # Whether a source file or folder is newer than the stamp: a build's, or that of
 # a build that failed, so that it is not tried again until the source changes.
@@ -25,7 +31,7 @@ changed_since() {
 }
 
 is_stale() {
-  [[ ! -x "$BINARY" ]] && return 0
+  [[ ! -x "$BINARY" || ! -f "$KERNEL" ]] && return 0
   changed_since "$OUTPUT/built" && changed_since "$OUTPUT/failed"
 }
 
@@ -36,9 +42,9 @@ build() {
   # Stamped before the build reads the source, so an edit during it counts.
   touch "$OUTPUT/starting"
   echo "Compiling the feedback factory" >&2
-  if (cd "$WORKBENCH" && "$DART" build cli --target bin/feedback_factory.dart -o "$OUTPUT/$next") >&2; then
-    # Says to --last-build that this one knows the session's commands.
-    touch "$OUTPUT/$next/has_session_commands"
+  if (cd "$WORKBENCH" &&
+    "$DART" build cli --target bin/feedback_factory.dart -o "$OUTPUT/$next" &&
+    "$DART" compile kernel bin/feedback_factory.dart -o "$OUTPUT/$next/feedback_factory.dill") >&2; then
     ln -sfn "$next" "$OUTPUT/next"
     mv -fh "$OUTPUT/next" "$OUTPUT/current"
     mv -f "$OUTPUT/starting" "$OUTPUT/built"
@@ -59,6 +65,12 @@ build_when_stale() {
   /usr/bin/lockf -k "$OUTPUT/lock" /bin/bash "$0" --build-holding-the-lock
 }
 
+program=("$BINARY")
+if [[ "${1:-}" == --on-dart-vm ]]; then
+  shift
+  program=("$DART" "$KERNEL")
+fi
+
 case "${1:-}" in
   --build-holding-the-lock)
     build
@@ -70,8 +82,9 @@ case "${1:-}" in
     ;;
   --last-build)
     shift
-    [[ -e "$OUTPUT/current/has_session_commands" ]] || build_when_stale
+    # A build without one predates the commands the hooks ask for.
+    [[ -f "$KERNEL" ]] || build_when_stale
     ;;
   *) build_when_stale ;;
 esac
-exec "$OUTPUT/current/bundle/bin/feedback_factory" "$@"
+exec "${program[@]}" "$@"
