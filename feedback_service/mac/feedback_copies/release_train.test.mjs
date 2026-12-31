@@ -474,10 +474,14 @@ test('two packages are checked at a time, and each step is timed', async () => {
   let running = 0;
   let most = 0;
   const release = train();
+  // No check ends until two have run side by side, however slowly each starts.
+  let meet;
+  const twoRunning = new Promise((done) => { meet = done; });
   release.runCheck = async () => {
     running += 1;
     most = Math.max(most, running);
-    await new Promise((done) => setTimeout(done, 50));
+    if (running === 2) meet();
+    await twoRunning;
     running -= 1;
     return true;
   };
