@@ -3,7 +3,7 @@
 // report at a time; nothing here guesses how far along the session is.
 
 /** `waiting` is for the user: a dialog it has open. */
-export const activities = ['reading', 'changing', 'running', 'shipping', 'waiting'];
+export const activities = ['reading', 'changing', 'testing', 'running', 'shipping', 'waiting'];
 
 const maxDiaryEntries = 60;
 const maxSpans = 300;

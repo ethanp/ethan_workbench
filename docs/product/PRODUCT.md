@@ -83,7 +83,7 @@ You send follow-ups as you think of them. Later you look at what was built and c
 
 A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
 
-- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, and the time spent reading, changing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
+- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, and the time spent reading, changing, testing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
 - Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
 - Missing: no price in money, and nothing says which plan step used the tokens.
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)

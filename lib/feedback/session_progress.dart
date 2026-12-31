@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 enum SessionActivity() {
   reading,
   changing,
+  testing,
   running,
   shipping,
 

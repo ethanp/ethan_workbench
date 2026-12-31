@@ -1015,6 +1015,7 @@ void main() {
             (30, SessionActivity.waiting),
             (36, SessionActivity.reading),
             (38, SessionActivity.changing),
+            (40, SessionActivity.testing),
             (43, SessionActivity.running),
           ],
           [

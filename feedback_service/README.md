@@ -391,7 +391,7 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
 - **Diary**: what it said, each sentence with its time.
 - **Tokens**: counted by `token_usage.mjs` from the session's transcripts and its
   subagents'. Each report carries the total so far.
-- **Time**: how long went on reading, changing, running, shipping, and waiting
+- **Time**: how long went on reading, changing, testing, running, shipping, and waiting
   on a dialog it had open.
 
 The conversation says when each message of the user's was picked up:

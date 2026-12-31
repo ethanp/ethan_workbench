@@ -270,7 +270,7 @@ A run made while the Mac was overloaded, with a load above twice its number of c
 
 One diary covers every session of a piece of feedback, on two lanes: yours and Claude's. Time runs down, only roughly to scale: a long wait is kept short enough to scroll, and words never overlap.
 
-- Claude's lane is colored by what it was at. Pink on your lane is time it waited for you: on designs or a build, on a question it had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
+- Claude's lane is colored by what it was at. A command that runs tests is **Testing**, not **Running**. Pink on your lane is time it waited for you: on designs or a build, on a question it had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
 - A message of yours is numbered, and the conversation gives it the same number. Its arrow ends when a session picked it up. A follow-up or an answer to a review is picked up when a session first reads it; what you type or answer in the session itself, at once.
 - **still waiting** with a hollow number is a message no session has yet. **Pick-up time not recorded** is one read before the time was kept.
 - Of what Claude said, it shows the first words after it began, after each pick-up and after each answer, and the latest. **Show more** shows the rest.

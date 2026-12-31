@@ -62,7 +62,7 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
-| Session | Its plan with a time for each finished step, its activity (reading, changing, running, shipping, waiting), whether it is running tests now, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting), whether it is running tests now, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | What each file and whole run took, for runs through the timing script; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
 | Release train | Who is queued, and what each step and whole train took, in `.feedback_copies/.release_train/` | Which items a finished step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |

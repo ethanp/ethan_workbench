@@ -1065,12 +1065,15 @@ test('a tool call of a feedback session is reported with its step, note and what
   };
 
   await before('Bash', { command: 'flutter test', description: 'Run the tests' });
-  const { step, note, diary } = await progress();
+  const { step, note, diary, spans } = await progress();
+  assert.equal(spans.at(-1).activity, 'testing');
   assert.deepEqual([step, note, diary[0].at], ['Run the tests', 'Found the cause.', '2026-12-24T18:00:00Z']);
   // Naming a command is not running it.
   assert.equal(await run('cat infra/deploy.sh; git log --grep commit; rg "git push" .'), 'reading');
   assert.equal(await run("python3 - <<'EOF'\nprint('x; git commit')\nEOF"), 'running');
   assert.equal(await run('git -C "$repo" add . && git -C "$repo" commit -qm "fix"'), 'shipping');
+  assert.equal(await run('cd app && RENDER_DIR=out node ../agent_work/timed_test_run.mjs test/a_test.dart'), 'testing');
+  assert.equal(await run('rg "flutter test" .'), 'reading');
   await before('Edit', { file_path: '/work/app/lib/a.dart' });
   assert.equal((await progress()).spans.at(-1).activity, 'changing');
 });

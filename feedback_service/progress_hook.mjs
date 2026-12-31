@@ -57,6 +57,7 @@ function activityOf(tool, input) {
   if (tool !== 'Bash') return undefined;
   const commands = commandsIn(input.command);
   if (shippingCommand.test(commands)) return 'shipping';
+  if (isTestCommand(input.command)) return 'testing';
   const programs = commands.split(/[;&|\n]+/).map((part) => part.trim()).filter(Boolean);
   return programs.every((program) => readingProgram.test(program)) ? 'reading' : 'running';
 }

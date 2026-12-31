@@ -8,6 +8,7 @@ extension SessionActivityColor on SessionActivity {
   Color get color => switch (this) {
     SessionActivity.reading => EColors.pending,
     SessionActivity.changing => EColors.accentGlow,
+    SessionActivity.testing => const Color(0xFF4FD07A),
     SessionActivity.running => EColors.warning,
     SessionActivity.shipping => EColors.shipping,
     SessionActivity.waiting => const Color(0xFFEC6FB0),
