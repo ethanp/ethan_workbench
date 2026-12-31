@@ -289,6 +289,8 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 - the Claude session it ran in, the feedback items of its copy, and whether it was the release train's;
 - what each test file took, and whether the run passed, failed or was stopped. A run stopped while waiting or running keeps its wait and length, and no files. One killed outright leaves nothing.
 
+A whole suite passes only once every test file has run. When a bundled run ends without finishing some, as one stopped for a hung test does, they run on their own along with those that failed.
+
 Given JavaScript files, or `--node` where none is named, the script runs `node --test` and records them the same way. Those take no test slot, so their wait is zero.
 
 A Claude session's bare `flutter test` or `node --test` is refused by `lib/session_hooks/test_runner_hook.dart`, which says what to run instead. Feedback sessions always have it; `agent_work/install-test-runner-hook.sh` registers it for every other session on this Mac. A terminal, scripts and other coding tools are not covered.

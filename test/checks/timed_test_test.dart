@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -42,6 +41,7 @@ void main() {
   Future<({Process process, StringBuffer printed, Future<int> ended})> start(
     List<String> arguments, {
     String command = 'timed-test',
+    Map<String, String> added = const {},
   }) async {
     final Map<String, String> environment = {...Platform.environment}
       ..removeWhere(
@@ -64,6 +64,7 @@ void main() {
         'CLAUDE_CODE_SESSION_ID': 'session-one',
         'FEEDBACK_CODE_ROOT': root.path,
         'FEEDBACK_WORKBENCH': workbench,
+        ...added,
       },
     );
     final printed = StringBuffer();
@@ -165,6 +166,60 @@ void main() {
       expect(kept['startedAt'], kept['endedAt']);
     },
   );
+
+  // Nine files make eight bundles, so the first and the last share one, and the
+  // last cannot start while the first hangs.
+  test('a whole suite stopped for a hung test still runs what had not '
+      'finished', () async {
+    write(
+      'pubspec.yaml',
+      'name: app\n'
+          'environment:\n  sdk: ^3.9.0\n'
+          'dev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
+    );
+    Directory(path.join(copyPackage, 'test')).createSync();
+    String testFile(String body) =>
+        "import 'dart:async';\n"
+        "import 'dart:io';\n"
+        "import 'package:flutter_test/flutter_test.dart';\n"
+        "void main() {\n  test('case', () async {\n$body\n  });\n}\n";
+    // Hangs the first time only, so that it passes on its own.
+    write(
+      'test/a0_test.dart',
+      testFile(
+        "if (File('hung').existsSync()) return;\n"
+        "File('hung').createSync();\n"
+        'await Completer<void>().future;',
+      ),
+    );
+    for (var index = 1; index < 8; index++) {
+      write('test/a${index}_test.dart', testFile(''));
+    }
+    write(
+      'test/a8_test.dart',
+      testFile("fail('never reached in the bundle');"),
+    );
+    // The scratch home has no pub cache of its own.
+    final Map<String, String> pubCache = {
+      'PUB_CACHE': path.join(Platform.environment['HOME']!, '.pub-cache'),
+    };
+    final ProcessResult pubGet = await Process.run(
+      '/opt/homebrew/bin/flutter',
+      ['pub', 'get', '--offline'],
+      workingDirectory: copyPackage,
+      environment: pubCache,
+    );
+    expect(pubGet.exitCode, 0, reason: '${pubGet.stderr}');
+
+    final run = await start(
+      ['--whole-suite'],
+      added: {...pubCache, 'STUCK_TEST_SECONDS': '3'},
+    );
+    expect(await run.ended, 1, reason: '${run.printed}');
+    expect('${run.printed}', contains('STUCK: '));
+    expect('${run.printed}', contains('never reached in the bundle'));
+    // Two real Flutter runs, each compiling.
+  }, timeout: const Timeout(Duration(seconds: 80)));
 
   /// A test that says which processes are its, then never ends.
   String idling(String pidsFile) =>

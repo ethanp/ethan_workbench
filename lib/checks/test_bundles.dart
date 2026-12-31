@@ -156,10 +156,18 @@ class const TestBundles(
 
   /// The test files each bundle holds, both relative to the package.
   final Map<String, List<String>> bundles,
-  final List<String> _alone,
+
+  /// The test files run as they are, beside the bundles.
+  final List<String> alone,
 ) {
   /// What to hand `flutter test`.
-  List<String> get targets => [...bundles.keys, ..._alone];
+  List<String> get targets => [...bundles.keys, ...alone];
+
+  /// Every test file of the suite.
+  List<String> get testFiles => [
+    for (final files in bundles.values) ...files,
+    ...alone,
+  ];
 
   void remove() {
     if (_folder.existsSync()) _folder.deleteSync(recursive: true);

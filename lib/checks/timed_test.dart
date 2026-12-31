@@ -448,7 +448,7 @@ class TimedTest(
   }
 
   /// The run asked for: the whole suite as bundles, whose failures are then run
-  /// on their own.
+  /// on their own, along with any file a failed run ended without finishing.
   Future<_Outcome> _runFlutterSuite() async {
     final TestBundles? bundled = _testArguments.isEmpty
         ? _bundler.write(_packageFolder, project: _project)
@@ -469,12 +469,17 @@ class TimedTest(
       for (final files in bundled.bundles.values) ...files,
     ];
     final Set<String> failedFiles = outcome.report!.failedFiles;
+    // A stuck test stops the whole run, and a crash ends the rest of its
+    // bundle: neither says anything of the files they kept from finishing.
+    final Set<String> unfinishedFiles = outcome.exitCode == 0
+        ? const {}
+        : bundled.testFiles.toSet().difference(outcome.report!.finishedFiles);
     // A failure that names no file, such as a crash, could be any bundled
     // one's.
     final List<String> suspects = outcome.exitCode != 0 && failedFiles.isEmpty
         ? bundledFiles
         : bundledFiles.where(failedFiles.contains).toList();
-    if (suspects.isEmpty) {
+    if (suspects.isEmpty && unfinishedFiles.isEmpty) {
       stdout.add(outcome.heldOutput);
       return _rerunOneAtATime(outcome);
     }
@@ -482,12 +487,17 @@ class TimedTest(
       for (final file in failedFiles)
         if (!bundledFiles.contains(file)) file,
     ];
+    final Set<String> rerunFiles = {
+      ...suspects,
+      ...failedAlone,
+      ...unfinishedFiles,
+    };
     stdout.writeln(
-      'Running ${suspects.length + failedAlone.length} test files on their own, '
-      'as the bundled run failed.',
+      'Running ${rerunFiles.length} test files on their own, as the bundled run '
+      'failed.',
     );
     final _Outcome rerun = await _runFlutterTest(
-      [...suspects, ...failedAlone],
+      [...rerunFiles],
       shownAs: ({required file, required state}) => switch (state) {
         'running' when failedFiles.contains(file) => 'rerunning',
         'passed' when failedFiles.contains(file) => 'flaky',
@@ -499,9 +509,13 @@ class TimedTest(
     if (rerun.exitCode != 0 && failedAgain.isEmpty) {
       return _wholeSuiteOutcome(outcome, rerun);
     }
+    // A rerun that failed may have been stopped before it reached a file.
+    final Set<String> finishedAgain = rerun.report!.finishedFiles;
     List<String> passing(List<String> files) => [
       for (final file in files)
-        if (!failedAgain.contains(file)) file,
+        if (!failedAgain.contains(file) &&
+            (rerun.exitCode == 0 || finishedAgain.contains(file)))
+          file,
     ];
     // After a crash no file is known to be at fault, so none is singled out.
     final List<String> passedOnItsOwn = failedFiles.isEmpty
@@ -546,12 +560,12 @@ class TimedTest(
 
   /// [failed] as it is, unless the Mac was overloaded: then the files that
   /// failed run again one at a time, and that says how the run came out. Not
-  /// when a stuck test stopped the run or a failure names no file, as files
-  /// may not have run, nor when options narrow which tests run.
+  /// when the run ended under a test, as a stuck one, or a failure names no
+  /// file, as files may not have run, nor when options narrow which tests run.
   Future<_Outcome> _rerunOneAtATime(_Outcome failed) async {
     if (failed.exitCode == 0 ||
         !failed.isOnOverloadedMac ||
-        failed.stuckTestId != null ||
+        failed.report!.unfinishedTests.isNotEmpty ||
         _testArguments.any((argument) => argument.startsWith('-'))) {
       return failed;
     }

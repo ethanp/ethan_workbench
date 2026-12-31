@@ -81,6 +81,10 @@ class FlutterTestReport(
   /// The files that did not pass.
   Set<String> get failedFiles => _spans.failedFiles;
 
+  /// The files all of whose tests are done, passed or not. One the run ended
+  /// before, in or without starting it, is not among them.
+  Set<String> get finishedFiles => _spans.finishedFiles;
+
   /// Of the files begun, how far along each is.
   Map<String, TestFileProgress> get progress => _spans.progress;
 
@@ -179,6 +183,7 @@ class _FileSpan(var int startedAt, var int endedAt) {
 class _Spans._(
   final List<TimedTestFile> files,
   final Set<String> failedFiles,
+  final Set<String> finishedFiles,
   final Map<String, TestFileProgress> progress,
 ) {
   factory of(FlutterTestReport report) {
@@ -263,6 +268,10 @@ class _Spans._(
     for (final test in unfinished.values) {
       failedFiles.addAll(filesAndName(test).$1);
     }
+    final Set<String> finishedFiles = {
+      for (final MapEntry(key: file, value: testCount) in testCounts.entries)
+        if ((doneCounts[file] ?? 0) >= testCount) file,
+    };
     return _Spans._(
       [
         for (final MapEntry(key: file, value: span) in spans.entries)
@@ -274,12 +283,13 @@ class _Spans._(
           ),
       ],
       failedFiles,
+      finishedFiles,
       {
         for (final MapEntry(key: file, value: startedMs)
             in startedTimes.entries)
           file: _progressOf(
             startedMs,
-            isDone: (doneCounts[file] ?? 0) >= (testCounts[file] ?? 1 << 30),
+            isDone: finishedFiles.contains(file),
             hasFailed: failedFiles.contains(file),
             doneAt: doneTimes[file],
           ),
