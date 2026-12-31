@@ -113,6 +113,9 @@ class DeployPipeline {
   /// False until the jobs kept from before a restart are back in the queue, so
   /// that saving it cannot overwrite them.
   var _queueRestored = false;
+
+  /// False until the deploys left running and waiting are taken up too.
+  var _isSessionTakenUp = false;
   var _disposed = false;
   final WorkbenchProjectDirectory _projectDirectory;
   late final DeployWaitQueue _waitQueue;
@@ -180,6 +183,7 @@ class DeployPipeline {
       }
     } finally {
       _restoring = false;
+      _isSessionTakenUp = true;
     }
     await _advance();
   }
@@ -417,6 +421,9 @@ class DeployPipeline {
     if (waiting != null) return waiting;
     final fromLedger = await _ledger?.fetchJob(jobId);
     if (fromLedger != null) return fromLedger;
+    if (_persistence != null && !_isSessionTakenUp) {
+      throw const DeployJobsNotTakenUp();
+    }
     throw DeployJobNotFound(jobId);
   }
 

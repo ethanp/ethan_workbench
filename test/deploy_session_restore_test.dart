@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:workbench/deploy/deploy_errors.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_pipeline.dart';
@@ -294,6 +295,25 @@ void main() {
     expect(finishedPersistence.record, isNull);
 
     await finishedPipeline.dispose();
+  });
+
+  test('a job is not called missing before the restart is taken up', () async {
+    final pipeline = DeployPipeline(
+      flutterRoots: const [],
+      deployRbPath: '/tmp/deploy.rb',
+      persistence: _MemoryPersistence(),
+    );
+
+    await expectLater(
+      pipeline.fetchJob('job'),
+      throwsA(isA<DeployJobsNotTakenUp>()),
+    );
+    await pipeline.restorePersistedSession();
+    await expectLater(
+      pipeline.fetchJob('job'),
+      throwsA(isA<DeployJobNotFound>()),
+    );
+    await pipeline.dispose();
   });
 
   test('restorePersistedSession restores waiting queue', () async {

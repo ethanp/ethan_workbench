@@ -319,7 +319,8 @@ Future<void> main(List<String> arguments) async {
     ).run(arguments.first, arguments.sublist(1));
   } on CannotLand catch (error) {
     stderr.writeln(error.message);
-    exitCode = 1;
+    // The factory tells by it that the copy, not the factory, is at fault.
+    exitCode = 65;
   } on Exception catch (error) {
     stderr.writeln('${DateTime.now().toUtc().toIso8601String()} $error');
     exitCode = 1;

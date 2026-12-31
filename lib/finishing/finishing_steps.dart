@@ -1,7 +1,10 @@
 import 'shipped_change.dart';
 
 /// What finishing a shipped change does on this Mac and asks of the feedback
-/// service. Each throws [FinishingFailure] when it cannot be done.
+/// service. Each throws [FinishingFailure] when the change cannot be finished,
+/// [FinishingInterrupted] when the factory could not get on with it for a
+/// reason of its own, and [SupersededShipment] when the service no longer has
+/// the ship it was asked about.
 abstract interface class FinishingSteps {
   /// Puts what one copy of the code holds on the release train, and resolves
   /// once a train has taken it. [changes] are the items shipped from that copy.
@@ -11,6 +14,9 @@ abstract interface class FinishingSteps {
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome);
 
   Future<void> deployServer();
+
+  /// Queues one deploy the train could not, and waits for it.
+  Future<void> deploy({required String appId, required String platform});
 
   /// Applies one new migration, by its path under `Active/`.
   Future<void> migrate(String migrationPath);
@@ -36,11 +42,32 @@ abstract interface class FinishingSteps {
     required String reason,
     required String cause,
   });
+
+  /// Records on [change] that this pass failed, so that one that keeps failing
+  /// is shown to the user.
+  Future<void> noteStall(ShippedChange change, {required String reason});
 }
 
+/// Something is wrong with the change: it goes back to a session.
 class const FinishingFailure(
   final String message, {
 
   /// What failed, in a few words.
   final String cause = 'The factory could not finish it',
-}) implements Exception;
+}) implements Exception {
+  @override
+  String toString() => message;
+}
+
+/// The factory's own plumbing failed, such as the daemon or the feedback
+/// service not answering: the change stays shipped for the next pass.
+class const FinishingInterrupted(final String message) implements Exception {
+  @override
+  String toString() => message;
+}
+
+/// A newer ship replaced this one, or it is no longer the factory's.
+class const SupersededShipment(final String message) implements Exception {
+  @override
+  String toString() => message;
+}

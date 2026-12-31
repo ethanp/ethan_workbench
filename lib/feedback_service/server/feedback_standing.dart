@@ -313,6 +313,7 @@ extension FeedbackStanding on StoredFeedback {
     if (shipment == null) return null;
     return {
       for (final field in const [
+        'id',
         'at',
         'apps',
         'resolution',
@@ -360,6 +361,23 @@ extension FeedbackStanding on StoredFeedback {
       'isAwaitingReview': false,
       'aheadCount': 0,
     };
+  }
+
+  /// Why the factory is not getting on with the shipment, once it has failed
+  /// often or long enough that waiting will not do: the user is shown this.
+  Map<String, dynamic>? _stuckShipment(DateTime now) {
+    if (currentRound.result != null) return null;
+    final Map<String, dynamic>? stall = currentRound.shipment?.object('stall');
+    if (stall == null) return null;
+    final int count = stall['count'] as int;
+    final bool isStuck =
+        count >= 3 ||
+        (count == 2 &&
+            now.difference(DateTime.parse(stall.text('since')!)) >=
+                const Duration(minutes: 10));
+    return isStuck
+        ? {'since': stall['since'], 'reason': stall['reason']}
+        : null;
   }
 
   /// As it is served: what was sent and said, and where the current round
@@ -430,6 +448,7 @@ extension FeedbackStanding on StoredFeedback {
       'shippedAt': result != null
           ? result['shippedAt']
           : currentRound.shipment?['at'],
+      'stuckShipment': _stuckShipment(now),
       'blockedOn': blockedOn,
       'sharedSession': _sharedSession(all),
       'joint': joint,

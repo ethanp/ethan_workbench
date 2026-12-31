@@ -42,6 +42,13 @@ class const DeployJobNotFound(final String jobId) implements Exception {
   String toString() => 'Job not found: $jobId';
 }
 
+/// Asked about a job while the deploys left over from before a restart are not
+/// taken up yet, so it cannot be told whether there is one.
+class const DeployJobsNotTakenUp() implements Exception {
+  @override
+  String toString() => 'The deploys from before the restart are not taken up';
+}
+
 /// The factory is paused or short of disk, so no deploy starts.
 class const NewWorkHeld(final String reason) implements Exception {
   @override

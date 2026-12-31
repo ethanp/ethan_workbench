@@ -21,6 +21,16 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   @override
   Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) async {}
   @override
+  Future<void> deploy({
+    required String appId,
+    required String platform,
+  }) async {}
+  @override
+  Future<void> noteStall(
+    ShippedChange change, {
+    required String reason,
+  }) async {}
+  @override
   Future<void> migrate(String migrationPath) async {}
   @override
   Future<void> deployServer() async {}

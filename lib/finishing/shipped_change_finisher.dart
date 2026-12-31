@@ -1,10 +1,10 @@
-import '../feedback_service/feedback_service_client.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
 
 /// Takes a shipped change the rest of the way, which its session no longer does:
-/// lands it, deploys what it changed and resolves the feedback. What fails goes
-/// back to a new session.
+/// lands it, deploys what it changed and resolves the feedback. What is wrong
+/// with the change goes back to a new session. When the factory itself fails,
+/// the change stays shipped and the next pass takes it up again.
 ///
 /// Every step can be run again: a finisher cut off midway leaves the change
 /// shipped, and the next one starts from the top.
@@ -32,6 +32,21 @@ class const ShippedChangeFinisher({
   /// and share what became of it: all landed already, or none.
   Future<void> finish(List<ShippedChange> changes) async {
     try {
+      await _finishOrSendBack(changes);
+    } on Exception catch (error) {
+      log('Left for the next pass: $error');
+      for (final change in changes) {
+        try {
+          await steps.noteStall(change, reason: '$error');
+        } on Exception catch (unrecorded) {
+          log('The failed pass was not recorded: $unrecorded');
+        }
+      }
+    }
+  }
+
+  Future<void> _finishOrSendBack(List<ShippedChange> changes) async {
+    try {
       // Landing again would find nothing new, and so nothing to deploy.
       final TrainOutcome outcome =
           changes.first.landed ?? await steps.land(changes);
@@ -45,9 +60,11 @@ class const ShippedChangeFinisher({
         return;
       }
       if (changes.first.landed == null) {
-        for (final change in changes) {
-          await steps.noteLanded(change, outcome);
-        }
+        // What is on main is installed even if a newer ship has come since.
+        await _forEachCurrent(
+          changes,
+          (change) => steps.noteLanded(change, outcome),
+        );
       }
       var isDaemonBehind = false;
       final String skippedInstall;
@@ -62,54 +79,56 @@ class const ShippedChangeFinisher({
           ? '$skippedInstall The daemon could not be restarted and still runs '
                 'the old code.'
           : skippedInstall;
-      for (final change in changes) {
-        await steps.resolve(change, resolution: '${change.resolution}$leftOut');
-      }
+      await _forEachCurrent(
+        changes,
+        (change) =>
+            steps.resolve(change, resolution: '${change.resolution}$leftOut'),
+      );
     } on FinishingFailure catch (failure) {
-      await _sendBackUnfinished(changes, failure.message, cause: failure.cause);
-    } on FeedbackServiceFailure catch (failure) {
-      await _sendBackUnfinished(changes, failure.message);
+      log(failure.message);
+      await _sendBack(
+        changes,
+        'The factory could not finish this: ${failure.message}',
+        cause: failure.cause,
+      );
     }
-  }
-
-  Future<void> _sendBackUnfinished(
-    List<ShippedChange> changes,
-    String why, {
-    String cause = 'The factory could not finish it',
-  }) async {
-    log(why);
-    await _sendBack(
-      changes,
-      'The factory could not finish this: $why',
-      cause: cause,
-    );
   }
 
   Future<void> _sendBack(
     List<ShippedChange> changes,
     String reason, {
     required String cause,
-  }) async {
+  }) => _forEachCurrent(
+    changes,
+    (change) => steps.sendBack(change, reason: reason, cause: cause),
+  );
+
+  Future<void> _forEachCurrent(
+    List<ShippedChange> changes,
+    Future<void> Function(ShippedChange change) report,
+  ) async {
     for (final change in changes) {
-      await steps.sendBack(change, reason: reason, cause: cause);
+      try {
+        await report(change);
+      } on SupersededShipment catch (superseded) {
+        log('${change.feedbackId}: ${superseded.message}');
+      }
     }
   }
 
   /// Resolves to what the resolutions have to add about what was left out.
   Future<String> _finishLanded(TrainOutcome outcome) async {
-    if (outcome.notQueued.isNotEmpty) {
-      throw FinishingFailure(
-        'it is on main, but these deploys could not be queued: '
-        '${outcome.notQueued.join(', ')}.',
-        cause: 'Install could not be queued',
-      );
-    }
     // Before the apps that write the new columns reach a device.
     for (final file in outcome.files.where(_migration.hasMatch)) {
       await steps.migrate(file);
     }
     if (outcome.files.any(_isServerFile)) await steps.deployServer();
     if (outcome.jobIds.isNotEmpty) await steps.waitForDeploys(outcome.jobIds);
+    // Each is `<app> <platform> (<why>)`.
+    for (final unqueued in outcome.notQueued) {
+      final [appId, platform, ...] = unqueued.split(' ');
+      await steps.deploy(appId: appId, platform: platform);
+    }
     final bool isPhoneLeftOut =
         outcome.afterAnyWorkout.isNotEmpty &&
         !await steps.installWorkoutsOnPhone();

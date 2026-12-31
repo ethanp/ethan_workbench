@@ -271,6 +271,9 @@ void main() {
             restartLimit: restartLimit,
             httpClient: MockClient((request) async {
               if (polls++ < pollsAway) throw http.ClientException('refused');
+              if (polls == pollsAway + 1 && pollsAway > 1) {
+                return http.Response(jsonEncode({'error': 'starting'}), 503);
+              }
               return http.Response(
                 jsonEncode({'jobId': 'j1', 'status': 'succeeded'}),
                 200,
@@ -280,6 +283,11 @@ void main() {
         );
 
         await waiting(pollsAway: 1).wait(['j1']);
+        expect(lines.last, 'j1\tsucceeded');
+
+        // Back, but not yet ready to say what its jobs are.
+        polls = 0;
+        await waiting(pollsAway: 2).wait(['j1']);
         expect(lines.last, 'j1\tsucceeded');
 
         polls = 0;

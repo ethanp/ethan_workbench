@@ -7,6 +7,19 @@ import 'session_progress.dart';
 
 /// Why no session has started on feedback that is ready for one: another item
 /// holds the queue.
+/// What was shipped and the factory keeps failing to finish, for a reason of
+/// its own rather than of the change's.
+class const StuckShipment({
+  /// When it first failed.
+  required final DateTime since,
+  required final String reason,
+}) {
+  factory fromJson(Map<String, dynamic> json) => StuckShipment(
+    since: DateTime.parse(json['since'] as String),
+    reason: json['reason'] as String,
+  );
+}
+
 class const FeedbackBlock({
   /// The item holding the queue.
   required final String blockerId,
@@ -195,6 +208,9 @@ class const ReceivedFeedback({
   /// takes it up.
   final FactorySendBack? sentBack,
 
+  /// Set while the factory is not getting on with what was shipped.
+  final StuckShipment? stuckShipment,
+
   /// Set while it is worked on as one with another item, and kept once that
   /// has resolved it.
   final JointWorkLink? joint,
@@ -321,6 +337,10 @@ class const ReceivedFeedback({
     sentBack: json['sentBack'] == null
         ? null
         : FactorySendBack.fromJson(json['sentBack'] as Map<String, dynamic>),
+    stuckShipment: switch (json['stuckShipment']) {
+      final Map<String, dynamic> stuck => StuckShipment.fromJson(stuck),
+      _ => null,
+    },
     sharedSession: json['sharedSession'] == null
         ? null
         : SharedFeedbackSession.fromJson(

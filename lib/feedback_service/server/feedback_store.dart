@@ -830,7 +830,9 @@ class FeedbackStore(final String root) {
   }
 
   /// The session on it is done: the change is committed in its copy, and this is
-  /// what the factory resolves it with once it is installed.
+  /// what the factory resolves it with once it is installed. Each ship has its
+  /// own id. On resolved feedback it begins another round, so that a change made
+  /// for it still has somewhere to go.
   Future<void> ship(
     String id, {
     required List<String> apps,
@@ -845,15 +847,30 @@ class FeedbackStore(final String root) {
     final Map<String, String> kept = await _keepFixScreenshots(
       found,
       screenshots,
+      round: found.isResolved ? found.rounds.length : found.rounds.length - 1,
     );
     await _update(id, (feedback) {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
         throw _unreadFollowUp;
       }
-      return feedback.withCurrentRound({
-        'sessions': feedback.sessionsEnded('shipped'),
+      final Map<String, dynamic>? result = feedback.currentRound.result;
+      final StoredFeedback shipping = result == null
+          ? feedback
+          : feedback.patched({
+              'conversation': _withResult(
+                feedback.conversation,
+                result,
+              ).messages,
+              'rounds': [
+                ...feedback.json.objects('rounds'),
+                {'sessions': <Map<String, dynamic>>[]},
+              ],
+            });
+      return shipping.withCurrentRound({
+        'sessions': shipping.sessionsEnded('shipped'),
         'shipment': {
+          'id': randomId(),
           'at': DateTime.now().asServiceTime,
           'apps': apps,
           'resolution': resolution,
@@ -867,24 +884,51 @@ class FeedbackStore(final String root) {
 
   /// Kept, so that a factory cut off after landing still knows what is left to
   /// do.
-  Future<void> noteLanded(String id, Map<String, dynamic> outcome) =>
+  Future<void> noteLanded(
+    String id,
+    String? shipmentId,
+    Map<String, dynamic> outcome,
+  ) => _update(
+    id,
+    (feedback) => feedback.withCurrentRound({
+      'shipment': {
+        ..._currentShipment(feedback, shipmentId),
+        'landed': outcome,
+      },
+    }),
+  );
+
+  /// A pass of the factory could not get on with it for a reason of its own, not
+  /// of the change's. It keeps the shipment, and counts the passes that failed.
+  Future<void> noteStall(String id, String? shipmentId, String reason) =>
       _update(id, (feedback) {
-        final Map<String, dynamic>? shipment = feedback.currentRound.shipment;
-        if (shipment == null) return feedback;
+        final Map<String, dynamic> shipment = _currentShipment(
+          feedback,
+          shipmentId,
+        );
+        final Map<String, dynamic>? stall = shipment.object('stall');
         return feedback.withCurrentRound({
-          'shipment': {...shipment, 'landed': outcome},
+          'shipment': {
+            ...shipment,
+            'stall': {
+              'since': stall?['since'] ?? DateTime.now().asServiceTime,
+              'count': (stall?['count'] as int? ?? 0) + 1,
+              'reason': reason,
+            },
+          },
         });
       });
 
   /// The factory could not finish it, and says why. Another session takes it up.
   Future<void> sendBack(
     String id,
+    String? shipmentId,
     String reason, {
-    String cause = 'The factory could not finish it',
+    String? cause,
   }) async {
     final List<StoredFeedback> every = await all();
     await _update(id, (feedback) {
-      if (feedback.currentRound.shipment == null) return feedback;
+      _currentShipment(feedback, shipmentId);
       final Map<String, dynamic>? joint = feedback.currentRound.joint;
       // With the other resolved, no session is left that would do this one too.
       final bool isLeftAlone = every.any(
@@ -908,17 +952,34 @@ class FeedbackStore(final String root) {
     });
   }
 
+  /// The ship the factory has, which [shipmentId] must be that of. One made
+  /// before ships had ids has none, and is quoted without one.
+  Map<String, dynamic> _currentShipment(
+    StoredFeedback feedback,
+    String? shipmentId,
+  ) {
+    final Map<String, dynamic>? shipment = feedback.currentRound.shipment;
+    if (shipment == null) {
+      throw const FeedbackRefusal(412, 'The factory does not have it');
+    }
+    if (shipment['id'] != shipmentId) {
+      throw const FeedbackRefusal(412, 'A newer ship of it replaced that one');
+    }
+    return shipment;
+  }
+
   Future<Map<String, String>> _keepFixScreenshots(
     StoredFeedback found,
-    FixScreenshots screenshots,
-  ) async {
+    FixScreenshots screenshots, {
+    required int round,
+  }) async {
     final Map<String, String> kept = {};
     for (final MapEntry(key: moment, value: bytes) in {
       'before': screenshots.before,
       'after': screenshots.after,
     }.entries) {
       if (bytes == null) continue;
-      final String file = 'result_${found.rounds.length - 1}_$moment';
+      final String file = 'result_${round}_$moment';
       kept[moment] = file;
       await _file(found.id, file).writeAsBytes(bytes);
     }
@@ -929,10 +990,12 @@ class FeedbackStore(final String root) {
   /// session's plan unless [isDropped]. Resolving again rewrites the note, its
   /// summary and any picture given, and keeps when it was first resolved.
   /// [changes] is the whole diff of every round so far; left out, the one kept
-  /// stays.
+  /// stays. The factory passes the [shipmentId] it finished, and is refused once
+  /// that is not what it has.
   Future<void> resolve(
     String id,
     String resolution, {
+    String? shipmentId,
     String? changeSummary,
     bool isDropped = false,
     String? preApprovalQuote,
@@ -941,6 +1004,7 @@ class FeedbackStore(final String root) {
   }) async {
     final StoredFeedback? found = await find(id);
     if (found == null) return;
+    if (shipmentId != null) _currentShipment(found, shipmentId);
     if (unreadFollowUpsIn(found.json).isNotEmpty) throw _unreadFollowUp;
     // What the factory already has resolves on its own, in either order.
     final List<StoredFeedback> joined = [
@@ -961,6 +1025,7 @@ class FeedbackStore(final String root) {
     final Map<String, String> kept = await _keepFixScreenshots(
       found,
       screenshots,
+      round: found.rounds.length - 1,
     );
     if (changes != null) await _writeChanges(id, changes);
     // Nothing landed, so what was shown of the unfinished work is not what it
@@ -973,6 +1038,7 @@ class FeedbackStore(final String root) {
       if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
         throw _unreadFollowUp;
       }
+      if (shipmentId != null) _currentShipment(feedback, shipmentId);
       final Map<String, dynamic>? result =
           feedback.currentRound.result ?? feedback.currentRound.earlierResult;
       final Map<String, dynamic>? shipment = feedback.currentRound.shipment;

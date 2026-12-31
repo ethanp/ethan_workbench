@@ -603,7 +603,20 @@ scripts/timed_test test/session_starter/session_starter_test.dart
 A session ships a committed change with `ship_feedback` and ends
 (`POST /feedback/<id>/ship`). The item stays `working`, holding no bay, until
 `workbench finish` on the Mac has landed it (`/landed` records what the train
-said), deployed and resolved it. What cannot be finished is given back with
+said), deployed and resolved it. Shipping a resolved item reopens it as another
+round.
+
+One finisher has a copy of the code at a time, before its change lands and
+after, and reads the items again once it has it. Each ship has its own id,
+which `/landed`, `/send-back`, `/stalled` and the factory's `/resolve` quote:
+what quotes an earlier one is refused with 412.
+
+Only what is wrong with the change (a conflict, a failing check, a failed
+migration or deploy, a follow-up no session has read) is given back with
 `/send-back`, which says why (`reason`) and in a few words what failed
 (`cause`). It waits for a new session, and is served with `sentBack` until one
-takes it.
+takes it. When the factory's own plumbing fails (the daemon or this service
+not answering, the train not answering), the item stays shipped, `/stalled`
+counts the failed pass and the next one retries. After three, or two ten
+minutes apart, the item is listed under Needs you as Factory stuck, with the
+reason.

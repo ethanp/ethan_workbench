@@ -262,6 +262,8 @@ class DeployHttpRoutes({
       return jsonOk(job.toJson());
     } on DeployJobNotFound {
       return jsonError('Job not found', status: 404);
+    } on DeployJobsNotTakenUp {
+      return jsonError('Workbench is still starting', status: 503);
     }
   }
 

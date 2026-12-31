@@ -15,6 +15,15 @@ class MacFinishingSteps({
   required final FeedbackServiceClient feedbackService,
   required final void Function(String line) log,
 }) implements FinishingSteps {
+  /// What `feedback-copy.sh ship` exits with when the copy itself cannot land.
+  static const _copyCannotLandExitCode = 65;
+
+  /// The `workbench wait` and `deploy --wait` output that says a deploy itself
+  /// failed, as opposed to the daemon not being asked or not answering.
+  static final _deployFailed = RegExp(
+    r'\t(failed|cancelled)$|was removed from the queue',
+  );
+
   String get _workbench =>
       path.join(codeRoot, 'Flutter/workbench/scripts/workbench');
 
@@ -54,7 +63,18 @@ class MacFinishingSteps({
     return (exitCode: await process.exitCode, lines: lines);
   }
 
-  Future<List<String>> _succeed(
+  String _lastLines(List<String> lines) =>
+      lines.reversed.take(20).toList().reversed.join('\n');
+
+  String _failureOf(
+    String executable,
+    List<String> arguments,
+    List<String> lines,
+  ) =>
+      '`${[path.basename(executable), ...arguments].join(' ')}` failed:\n'
+      '${_lastLines(lines)}';
+
+  Future<void> _succeed(
     String executable,
     List<String> arguments, {
     required String cause,
@@ -65,16 +85,43 @@ class MacFinishingSteps({
       arguments,
       workingDirectory: workingDirectory,
     );
-    if (result.exitCode == 0) return result.lines;
+    if (result.exitCode == 0) return;
     throw FinishingFailure(
-      '`${[path.basename(executable), ...arguments].join(' ')}` failed:\n'
-      '${result.lines.reversed.take(20).toList().reversed.join('\n')}',
+      _failureOf(executable, arguments, result.lines),
       cause: cause,
     );
   }
 
+  Future<void> _deployAndWait(List<String> arguments) async {
+    final result = await _run(_workbench, arguments);
+    if (result.exitCode == 0) return;
+    final String failure = _failureOf(_workbench, arguments, result.lines);
+    if (result.lines.any(_deployFailed.hasMatch)) {
+      throw FinishingFailure(failure, cause: 'Install failed');
+    }
+    throw FinishingInterrupted(failure);
+  }
+
+  /// Kept on this Mac until the service has it: a train run again would find
+  /// nothing new, and so nothing to deploy.
+  File _unnotedOutcome(ShippedChange change) => File(
+    path.join(
+      codeRoot,
+      'Flutter/workbench/.workbench/finishing',
+      '${change.shipmentId ?? change.feedbackId}.landed.json',
+    ),
+  );
+
   @override
   Future<TrainOutcome> land(List<ShippedChange> changes) async {
+    for (final change in changes) {
+      final File unnoted = _unnotedOutcome(change);
+      if (unnoted.existsSync()) {
+        return TrainOutcome.fromJson(
+          jsonDecode(unnoted.readAsStringSync()) as Map<String, dynamic>,
+        );
+      }
+    }
     // Any one of their ids ships all the copy holds.
     final result = await _run('/bin/bash', [
       _feedbackCopy,
@@ -86,22 +133,54 @@ class MacFinishingSteps({
     final String? answer = result.lines.reversed
         .where((line) => line.startsWith('{"isShipped"'))
         .firstOrNull;
-    if (answer != null) {
-      return TrainOutcome.fromJson(jsonDecode(answer) as Map<String, dynamic>);
+    if (answer == null) {
+      final String why =
+          'The release train did not take it:\n${_lastLines(result.lines)}';
+      if (result.exitCode == _copyCannotLandExitCode) {
+        return TrainOutcome(isLanded: false, message: why);
+      }
+      throw FinishingInterrupted(why);
     }
-    return TrainOutcome(
-      isLanded: false,
-      message:
-          'The release train did not take it:\n'
-          '${result.lines.reversed.take(20).toList().reversed.join('\n')}',
+    final outcome = TrainOutcome.fromJson(
+      jsonDecode(answer) as Map<String, dynamic>,
     );
+    if (outcome.isLanded) {
+      for (final change in changes) {
+        _unnotedOutcome(change)
+          ..createSync(recursive: true)
+          ..writeAsStringSync(answer);
+      }
+    }
+    return outcome;
   }
 
   @override
-  Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) =>
-      feedbackService.post('/feedback/${change.feedbackId}/landed', {
-        'outcome': outcome.toJson(),
+  Future<void> noteLanded(ShippedChange change, TrainOutcome outcome) async {
+    await _report(change, 'landed', {'outcome': outcome.toJson()});
+    final File unnoted = _unnotedOutcome(change);
+    if (unnoted.existsSync()) unnoted.deleteSync();
+  }
+
+  /// Posts to the item, quoting the ship this is about.
+  Future<void> _report(
+    ShippedChange change,
+    String action,
+    Map<String, Object?> body,
+  ) async {
+    try {
+      await feedbackService.post('/feedback/${change.feedbackId}/$action', {
+        'shipmentId': ?change.shipmentId,
+        ...body,
       });
+    } on FeedbackServiceFailure catch (failure) {
+      throw switch (failure.statusCode) {
+        412 => SupersededShipment(failure.message),
+        // Such as a follow-up no session has read: a session has to.
+        409 => FinishingFailure(failure.message),
+        _ => FinishingInterrupted(failure.message),
+      };
+    }
+  }
 
   @override
   Future<void> deployServer() => _succeed('/bin/bash', [
@@ -123,28 +202,37 @@ class MacFinishingSteps({
 
   @override
   Future<void> waitForDeploys(List<String> jobIds) =>
-      _succeed(_workbench, ['wait', ...jobIds], cause: 'Install failed');
+      _deployAndWait(['wait', ...jobIds]);
+
+  @override
+  Future<void> deploy({required String appId, required String platform}) =>
+      _deployAndWait([
+        'deploy',
+        appId,
+        if (platform == 'macos') '--macos',
+        '--wait',
+      ]);
 
   @override
   Future<bool> installWorkoutsOnPhone() async {
-    await _succeed(_workbench, [
-      'agents',
-      'workouts',
-      '--wait',
-    ], cause: 'Install failed');
+    final agents = await _run(_workbench, ['agents', 'workouts', '--wait']);
+    if (agents.exitCode != 0) {
+      throw FinishingInterrupted(
+        'Could not wait for the other sessions in Workouts:\n'
+        '${_lastLines(agents.lines)}',
+      );
+    }
     final workout = await _run('/bin/bash', [
       'Flutter/workouts/scripts/wait_for_open_workout.sh',
     ]);
     // It exits 1 when the workout is still open.
     if (workout.exitCode == 1) return false;
     if (workout.exitCode != 0) {
-      throw const FinishingFailure('Could not tell whether a workout is open.');
+      throw const FinishingInterrupted(
+        'Could not tell whether a workout is open.',
+      );
     }
-    await _succeed(_workbench, [
-      'deploy',
-      'workouts',
-      '--wait',
-    ], cause: 'Install failed');
+    await deploy(appId: 'workouts', platform: 'ios');
     return true;
   }
 
@@ -201,18 +289,16 @@ class MacFinishingSteps({
   Future<void> resolve(
     ShippedChange change, {
     required String resolution,
-  }) async {
-    final String item = '/feedback/${change.feedbackId}';
-    await feedbackService.post('$item/resolve', {
-      'resolution': resolution,
-      'changeSummary': change.changeSummary,
-      'changes': ?await _landedChanges(item, change.feedbackId),
-    });
-  }
+  }) async => _report(change, 'resolve', {
+    'resolution': resolution,
+    'changeSummary': change.changeSummary,
+    'changes': ?await _landedChanges(change.feedbackId),
+  });
 
   /// The diff of what the feedback put on main, or null: it is worth less than
   /// the resolution, which goes through without it.
-  Future<Object?> _landedChanges(String item, String feedbackId) async {
+  Future<Object?> _landedChanges(String feedbackId) async {
+    final String item = '/feedback/$feedbackId';
     try {
       final served = await feedbackService.get(item);
       final startedAt = served['startedAt'] as String?;
@@ -240,8 +326,9 @@ class MacFinishingSteps({
     ShippedChange change, {
     required String reason,
     required String cause,
-  }) => feedbackService.post('/feedback/${change.feedbackId}/send-back', {
-    'reason': reason,
-    'cause': cause,
-  });
+  }) => _report(change, 'send-back', {'reason': reason, 'cause': cause});
+
+  @override
+  Future<void> noteStall(ShippedChange change, {required String reason}) =>
+      _report(change, 'stalled', {'reason': reason});
 }

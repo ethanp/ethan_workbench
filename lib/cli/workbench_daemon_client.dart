@@ -13,9 +13,10 @@ import 'workbench_package.dart';
 class const CommandFailure(final String message, {final int exitCode = 1})
     implements Exception;
 
-class const _DaemonUnreachable() extends CommandFailure {
-  this : super(WorkbenchDaemonClient.daemonDownHint);
-}
+/// The daemon is not there to answer, or not yet ready to.
+class const _DaemonUnreachable([
+  super.message = WorkbenchDaemonClient.daemonDownHint,
+]) extends CommandFailure;
 
 /// HTTP to the workbench daemon on loopback.
 ///
@@ -154,6 +155,9 @@ class WorkbenchDaemonClient({
           : await pending.timeout(timeout);
       final succeeded = response.statusCode >= 200 && response.statusCode < 300;
       if (succeeded || response.statusCode == acceptedStatus) return response;
+      if (response.statusCode == HttpStatus.serviceUnavailable) {
+        throw _DaemonUnreachable(_errorMessage(response));
+      }
       throw CommandFailure(_errorMessage(response));
     } on TimeoutException {
       if (quietOnTimeout) return null;

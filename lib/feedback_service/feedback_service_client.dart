@@ -5,7 +5,12 @@ import 'package:http/http.dart' as http;
 /// The feedback service, as a program on this Mac calls it: at the first of its
 /// addresses that answers, which changes as the Mac changes networks.
 /// What the service answered, or that it did not.
-class const FeedbackServiceFailure(final String message) implements Exception {
+class const FeedbackServiceFailure(
+  final String message, {
+
+  /// What it answered with, or null when it did not answer.
+  final int? statusCode,
+}) implements Exception {
   @override
   String toString() => message;
 }
@@ -71,8 +76,17 @@ class FeedbackServiceClient({
     String method,
     String path, [
     Map<String, Object?>? body,
-  ]) async =>
-      jsonDecode((await send(method, path, body)).body) as Map<String, dynamic>;
+  ]) async {
+    final http.Response response = await send(method, path, body);
+    try {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw FeedbackServiceFailure(
+        'The feedback service answered HTTP ${response.statusCode}',
+        statusCode: response.statusCode,
+      );
+    }
+  }
 
   /// The answer as sent, for one that is not JSON, such as a picture. Throws
   /// what the service answered when it refused.
@@ -86,15 +100,33 @@ class FeedbackServiceClient({
       Uri.parse('${await _reachableUrl()}$path'),
     )..headers['Authorization'] = 'Bearer $password';
     if (body != null) request.body = jsonEncode(body);
-    final response = await http.Response.fromStream(
-      await httpClient.send(request).timeout(_requestTimeout),
-    );
+    final http.Response response;
+    try {
+      response = await http.Response.fromStream(
+        await httpClient.send(request).timeout(_requestTimeout),
+      );
+    } on Exception catch (error) {
+      throw FeedbackServiceFailure(
+        'The feedback service did not answer: $error',
+      );
+    }
     if (response.statusCode >= 400) {
       throw FeedbackServiceFailure(
-        '${(jsonDecode(response.body) as Map<String, dynamic>)['error']}',
+        _refusal(response),
+        statusCode: response.statusCode,
       );
     }
     return response;
+  }
+
+  /// Why the service refused. A proxy or a server on its way up answers with
+  /// no JSON.
+  String _refusal(http.Response response) {
+    try {
+      return '${(jsonDecode(response.body) as Map<String, dynamic>)['error']}';
+    } on FormatException {
+      return 'The feedback service answered HTTP ${response.statusCode}';
+    }
   }
 
   /// The service's count of arrivals (feedback and follow-ups) once it is not

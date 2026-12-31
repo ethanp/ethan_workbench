@@ -3,6 +3,10 @@
 class const ShippedChange({
   required final String feedbackId,
 
+  /// Which ship of it this is: the service refuses what quotes an earlier one.
+  /// Null for one shipped before ships had ids.
+  final String? shipmentId,
+
   /// Project ids to install even if only a shared package changed under them.
   required final List<String> apps,
   required final String resolution,
@@ -17,6 +21,7 @@ class const ShippedChange({
     if (shipment == null) return null;
     return ShippedChange(
       feedbackId: json['id'] as String,
+      shipmentId: shipment['id'] as String?,
       apps: (shipment['apps'] as List<dynamic>).cast<String>(),
       resolution: shipment['resolution'] as String,
       changeSummary: shipment['changeSummary'] as String,

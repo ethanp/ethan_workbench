@@ -7,24 +7,34 @@ import 'feedback_status.dart';
 import 'inbox_style.dart';
 
 /// Where a piece of feedback stands, by the name and color of its Factory
-/// stage. What only the user can move is filled in, and says why instead.
+/// stage. What only the user can move, or a ship the factory keeps failing at,
+/// is filled in and says why instead.
 class const FeedbackStatusChip({
   super.key,
   required final FeedbackStatus status,
 
   /// Null once resolved.
   required final PipelineStage? stage,
+  final bool isFactoryStuck = false,
 }) extends StatelessWidget {
-  String get label => status.needsUserLabel ?? stage?.title ?? 'Resolved';
+  String get label => isFactoryStuck
+      ? 'Factory stuck'
+      : status.needsUserLabel ?? stage?.title ?? 'Resolved';
 
-  Color get color =>
-      status.needsUser ? EColors.warning : stage?.color ?? EColors.textMuted;
+  Color get color {
+    if (isFactoryStuck) return EColors.danger;
+    return status.needsUser
+        ? EColors.warning
+        : stage?.color ?? EColors.textMuted;
+  }
+
+  bool get _isFilled => isFactoryStuck || status.needsUser;
 
   @override
   Widget build(BuildContext context) => InboxStatusChip(
     label: label,
     color: color,
-    isFilled: status.needsUser,
+    isFilled: _isFilled,
     icon: stage == null ? Icons.check_rounded : null,
   );
 }

@@ -458,6 +458,40 @@ void main() {
     });
   }
 
+  testWidgets('a shipment the factory cannot finish needs you, and says why', (
+    tester,
+  ) async {
+    final stuck = ReceivedFeedback(
+      id: 'stuck',
+      app: 'books',
+      message: 'Sort the shelf by when I last read each book',
+      summary: 'The shelf should sort by when each book was last read.',
+      sentAt: ago(const Duration(hours: 2)),
+      platform: 'iOS 430x932',
+      status: FeedbackStatus.working,
+      hasScreenshot: false,
+      shippedAt: ago(const Duration(minutes: 40)),
+      stuckShipment: StuckShipment(
+        since: ago(const Duration(minutes: 25)),
+        reason: 'Workbench daemon is not running.',
+      ),
+    );
+    await openFeedback(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      service: sampleFeedbackService(received: [stuck]),
+    );
+    expect(find.text('Needs you · 1'.toUpperCase()), findsOneWidget);
+    expect(find.text('Factory stuck'), findsOneWidget);
+    await updateScreenshot(tester, 'stuck-shipment-list');
+
+    await tester.tap(find.text(stuck.summary!));
+    await tester.pumpAndSettle();
+    expect(find.text('The factory cannot finish this'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await updateScreenshot(tester, 'stuck-shipment-detail');
+  });
+
   testWidgets('an opened item says what its session is doing, and keeps up', (
     tester,
   ) async {

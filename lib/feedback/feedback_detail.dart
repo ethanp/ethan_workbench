@@ -71,7 +71,11 @@ class const FeedbackDetail({
           subtitle: jointWork == null
               ? feedback.platformName
               : '${jointWork!.items.length} items',
-          trailing: FeedbackStatusChip(status: _worked.status, stage: stage),
+          trailing: FeedbackStatusChip(
+            status: _worked.status,
+            stage: stage,
+            isFactoryStuck: _worked.stuckShipment != null,
+          ),
           actions: [
             FeedbackFixButtons(
               feedback: feedback,
@@ -83,6 +87,10 @@ class const FeedbackDetail({
           ],
         ),
         ELayout.vSpace.md,
+        if (_worked.stuckShipment case final stuck?) ...[
+          _stuckShipmentCard(stuck),
+          ELayout.vSpace.md,
+        ],
         if (jointWork case final jointWork?) ...[
           JointItemCards(
             jointWork: jointWork,
@@ -151,6 +159,16 @@ class const FeedbackDetail({
       ],
     );
   }
+
+  Widget _stuckShipmentCard(StuckShipment stuck) => EErrorCard(
+    title: 'The factory cannot finish this',
+    body: Text(
+      'It has been failing since ${stuck.since.toLocal().clockTime()} '
+      '(${stuck.since.relativeTimeAgo()}), not because of the change. It '
+      'keeps trying.\n\n${stuck.reason}',
+      style: EText.body.medium,
+    ),
+  );
 
   String _deployCaption(FeedbackDeployEvidence item) =>
       '${item.projectName} · ${item.stage.label} on ${item.platform.deployTargetLabel}';

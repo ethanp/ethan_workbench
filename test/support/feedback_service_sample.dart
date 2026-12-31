@@ -165,6 +165,11 @@ FeedbackService sampleFeedbackService({
                           'cause': sentBack.cause,
                           'reason': sentBack.reason,
                         },
+                      if (feedback.stuckShipment case final stuck?)
+                        'stuckShipment': {
+                          'since': stuck.since.toUtc().toIso8601String(),
+                          'reason': stuck.reason,
+                        },
                       if (feedback.sharedSession case final shared?)
                         'sharedSession': {
                           'id': shared.feedbackId,

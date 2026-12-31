@@ -13,17 +13,23 @@ class _RecordedSteps implements FinishingSteps {
     this.isWorkoutOpen = false,
     this.isDaemonStuck = false,
     this.failingStep,
+    this.interruptedStep,
+    this.supersededStep,
   });
 
   final TrainOutcome outcome;
   final bool isWorkoutOpen;
   final bool isDaemonStuck;
   final String? failingStep;
+  final String? interruptedStep;
+  final String? supersededStep;
   final List<String> done = [];
   final List<String> causes = [];
 
   Future<void> _step(String step) async {
     if (step == failingStep) throw FinishingFailure('$step failed');
+    if (step == interruptedStep) throw FinishingInterrupted('$step cut off');
+    if (step == supersededStep) throw SupersededShipment('$step is stale');
     done.add(step);
   }
 
@@ -38,6 +44,9 @@ class _RecordedSteps implements FinishingSteps {
   Future<void> deployServer() => _step('server');
   @override
   Future<void> waitForDeploys(List<String> jobIds) => _step('wait');
+  @override
+  Future<void> deploy({required String appId, required String platform}) =>
+      _step('deploy $appId $platform');
   @override
   Future<bool> installWorkoutsOnPhone() async {
     await _step('workouts');
@@ -64,10 +73,15 @@ class _RecordedSteps implements FinishingSteps {
     causes.add(cause);
     return _step('send back: $reason');
   }
+
+  @override
+  Future<void> noteStall(ShippedChange change, {required String reason}) =>
+      _step('stall: $reason');
 }
 
 const _change = ShippedChange(
   feedbackId: 'a',
+  shipmentId: 'ship',
   apps: ['workbench'],
   resolution: 'Fixed.',
   changeSummary: 'Fixed.',
@@ -169,6 +183,38 @@ void main() {
       'daemon',
       'send back: The factory could not finish this: wait failed',
     ]);
+  });
+
+  test('the factory failing keeps the change shipped', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
+      interruptedStep: 'wait',
+    );
+    expect(await _finished(steps), ['note landed', 'stall: wait cut off']);
+  });
+
+  test('a deploy the train could not queue is queued, not sent back', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(
+        isLanded: true,
+        message: 'On main',
+        notQueued: ['books macos (the daemon is down)'],
+      ),
+    );
+    expect(await _finished(steps), [
+      'note landed',
+      'deploy books macos',
+      'refresh',
+      'resolve: Fixed.',
+    ]);
+  });
+
+  test('what a newer ship replaced is still installed, not reported', () async {
+    final steps = _RecordedSteps(
+      const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
+      supersededStep: 'note landed',
+    );
+    expect(await _finished(steps), ['wait', 'refresh', 'resolve: Fixed.']);
   });
 
   test('changes of one copy land once and are each resolved', () async {

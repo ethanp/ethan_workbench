@@ -27,9 +27,13 @@ flowchart LR
 A session holds one of the factory's bays from when it starts until it ships,
 asks you something or stops. From there the factory needs no session:
 `workbench finish` (`lib/finishing`), which the session launcher runs, lands
-the change, deploys and resolves it. What it cannot finish goes back to Waiting
-with the reason, for a new session. One finisher works on a copy of the code at
-a time, and its waits for deploys sit out a restart of the daemon.
+the change, deploys and resolves it. What is wrong with the change goes back to
+Waiting with the reason, for a new session. When the factory itself fails, such
+as the daemon or the feedback service not answering, the change stays shipped
+and is retried; one that keeps failing shows under Needs you as Factory stuck.
+Shipping an item that is already resolved reopens it. One finisher works on a
+copy of the code at a time, and its waits for deploys sit out a restart of the
+daemon.
 
 Up to the release train, the unit is one piece of feedback. A session can
 hold several, each still its own item. From the train on, items travel

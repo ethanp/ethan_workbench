@@ -60,9 +60,14 @@
 //                                      the user's follow-up now
 //   POST /feedback/<uuid>/interrupted  the Mac has done so
 //   POST /feedback/<uuid>/ship         { apps, resolution, ... } a committed
-//                                      change left to the factory
-//   POST /feedback/<uuid>/landed       { outcome } and
-//   POST /feedback/<uuid>/send-back    { reason, cause? } are the factory's
+//                                      change left to the factory, under a new
+//                                      shipment id; reopens resolved feedback
+//   POST /feedback/<uuid>/landed       { shipmentId, outcome },
+//   POST /feedback/<uuid>/stalled      { shipmentId, reason } and
+//   POST /feedback/<uuid>/send-back    { shipmentId, reason, cause? } are the
+//                                      factory's; 412 for any but the ship it
+//                                      has, as is a resolve quoting another
+//                                      shipmentId
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      preApprovalQuote?: the user's own words
 //                                      from a follow-up, which stand in for the
@@ -1086,6 +1091,7 @@ class FeedbackServer({
       'interrupted',
       'ship',
       'landed',
+      'stalled',
       'send-back',
       'resolve',
       'review',
@@ -1190,8 +1196,14 @@ class FeedbackServer({
             'outcome must be what the release train said',
           );
         }
-        if (feedback.currentRound.shipment == null) throw _notShipped;
-        await store.noteLanded(id, outcome);
+        await store.noteLanded(id, body['shipmentId'] as String?, outcome);
+      case 'stalled':
+        final Map<String, dynamic> body = await _readJson(request);
+        await store.noteStall(
+          id,
+          body['shipmentId'] as String?,
+          _checkedReason(body),
+        );
       case 'send-back':
         final Map<String, dynamic> body = await _readJson(request);
         final String reason = _checkedReason(body);
@@ -1199,22 +1211,17 @@ class FeedbackServer({
         if (cause != null && (cause is! String || cause.trim().isEmpty)) {
           throw const FeedbackRefusal(400, 'cause must be a few words');
         }
-        if (feedback.currentRound.shipment == null) throw _notShipped;
-        if (cause is String) {
-          await store.sendBack(id, reason, cause: cause.trim());
-        } else {
-          await store.sendBack(id, reason);
-        }
+        await store.sendBack(
+          id,
+          body['shipmentId'] as String?,
+          reason,
+          cause: (cause as String?)?.trim(),
+        );
         _arrivals.note();
       case 'resolve':
         await _resolve(request, feedback);
     }
   }
-
-  static const _notShipped = FeedbackRefusal(
-    409,
-    'The factory does not have it',
-  );
 
   static String _checkedReason(Map<String, dynamic> body) {
     final Object? reason = body['reason'];
@@ -1505,9 +1512,6 @@ class FeedbackServer({
       throw const FeedbackRefusal(400, 'apps must list project ids');
     }
     final said = _checkedResolution(body, feedback);
-    if (feedback.isResolved) {
-      throw const FeedbackRefusal(409, 'Already resolved');
-    }
     final List<StoredFeedback> unshipped = [
       for (final other in (await store.all()).joinedTo(feedback.id))
         if (other.currentRound.shipment == null) other,
@@ -1520,6 +1524,7 @@ class FeedbackServer({
     }
     // What was resolved before was approved, or needed no approval.
     if (said.preApprovalQuote == null &&
+        !feedback.isResolved &&
         feedback.currentRound.earlierResult == null &&
         feedback.isAwaitingApprovalOfBuild) {
       throw _unapprovedBuild;
@@ -1561,6 +1566,7 @@ class FeedbackServer({
     await store.resolve(
       feedback.id,
       said.resolution,
+      shipmentId: body['shipmentId'] as String?,
       changeSummary: said.changeSummary,
       isDropped: isDropped,
       preApprovalQuote: said.preApprovalQuote,

@@ -670,7 +670,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         )
         .length;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(
-      (feedback) => feedback.status.needsUser,
+      (feedback) => feedback.status.needsUser || feedback.stuckShipment != null,
     );
     final List<ReceivedFeedback> blocked = openBesidesQuestions.whereL(
       (feedback) => feedback.status == FeedbackStatus.blocked,

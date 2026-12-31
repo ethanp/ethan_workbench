@@ -106,9 +106,16 @@ class const InboxEntry({
     appIcon: appIcon,
     chip: feedback.status == FeedbackStatus.resolved
         ? null
-        : FeedbackStatusChip(status: feedback.status, stage: stage),
-    shipping: shipping,
-    currentStep: shipping != null
+        : FeedbackStatusChip(
+            status: feedback.status,
+            stage: stage,
+            isFactoryStuck: feedback.stuckShipment != null,
+          ),
+    // Why it is stuck takes the place of where it is.
+    shipping: feedback.stuckShipment == null ? shipping : null,
+    currentStep: feedback.stuckShipment != null
+        ? feedback.stuckShipment!.reason.split('\n').first
+        : shipping != null
         ? null
         : feedback.joint != null && feedback.status != FeedbackStatus.resolved
         ? 'Joined at ${DateFormat.jm().format(feedback.joint!.at.toLocal())}'
