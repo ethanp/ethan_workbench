@@ -5,9 +5,12 @@ import 'package:path/path.dart' as path;
 
 import '../factory/factory_hold.dart';
 import '../feedback_service/feedback_service_client.dart';
+import '../release_train/feedback_copies.dart';
 import '../release_train/mac_train_steps.dart';
+import '../release_train/train_queue.dart';
 import '../server/daemon_code.dart';
 import 'finishing_steps.dart';
+import 'server_step_times.dart';
 import 'shipped_change.dart';
 
 /// [FinishingSteps] through the scripts under `Active/`.
@@ -201,20 +204,34 @@ class MacFinishingSteps({
   }
 
   @override
-  Future<void> deployServer() => _succeed('/bin/bash', [
-    'infra/deploy.sh',
-    '--up',
-  ], cause: 'Server deploy failed');
+  Future<void> deployServer() => _timed(
+    ServerStep.serverDeploy,
+    () => _succeed('/bin/bash', [
+      'infra/deploy.sh',
+      '--up',
+    ], cause: 'Server deploy failed'),
+  );
+
+  /// Records what a step that succeeded took, by which estimates go.
+  Future<void> _timed(ServerStep step, Future<void> Function() run) async {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    await run();
+    ServerStepTimes(TrainQueue(FeedbackCopies(codeRoot).root).folder)
+        .note(step, stopwatch.elapsed);
+  }
 
   @override
   Future<void> migrate(String migrationPath) {
     final List<String> segments = path.split(migrationPath);
     // `Flutter/<app>/db/migrations/<file>`, which the script takes from `db/`.
-    return _succeed(
-      '/bin/bash',
-      ['scripts/migrate.sh', path.joinAll(segments.skip(3))],
-      workingDirectory: path.join(codeRoot, segments[0], segments[1]),
-      cause: 'Migration failed',
+    return _timed(
+      ServerStep.migration,
+      () => _succeed(
+        '/bin/bash',
+        ['scripts/migrate.sh', path.joinAll(segments.skip(3))],
+        workingDirectory: path.join(codeRoot, segments[0], segments[1]),
+        cause: 'Migration failed',
+      ),
     );
   }
 

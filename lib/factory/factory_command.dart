@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import '../checks/test_run_log.dart';
@@ -8,6 +9,7 @@ import '../agents/agent_change_log.dart';
 import '../agents/open_agent_sessions.dart';
 import '../hand_over/held_checkout.dart';
 import '../hand_over/held_checkout_reader.dart';
+import '../release_train/change_forecast_reader.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/release_train_state.dart';
 import 'factory_control.dart';
@@ -18,9 +20,14 @@ import 'factory_timeline_record.dart';
 import 'release_train.dart';
 import 'test_run_slot.dart';
 
+const _log = ELogger('FactoryCommand');
+
 /// The factory as the daemon reads and stops it.
-class const FactoryCommand(
+class FactoryCommand(
   final String workbenchRoot, {
+
+  /// The app of each open feedback item, by its id.
+  required final Future<Map<String, String>> Function() fetchOpenItemApps,
 
   /// The feedback service's answer to `GET /bay-stints?since=`.
   required final Future<Map<String, dynamic>> Function(DateTime since)
@@ -43,12 +50,63 @@ class const FactoryCommand(
       FactoryReport.fromJson(await rawReport());
 
   Future<Map<String, dynamic>> rawReport() async {
-    final (status, releaseTrain) = await (
+    final (status, releaseTrain, changeForecasts) = await (
       _control.status(),
       rawReleaseTrain(),
+      _changeForecasts(),
     ).wait;
-    return {...status, 'releaseTrain': releaseTrain};
+    return {
+      ...status,
+      'releaseTrain': releaseTrain,
+      'changeForecasts': changeForecasts,
+    };
   }
+
+  /// Every open copy's git is asked, so one reading serves this long.
+  static const _forecastsHoldFor = Duration(minutes: 2);
+  List<Map<String, Object?>> _lastForecasts = const [];
+  DateTime? _forecastsReadAt;
+  Future<List<Map<String, Object?>>>? _forecastsUnderWay;
+
+  /// The last reading, renewed behind it once it is old; only the first is
+  /// waited for.
+  Future<List<Map<String, Object?>>> _changeForecasts() async {
+    final DateTime? readAt = _forecastsReadAt;
+    if (readAt == null ||
+        DateTime.now().difference(readAt) > _forecastsHoldFor) {
+      _forecastsUnderWay ??= _readChangeForecasts().whenComplete(
+        () => _forecastsUnderWay = null,
+      );
+      if (readAt == null) await _forecastsUnderWay;
+    }
+    return _lastForecasts;
+  }
+
+  Future<List<Map<String, Object?>>> _readChangeForecasts() async {
+    try {
+      final String codeRoot = path.dirname(path.dirname(workbenchRoot));
+      final Map<String, String> appOfItem = await fetchOpenItemApps();
+      _lastForecasts = await _forecastsFrom(codeRoot, appOfItem);
+      _forecastsReadAt = DateTime.now();
+    } on Exception catch (error) {
+      // The report still stands, on usual times.
+      _log.log('Could not forecast the open changes: $error');
+    }
+    return _lastForecasts;
+  }
+
+  /// Static, so that the isolate takes only these two along.
+  static Future<List<Map<String, Object?>>> _forecastsFrom(
+    String codeRoot,
+    Map<String, String> appOfItem,
+  ) => Isolate.run(
+    () async => [
+      for (final forecast in await ChangeForecastReader(
+        codeRoot,
+      ).read(appOfItem))
+        forecast.toJson(),
+    ],
+  );
 
   /// Read on another isolate: it reads every kept test time.
   Future<Map<String, dynamic>> rawReleaseTrain() {

@@ -1086,7 +1086,11 @@ class ReleaseTrainRunner(
         ? jsonDecode(inputsFile.readAsStringSync()) as Map<String, dynamic>
         : null;
     final Map<_Stacked, List<AffectedApp>> reached = {
-      for (final each in train.stacked) each: _appsToInstallFor(folder, each),
+      for (final each in train.stacked)
+        each: AffectedChecks.of(
+          folder,
+          _changedFiles([each]),
+        ).appsToInstall(folder, each.rider.apps),
     };
     final List<_QueuedDeploy> deploys = await _queueEachOnce(
       reached.values.expand((apps) => apps),
@@ -1163,24 +1167,6 @@ class ReleaseTrainRunner(
       }
     }
     await copies.deleteBuildOutput(folder);
-  }
-
-  /// The apps whose own code the rider changed, and those it asks for. One
-  /// asked for deploys even when nothing changed under it, so that shipping
-  /// again retries a failed deploy; Workbench skips an app it already
-  /// installed. [folder] holds the stack the rider is on.
-  List<AffectedApp> _appsToInstallFor(String folder, _Stacked rider) {
-    final List<AffectedApp> apps = AffectedChecks.of(
-      folder,
-      _changedFiles([rider]),
-    ).apps;
-    final List<String> asked = rider.rider.apps;
-    return [
-      for (final app in apps)
-        if (app.hasOwnChange || asked.contains(app.id)) app,
-      for (final id in asked.toSet())
-        if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(folder, id),
-    ];
   }
 
   /// Riders that reach the same app share its one job.

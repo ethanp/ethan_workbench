@@ -18,6 +18,7 @@ import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';
+import 'change_forecast.dart';
 import 'factory_report.dart';
 import 'feedback_stages.dart';
 import 'release_train.dart';
@@ -362,9 +363,7 @@ class _PipelineReading({
         ..sort();
       latest = _later(
         latest,
-        shippedBy
-            .add(_usualNextTrain ?? Duration.zero)
-            .add(_usualDeployOf(item.app) ?? Duration.zero),
+        _installedAfter(item, mergedBy: shippedBy.add(_trainFor(item))),
       );
       resolvedBy[item.id] = latest;
     }
@@ -460,21 +459,17 @@ class _PipelineReading({
         usual == null || startedAt == null || item.designFirstStep != null
         ? null
         : startedAt.add(usual);
-    final Duration deployTypical = _usualDeployOf(item.app) ?? Duration.zero;
     // Its first design or its build still has to be approved, which no past
     // time says anything about.
     final bool stopsForReview =
         item.designFirstStep == DesignFirstStep.design ||
         item.designFirstStep == DesignFirstStep.build;
-    final DateTime shippedNow = now.add(
-      (report.releaseTrain.usual ?? Duration.zero) + deployTypical,
-    );
     final DateTime? resolvedBy =
         stopsForReview ||
             (firstEstimate == null &&
                 item.designFirstStep != DesignFirstStep.ship)
         ? null
-        : _later(firstEstimate ?? shippedNow, shippedNow);
+        : _workResolvedBy(item, firstEstimate: firstEstimate);
     final TestRun? testRun = items.map(_stages.testRunOf).nonNulls.firstOrNull;
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
     // The one it said something about last.
@@ -509,6 +504,74 @@ class _PipelineReading({
       isStopped: testRun?.isWaiting ?? false,
       isUntimed: resolvedBy == null,
     );
+  }
+
+  /// Until the copy holds a change, what items usually took. From then on, what
+  /// is left of a usual session and what the factory will do with that change.
+  DateTime _workResolvedBy(
+    ReceivedFeedback item, {
+    required DateTime? firstEstimate,
+  }) {
+    final Duration? usualSession = _usualSession;
+    final DateTime? startedAt = item.startedAt;
+    if (_forecastOf(item) != null && usualSession != null) {
+      // Designed and approved, only the shipping is left.
+      final DateTime shippedBy =
+          item.designFirstStep != null || startedAt == null
+          ? now
+          : _later(startedAt.add(usualSession), now);
+      return _installedAfter(item, mergedBy: shippedBy.add(_trainFor(item)));
+    }
+    final DateTime shippedNow = now.add(
+      (report.releaseTrain.usual ?? Duration.zero) +
+          (_usualDeployOf(item.app) ?? Duration.zero),
+    );
+    return _later(firstEstimate ?? shippedNow, shippedNow);
+  }
+
+  ChangeForecast? _forecastOf(ReceivedFeedback item) => report.changeForecasts
+      .where((forecast) => forecast.feedbackIds.any(item.id.startsWith))
+      .firstOrNull;
+
+  /// The train that would carry [item] alone.
+  Duration _trainFor(ReceivedFeedback item) =>
+      _forecastOf(item)?.train ?? _usualNextTrain ?? Duration.zero;
+
+  /// When [item] should be installed, once on main at [mergedBy]. With nothing
+  /// known of its change: after every deploy of its app. Otherwise after the
+  /// server's steps and then, in turn behind the deploy queue, the builds its
+  /// change calls for; an unchanged app is skipped in no time.
+  DateTime _installedAfter(
+    ReceivedFeedback item, {
+    required DateTime mergedBy,
+  }) {
+    final ChangeForecast? forecast = _forecastOf(item);
+    if (forecast == null) {
+      return mergedBy.add(_usualDeployOf(item.app) ?? Duration.zero);
+    }
+    final DateTime onServer = mergedBy.add(forecast.server);
+    if (forecast.deploys.isEmpty) return onServer;
+    var installedBy = _deploys
+        .map((deploy) => deploy.doneBy)
+        .nonNulls
+        .fold(onServer, _later);
+    for (final deploy in forecast.deploys) {
+      final bool isQueued = _deploys.any(
+        (queued) =>
+            queued.job.projectId == deploy.projectId &&
+            queued.job.platform == deploy.platform,
+      );
+      final bool isSkipped = switch (deploy.build) {
+        ForecastBuild.ofChange => false,
+        ForecastBuild.ofEarlierChange => isQueued,
+        ForecastBuild.skipped => true,
+      };
+      if (isSkipped) continue;
+      installedBy = installedBy.add(
+        _usualDeploy(deploy.projectId, deploy.platform) ?? Duration.zero,
+      );
+    }
+    return installedBy;
   }
 
   static DateTime? _slippedFrom(DateTime? firstEstimate, DateTime? estimate) =>
@@ -555,11 +618,11 @@ class _PipelineReading({
         : now.difference(rider.queuedAt);
     final DateTime merged = rider != null
         ? _mergedBy(rider)
-        : now.add(_usualNextTrain ?? Duration.zero);
+        : now.add(_trainFor(item));
     return PipelineCard(
       app: item.app,
       iconPngBytes: _iconOf(item.app),
-      resolvedBy: merged.add(_usualDeployOf(item.app) ?? Duration.zero),
+      resolvedBy: _installedAfter(item, mergedBy: merged),
       stage: PipelineStage.merging,
       mergeTrain: train,
       titles: _titlesOf(item),

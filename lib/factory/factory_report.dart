@@ -1,3 +1,4 @@
+import 'change_forecast.dart';
 import 'factory_hold.dart';
 import 'release_train.dart';
 
@@ -95,6 +96,7 @@ class const FactoryReport({
   required final List<String> bootedSimulators,
   final ReleaseTrain releaseTrain = const ReleaseTrain(),
   final List<TestRun> testRuns = const [],
+  final List<ChangeForecast> changeForecasts = const [],
 
   /// The past 3 hours, oldest first, ending with [load]. Sparse while the Mac
   /// slept or nothing was recording.
@@ -116,6 +118,7 @@ class const FactoryReport({
     bootedSimulators: bootedSimulators,
     releaseTrain: releaseTrain,
     testRuns: testRuns,
+    changeForecasts: changeForecasts,
     loadHistory: loadHistory,
     feedbackSessionLimit: feedbackSessionLimit,
     testSlotCount: testSlotCount,
@@ -145,6 +148,12 @@ class const FactoryReport({
       releaseTrain: ReleaseTrain.fromJson(
         json['releaseTrain'] as Map<String, dynamic>,
       ),
+      changeForecasts: (json['changeForecasts'] as List<dynamic>? ?? const [])
+          .map(
+            (forecast) =>
+                ChangeForecast.fromJson(forecast as Map<String, dynamic>),
+          )
+          .toList(),
       testRuns: (json['testRuns'] as List<dynamic>)
           .map((testRun) => TestRun.fromJson(testRun as Map<String, dynamic>))
           .toList(),

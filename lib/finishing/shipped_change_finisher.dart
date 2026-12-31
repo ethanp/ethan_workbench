@@ -176,10 +176,10 @@ class const ShippedChangeFinisher({
         : await _queueRest(changes, landed);
     if (outcome == null) return null;
     // Before the apps that write the new columns reach a device.
-    for (final file in outcome.files.where(_migration.hasMatch)) {
+    for (final file in outcome.files.where(isMigration)) {
       await steps.migrate(file);
     }
-    if (outcome.files.any(_isServerFile)) await steps.deployServer();
+    if (outcome.files.any(isServerFile)) await steps.deployServer();
     if (outcome.jobIds.isNotEmpty) await steps.waitForDeploys(outcome.jobIds);
     var isPhoneLeftOut = false;
     if (outcome.afterAnyWorkout.isNotEmpty) {
@@ -196,8 +196,10 @@ class const ShippedChangeFinisher({
     return ' Not installed on the iPhone: a workout stayed open.';
   }
 
+  static bool isMigration(String file) => _migration.hasMatch(file);
+
   /// What runs in the home server's containers.
-  static bool _isServerFile(String file) =>
+  static bool isServerFile(String file) =>
       file.startsWith('infra/') ||
       _serverSources.any(
         (source) => source.endsWith('/')

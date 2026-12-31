@@ -403,10 +403,24 @@ What waits is in the feedback service's queue order: what you have reviewed firs
 | The change is | Its estimate |
 | --- | --- |
 | Waiting | When its bay frees, a usual session, a usual [train](#how-long-a-train-takes) and the app's usual deploys, marked `~` and never sooner than one ahead of it |
-| Working or testing | Its start plus the usual time, and never sooner than a usual [train](#how-long-a-train-takes) and the app's usual deploys from now |
-| Merging | On the running train: when it left plus that train's usual time. Waiting for the next: the next train's usual time after that. Then the app's usual deploys |
+| Working or testing, nothing changed yet | Its start plus the usual time, and never sooner than a usual [train](#how-long-a-train-takes) and the app's usual deploys from now |
+| Working or testing, with [changed files](#what-a-change-is-charged-for) | When its usual session ends, and never before now, then what its change is charged for |
+| Merging | On the running train: when it left plus that train's usual time. Waiting for the next: the next train's usual time after that. Then what its change is charged for, past the train |
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
 | Blocked, waiting while intake is closed or the disk is nearly full, waiting for you, designed and not yet approved, or a session you opened | None |
+
+### What a change is charged for
+
+Once an item's copy holds something main lacks, committed or not, its estimate, waiting included, follows from those files. Workbench asks the code that will act on them, every 2 minutes at most, so a docs-only change that grows code gets a later time.
+
+| Part | Charged |
+| --- | --- |
+| Train | The [checks the train would pick](#how-long-a-train-takes) for this change and its app. A docs-only change has none |
+| Migrations and server deploy | The median of the finisher's last 5, when the change has them; nothing before one is recorded |
+| Deploys | For each platform the train would deploy: the usual build, unless the deploy would [find nothing changed](#is-an-app-changed), which takes no time. A change that reaches no build still counts a build when main holds something not installed and no queued deploy takes it |
+| Turn in the deploy queue | After what is queued now, also with nothing to build |
+
+With no changed files, the app's every usual deploy is charged.
 
 Once an estimate is a minute or more past the first one given, the start plus the usual time, the change also says **was** and that first time.
 

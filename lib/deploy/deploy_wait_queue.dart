@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
 

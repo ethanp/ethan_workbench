@@ -165,6 +165,17 @@ class const AffectedChecks({
     );
   }
 
+  /// The apps a landing of this change deploys: those whose own code changed,
+  /// and those [asked] for. One asked for deploys even when nothing changed
+  /// under it, so that shipping again retries a failed deploy; Workbench skips
+  /// an app it already installed. [root] holds the changed code.
+  List<AffectedApp> appsToInstall(String root, List<String> asked) => [
+    for (final app in apps)
+      if (app.hasOwnChange || asked.contains(app.id)) app,
+    for (final id in asked.toSet())
+      if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(root, id),
+  ];
+
   static bool _isApp(String root, String folder) =>
       folder.startsWith('Flutter/') &&
       AffectedApp.unchanged(

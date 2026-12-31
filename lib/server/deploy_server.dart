@@ -116,6 +116,7 @@ class DeployServer({
   late final _factoryCommand = FactoryCommand(
     path.dirname(_config.deployRbPath),
     fetchBayStints: _fetchBayStints,
+    fetchOpenItemApps: _fetchOpenItemApps,
   );
   late final _feedbackService = FeedbackServiceClient(
     urls: [
@@ -194,6 +195,13 @@ class DeployServer({
     jobUpdates: jobUpdates,
     queueUpdates: queueUpdates,
   );
+
+  Future<Map<String, String>> _fetchOpenItemApps() async => {
+    for (final item
+        in (await _feedbackService.get('/feedback?status=open'))['feedback']
+            as List<dynamic>)
+      (item as Map<String, dynamic>)['id'] as String: item['app'] as String,
+  };
 
   Future<Map<String, dynamic>> _fetchBayStints(DateTime since) =>
       _feedbackService.get(

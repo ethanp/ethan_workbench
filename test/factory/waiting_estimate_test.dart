@@ -3,6 +3,7 @@ import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/factory/change_forecast.dart';
 import 'package:workbench/factory/factory_pipeline.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
@@ -57,6 +58,8 @@ void main() {
     int bays = 2,
     bool isPaused = false,
     String? holdReason,
+    List<ChangeForecast> changeForecasts = const [],
+    List<DeployJob> deploying = const [],
   }) => FactoryPipeline.from(
     feedback: [resolved, ...inFlight],
     report: FactoryReport(
@@ -72,8 +75,9 @@ void main() {
       owners: const [],
       bootedSimulators: const [],
       releaseTrain: const ReleaseTrain(usual: Duration(minutes: 3)),
+      changeForecasts: changeForecasts,
     ),
-    queue: const DeployQueue(active: <DeployJob>[]),
+    queue: DeployQueue(active: deploying),
     history: [
       for (final (app, minutes) in [('quick', 4), ('slow', 30)])
         DeployRunRecord(
@@ -195,5 +199,102 @@ void main() {
 
     expect(waitingOf(pipelineOf(waiting, isPaused: true))['first'], isNull);
     expect(waitingOf(pipelineOf(waiting, holdReason: 'Disk'))['first'], isNull);
+  });
+
+  /// What item [id]'s copy holds: a train of [trainMinutes], and a change that
+  /// is built into the app or not.
+  ChangeForecast forecast(
+    String id, {
+    required int trainMinutes,
+    required bool isTouched,
+    int serverMinutes = 0,
+  }) => ChangeForecast(
+    feedbackIds: [id],
+    train: Duration(minutes: trainMinutes),
+    server: Duration(minutes: serverMinutes),
+    deploys: [
+      ForecastDeploy(
+        projectId: 'slow',
+        platform: DeployPlatform.ios,
+        build: isTouched ? ForecastBuild.ofChange : ForecastBuild.skipped,
+      ),
+    ],
+  );
+
+  group('an item at work, 5m into a usual 20m session,', () {
+    final working = item(
+      'mine',
+      app: 'slow',
+      status: FeedbackStatus.working,
+      startedMinutesAgo: 5,
+    );
+
+    DateTime? resolvedBy(
+      List<ChangeForecast> changeForecasts, {
+      List<DeployJob> deploying = const [],
+    }) => pipelineOf(
+      [working],
+      changeForecasts: changeForecasts,
+      deploying: deploying,
+    ).cardsAt(PipelineStage.working).single.resolvedBy;
+
+    test('takes what items usually do until its copy changes', () {
+      // 3m of train and a 30m build from now, past its usual 30m in all.
+      expect(resolvedBy(const []), after(33));
+    });
+
+    test('is charged no checks or builds for a docs-only change', () {
+      expect(
+        resolvedBy([forecast('mine', trainMinutes: 1, isTouched: false)]),
+        after(15 + 1),
+      );
+    });
+
+    test('is charged the build once code joins the docs', () {
+      expect(
+        resolvedBy([forecast('mine', trainMinutes: 8, isTouched: true)]),
+        after(15 + 8 + 30),
+      );
+    });
+
+    test('adds its server steps', () {
+      expect(
+        resolvedBy([
+          forecast('mine', trainMinutes: 1, isTouched: false, serverMinutes: 2),
+        ]),
+        after(15 + 1 + 2),
+      );
+    });
+
+    test('waits its turn in the deploy queue with nothing to build', () {
+      expect(
+        resolvedBy(
+          [forecast('mine', trainMinutes: 1, isTouched: false)],
+          deploying: [
+            DeployJob(
+              jobId: 'job',
+              projectId: 'slow',
+              projectName: 'slow',
+              platform: DeployPlatform.ios,
+              force: false,
+              status: DeployJobStatus.running,
+              log: '',
+              createdAt: now,
+              startedAt: now,
+            ),
+          ],
+        ),
+        after(30),
+      );
+    });
+  });
+
+  test('a waiting item with work in its copy is timed by it', () {
+    final pipeline = pipelineOf(
+      [item('again', app: 'slow', turn: 0)],
+      changeForecasts: [forecast('again', trainMinutes: 1, isTouched: false)],
+    );
+
+    expect(waitingOf(pipeline)['again'], after(20 + 1));
   });
 }
