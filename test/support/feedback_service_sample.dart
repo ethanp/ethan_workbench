@@ -271,15 +271,6 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
     for (final span in progress.spans)
       {'at': _utc(span.startedAt), 'activity': span.activity.name},
   ],
-  'files': List.filled(progress.changedFileCount, 'lib/a.dart'),
-  'filesChangedAt': ?_utcOrNull(progress.filesChangedAt),
-  if (progress.testRun case final testRun?)
-    'tests': {
-      'passed': testRun.passed,
-      'at': _utc(testRun.at),
-      'count': testRun.count,
-      'isSinceLastChange': testRun.isSinceLastChange,
-    },
   if (progress.tokens case final tokens?)
     'tokens': {
       'newInput': tokens.newInput,
@@ -287,13 +278,4 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
       'written': tokens.written,
     },
   'landedAt': ?_utcOrNull(progress.landedAt),
-  'serverDeployedAt': ?_utcOrNull(progress.serverDeployedAt),
-  'installs': [
-    if (progress.macInstalledAt case final at?)
-      {'at': _utc(at), 'onPhone': false},
-    if (progress.phoneInstalledAt case final at?)
-      {'at': _utc(at), 'onPhone': true},
-  ],
-  'needsServerDeploy': progress.needsServerDeploy,
-  'needsPhoneInstall': progress.needsPhoneInstall,
 };

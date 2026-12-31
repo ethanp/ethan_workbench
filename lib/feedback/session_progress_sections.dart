@@ -1,14 +1,13 @@
 import 'dart:math';
 
 import 'package:ethan_ui/ethan_ui.dart';
-import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inbox_style.dart';
 import 'session_activity_color.dart';
 import 'session_progress.dart';
 
-/// A session's plan, what it proved and what it used, one above the other.
+/// A session's plan and what it used, one above the other.
 class const SessionSections({
   super.key,
   required final FeedbackProgress progress,
@@ -25,18 +24,15 @@ class const SessionSections({
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (progress.plan.isNotEmpty) ...[
+        if (progress.plan.isNotEmpty)
           SessionPlanSection(
             plan: progress.plan,
             beganAt: progress.spans.firstOrNull?.startedAt,
             isStopped: isStopped,
             isOver: isOver,
           ),
-          divider,
-        ],
-        SessionProofSection(progress: progress, isOver: isOver),
         if (isOver || progress.tokens != null) ...[
-          divider,
+          if (progress.plan.isNotEmpty) divider,
           SessionSpendSection(progress: progress, isOver: isOver),
         ],
       ],
@@ -94,75 +90,6 @@ class const SessionPlanSection({
   String _minutesBetween(DateTime start, DateTime end) {
     final int minutes = end.difference(start).inMinutes;
     return minutes < 1 ? '<1 min' : '$minutes min';
-  }
-}
-
-/// What the session's changes and commands show to be true, and what is still
-/// to happen before they reach the user.
-class const SessionProofSection({
-  super.key,
-  required final FeedbackProgress progress,
-  required final bool isOver,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ProvenTestRun? testRun = progress.testRun;
-    final int fileCount = progress.changedFileCount;
-    final String stillMissing = [
-      if (progress.landedAt == null) 'main',
-      if (progress.needsServerDeploy && progress.serverDeployedAt == null)
-        'server',
-      if (progress.needsPhoneInstall && progress.phoneInstalledAt == null)
-        'your iPhone',
-    ].join(', ');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          isOver ? 'PROVEN' : 'PROVEN SO FAR',
-          style: InboxText.sectionLabel,
-        ),
-        if (fileCount > 0)
-          _proven(
-            fileCount == 1 ? '1 file changed' : '$fileCount files changed',
-            progress.filesChangedAt,
-          )
-        else
-          _CheckRow(
-            mark: _CheckMark.pending,
-            label: isOver ? 'No file change seen' : 'Nothing changed yet',
-          ),
-        if (testRun != null) _testRunRow(testRun),
-        if (progress.landedAt case final DateTime landedAt)
-          _proven('On main', landedAt),
-        if (progress.serverDeployedAt case final DateTime deployedAt)
-          _proven('Server deployed', deployedAt),
-        if (progress.macInstalledAt case final DateTime installedAt)
-          _proven('Installed on the Mac', installedAt),
-        if (progress.phoneInstalledAt case final DateTime installedAt)
-          _proven('Installed on your iPhone', installedAt),
-        if (fileCount > 0 && stillMissing.isNotEmpty)
-          _CheckRow(
-            mark: _CheckMark.pending,
-            label: '${isOver ? 'Not seen' : 'Not yet'}: $stillMissing',
-          ),
-      ],
-    );
-  }
-
-  Widget _proven(String label, DateTime? at) =>
-      _CheckRow(mark: _CheckMark.done, label: label, trailing: at?.clockTime());
-
-  Widget _testRunRow(ProvenTestRun testRun) {
-    return _CheckRow(
-      mark: !testRun.passed
-          ? _CheckMark.failed
-          : testRun.isSinceLastChange
-          ? _CheckMark.done
-          : _CheckMark.pending,
-      label: testRun.caption,
-      trailing: testRun.at.clockTime(),
-    );
   }
 }
 
@@ -280,10 +207,9 @@ enum _CheckMark({required final IconData icon, required final Color color}) {
   done(icon: Icons.check_circle, color: EColors.success),
   current(icon: Icons.radio_button_checked, color: EColors.accentGlow),
   pending(icon: Icons.radio_button_unchecked, color: EColors.textMuted),
-  failed(icon: Icons.cancel, color: EColors.danger),
 }
 
-/// One line of the plan or of what is proven.
+/// One line of the plan.
 class const _CheckRow({
   required final _CheckMark mark,
   required final String label,

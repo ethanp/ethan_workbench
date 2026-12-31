@@ -130,15 +130,6 @@ void main() {
             startedAt: ago(Duration(minutes: minutesAgo)),
           ),
       ],
-      changedFileCount: 4,
-      filesChangedAt: ago(const Duration(minutes: 4)),
-      testRun: ProvenTestRun(
-        passed: true,
-        count: 61,
-        at: ago(const Duration(minutes: 2)),
-        isSinceLastChange: true,
-      ),
-      needsPhoneInstall: true,
     ),
   );
   final resolvedThisWeek = ReceivedFeedback(
@@ -456,12 +447,11 @@ void main() {
     expect(find.text("CLAUDE'S PLAN  ·  2 OF 4 DONE"), findsOneWidget);
     // What the panels say can be selected and copied.
     expect(
-      SelectionContainer.maybeOf(tester.element(find.text('4 files changed'))),
+      SelectionContainer.maybeOf(
+        tester.element(find.text('Check the layout on both screens')),
+      ),
       isNotNull,
     );
-    expect(find.text('4 files changed'), findsOneWidget);
-    expect(find.text('61 tests passed'), findsOneWidget);
-    expect(find.text('Not yet: main, your iPhone'), findsOneWidget);
     expect(find.text('Reading 4m'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await updateScreenshot(tester, 'progress-iphone');
@@ -692,8 +682,6 @@ void main() {
           text: 'The bars are in; the seven days sit under them.',
         ),
       ],
-      changedFileCount: 4,
-      filesChangedAt: ago(const Duration(minutes: 3)),
     ),
     reviews: [
       FeedbackReview(
@@ -852,7 +840,6 @@ void main() {
                 startedAt: after(9),
               ),
             ],
-            changedFileCount: 3,
             tokens: tokens,
             landedAt: after(11),
           ),
@@ -914,7 +901,6 @@ void main() {
       );
       // Nothing in a past session still reads as going on.
       expect(find.text('now'), findsNothing);
-      expect(find.text('PROVEN SO FAR'), findsNothing);
       expect(
         tester.getTopLeft(find.text('WORK RECORD')).dy,
         greaterThan(tester.getTopLeft(find.text('RESULT')).dy),

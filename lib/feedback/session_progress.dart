@@ -31,28 +31,6 @@ class const SessionSentence({
   required final String text,
 });
 
-/// The last test run whose output showed how it went.
-class const ProvenTestRun({
-  required final bool passed,
-  required final DateTime at,
-
-  /// How many passed, when the output said.
-  final int? count,
-
-  /// False once a file differs from what was tested.
-  required final bool isSinceLastChange,
-}) {
-  String get caption {
-    if (!passed) return 'Tests failed';
-    if (!isSinceLastChange) return 'Tests passed before the last change';
-    return switch (count) {
-      null => 'Tests passed',
-      1 => '1 test passed',
-      final count => '$count tests passed',
-    };
-  }
-}
-
 /// The tokens a session has used, its subagents' included, by what they cost:
 /// context reread from the cache is by far the cheapest, what Claude writes the
 /// dearest.
@@ -102,8 +80,7 @@ class const PastSession({
 }
 
 /// What a session working on feedback has shown so far. Nothing here is a guess
-/// at how far along it is: the plan is the session's own, and the rest is what
-/// its changes and commands prove.
+/// at how far along it is: the plan is the session's own.
 class const FeedbackProgress({
   /// Its current action, such as `Running workbench tests`.
   required final String step,
@@ -118,27 +95,14 @@ class const FeedbackProgress({
 
   /// Oldest first.
   final List<ActivitySpan> spans = const [],
-  final int changedFileCount = 0,
 
   /// Whether the command it is running now is a test run.
   final bool isTesting = false,
-  final DateTime? filesChangedAt,
-  final ProvenTestRun? testRun,
 
   /// Null when nothing has counted them.
   final TokenCounts? tokens,
   final DateTime? landedAt,
   final Map<String, String> landedInputs = const {},
-  final DateTime? serverDeployedAt,
-
-  /// When the app was last installed on the phone, and on the Mac.
-  final DateTime? phoneInstalledAt,
-  final DateTime? macInstalledAt,
-
-  /// Whether the changes reach the user only through a server deploy, or a
-  /// phone install.
-  final bool needsServerDeploy = false,
-  final bool needsPhoneInstall = false,
 }) {
   /// Whether what it last did was commit, push or install.
   bool get isInShippingCommand =>
@@ -154,14 +118,6 @@ class const FeedbackProgress({
         (json[name] as List<dynamic>? ?? const []).cast();
     DateTime? timeOf(String name) =>
         DateTime.tryParse(json[name] as String? ?? '');
-    DateTime? lastInstall({required bool onPhone}) => DateTime.tryParse(
-      listOf('installs')
-                  .where((install) => install['onPhone'] == onPhone)
-                  .lastOrNull?['at']
-              as String? ??
-          '',
-    );
-    final tests = json['tests'] as Map<String, dynamic>?;
     final tokens = json['tokens'] as Map<String, dynamic>?;
     return FeedbackProgress(
       step: json['step'] as String,
@@ -189,16 +145,6 @@ class const FeedbackProgress({
             startedAt: DateTime.parse(span['at'] as String),
           ),
       ],
-      changedFileCount: (json['files'] as List<dynamic>? ?? const []).length,
-      filesChangedAt: timeOf('filesChangedAt'),
-      testRun: tests == null
-          ? null
-          : ProvenTestRun(
-              passed: tests['passed'] as bool,
-              at: DateTime.parse(tests['at'] as String),
-              count: tests['count'] as int?,
-              isSinceLastChange: tests['isSinceLastChange'] as bool,
-            ),
       tokens: tokens == null
           ? null
           : TokenCounts(
@@ -211,11 +157,6 @@ class const FeedbackProgress({
           (json['landedInputs'] as Map<String, dynamic>?)
               ?.cast<String, String>() ??
           const {},
-      serverDeployedAt: timeOf('serverDeployedAt'),
-      phoneInstalledAt: lastInstall(onPhone: true),
-      macInstalledAt: lastInstall(onPhone: false),
-      needsServerDeploy: json['needsServerDeploy'] as bool? ?? false,
-      needsPhoneInstall: json['needsPhoneInstall'] as bool? ?? false,
     );
   }
 }

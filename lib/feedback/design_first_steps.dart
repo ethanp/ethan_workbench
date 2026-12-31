@@ -23,7 +23,7 @@ class const DesignFirstSteps({
   /// What is happening now, shown between the steps and what one of them shows.
   final Widget? status,
 
-  /// The session's plan and what it has proven, shown last so that pressing a
+  /// The session's plan and tokens, shown last so that pressing a
   /// step shows what it opens beside the steps.
   final Widget? sessionSoFar,
 }) extends StatefulWidget {

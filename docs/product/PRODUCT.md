@@ -35,7 +35,7 @@ You press **Commit all** at the end of the day. Commit and Commit all name each 
 
 You want to know who is stuck on you, who is still going, and who is done, without opening each session.
 
-- For work that began as feedback, **Feedback** answers it: its item shows where it stands, the plan, what is proven and what is installed.
+- For work that began as feedback, **Feedback** answers it: its item shows where it stands, the plan and what is installed.
 - For any other session, **Agents** answers it at the top, on the Mac and the phone. **Answer** takes you to the question.
 - Feedback given to a session already at work names the item that session is on, links to it and says why it went there. When that is unsure, **Needs you** asks which session takes it.
 - A session that handed you designs or a build to review goes on once you answer. It leaves Claude Code's list only when another session took over. Its conversation is kept.
@@ -83,7 +83,7 @@ You send follow-ups as you think of them. Later you look at what was built and c
 
 A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
 
-- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, what was proven, and the time spent reading, changing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
+- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, and the time spent reading, changing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
 - Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
 - Missing: no price in money, and nothing says which plan step used the tokens.
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)

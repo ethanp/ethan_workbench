@@ -23,6 +23,28 @@ class const AgentInstall({
       '$projectName installed on ${onPhone ? 'your iPhone' : 'the Mac'}';
 }
 
+/// The last test run whose output showed how it went.
+class const ProvenTestRun({
+  required final bool passed,
+  required final DateTime at,
+
+  /// How many passed, when the output said.
+  final int? count,
+
+  /// False once a file differs from what was tested.
+  required final bool isSinceLastChange,
+}) {
+  String get caption {
+    if (!passed) return 'Tests failed';
+    if (!isSinceLastChange) return 'Tests passed before the last change';
+    return switch (count) {
+      null => 'Tests passed',
+      1 => '1 test passed',
+      final count => '$count tests passed',
+    };
+  }
+}
+
 /// Something a session's commands showed to be true, and when.
 class const ProvenFact({
   required final String caption,

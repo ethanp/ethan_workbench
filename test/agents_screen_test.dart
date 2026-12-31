@@ -373,8 +373,6 @@ void main() {
               step: 'Running finances tests',
               updatedAt: ago(1),
               plan: plan,
-              changedFileCount: 3,
-              filesChangedAt: ago(4),
             ),
           ),
           received('b93d55f0-1', 'health', askedRule),

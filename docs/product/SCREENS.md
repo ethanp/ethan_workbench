@@ -148,7 +148,7 @@ Both are read from the Mac's checkouts, so on the phone they need the Mac awake.
 - Items worked on in one session at the same time can share commits, so each shows them.
 - There is no **Changes** on items resolved before this was kept, or where no feedback session's copy of the code landed anything. Edits to `agent-rules` and to files in no repo are not in it, and neither are `.env` files and keys.
 
-Between **Result** and the conversation is **Work record**, open when you get there. Its heading says how many sessions it holds, their time and their tokens, and closes it. Each session shows Claude's plan, what was proven, how its time went and its tokens. What was said is in the **Diary** above it. An item that is waiting on you or was reopened shows it too.
+Between **Result** and the conversation is **Work record**, open when you get there. Its heading says how many sessions it holds, their time and their tokens, and closes it. Each session shows Claude's plan, how its time went and its tokens. What was said is in the **Diary** above it. An item that is waiting on you or was reopened shows it too.
 
 <img src="../../screenshots/feedback-work-record-iphone.png" alt="The work record of a resolved item on iPhone" width="300">
 
@@ -190,7 +190,7 @@ The item keeps its steps. Here the build is running, **Stop the build** ends it,
 
 <img src="../../screenshots/feedback-questions-iphone14promax.png" alt="Questions on iPhone" width="300"> <img src="../../screenshots/progress-iphone.png" alt="Progress of one item on iPhone" width="300">
 
-Questions come first. An item in progress shows its current step and **Stop**, then Claude's own plan, what is proven so far (files changed, tests, main, server, installs) and the tokens used. Under it is the **Diary**: your messages and Claude's work side by side in time. [How to read it](RULES.md#the-diary) On the iPhone the two lanes close up and the words sit to their right.
+Questions come first. An item in progress shows its current step and **Stop**, then Claude's own plan and the tokens used. Under it is the **Diary**: your messages and Claude's work side by side in time. [How to read it](RULES.md#the-diary) On the iPhone the two lanes close up and the words sit to their right.
 
 <img src="../../screenshots/feedback-diary-iphone14promax.png" alt="The diary with numbered messages and when each was picked up, on iPhone" width="300">
 

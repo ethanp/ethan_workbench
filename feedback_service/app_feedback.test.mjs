@@ -12,7 +12,6 @@ import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
 import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
-import { serverFiles } from './session_progress.mjs';
 import { canJoin, maxOpenItems, routeFrom, routingQuestion } from './session_router.mjs';
 import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, takesASlot, unapprovedMcpServers } from './start_sessions.mjs';
 
@@ -267,7 +266,7 @@ test("a plan keeps when each step was done, and shows before anything else is re
   assert.equal(await plan(['Find it'], 2), 400);
 });
 
-test('tests stop counting for the changes once a file differs, and a server file asks for a deploy', async () => {
+test('an edit counts as changing, and landing does not take the files back', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
@@ -280,25 +279,16 @@ test('tests stop counting for the changes once a file differs, and a server file
   // A shell script's edit is a change, though the command read as running.
   let progress = await report({ files: app, fingerprint: 'one' });
   assert.deepEqual(progress.spans.map(({ activity }) => activity), ['changing']);
-  assert.deepEqual([progress.needsPhoneInstall, progress.needsServerDeploy], [true, false]);
-  progress = await report({ testRun: { passed: true, command: 'flutter test', count: 3 } });
-  assert.equal(progress.tests.isSinceLastChange, true);
-  progress = await report({ files: [...app, 'Flutter/workbench/feedback_service/server.mjs'], fingerprint: 'two' });
-  assert.equal(progress.tests.isSinceLastChange, false);
-  assert.equal(progress.needsServerDeploy, true);
-  progress = await report({ files: ['Flutter/workbench/feedback_service/progress_hook.mjs'], fingerprint: 'three' });
-  assert.equal(progress.needsServerDeploy, false);
   // Landing empties the copy, which is not the changes being taken back.
   progress = await report({ files: [], fingerprint: 'none', hasLanded: true });
   assert.equal(progress.files.length, 1);
   assert.ok(progress.landedAt);
 });
 
-test("the server's container holds every file that a deploy is asked for", async () => {
+test("the server's container holds every file its own files import", async () => {
   const dockerfile = await readFile(new URL('Dockerfile', import.meta.url), 'utf8');
   const copied = dockerfile.match(/^COPY (.+) \.\/$/m)[1].split(' ');
-  assert.deepEqual(copied.sort(), [...serverFiles].sort());
-  for (const file of serverFiles.filter((file) => file.endsWith('.mjs'))) {
+  for (const file of copied.filter((file) => file.endsWith('.mjs'))) {
     const source = await readFile(new URL(file, import.meta.url), 'utf8');
     for (const [, imported] of source.matchAll(/from '\.\/([^']+)'/g)) assert.ok(copied.includes(imported), `${file} imports ${imported}`);
   }
@@ -1114,7 +1104,7 @@ test('the tokens of a session count each model call once, its subagents included
   assert.equal((await tokensOn(startedFor)).written, 52);
 });
 
-test('only what a command shows to have succeeded is proven', async () => {
+test('only a ship that leaves nothing behind counts as landed', async () => {
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
@@ -1136,43 +1126,12 @@ test('only what a command shows to have succeeded is proven', async () => {
   await writeFile(join(copy, 'lib/a.dart'), 'two\n');
   let progress = await after('python3 edit.py');
   assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
-  progress = await after('node --test | tail -3', 'ℹ pass 7\nℹ fail 0');
-  assert.deepEqual([progress.tests.passed, progress.tests.count, progress.tests.isSinceLastChange], [true, 7, true]);
-  progress = await after('flutter test | tail -1', '+3 -1: Some tests failed.');
-  assert.equal(progress.tests.passed, false);
-
   progress = await after('bash x/feedback-copy.sh ship abc | tail -3');
   assert.equal(progress.landedAt, undefined);
-  progress = await after('workbench deploy app --wait 2>&1 | tail -3');
-  assert.deepEqual(progress.installs, []);
-  progress = await after('bash infra/deploy.sh --up | tail -3');
-  assert.equal(progress.serverDeployedAt, undefined);
-
   git(copy, 'commit', '-qam', 'fix');
   git(repo, 'merge', '-q', '--ff-only', git(copy, 'rev-parse', 'HEAD').toString().trim());
   progress = await after('bash x/feedback-copy.sh ship abc');
   assert.ok(progress.landedAt);
-  // Both in one command, one of them failing it, and a job that did not install.
-  await progressHook(id, {
-    hook_event_name: 'PostToolUseFailure',
-    tool_name: 'Bash',
-    tool_input: { command: 'workbench deploy app --macos --wait; workbench deploy app other --wait' },
-    error: [
-      'm1\tapp\tmacos\twaiting', 'm1\trunning', 'm1\tsucceeded',
-      'p1\tapp\tios\tqueued', 'p2\tother\tios\twaiting', 'p1\tsucceeded', 'p2\tfailed',
-    ].join('\n'),
-  }, { FEEDBACK_CODE_ROOT: codeRoot });
-  progress = await after('cat deploy.log', 'x1\tapp\tios\tsucceeded');
-  assert.deepEqual(progress.installs.map(({ apps, onPhone }) => [apps, onPhone]), [['app', false], ['app', true]]);
-
-  await progressHook(id, {
-    hook_event_name: 'PostToolUse',
-    tool_name: 'mcp__workbench__job',
-    tool_input: {},
-    tool_response: [{ type: 'text', text: 'j1\tlater\tios\tsucceeded' }],
-  }, { FEEDBACK_CODE_ROOT: codeRoot });
-  progress = await after('workbench deploy app --wait', 'n1\tapp\tios\tqueued\nn1\tnotOnPhone');
-  assert.deepEqual(progress.installs.map(({ apps }) => apps), ['app', 'app', 'later']);
 });
 
 test("an owner's settings apply to a feedback session without displacing its progress hook", () => {
@@ -1835,9 +1794,9 @@ test('a shared session speaks only for what it still works on', async () => {
     await call('POST', `/feedback/${id}/start`, { body: { claudeSession: shortId } });
   }
   await progressHook(first, {
-    session_id: atWork, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node --test' }, tool_response: { stdout: 'ℹ pass 3\nℹ fail 0\n' },
+    session_id: atWork, hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command: 'node --test' }, tool_response: { stdout: '' },
   });
-  assert.deepEqual([(await itemOf(first)).progress.tests.count, (await itemOf(second)).progress.tests.count], [3, 3]);
+  assert.deepEqual([(await itemOf(first)).progress.step, (await itemOf(second)).progress.step], ['Running node --test', 'Running node --test']);
 
   // Reopened, the first belongs to another session. This one must not speak for it.
   await call('POST', `/feedback/${first}/resolve`, { body: { resolution: 'Moved it' } });

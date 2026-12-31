@@ -13,8 +13,8 @@ import 'session_progress_sections.dart';
 import 'stop_session_button.dart';
 
 /// What is being waited for on feedback: what its session is doing now, with a
-/// way to stop it or to resume it, then what it plans, what it has proven so far and what it has
-/// said. Design-first feedback keeps its steps, and what was seen at each, after
+/// way to stop it or to resume it, then what it plans and what it has
+/// used. Design-first feedback keeps its steps, and what was seen at each, after
 /// it is resolved.
 class const FeedbackProgressPanel({
   super.key,
@@ -32,7 +32,11 @@ class const FeedbackProgressPanel({
   Widget build(BuildContext context) {
     final FeedbackOutbox? outbox = SendFeedbackAnywhere.outboxOf(context);
     // A blocked item's last progress is from a session that has ended.
-    final FeedbackProgress? progress = feedback.block == null
+    // Nor is there anything to show before it has a plan or a token count.
+    final FeedbackProgress? progress =
+        feedback.block == null &&
+            (feedback.progress?.plan.isNotEmpty == true ||
+                feedback.progress?.tokens != null)
         ? feedback.progress
         : null;
     // The steps and what they open take the whole width: five designs sit in

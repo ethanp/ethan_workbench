@@ -18,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { commandMatching, commandsIn, deployTools, installsShownBy, isPiped, isTestCommand, outputOf, testRunOf } from '../agent_work/command_evidence.mjs';
+import { commandMatching, commandsIn, isTestCommand } from '../agent_work/command_evidence.mjs';
 import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
 import { isContinued } from './continued_session.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
@@ -37,7 +37,6 @@ const tellOfNewFeedback =
   'before you change anything for it.';
 
 const landingCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*feedback-copy\.sh\s+ship(?![\w-])`);
-const serverDeployCommand = commandMatching(String.raw`(?:(?:bash|sh|zsh)\s+)?\S*\binfra/deploy\.sh\b[^;&|\n]*--up`);
 const shippingCommand = commandMatching(
   String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
 );
@@ -61,29 +60,6 @@ function activityOf(tool, input) {
   if (shippingCommand.test(commands)) return 'shipping';
   const programs = commands.split(/[;&|\n]+/).map((part) => part.trim()).filter(Boolean);
   return programs.every((program) => readingProgram.test(program)) ? 'reading' : 'running';
-}
-
-/**
- * What a finished tool call proves, given whether the session's copy still holds
- * anything main does not. A command that failed proves only that.
- */
-function evidenceOf(tool, input, response, { hasFailed, hasUnlanded }) {
-  const output = outputOf(response);
-  const commands = tool === 'Bash' ? commandsIn(input.command) : '';
-  // One job of several may fail the call, and the others still be installed.
-  const installs = installsShownBy(tool, commands, output);
-  const shown = installs.length > 0 ? { installs } : {};
-  if (tool !== 'Bash') return shown;
-  const testRun = testRunOf(input.command, output);
-  if (hasFailed) return testRun ? { ...shown, testRun: { ...testRun, passed: false } } : shown;
-  const succeeded = (program) => program.test(commands) && !isPiped(commands, program);
-  return {
-    ...shown,
-    ...(testRun ? { testRun } : {}),
-    // git says whether it landed, so a refused landing cannot read as one.
-    ...(landingCommand.test(commands) && !hasUnlanded ? { hasLanded: true } : {}),
-    ...(succeeded(serverDeployCommand) ? { hasDeployedServer: true } : {}),
-  };
 }
 
 function stepOf(tool, input) {
@@ -238,22 +214,20 @@ async function sendChangesSoFar(items, { fingerprint }) {
   }));
 }
 
-/** After a tool call: what it changed and what it proved. */
+/** After a tool call: what it changed, and whether that is on main. */
 async function reportOutcome() {
-  const { tool_name: tool, tool_input: input, tool_response: response } = event;
-  if (!['Edit', 'Write', 'NotebookEdit', 'Bash', ...deployTools].includes(tool)) return;
-  const hasFailed = event.hook_event_name === 'PostToolUseFailure';
-  const changes = await copyChanges({
-    includeLandedInputs: !hasFailed && tool === 'Bash' && landingCommand.test(commandsIn(input.command ?? '')),
-  });
-  const evidence = evidenceOf(tool, input, hasFailed ? event.error : response,
-    { hasFailed, hasUnlanded: changes.files?.length > 0 });
-  // Items that share a session share its copy, and so what is proven about it.
+  const { tool_name: tool, tool_input: input } = event;
+  if (!['Edit', 'Write', 'NotebookEdit', 'Bash'].includes(tool)) return;
+  const isShip = event.hook_event_name !== 'PostToolUseFailure' && tool === 'Bash'
+    && landingCommand.test(commandsIn(input.command ?? ''));
+  const changes = await copyChanges({ includeLandedInputs: isShip });
+  // Items that share a session share its copy, and so whether it has landed.
   const items = (await itsFeedback()).filter(isWorkingOn);
   await Promise.all(items.map(({ id }) => report(id, 'progress', {
     step: stepOf(tool, input).slice(0, maxStepLength),
     ...changes,
-    ...evidence,
+    // git says whether it landed, so a refused landing cannot read as one.
+    ...(isShip && !(changes.files?.length > 0) ? { hasLanded: true } : {}),
   })));
   await sendChangesSoFar(items, changes);
 }
