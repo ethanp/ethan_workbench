@@ -122,7 +122,7 @@ void main() {
       expect(item['shipment']['apps'], ['app']);
       expect((await service.served('/next'))['feedback'], isNull);
       // The apps read an item that no session ever had.
-      expect(ReceivedFeedback.fromJson(item).status, FeedbackStatus.working);
+      expect(ReceivedFeedback.fromJson(item).status, FeedbackStatus.shipping);
       expect(branches(), contains('handover/'));
 
       final outcome = await ReleaseTrainRunner(

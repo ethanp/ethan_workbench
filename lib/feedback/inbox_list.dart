@@ -37,6 +37,9 @@ class const InboxEntry({
   /// A session waits on the user's answer to it.
   final bool isAwaitingAnswer = false,
 
+  /// A checkout whose uncommitted files the release train waits on.
+  final bool isHoldingTrain = false,
+
   /// What its session is doing now.
   final String? currentStep,
 
@@ -98,6 +101,7 @@ class const InboxEntry({
         '${checkout.files.map((file) => file.file.split('/').last).join(', ')}',
     moment: checkout.waitingSince,
     appIcon: appIcon,
+    isHoldingTrain: true,
     currentStep: checkout.isBeingWritten
         ? 'Still being written · ${checkout.writersCaption}'
         : checkout.writersCaption,
@@ -184,6 +188,7 @@ class const InboxEntry({
     appIcon: appIcon,
     chip: chip,
     isAwaitingAnswer: isAwaitingAnswer,
+    isHoldingTrain: isHoldingTrain,
     currentStep: currentStep,
     shipping: shipping,
     lastSaid: lastSaid,
@@ -328,6 +333,8 @@ class const InboxList({
         isFilled: true,
       );
     }
+    // Its headline says what it is, and the file names need the width.
+    if (entry.isHoldingTrain) return const SizedBox.shrink();
     return entry.chip ??
         Icon(Icons.check, size: ELayout.typeSize(16), color: EColors.textMuted);
   }
