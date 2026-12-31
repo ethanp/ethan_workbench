@@ -360,15 +360,17 @@ When that cannot be said, the usual time of any train stands in. The Factory sho
 
 ## Resolved by
 
-The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
+The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. The usual session is the same median from the start to the item shipped, which is how long it holds a bay, of the last 20 resolved by now. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
+
+What waits is in the feedback service's queue order: what you have reviewed first, then the oldest. In that order each item takes the bay that frees first: a free one now, a busy one a usual session after its session started, and never before now.
 
 | The change is | Its estimate |
 | --- | --- |
-| Waiting | Now plus the usual time, marked `~` |
+| Waiting | When its bay frees, a usual session, a usual [train](#how-long-a-train-takes) and the app's usual deploys, marked `~` and never sooner than one ahead of it |
 | Working or testing | Its start plus the usual time, and never sooner than a usual [train](#how-long-a-train-takes) and the app's usual deploys from now |
 | Merging | On the running train: when it left plus that train's usual time. Waiting for the next: the next train's usual time after that. Then the app's usual deploys |
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
-| Waiting for you, designed and not yet approved, held, or a session you opened | None |
+| Blocked, waiting while intake is closed or the disk is nearly full, waiting for you, designed and not yet approved, or a session you opened | None |
 
 Once an estimate is a minute or more past the first one given, the start plus the usual time, the change also says **was** and that first time.
 

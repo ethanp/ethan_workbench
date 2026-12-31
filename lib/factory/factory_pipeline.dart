@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as path;
@@ -107,8 +108,9 @@ class const PipelineCard({
   /// The first [resolvedBy] given, once that has slipped by a minute or more.
   final DateTime? wasDueBy,
 
-  /// Where its first deploy is in the deploy queue, the ongoing one first;
-  /// -1 while none of it is queued.
+  /// Where it is in its stage's queue: under [PipelineStage.waiting] its turn
+  /// for a session, under [PipelineStage.deploying] where its first deploy is in
+  /// the deploy queue, the ongoing one first. -1 while it is in neither.
   final int queuePosition = -1,
 
   /// Set on the cards of [PipelineStage.merging] alone.
@@ -118,7 +120,8 @@ class const PipelineCard({
 /// The factory as a pipeline: every change in flight by stage, where changes
 /// are stopped, and estimates from what past work took.
 class const FactoryPipeline({
-  /// By app, but for deploys, which are in the order the queue takes them.
+  /// By app, but for what waits for a session and for deploys, which are in the
+  /// order their queue takes them.
   required final List<PipelineCard> cards,
   required final Map<PipelineStage, String> stageCaptions,
 
@@ -209,10 +212,10 @@ class _PipelineReading({
   required final FactoryTimelineRecord timelineRecord,
   required final DateTime now,
 }) {
-  /// Resolved items the usual time is the median of.
+  /// Resolved items a usual time is the median of.
   static const _itemsSampled = 20;
 
-  /// Longer than this from start to resolved says more about waiting for the
+  /// Longer than this from a session's start says more about waiting for the
   /// user than about the factory.
   static const _longestSampled = Duration(hours: 4);
 
@@ -253,6 +256,14 @@ class _PipelineReading({
       for (final stage in PipelineStage.values)
         stage: [...cards.where((card) => card.stage == stage)],
     };
+    // In turn, and what has none after it.
+    mergeSort(
+      cardsByStage[PipelineStage.waiting]!,
+      compare: (left, right) =>
+          (left.queuePosition < 0 ? 1 : 0) != (right.queuePosition < 0 ? 1 : 0)
+          ? (left.queuePosition < 0 ? 1 : -1)
+          : left.queuePosition.compareTo(right.queuePosition),
+    );
     cardsByStage[PipelineStage.deploying]!.sort(
       (left, right) => left.queuePosition.compareTo(right.queuePosition),
     );
@@ -314,6 +325,51 @@ class _PipelineReading({
       ? '${_bays.length} of ${report.feedbackSessionLimit} bays busy'
       : null;
 
+  /// When each item in line should be resolved: the bays are filled in queue
+  /// order, each busy one freeing when its session has had a usual time to ship.
+  /// Never sooner than one ahead of it. Empty while no session starts, however
+  /// many bays are free.
+  late final Map<String, DateTime> _queuedResolvedBy = () {
+    final Duration? usualSession = _usualSession;
+    if (report.isPaused || report.holdReason != null || usualSession == null) {
+      return const <String, DateTime>{};
+    }
+    final List<DateTime> baysFreeAt = [
+      for (final items in _bays)
+        _later((items.first.startedAt ?? now).add(usualSession), now),
+      for (var free = _bays.length; free < report.feedbackSessionLimit; free++)
+        now,
+    ]..sort();
+    // With more sessions at work than bays, the first to end open none.
+    baysFreeAt.removeRange(0, baysFreeAt.length - report.feedbackSessionLimit);
+    final List<ReceivedFeedback> inLine =
+        [
+          for (final item in feedback)
+            if (item.status == FeedbackStatus.waiting &&
+                item.queuePosition != null &&
+                _stages.leadOf(item) == null)
+              item,
+        ]..sort(
+          (left, right) => left.queuePosition!.compareTo(right.queuePosition!),
+        );
+    final Map<String, DateTime> resolvedBy = {};
+    DateTime latest = now;
+    for (final item in inLine) {
+      final DateTime shippedBy = baysFreeAt.first.add(usualSession);
+      baysFreeAt
+        ..[0] = shippedBy
+        ..sort();
+      latest = _later(
+        latest,
+        shippedBy
+            .add(_usualNextTrain ?? Duration.zero)
+            .add(_usualDeployOf(item.app) ?? Duration.zero),
+      );
+      resolvedBy[item.id] = latest;
+    }
+    return resolvedBy;
+  }();
+
   static String _appOf(String projectId) => projectId.split('/').first;
 
   static String _titleOf(ReceivedFeedback item) {
@@ -346,12 +402,13 @@ class _PipelineReading({
       return _sessionCard([item], bay: null);
     }
     if (!item.status.needsUser) {
-      final Duration? usual = _usualItem(before: now);
-      final DateTime? resolvedBy = usual == null ? null : now.add(usual);
+      final DateTime? resolvedBy = _queuedResolvedBy[item.id];
       return PipelineCard(
         app: item.app,
         iconPngBytes: _iconOf(item.app),
         resolvedBy: resolvedBy,
+        isUntimed: resolvedBy == null,
+        queuePosition: item.queuePosition ?? -1,
         stage: PipelineStage.waiting,
         titles: titles,
         isJointWork: isJointWork,
@@ -572,9 +629,24 @@ class _PipelineReading({
       first.isAfter(second) ? first : second;
 
   /// From a session's start to the item resolved, installs included, as items
-  /// resolved before [before] took. Items you asked to review are left out:
-  /// their time is mostly yours.
-  Duration? _usualItem({required DateTime before}) {
+  /// resolved before [before] took.
+  Duration? _usualItem({required DateTime before}) =>
+      _usualFromStart(before: before, until: (item) => item.resolvedAt);
+
+  /// From a session's start to its item shipped, which is how long it holds a
+  /// bay.
+  late final Duration? _usualSession = _usualFromStart(
+    before: now,
+    until: (item) => item.shippedAt,
+  );
+
+  /// The median from a session's start to [until], of the items last resolved
+  /// before [before]. Items you asked to review are left out: their time is
+  /// mostly yours.
+  Duration? _usualFromStart({
+    required DateTime before,
+    required DateTime? Function(ReceivedFeedback item) until,
+  }) {
     final List<ReceivedFeedback> resolved = [
       for (final item in feedback)
         if (item.status == FeedbackStatus.resolved &&
@@ -582,12 +654,13 @@ class _PipelineReading({
             item.startedAt != null &&
             item.resolvedAt != null &&
             item.resolvedAt!.isBefore(before) &&
-            item.resolvedAt!.difference(item.startedAt!) < _longestSampled)
+            until(item) != null &&
+            until(item)!.difference(item.startedAt!) < _longestSampled)
           item,
     ]..sort((left, right) => right.resolvedAt!.compareTo(left.resolvedAt!));
     return DurationSpread.from([
       for (final item in resolved.take(_itemsSampled))
-        item.resolvedAt!.difference(item.startedAt!),
+        until(item)!.difference(item.startedAt!),
     ])?.typical;
   }
 

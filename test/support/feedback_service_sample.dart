@@ -145,6 +145,7 @@ FeedbackService sampleFeedbackService({
                           'aheadCount': block.aheadCount,
                           'reason': ?block.reason,
                         },
+                      'queuePosition': ?feedback.queuePosition,
                       if (feedback.baySession case final baySession?) ...{
                         'holdsBay': true,
                         'claudeSession': baySession,

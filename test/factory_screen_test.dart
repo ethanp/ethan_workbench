@@ -53,6 +53,9 @@ void main() {
     DateTime? shippedAt,
     bool isShipmentLanded = false,
 
+    /// Its turn for a session.
+    int? queuePosition,
+
     /// The id of the item it is worked as one with.
     String? joinedTo,
   }) => ReceivedFeedback(
@@ -60,6 +63,7 @@ void main() {
         ? null
         : JointWorkLink(withId: joinedTo, at: ago(5)),
     shippedAt: shippedAt,
+    queuePosition: queuePosition,
     landed: isShipmentLanded ? const LandedShipment() : null,
     baySession:
         shippedAt != null ||
@@ -127,6 +131,7 @@ void main() {
         title,
         status: FeedbackStatus.resolved,
         startedMinutesAgo: startedMinutesAgo,
+        shippedAt: ago(startedMinutesAgo - 18),
         resolvedAt: ago(startedMinutesAgo - 25),
         progress: FeedbackProgress(
           step: 'Shipping',
@@ -156,6 +161,7 @@ void main() {
       'workouts',
       'Watch haptics for a free session',
       status: FeedbackStatus.waiting,
+      queuePosition: 0,
     ),
     item(
       'ship0001',

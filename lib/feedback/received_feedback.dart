@@ -191,6 +191,10 @@ class const ReceivedFeedback({
   /// Set exactly when [status] is blocked.
   final FeedbackBlock? block,
 
+  /// Its turn for a session, from 0, as the service orders them; null while no
+  /// session is coming for it as it stands.
+  final int? queuePosition,
+
   /// Set while a session has it that was at work on something else when it
   /// was given this.
   final SharedFeedbackSession? sharedSession,
@@ -324,6 +328,7 @@ class const ReceivedFeedback({
     block: json['blockedOn'] == null
         ? null
         : FeedbackBlock.fromJson(json['blockedOn'] as Map<String, dynamic>),
+    queuePosition: json['queuePosition'] as int?,
     baySession: json['holdsBay'] == true
         ? json['claudeSession'] as String?
         : null,

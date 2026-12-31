@@ -50,6 +50,24 @@ void main() {
   Future<void> resolve(String id, {bool isDropped = false}) =>
       post(id, 'resolve', {'resolution': 'Done.', 'isDropped': isDropped});
 
+  Future<Object?> turnOf(String id) async =>
+      (await service.item(id))['queuePosition'];
+
+  test('what waits is served its turn, oldest first, and what is blocked '
+      'has none', () async {
+    expect(
+      [await turnOf(_waiting), await turnOf(_blocker), await turnOf(_third)],
+      [0, 1, 2],
+    );
+
+    await block(_waiting, _blocker);
+
+    expect(
+      [await turnOf(_waiting), await turnOf(_blocker), await turnOf(_third)],
+      [null, 0, 1],
+    );
+  });
+
   test(
     'a blocked item ends its session, holds no bay and is passed over',
     () async {

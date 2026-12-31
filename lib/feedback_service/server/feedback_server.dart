@@ -579,6 +579,7 @@ class FeedbackServer({
         feedback.served(
           now: time,
           queueBlock: queue.blockedOn[feedback.id],
+          queuePosition: queue.positions[feedback.id],
           all: all,
         ),
     ];

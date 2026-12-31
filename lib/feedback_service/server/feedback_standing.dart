@@ -387,6 +387,7 @@ extension FeedbackStanding on StoredFeedback {
   Map<String, dynamic> served({
     required DateTime now,
     Map<String, dynamic>? queueBlock,
+    int? queuePosition,
     List<StoredFeedback> all = const [],
   }) {
     final Map<String, dynamic>? blockedOn = _servedRecordedBlock ?? queueBlock;
@@ -450,6 +451,8 @@ extension FeedbackStanding on StoredFeedback {
           : currentRound.shipment?['at'],
       'stuckShipment': _stuckShipment(now),
       'blockedOn': blockedOn,
+      // Its turn for a session, from 0; null where none is coming as it stands.
+      'queuePosition': queuePosition,
       'sharedSession': _sharedSession(all),
       'joint': joint,
       // For the Mac: what was decided about an item the user was asked about.
@@ -589,6 +592,9 @@ class const FeedbackQueue._({
   /// one holding the queue, whether that waits for the user's review, and how
   /// many others get a session first.
   required final Map<String, Map<String, dynamic>> blockedOn,
+
+  /// The id of each item that waits for a session, to its turn, from 0.
+  required final Map<String, int> positions,
 }) {
   factory(List<StoredFeedback> all, DateTime now) {
     // One the user is being asked about waits for that, and holds nothing up.
@@ -616,6 +622,10 @@ class const FeedbackQueue._({
         holders.firstOrNull;
     return FeedbackQueue._(
       next: holder == null ? inOrder.firstOrNull : null,
+      positions: {
+        for (final (int position, StoredFeedback queued) in inOrder.indexed)
+          queued.id: position,
+      },
       blockedOn: {
         if (holder != null)
           for (final (int aheadCount, StoredFeedback held) in inOrder.indexed)

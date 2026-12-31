@@ -103,7 +103,7 @@ An ETA or a holdup can only rest on what is recorded.
 
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
-| Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
+| Waiting for a session | When the item was sent and when work on it began, and its turn in the queue; [when it should be resolved](RULES.md#resolved-by) counts the bays and everything ahead of it | Which limit it waited on |
 | Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one. For runs through the timing script, Node ones included: what each waited for a slot and ran, what each file took, which session and items it was, and each failing test's error and stack, for 7 days; [what is kept](RULES.md#what-a-test-run-records), [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs, such as the release train's Node checks |
 | Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took and which items each train carried ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which of a train's items a step was for |
