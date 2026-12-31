@@ -64,6 +64,18 @@ Reload and Restart build nothing and never wait.
 
 The home server dumps every synced app's database nightly. That is one **round**. The Mac copies the dumps hourly. On Sundays the server restores each newest dump and compares it with the live database. That is the **restore check**. Size is uncompressed data, larger than the dump file.
 
+## Shipments
+
+A **shipment** is what a feedback session hands the factory for one item with `ship_feedback`: the apps it asks for and what was done. The **release train** only carries shipments and lands them on main. What it takes to reach you belongs to each shipment:
+
+- the apps whose own code its change touched, and those it asks for. A changed shared package is followed to an app only when asked for;
+- the deploy jobs of those apps;
+- what was left out: deploys that could not be queued, and an install waiting for an open workout.
+
+A shipment is **installed**, and its item resolves, when those succeed. Another item's failed deploy or open workout neither holds it nor sends it back. Two shipments that reach one app share that app's one deploy job, so both wait for it.
+
+The train takes a copy of the code whole. Items shipped from one copy cannot be told apart by their commits, so they are installed together, each waiting for all of it rather than resolve before its app is installed.
+
 ## Feedback and questions
 
 **Feedback** is a message, a screenshot or both, sent from inside a synced app, or filed by a Claude Code session you asked to. A filed item gets a session of its own. Sent from Workbench itself, it can carry up to six pasted pictures. It is waiting, in progress, then resolved. It can also wait for your review, or have stopped, by itself or because you stopped its session. Claude moves it along. Its **conversation** is what you and Claude said about it afterwards. A **follow-up** is what you add from the Feedback tab, and it reopens a resolved item. So does a question asked by the session that resolved it. A resolved item therefore has nothing left for it to ask or do. **Design first** feedback also waits for you twice: to pick a design, and to approve the build before it ships. A **question** is what a Claude Code session on the Mac is waiting to be told, whether or not the session works on feedback. A **permission prompt** or **plan** is something a session may not go ahead with until you allow it.

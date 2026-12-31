@@ -25,6 +25,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | intake | The switch in front of the factory's pipeline. Closed, nothing new starts: no feedback session, timed test run or deploy |
 | session bay | One of the places for a feedback session at work |
 | resolved | Installed and its feedback closed: the end of a change's time in the factory |
+| shipment | What a session hands the factory for one item. It owns the apps that item reaches and their deploys, and is installed when those succeed ([shipments](docs/product/DOMAIN.md#shipments)) |
 | utilization | The processor's load as a percentage of its cores |
 | held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |

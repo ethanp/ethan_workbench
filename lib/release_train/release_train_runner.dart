@@ -51,17 +51,60 @@ class const _Failure({
   final QueuedRider? rider,
 });
 
-/// What the deploys of a landing came to.
-class const _Deploys({
-  required final String said,
-  final List<String> jobIds = const [],
-  final List<String> notQueued = const [],
-  final List<String> afterAnyWorkout = const [],
-});
+/// What queuing one app on one platform came to.
+class const _QueuedDeploy({
+  required final String appId,
+  required final String platform,
+
+  /// Null when Workbench made no job, or it was not queued.
+  final String? jobId,
+
+  /// Why it could not be queued.
+  final String? failure,
+}) {
+  String get target => '$appId $platform';
+
+  /// An install on the phone during a workout stops the Watch recording, so
+  /// the factory does this one once no workout is open.
+  bool get waitsForAnyWorkout => appId == 'workouts' && platform == 'ios';
+}
+
+/// The deploys one rider waits for: those of the apps it reaches, which it may
+/// share with other riders.
+class const _Shipment(final List<_QueuedDeploy> deploys) {
+  List<String> get jobIds => [for (final deploy in deploys) ?deploy.jobId];
+
+  List<String> get notQueued => [
+    for (final deploy in deploys)
+      if (deploy.failure != null) '${deploy.target} (${deploy.failure})',
+  ];
+
+  List<String> get afterAnyWorkout => [
+    for (final deploy in deploys)
+      if (deploy.waitsForAnyWorkout) deploy.target,
+  ];
+
+  String get said {
+    final List<String> queued = [
+      for (final deploy in deploys)
+        if (deploy.failure == null && !deploy.waitsForAnyWorkout) deploy.target,
+    ];
+    return [
+      if (queued.isNotEmpty) 'Queued to deploy: ${queued.join(', ')}.',
+      if (jobIds.isNotEmpty)
+        'Wait for them with `Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}`, not a loop of your own.',
+      if (notQueued.isNotEmpty)
+        'Could not queue, so deploy these yourself: ${notQueued.join(', ')}.',
+      if (afterAnyWorkout.isNotEmpty)
+        'Deploy yourself, waiting for any open workout: ${afterAnyWorkout.join(', ')}.',
+    ].join(' ');
+  }
+}
 
 /// Ships what feedback sessions committed in their copies, everything waiting
-/// in one go: stacked on main, checked once as a whole, landed, and deployed
-/// once.
+/// in one go: stacked on main, checked once as a whole, landed, and each app
+/// deployed once. Each rider's answer names only the deploys of the apps it
+/// reaches, so that another's failed deploy or open workout does not hold it.
 ///
 /// There is no service. Each [ship] waits. Whichever holds the train's lock
 /// ships all that is queued, and the others find their answer when the lock
@@ -922,10 +965,11 @@ class ReleaseTrainRunner(
     final Map<String, dynamic>? inputs = inputsFile.existsSync()
         ? jsonDecode(inputsFile.readAsStringSync()) as Map<String, dynamic>
         : null;
-    final _Deploys deploys = await _deployFor(
-      folder,
-      _changedFiles(train.stacked),
-      [for (final each in train.stacked) ...each.rider.apps],
+    final Map<_Stacked, List<AffectedApp>> reached = {
+      for (final each in train.stacked) each: _appsToInstallFor(folder, each),
+    };
+    final List<_QueuedDeploy> deploys = await _queueEachOnce(
+      reached.values.expand((apps) => apps),
     );
     final String flaky = _passedOnRerun.isEmpty
         ? ''
@@ -940,16 +984,20 @@ class ReleaseTrainRunner(
       final String repos = each.ranges.isEmpty
           ? 'nothing new'
           : each.ranges.map((stacked) => stacked.range.repo).join(', ');
+      final shipment = _Shipment([
+        for (final deploy in deploys)
+          if (reached[each]!.any((app) => app.id == deploy.appId)) deploy,
+      ]);
       // What the factory has left to do for it: see lib/finishing.
       _answer(
         each.rider,
         TrainOutcome(
           isLanded: true,
-          message: 'On main: $repos. ${deploys.said}$warning$unmoved$flaky',
+          message: 'On main: $repos. ${shipment.said}$warning$unmoved$flaky',
           files: _changedFiles([each]),
-          jobIds: deploys.jobIds,
-          notQueued: deploys.notQueued,
-          afterAnyWorkout: deploys.afterAnyWorkout,
+          jobIds: shipment.jobIds,
+          notQueued: shipment.notQueued,
+          afterAnyWorkout: shipment.afterAnyWorkout,
         ),
       );
     }
@@ -997,58 +1045,50 @@ class ReleaseTrainRunner(
     await copies.deleteBuildOutput(folder);
   }
 
-  /// Deploys the apps whose own code changed and those asked for. One asked for
-  /// deploys even when nothing changed under it, so that shipping again retries
-  /// a failed deploy; Workbench skips an app it already installed.
-  Future<_Deploys> _deployFor(
-    String folder,
-    List<String> changed,
-    List<String> asked,
-  ) {
-    final List<AffectedApp> apps = AffectedChecks.of(folder, changed).apps;
-    return _deployEach([
+  /// The apps whose own code the rider changed, and those it asks for. One
+  /// asked for deploys even when nothing changed under it, so that shipping
+  /// again retries a failed deploy; Workbench skips an app it already
+  /// installed. [folder] holds the stack the rider is on.
+  List<AffectedApp> _appsToInstallFor(String folder, _Stacked rider) {
+    final List<AffectedApp> apps = AffectedChecks.of(
+      folder,
+      _changedFiles([rider]),
+    ).apps;
+    final List<String> asked = rider.rider.apps;
+    return [
       for (final app in apps)
         if (app.hasOwnChange || asked.contains(app.id)) app,
       for (final id in asked.toSet())
         if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(folder, id),
-    ]);
+    ];
   }
 
-  Future<_Deploys> _deployEach(List<AffectedApp> apps) async {
-    final List<String> queued = [];
-    final List<String> jobIds = [];
-    final List<String> failed = [];
-    final List<String> yours = [];
-    for (final app in apps) {
+  /// Riders that reach the same app share its one job.
+  Future<List<_QueuedDeploy>> _queueEachOnce(Iterable<AffectedApp> apps) async {
+    final List<_QueuedDeploy> queued = [];
+    for (final app in {for (final app in apps) app.id: app}.values) {
       for (final platform in app.platforms) {
-        // An install on the phone during a workout stops the Watch recording.
-        if (app.id == 'workouts' && platform == 'ios') {
-          yours.add('${app.id} $platform');
+        final target = _QueuedDeploy(appId: app.id, platform: platform);
+        if (target.waitsForAnyWorkout) {
+          queued.add(target);
           continue;
         }
         try {
-          final String? jobId = await deploy(app.id, platform);
-          queued.add('${app.id} $platform');
-          if (jobId != null) jobIds.add(jobId);
+          queued.add(
+            _QueuedDeploy(
+              appId: app.id,
+              platform: platform,
+              jobId: await deploy(app.id, platform),
+            ),
+          );
         } on Exception catch (error) {
-          failed.add('${app.id} $platform ($error)');
+          queued.add(
+            _QueuedDeploy(appId: app.id, platform: platform, failure: '$error'),
+          );
         }
       }
     }
-    return _Deploys(
-      said: [
-        if (queued.isNotEmpty) 'Queued to deploy: ${queued.join(', ')}.',
-        if (jobIds.isNotEmpty)
-          'Wait for them with `Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}`, not a loop of your own.',
-        if (failed.isNotEmpty)
-          'Could not queue, so deploy these yourself: ${failed.join(', ')}.',
-        if (yours.isNotEmpty)
-          'Deploy yourself, waiting for any open workout: ${yours.join(', ')}.',
-      ].join(' '),
-      jobIds: jobIds,
-      notQueued: failed,
-      afterAnyWorkout: yours,
-    );
+    return queued;
   }
 
   /// Runs whole, on main as committed, each suite that landings ran only part

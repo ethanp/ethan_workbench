@@ -35,10 +35,12 @@ Shipping an item that is already resolved reopens it. One finisher works on a
 copy of the code at a time, and its waits for deploys sit out a restart of the
 daemon.
 
-Up to the release train, the unit is one piece of feedback. A session can
-hold several, each still its own item. From the train on, items travel
-together: they are checked as one stack, and each changed app deploys once
-with everything in it.
+The unit is one piece of feedback. A session can hold several, each still
+its own item. The release train only carries and lands: what travels on it is
+checked as one stack, and each app it reaches deploys once with everything in
+it. Delivery belongs to each [shipment](DOMAIN.md#shipments): it waits for the
+deploys of its own apps alone and resolves or goes back on those. Items shipped
+from one copy of the code are the exception, and are delivered together.
 
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
@@ -47,7 +49,7 @@ with everything in it.
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys the train queued, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
+| Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
 
 The details have their own homes:
 

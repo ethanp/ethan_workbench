@@ -121,12 +121,16 @@ Future<void> queued(String id) async {
 
 /// Holds the train's lock until all have queued, so that one train takes them
 /// in that order.
-Future<List<TrainOutcome>> shippedInOneTrain(List<String> ids) async {
+Future<List<TrainOutcome>> shippedInOneTrain(
+  List<String> ids, {
+  Future<String?> Function(String appId, String platform)? deploy,
+  Map<String, List<String>> apps = const {},
+}) async {
   Directory(workspace.at('$train/queue')).createSync(recursive: true);
   final lock = await ExclusiveFileLock.take(workspace.at('$train/lock'));
   final shipped = <Future<TrainOutcome>>[];
   for (final id in ids) {
-    shipped.add(runner().ship(id));
+    shipped.add(runner(deploy: deploy).ship(id, apps: apps[id] ?? const []));
     await queued(id);
   }
   await lock.release();
@@ -661,6 +665,87 @@ void main() {
       outcome.message,
       contains('scripts/workbench wait job-macos job-ios`'),
     );
+  });
+
+  group('two items on one train', () {
+    setUp(() {
+      for (final app in ['other', 'workouts']) {
+        workspace.repo('Flutter/$app', {
+          'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
+          'lib/main.dart': 'one\n',
+          'ios/keep': '',
+        });
+      }
+    });
+
+    Future<void> commitTo(String id, String repo, String file) async {
+      await copies.make(id);
+      workspace.write(inCopy(id, 'Flutter/$repo/$file'), 'two\n');
+      workspace.commit(inCopy(id, 'Flutter/$repo'), 'changed $file');
+    }
+
+    Future<String> jobFor(String appId, String platform) async {
+      deployed.add('$appId $platform');
+      return '$appId-$platform';
+    }
+
+    test('each waits only for the apps it reaches', () async {
+      await commitTo(first, 'app', 'a.txt');
+      await commitTo(second, 'other', 'lib/main.dart');
+      final outcomes = await shippedInOneTrain([first, second], deploy: jobFor);
+      expect(outcomes[0].jobIds, ['app-macos', 'app-ios']);
+      expect(outcomes[1].jobIds, ['other-ios']);
+      expect(outcomes[1].message, isNot(contains('app ')));
+    });
+
+    test('one app both reach is deployed once, and both wait for it', () async {
+      await commitTo(first, 'app', 'a.txt');
+      await commitTo(second, 'app', 'b.txt');
+      final outcomes = await shippedInOneTrain([first, second], deploy: jobFor);
+      expect(deployed, ['app macos', 'app ios']);
+      expect(outcomes.map((outcome) => outcome.jobIds), [
+        ['app-macos', 'app-ios'],
+        ['app-macos', 'app-ios'],
+      ]);
+    });
+
+    test("a deploy that could not be queued is only its own item's", () async {
+      await commitTo(first, 'app', 'a.txt');
+      await commitTo(second, 'other', 'lib/main.dart');
+      final outcomes = await shippedInOneTrain(
+        [first, second],
+        deploy: (appId, platform) async => appId == 'other'
+            ? throw const FormatException('refused')
+            : await jobFor(appId, platform),
+      );
+      expect(outcomes[0].notQueued, isEmpty);
+      expect(outcomes[1].notQueued, ['other ios (FormatException: refused)']);
+      expect(outcomes[1].jobIds, isEmpty);
+    });
+
+    test('an open workout holds only the item that reaches Workouts', () async {
+      await commitTo(first, 'app', 'a.txt');
+      await commitTo(second, 'workouts', 'lib/main.dart');
+      final outcomes = await shippedInOneTrain([first, second]);
+      expect(outcomes[0].afterAnyWorkout, isEmpty);
+      expect(outcomes[1].afterAnyWorkout, ['workouts ios']);
+    });
+
+    test('a shared package change waits for the apps asked for, not those of '
+        'another item', () async {
+      await commitTo(first, 'shared', 'shared.txt');
+      await commitTo(second, 'other', 'lib/main.dart');
+      final outcomes = await shippedInOneTrain(
+        [first, second],
+        deploy: jobFor,
+        apps: {
+          first: ['app', 'other'],
+        },
+      );
+      expect(outcomes[0].jobIds, ['app-macos', 'app-ios', 'other-ios']);
+      expect(outcomes[1].jobIds, ['other-ios']);
+      expect(deployed, ['app macos', 'app ios', 'other ios']);
+    });
   });
 
   test('a queued deploy is known by the job id the Workbench CLI '

@@ -330,12 +330,13 @@ Whichever waiting session holds the train's lock ships everything queued
    Documents and screenshots the app does not bundle, and folders of node
    scripts with their own tests, do not check or deploy the app.
 4. Each changed app is queued to deploy once. An app that only takes a changed
-   shared package is not deployed, unless its own item named it. Workouts on the phone is left to the session, which waits for an
-   open workout. An app the item named is queued even when nothing is left to
-   land, so shipping again retries a deploy that failed. The answer to `ship`
-   ends with the `workbench wait` command for the queued jobs. The session runs
-   it instead of polling by itself: it gives up after 30 minutes, so a session
-   does not keep its place waiting for a deploy that never ends.
+   shared package is not deployed, unless an item named it. Workouts on the phone
+   is left to the session, which waits for an open workout. An app an item named
+   is queued even when nothing is left to land, so shipping again retries a
+   deploy that failed. Each `ship` answers with the jobs of the apps its own
+   copy reaches, and what of those was left out: deploys that could not be
+   queued, and an install on the phone that waits for an open workout. The
+   factory waits for those jobs alone.
 
 Every failed run of a check is kept for 7 days in
 `.feedback_copies/.release_train/failed_checks/`, one file each: the failing
