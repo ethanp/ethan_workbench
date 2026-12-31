@@ -15,6 +15,7 @@ final Schema workbenchSchema = Schema([
     Column.text('log'),
     Column.text('stage_durations'),
     Column.text('batch_id'),
+    Column.text('queue_wait'),
     Column.integer('requested_at'),
     Column.integer('dispatched_at'),
     Column.text('checklist'),

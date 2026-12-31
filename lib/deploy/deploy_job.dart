@@ -8,6 +8,7 @@ import '../build/build_requester.dart';
 import 'deploy.dart';
 import 'deploy_checklist.dart';
 import 'deploy_platform.dart';
+import 'deploy_queue_wait.dart';
 import 'deployed_changes.dart';
 import 'install.dart';
 
@@ -91,8 +92,13 @@ class const DeployJob({
   /// A person let it begin whatever other sessions have not finished.
   final bool startsAnyway = false,
 
-  /// This job was explicitly moved or promoted in the waiting queue.
+  /// Someone moved it up in the waiting queue, so no later request passes it.
   final bool queuePositionExplicit = false,
+
+  /// Waits as a background deploy. Begins as [Deploy.isBackground] and ends
+  /// when someone asks for this target by itself.
+  final bool isBackground = false,
+  final DeployQueueWait queueWait = const DeployQueueWait(),
 
   /// What is new in it. Null until it begins running, and when not known.
   final DeployedChanges? changes,
@@ -145,6 +151,10 @@ class const DeployJob({
           : AgentWait.fromJson(json['hold'] as Map<String, dynamic>),
       startsAnyway: json['startsAnyway'] as bool? ?? false,
       queuePositionExplicit: json['queuePositionExplicit'] as bool? ?? false,
+      isBackground: json['isBackground'] as bool? ?? false,
+      queueWait: DeployQueueWait.fromJson(
+        json['queueWait'] as Map<String, dynamic>? ?? const {},
+      ),
       changes: json['changes'] == null
           ? null
           : DeployedChanges.fromJson(json['changes'] as Map<String, dynamic>),
@@ -199,6 +209,8 @@ class const DeployJob({
     'hold': ?hold?.toJson(),
     'startsAnyway': startsAnyway,
     if (queuePositionExplicit) 'queuePositionExplicit': true,
+    if (isBackground) 'isBackground': true,
+    'queueWait': queueWait.toJson(),
     'changes': ?changes?.toJson(),
   };
 
@@ -216,6 +228,8 @@ class const DeployJob({
     AgentWait? Function()? hold,
     bool? startsAnyway,
     bool? queuePositionExplicit,
+    bool? isBackground,
+    DeployQueueWait? queueWait,
   }) {
     return DeployJob(
       jobId: jobId,
@@ -241,6 +255,8 @@ class const DeployJob({
       startsAnyway: startsAnyway ?? this.startsAnyway,
       queuePositionExplicit:
           queuePositionExplicit ?? this.queuePositionExplicit,
+      isBackground: isBackground ?? this.isBackground,
+      queueWait: queueWait ?? this.queueWait,
       changes: changes ?? this.changes,
     );
   }

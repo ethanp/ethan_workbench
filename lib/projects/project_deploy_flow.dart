@@ -156,7 +156,7 @@ class ProjectDeployFlow({
     // One held for other sessions begins when a person asks for it.
     if (alreadyWaiting != null &&
         !alreadyWaiting.isHeld &&
-        alreadyWaiting.asDeploy.batchId == null) {
+        !alreadyWaiting.isBackground) {
       if (!context.mounted) return;
       context.textSnackBar(
         'Already queued: ${project.name} (${platform.label})',

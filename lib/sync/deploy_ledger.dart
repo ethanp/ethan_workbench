@@ -9,6 +9,7 @@ import '../deploy/deploy_checklist.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
+import '../deploy/deploy_queue_wait.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/earlier_deploys.dart';
 
@@ -41,6 +42,11 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     'stage_durations': DeployRunRecord.stageDurationsToJson(job.stageDurations),
     'requested_by': job.requestedBy,
     'batch_id': job.asDeploy.batchId,
+    'queue_wait': jsonEncode({
+      'background': job.isBackground,
+      for (final cause in DeployWaitCause.values)
+        '${cause.name}Ms': job.queueWait.waitedOn(cause).inMilliseconds,
+    }),
     'requested_at': job.createdAt.millisecondsSinceEpoch,
     'dispatched_at': job.dispatchedAt?.millisecondsSinceEpoch,
     'checklist': jsonEncode(job.checklist.mapL((item) => item.toJson())),

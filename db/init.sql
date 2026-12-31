@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS deploy_runs (
     dispatched_at BIGINT,
     checklist TEXT,
     requested_by TEXT,
-    changes TEXT
+    changes TEXT,
+    queue_wait TEXT
 );
 
 CREATE INDEX IF NOT EXISTS deploy_runs_project_platform_started_idx

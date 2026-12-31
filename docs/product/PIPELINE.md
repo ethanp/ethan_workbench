@@ -46,7 +46,7 @@ with everything in it.
 | Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
-| Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
+| Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
 | Installed | The factory applies new migrations, deploys the server if it changed, waits for the deploys the train queued, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A failed migration or deploy, which sends it back to Waiting | |
 
 The details have their own homes:
@@ -115,7 +115,7 @@ An ETA or a holdup can only rest on what is recorded.
 | Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one. For runs through the timing script, Node ones included: what each waited for a slot and ran, what each file took, which session and items it was, and each failing test's error and stack, for 7 days; [what is kept](RULES.md#what-a-test-run-records), [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs, such as the release train's Node checks |
 | Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took and which items each train carried ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which of a train's items a step was for |
-| Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
+| Deploy | Each stage of each deploy, and what it [waited on in the queue](RULES.md#which-deploy-goes-next); [time left](RULES.md#time-left) is the median of past runs | |
 
 **Factory** follows each change from sent to resolved: a station per stage, the
 [stages stopping changes](RULES.md#where-changes-are-stopped) lit, when each change

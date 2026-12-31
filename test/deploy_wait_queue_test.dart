@@ -14,46 +14,105 @@ DeployJob _waitingJob(String id, {String? batchId, DateTime? createdAt}) {
     status: DeployJobStatus.waiting,
     log: '',
     deploy: Deploy.full(platform: DeployPlatform.macos, batchId: batchId),
+    isBackground: batchId != null,
     createdAt: createdAt ?? DateTime(2026, 1, 1),
   );
 }
 
-void main() {
-  test('an individual deploy precedes fresh bulk work but not aged work', () {
-    final queue = DeployWaitQueue();
-    final now = DateTime(2026, 1, 1, 12);
-    queue
-      ..enqueue(
-        _waitingJob(
-          'aged',
-          batchId: 'a',
-          createdAt: now.subtract(const Duration(minutes: 4)),
-        ),
-      )
-      ..enqueue(_waitingJob('fresh', batchId: 'b', createdAt: now))
-      ..enqueue(_waitingJob('individual', createdAt: now));
+List<String> _ids(DeployWaitQueue queue) => [
+  for (final job in queue.jobs) job.jobId,
+];
 
-    expect(queue.jobs.map((job) => job.jobId), ['aged', 'individual', 'fresh']);
+String? _beginNext(
+  DeployWaitQueue queue, {
+  bool Function(DeployJob job)? mayBegin,
+}) {
+  final DeployJob? next = queue.nextToBegin(mayBegin ?? (job) => !job.isHeld);
+  if (next != null) queue.begin(next.jobId);
+  return next?.jobId;
+}
+
+void main() {
+  test('a late request passes a background batch however old', () {
+    final queue = DeployWaitQueue()
+      ..enqueue(
+        _waitingJob('books', batchId: 'fleet', createdAt: DateTime(2025)),
+      )
+      ..enqueue(_waitingJob('health', batchId: 'fleet'))
+      ..enqueue(_waitingJob('first request'))
+      ..enqueue(_waitingJob('second request'));
+
+    expect(_ids(queue), ['first request', 'second request', 'books', 'health']);
+  });
+
+  test('neither class starves the other', () {
+    final queue = DeployWaitQueue()
+      ..enqueue(_waitingJob('fleet 1', batchId: 'fleet'))
+      ..enqueue(_waitingJob('fleet 2', batchId: 'fleet'));
+    var requested = 0;
+    final started = <String>[];
+    for (var start = 0; start < 8; start++) {
+      queue.enqueue(_waitingJob('request ${++requested}'));
+      started.add(_beginNext(queue)!);
+    }
+
+    expect(started, [
+      'request 1',
+      'request 2',
+      'request 3',
+      'fleet 1',
+      'request 4',
+      'request 5',
+      'request 6',
+      'fleet 2',
+    ]);
+    // With one class left, it just runs.
+    expect(_beginNext(queue), 'request 7');
+  });
+
+  test('a locked background deploy does not count as the background start', () {
+    final queue = DeployWaitQueue()
+      ..enqueue(_waitingJob('locked', batchId: 'fleet'))
+      ..enqueue(_waitingJob('free', batchId: 'fleet'));
+    for (final id in ['a', 'b', 'c', 'd']) {
+      queue.enqueue(_waitingJob(id));
+    }
+    String? beginUnlocked() =>
+        _beginNext(queue, mayBegin: (job) => job.jobId != 'locked');
+
+    expect(
+      [for (var start = 0; start < 5; start++) beginUnlocked()],
+      ['a', 'b', 'c', 'free', 'd'],
+    );
+  });
+
+  test('a job moved up by hand is not passed, one moved down is', () {
+    final queue = DeployWaitQueue()
+      ..enqueue(_waitingJob('request'))
+      ..enqueue(_waitingJob('fleet 1', batchId: 'fleet'))
+      ..enqueue(_waitingJob('fleet 2', batchId: 'fleet'))
+      ..moveToIndex(jobId: 'fleet 2', toIndex: 0)
+      ..enqueue(_waitingJob('later'));
+    expect(_ids(queue), ['fleet 2', 'request', 'later', 'fleet 1']);
+
+    queue
+      ..moveToIndex(jobId: 'fleet 2', toIndex: 3)
+      ..enqueue(_waitingJob('latest'));
+    expect(_ids(queue), ['request', 'later', 'latest', 'fleet 1', 'fleet 2']);
   });
 
   test('a promoted job keeps its turn and batch identity across restore', () {
-    final queue = DeployWaitQueue();
-    final now = DateTime(2026, 1, 1);
-    final promoted = _waitingJob('promoted', batchId: 'fleet');
-    queue
+    final queue = DeployWaitQueue()
       ..enqueue(_waitingJob('bulk', batchId: 'fleet'))
-      ..enqueue(promoted)
-      ..promoteBulkJob(promoted, now);
+      ..enqueue(_waitingJob('promoted', batchId: 'fleet'))
+      ..promote('promoted');
 
     final restored = DeployWaitQueue()
-      ..restore(queue.jobs.map((job) => DeployJob.fromJson(job.toJson())))
-      ..enqueue(_waitingJob('individual', createdAt: now));
-    expect(restored.jobs.map((job) => job.jobId), [
-      'promoted',
-      'individual',
-      'bulk',
-    ]);
+      ..enqueue(_waitingJob('asked during restore'))
+      ..restore(queue.jobs.map((job) => DeployJob.fromJson(job.toJson())));
+    expect(_ids(restored), ['promoted', 'asked during restore', 'bulk']);
     expect(restored.jobs.first.asDeploy.batchId, 'fleet');
+    expect(restored.jobs.last.isBackground, isTrue);
   });
 
   test('moveToIndex puts a later job first in line', () {
@@ -65,7 +124,7 @@ void main() {
 
     expect(queue.moveToIndex(jobId: 'gamma', toIndex: 0), isTrue);
     expect(queue.jobs.map((job) => job.jobId), ['gamma', 'alpha', 'beta']);
-    expect(queue.takeNext()?.jobId, 'gamma');
+    expect(_beginNext(queue), 'gamma');
   });
 
   test('moveToIndex no-ops when the job is already at toIndex', () {

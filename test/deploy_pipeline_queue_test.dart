@@ -10,6 +10,7 @@ import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_pipeline.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_queue_wait.dart';
 import 'package:workbench/deploy/ruby_deploy_executor.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/server/daemon_restart_after_queue.dart';
@@ -384,6 +385,40 @@ void main() {
     ]);
     expect(scriptRunner.startedCount, 1);
   });
+
+  test(
+    'a request during a fleet redeploy waits only for the build running',
+    () async {
+      Future<DeployJob> ask(String id, {String? batchId}) =>
+          pipeline.startDeploy(
+            projectId: id,
+            deploy: Deploy.full(
+              platform: DeployPlatform.macos,
+              batchId: batchId,
+            ),
+          );
+      await ask('a', batchId: 'fleet');
+      await ask('b', batchId: 'fleet');
+      final request = await ask('c');
+      expect(pipeline.waitingQueue.first.jobId, request.jobId);
+      expect(
+        pipeline.waitingQueue.first.queueWait.cause,
+        DeployWaitCause.worker,
+      );
+
+      final began = pipeline.jobUpdates.firstWhere(
+        (job) => job.jobId == request.jobId && job.dispatchedAt != null,
+      );
+      scriptRunner.completeLatest();
+      final DeployJob started = await began;
+
+      expect(
+        started.queueWait.waitedOn(DeployWaitCause.worker),
+        started.dispatchedAt!.difference(started.createdAt),
+      );
+      expect(started.queueWait.cause, isNull);
+    },
+  );
 
   test(
     'explicit newer inputs keep one follow-up behind an active deploy',

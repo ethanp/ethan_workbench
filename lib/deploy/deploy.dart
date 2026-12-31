@@ -61,6 +61,11 @@ class const Deploy({
     );
   }
 
+  /// Whether it is asked for with others and nobody waits for it in
+  /// particular, so a single request may pass it. Installing an existing build
+  /// again is one person's request.
+  bool get isBackground => batchId != null && !installStep.existingBuild;
+
   /// Performs [installStep].
   Install get install => installStep.install;
 

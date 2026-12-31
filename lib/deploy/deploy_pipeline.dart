@@ -19,6 +19,7 @@ import 'deploy_console.dart';
 import 'deploy_errors.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
+import 'deploy_queue_wait.dart';
 import 'deploy_run_record.dart';
 import 'deploy_session_persistence.dart';
 import 'deploy_wait_queue.dart';
@@ -331,7 +332,10 @@ class DeployPipeline {
     if (alreadyQueued != null) {
       if (alreadyQueued.isHeld &&
           (requestingSessionId == null || startsAnyway)) {
-        return startHeldAnyway(alreadyQueued.jobId);
+        return startHeldAnyway(
+          alreadyQueued.jobId,
+          isBackground: deploy.isBackground,
+        );
       }
       final queuedDeploy = alreadyQueued.asDeploy;
       final desired = deploy.desiredSourceHash;
@@ -348,18 +352,16 @@ class DeployPipeline {
           ),
         );
         _waitQueue.update(updated);
-        if (deploy.batchId == null) {
-          _waitQueue.promoteBulkJob(updated, DateTime.now());
-        }
+        if (!deploy.isBackground) _waitQueue.promote(updated.jobId);
         await _advance();
         return fetchJob(updated.jobId);
       }
-      if (deploy.batchId == null &&
-          queuedDeploy.batchId != null &&
+      if (!deploy.isBackground &&
+          alreadyQueued.isBackground &&
           deploy.force == queuedDeploy.force &&
           deploy.installStep.existingBuild ==
               queuedDeploy.installStep.existingBuild) {
-        _waitQueue.promoteBulkJob(alreadyQueued, DateTime.now());
+        _waitQueue.promote(alreadyQueued.jobId);
         await _advance();
         return fetchJob(alreadyQueued.jobId);
       }
@@ -382,6 +384,7 @@ class DeployPipeline {
       requestedBy: requestedBy,
       requestingSessionId: requestingSessionId,
       startsAnyway: startsAnyway,
+      isBackground: deploy.isBackground,
     );
     _waitQueue.enqueue(job);
     await _advance();
@@ -389,8 +392,13 @@ class DeployPipeline {
   }
 
   /// Lets a held deploy begin without waiting for the sessions it is held for:
-  /// at once, or in its turn when another is ongoing.
-  Future<DeployJob> startHeldAnyway(String jobId) async {
+  /// at once, or in its turn when another is ongoing. Unless asked as part of a
+  /// background request, someone now waits on it.
+  Future<DeployJob> startHeldAnyway(
+    String jobId, {
+    bool isBackground = false,
+  }) async {
+    if (!isBackground) _waitQueue.promote(jobId);
     final DeployJob? held = _waitQueue.jobById(jobId);
     if (held == null) throw DeployJobNotFound(jobId);
     _waitQueue.update(held.copyWith(startsAnyway: true, hold: () => null));
@@ -472,30 +480,57 @@ class DeployPipeline {
     if (_disposed) return;
     await Future.wait(_waitQueue.jobs.map(_updateHold));
     if (_disposed) return;
+    final now = DateTime.now();
     for (final job in _waitQueue.jobs) {
       final holder = _buildKeys(job)
           .map(_buildLocks.holderOf)
           .nonNulls
           .firstOrNull;
       final waitingForBuild = holder?.description;
-      if (job.waitingForBuild != waitingForBuild) {
-        _waitQueue.update(job.copyWith(waitingForBuild: () => waitingForBuild));
+      final DeployWaitCause cause = job.isHeld
+          ? DeployWaitCause.hold
+          : holder != null
+          ? DeployWaitCause.buildLock
+          : DeployWaitCause.worker;
+      if (job.waitingForBuild != waitingForBuild ||
+          job.queueWait.cause != cause) {
+        _waitQueue.update(
+          job.copyWith(
+            waitingForBuild: () => waitingForBuild,
+            queueWait: job.queueWait.cause == cause
+                ? null
+                : job.queueWait.turnedTo(
+                    cause,
+                    now: now,
+                    enqueuedAt: job.createdAt,
+                  ),
+          ),
+        );
       }
     }
-    for (final candidate in _waitQueue.jobs) {
-      if (_disposed || !_hasWorkerCapacity) break;
+    while (!_disposed && _hasWorkerCapacity) {
+      final DeployJob? candidate = _waitQueue.nextToBegin(_canDispatch);
+      if (candidate == null) break;
       final worker = _workers.firstWhere(
         (worker) => !_inUse.contains(worker.slot),
       );
-      if (!_canDispatch(candidate)) continue;
       final project = await findProject(candidate.projectId);
       if (_disposed) break;
       final next = _waitQueue.jobById(candidate.jobId);
       if (next == null || !_canDispatch(next)) continue;
-      _waitQueue.cancel(next.jobId);
-      if (project == null || !project.supports(next.platform)) continue;
+      if (project == null || !project.supports(next.platform)) {
+        _waitQueue.cancel(next.jobId);
+        continue;
+      }
+      _waitQueue.begin(next.jobId);
+      final dispatchedAt = DateTime.now();
       final starting = next.copyWith(
-        dispatchedAt: DateTime.now(),
+        dispatchedAt: dispatchedAt,
+        queueWait: next.queueWait.turnedTo(
+          null,
+          now: dispatchedAt,
+          enqueuedAt: next.createdAt,
+        ),
         waitingForBuild: () => null,
         status: DeployJobStatus.queued,
         checklist: next.asDeploy.plannedChecklist(),

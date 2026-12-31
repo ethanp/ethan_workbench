@@ -196,12 +196,21 @@ When a deploy begins, Workbench takes the app's source files that changed since 
 
 ## Which deploy goes next
 
-Targets asked for together (**Deploy N changed**, or several ids on the command line) are one batch.
+A waiting deploy is one of two kinds:
 
-- A single request goes ahead of waiting batch targets, behind earlier single requests. A batch target that has waited 3 minutes is no longer passed.
-- A deploy you moved in the queue keeps its place.
+- **Background:** targets asked for together (**Deploy N changed**, or several ids in one command or MCP call), which make one batch. A session that redeploys many apps names them all in one request.
+- **Waited on:** everything else, the release train's deploys of a shipped change included.
+
+The order:
+
+- A deploy someone waits on goes ahead of every waiting background one, however long that has waited, behind earlier waited-on ones. A build in progress is never interrupted.
+- While both kinds wait, at least one start in four is background, so a stream of requests cannot hold it up for good. With one kind waiting, it just runs.
+- Asking by itself for an app that waits as background moves it up, as does **Deploy anyway** on it. It is built once and stays in its batch. Installing a build again is always waited on.
+- A deploy you moved up in the queue is not passed. One you moved down waits where you put it among the background ones, and a later request still goes ahead of those.
 - A deploy whose app is being built by something else is passed over until the build is free, and keeps its place.
 - One deploy runs at a time. Two experimental settings of the daemon, off by default, change that: `WORKBENCH_STAGED_DEPLOYS=1` lets an install overlap the next build, and `WORKBENCH_DEPLOY_WORKERS=2` builds two apps at once. Two builds are wanted only when CPU use is already low and nothing else is using it. Nothing checks that yet, so the second worker stays off.
+
+Each past run records its kind when it began and how long it waited for its turn, for other sessions' changes and for a build lock (`deploy_runs.queue_wait`).
 
 ## What Feedback says about an install
 
