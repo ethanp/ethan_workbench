@@ -192,7 +192,7 @@ export async function startNextSession({ request, startSession, chooseSession, s
     // A session of its own is always right, only dearer.
     console.error(`Could not give ${next.id} to a session at work: ${error.stderr?.trim() || error.message}`);
   }
-  const holdReason = await reasonNotToStart();
+  const holdReason = await reasonNotToStart(new Set(open.map(({ claudeSession }) => claudeSession)));
   if (holdReason) {
     console.log(`${new Date().toISOString()} ${next.id} waits: ${holdReason}`);
     return null;
@@ -221,19 +221,23 @@ const startsWithinMs = 5 * 60_000;
 /**
  * Whether a session counts against the limit on those working at once. One just
  * started need not read as working yet; one blocked for longer waits for the
- * user and costs the Mac nothing.
+ * user and costs the Mac nothing. Claude Code can go on calling a session
+ * `working` for hours after its last turn, so an idle one counts only while
+ * `sessionsWithOpenItems`, the ids of those with unresolved feedback, has it.
  */
-export function takesASlot(session, now) {
+export function takesASlot(session, sessionsWithOpenItems, now) {
   if (!session.name?.startsWith('Feedback ') || isOverIn(session)) return false;
-  return session.state !== 'blocked' || now - session.startedAt < startsWithinMs;
+  if (now - session.startedAt < startsWithinMs) return true;
+  if (session.status === 'idle' && !sessionsWithOpenItems.has(session.id)) return false;
+  return session.state !== 'blocked';
 }
 
 /** Why a session of its own cannot start now, or null. */
-async function reasonNotToStartSession() {
+async function reasonNotToStartSession(sessionsWithOpenItems) {
   // One waiting for the release train costs the Mac nothing, so it does not count.
   const queued = process.env.FEEDBACK_COPY_COMMAND ? await queuedSessionIds(requireEnv('FEEDBACK_SESSION_DIR')) : [];
   const working = (await claudeSessions())
-    .filter((session) => takesASlot(session, Date.now()) && !queued.includes(session.sessionId));
+    .filter((session) => takesASlot(session, sessionsWithOpenItems, Date.now()) && !queued.includes(session.sessionId));
   if (working.length >= limits.workingFeedbackSessions) return `${working.length} feedback sessions are already working.`;
   return reasonToHold();
 }

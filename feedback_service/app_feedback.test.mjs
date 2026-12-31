@@ -1841,11 +1841,16 @@ test('a session with other feedback still open asks under that, and reopens noth
   assert.deepEqual(statuses, { [closed]: 'resolved', [open]: 'working' });
 });
 
-test('a session just started counts against the limit before it reads as working', () => {
+test('the limit counts sessions just started, and none that have finished', () => {
   const now = Date.now();
   const session = (state, startedAgoMs = 0) => ({ name: 'Feedback 1234abcd', state, startedAt: now - startedAgoMs });
-  for (const state of ['working', 'blocked', undefined]) assert.equal(takesASlot(session(state), now), true, `${state}`);
-  assert.equal(takesASlot(session('blocked', 10 * 60_000), now), false);
-  for (const state of ['done', 'failed', 'stopped']) assert.equal(takesASlot(session(state), now), false, state);
-  assert.equal(takesASlot({ name: 'Another session', state: 'working' }, now), false);
+  const withOpenItems = new Set(['a1']);
+  for (const state of ['working', 'blocked', undefined]) assert.equal(takesASlot(session(state), withOpenItems, now), true, `${state}`);
+  assert.equal(takesASlot(session('blocked', 10 * 60_000), withOpenItems, now), false);
+  for (const state of ['done', 'failed', 'stopped']) assert.equal(takesASlot(session(state), withOpenItems, now), false, state);
+  assert.equal(takesASlot({ name: 'Another session', state: 'working' }, withOpenItems, now), false);
+  const longAgo = { id: 'b2', name: 'Feedback 78e5b334', state: 'working', startedAt: now - 2 * 60 * 60_000 };
+  assert.equal(takesASlot({ ...longAgo, status: 'idle' }, withOpenItems, now), false, 'finished, though still called working');
+  assert.equal(takesASlot({ ...longAgo, status: 'busy' }, withOpenItems, now), true, 'winding up');
+  assert.equal(takesASlot({ ...longAgo, id: 'a1', status: 'idle' }, withOpenItems, now), true, 'between turns on an open item');
 });
