@@ -12,6 +12,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
+import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';

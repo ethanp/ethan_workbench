@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { describeFailures, flutterTestFailures } from './test_failures.mjs';
+import { flutterTestFailures } from './test_failures.mjs';
 
 const report = [
   { type: 'suite', suite: { id: 0, path: '/app/test/screen_test.dart' } },
@@ -17,7 +17,7 @@ test("a widget test's failure carries the exception it printed", () => {
   const [failure, ...others] = flutterTestFailures(`${report}\n{"type":"err`, '/app');
   assert.equal(others.length, 0);
   assert.equal(failure.file, 'test/screen_test.dart');
-  assert.match(describeFailures([failure]), /^shows the title \(test\/screen_test\.dart\)\n[\s\S]*Expected: one widget/);
+  assert.match(failure.printed, /^══╡ EXCEPTION[\s\S]*Expected: one widget/);
 });
 
 test('a test still running when the run stopped is named', () => {

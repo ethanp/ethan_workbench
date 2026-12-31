@@ -44,6 +44,11 @@ user_code:
   Feedback:
     - lib/feedback
     - feedback_service
+    - lib/feedback_service
+    - lib/session_starter
+    - bin/feedback_factory.dart
+  Release train:
+    - lib/release_train
   Daemon and server:
     - lib/server
     - scripts/workbench-daemon

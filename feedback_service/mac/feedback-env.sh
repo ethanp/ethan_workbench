@@ -13,3 +13,13 @@ for host_name in SERVER_HOST_LAN SERVER_HOST_TAILSCALE; do
 done
 FEEDBACK_PASSWORD="$(env_value "$HOME_SERVER_ENV" FEEDBACK_PASSWORD)"
 export FEEDBACK_URLS FEEDBACK_PASSWORD
+
+# A loop started before start-feedback-sessions.sh started itself over still
+# runs programs that are gone. It reads this file on each pass, so it moves to
+# the script as it is now from here. A daemon that old asks factory.mjs for the
+# release train, which it no longer has, so it is restarted too. Once no such
+# loop runs, this can go.
+if [[ "${0##*/}" == start-feedback-sessions.sh && -z "${STARTS_ITSELF_OVER:-}" ]]; then
+  "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
+  exec /bin/bash "$0" "$@"
+fi

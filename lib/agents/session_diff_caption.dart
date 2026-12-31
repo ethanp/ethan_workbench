@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback_status.dart';
 import '../feedback/inbox_style.dart';
 import '../feedback/received_feedback.dart';
 import 'agent_work.dart';

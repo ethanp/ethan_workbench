@@ -12,7 +12,7 @@ class const TrainRider({
 });
 
 /// How long something should take, in seconds: the 10th to the 90th percentile
-/// of past runs at a load like now's (`factory/release_train_progress.mjs`).
+/// of past runs at a load like now's (`lib/release_train/train_progress.dart`).
 class const SecondsRange(final double low, final double high) {
   factory fromJson(Map<String, dynamic> json) => SecondsRange(
     (json['low'] as num).toDouble(),

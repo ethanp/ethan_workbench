@@ -1,0 +1,790 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:workbench/feedback_service/feedback_service_client.dart';
+import 'package:workbench/finishing/shipped_change.dart';
+import 'package:workbench/release_train/affected_checks.dart';
+import 'package:workbench/release_train/check_failure.dart';
+import 'package:workbench/release_train/check_runner.dart';
+import 'package:workbench/release_train/exclusive_file_lock.dart';
+import 'package:workbench/release_train/feedback_copies.dart';
+import 'package:workbench/release_train/flaky_tests.dart';
+import 'package:workbench/release_train/mac_train_steps.dart';
+import 'package:workbench/release_train/release_train_runner.dart';
+import 'package:workbench/release_train/train_check.dart';
+
+import '../support/git_workspace.dart';
+
+const first = '0a1b2c3d-0000-4000-8000-000000000000';
+const second = '1a1b2c3d-0000-4000-8000-000000000000';
+const train = '.feedback_copies/.release_train';
+const staging = '.feedback_copies/copy_00000000/Flutter/app';
+
+const failingAppTest = FailedRun(
+  failedFiles: ['test/app_test.dart'],
+  failures: [
+    CheckFailure(
+      name: 'opens',
+      file: 'test/app_test.dart',
+      error: 'Bad state: boom',
+      stack: 'test/app_test.dart 3:5  main',
+      printed: '',
+    ),
+  ],
+  output: 'the whole output',
+);
+
+/// What a check answers when it fails and names nothing.
+const unnamedFailure = FailedRun();
+
+late GitWorkspace workspace;
+late FeedbackCopies copies;
+late List<String> deployed;
+late List<TrainCheckKind> checked;
+late List<FlakyReport> filed;
+late List<String> said;
+
+/// Fails the test check while any file in the app says "broken".
+FailedRun? readingTheApp(TrainCheck check, String folder) {
+  checked.add(check.kind);
+  if (check.kind != TrainCheckKind.test) return null;
+  final Directory app = Directory('$folder/Flutter/app');
+  final ProcessResult tracked = Process.runSync('git', [
+    '-C',
+    app.path,
+    'ls-files',
+  ]);
+  final bool isBroken = (tracked.stdout as String)
+      .trim()
+      .split('\n')
+      .any(
+        (file) =>
+            File('${app.path}/$file').readAsStringSync().contains('broken'),
+      );
+  return isBroken ? unnamedFailure : null;
+}
+
+ReleaseTrainRunner runner({
+  Future<FailedRun?> Function(TrainCheck check, String folder)? runCheck,
+  Future<void> Function()? beforeEachCheck,
+  Future<String?> Function(String appId, String platform)? deploy,
+  Future<void> Function(FlakyReport report)? fileFeedback,
+  void Function(String line)? writeLine,
+}) => ReleaseTrainRunner(
+  copies,
+  runCheck: (check, folder, {progressFile}) async {
+    await beforeEachCheck?.call();
+    if (runCheck != null) return runCheck(check, folder);
+    return readingTheApp(check, folder);
+  },
+  deploy:
+      deploy ??
+      (appId, platform) async {
+        deployed.add('$appId $platform');
+        return null;
+      },
+  fileFeedback: fileFeedback ?? (report) async => filed.add(report),
+  holdReason: () async => null,
+  writeLine: writeLine ?? said.add,
+  retryAfter: const Duration(milliseconds: 20),
+);
+
+String inCopy(String id, String file) =>
+    '.feedback_copies/${id.substring(0, 8)}/$file';
+
+/// Commits [text] to the app file in the copy of [id].
+Future<void> commitInCopy(String id, String file, String text) async {
+  await copies.make(id);
+  workspace.write(inCopy(id, 'Flutter/app/$file'), text);
+  workspace.commit(inCopy(id, 'Flutter/app'), file);
+}
+
+void breakMain() {
+  workspace.write('Flutter/app/b.txt', 'broken\n');
+  workspace.commit('Flutter/app', 'broke main');
+}
+
+Future<void> queued(String id) async {
+  while (!workspace.exists('$train/queue/copy_${id.substring(0, 8)}.json')) {
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+}
+
+/// Holds the train's lock until all have queued, so that one train takes them
+/// in that order.
+Future<List<TrainOutcome>> shippedInOneTrain(List<String> ids) async {
+  Directory(workspace.at('$train/queue')).createSync(recursive: true);
+  final lock = await ExclusiveFileLock.take(workspace.at('$train/lock'));
+  final shipped = <Future<TrainOutcome>>[];
+  for (final id in ids) {
+    shipped.add(runner().ship(id));
+    await queued(id);
+  }
+  await lock.release();
+  return Future.wait(shipped);
+}
+
+List<String> keptRecords() => [
+  for (final name in workspace.names('$train/failed_checks'))
+    workspace.read('$train/failed_checks/$name'),
+];
+
+Future<String> landedHead(String id) async =>
+    (((await copies.landedChanges(id, since: '2000'))!['commits']! as List).last
+            as Map)['head']
+        as String;
+
+void main() {
+  setUp(() {
+    workspace = GitWorkspace();
+    copies = FeedbackCopies(workspace.root);
+    deployed = [];
+    checked = [];
+    filed = [];
+    said = [];
+    workspace.repo('Flutter/app', {
+      'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
+      'a.txt': 'one\n',
+      'b.txt': 'one\n',
+      'test/app_test.dart': '',
+      'macos/keep': '',
+      'ios/keep': '',
+    });
+    workspace.repo('Flutter/shared', {
+      'pubspec.yaml': 'name: shared\n',
+      'shared.txt': 'one\n',
+    });
+  });
+  tearDown(() => workspace.delete());
+
+  test('everything queued is checked once, landed together and deployed '
+      'once', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    await commitInCopy(second, 'b.txt', 'second\n');
+    final outcomes = await Future.wait([
+      runner().ship(first),
+      runner().ship(second),
+    ]);
+    expect(outcomes.map((outcome) => outcome.isLanded), [true, true]);
+    expect(workspace.read('Flutter/app/a.txt'), 'first\n');
+    expect(workspace.read('Flutter/app/b.txt'), 'second\n');
+    await copies.check(first);
+    await copies.check(second);
+    // One or two trains, by which got the lock first; never a rebase by hand.
+    expect(
+      checked.where((kind) => kind == TrainCheckKind.test).length,
+      lessThanOrEqualTo(2),
+    );
+    expect(deployed, containsAll(['app macos', 'app ios']));
+    expect(
+      (await copies.landedChanges(first, since: '2000'))!['commitCount'],
+      1,
+    );
+  });
+
+  test('a later train checks against the real data exported since the last '
+      'one', () async {
+    workspace.write('Flutter/app/.gitignore', '.real_data/\n');
+    workspace.commit('Flutter/app', 'ignore real data');
+    workspace.write('Flutter/app/.real_data/check_ins.json', 'old shape');
+    final snapshotsChecked = <String>[];
+    ReleaseTrainRunner readingSnapshot() => runner(
+      runCheck: (check, folder) async {
+        if (check.kind == TrainCheckKind.test) {
+          snapshotsChecked.add(
+            File('$folder/Flutter/app/.real_data/check_ins.json')
+                .readAsStringSync(),
+          );
+        }
+        return null;
+      },
+    );
+    await commitInCopy(first, 'a.txt', 'first\n');
+    await readingSnapshot().ship(first);
+    workspace.write('Flutter/app/.real_data/check_ins.json', 'migrated');
+    await commitInCopy(second, 'b.txt', 'second\n');
+    await readingSnapshot().ship(second);
+    expect(snapshotsChecked, ['old shape', 'migrated']);
+  });
+
+  test('the item that breaks the tests goes back, and the rest ship', () async {
+    await commitInCopy(first, 'a.txt', 'broken\n');
+    await commitInCopy(second, 'b.txt', 'fine\n');
+    final outcomes = await Future.wait([
+      runner().ship(first),
+      runner().ship(second),
+    ]);
+    expect(outcomes.map((outcome) => outcome.isLanded), [false, true]);
+    expect(
+      outcomes.first.message,
+      contains('flutter test in Flutter/app fails'),
+    );
+    expect(workspace.read('Flutter/app/a.txt'), 'one\n');
+    expect(workspace.read('Flutter/app/b.txt'), 'fine\n');
+  });
+
+  test('nothing ships past a failing main: one is sent to fix it and the rest '
+      'wait', () async {
+    breakMain();
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final TrainOutcome told = await runner().ship(first);
+    expect(told.isLanded, isFalse);
+    expect(told.message, contains('fails on main itself'));
+
+    await commitInCopy(second, 'c.txt', 'second\n');
+    bool hasAnswered = false;
+    final Future<TrainOutcome> waiting = runner()
+        .ship(second)
+        .whenComplete(() => hasAnswered = true);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(hasAnswered, isFalse);
+    expect(workspace.exists('Flutter/app/c.txt'), isFalse);
+
+    await commitInCopy(first, 'b.txt', 'mended\n');
+    expect((await runner().ship(first)).isLanded, isTrue);
+    expect((await waiting).isLanded, isTrue);
+    expect(workspace.read('Flutter/app/c.txt'), 'second\n');
+  });
+
+  test('a fix for main does not let another rider break it again', () async {
+    breakMain();
+    await commitInCopy(first, 'b.txt', 'mended\n');
+    await commitInCopy(second, 'c.txt', 'broken\n');
+    // Both in one train, the breaking one first, where it hides the fix.
+    final outcomes = await shippedInOneTrain([second, first]);
+    expect(outcomes.map((outcome) => outcome.isLanded), [false, true]);
+    expect(workspace.exists('Flutter/app/c.txt'), isFalse);
+  });
+
+  test('a fix that joins while main is found broken ships without '
+      'waiting', () async {
+    breakMain();
+    await commitInCopy(first, 'b.txt', 'mended\n');
+    await commitInCopy(second, 'c.txt', 'second\n');
+    Future<TrainOutcome>? fix;
+    final TrainOutcome told = await runner(
+      beforeEachCheck: () async {
+        if (fix != null) return;
+        fix = runner().ship(first);
+        await queued(first);
+      },
+    ).ship(second);
+    expect(told.message, contains('fails on main itself'));
+    expect((await fix!).isLanded, isTrue);
+  });
+
+  test('a check that passes when tried again records the commits that '
+      'landed', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    int runs = 0;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        runs += 1;
+        // Long enough that a commit picked again gets another id.
+        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        return runs > 1 ? readingTheApp(check, folder) : unnamedFailure;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(
+      await landedHead(first),
+      workspace.git('Flutter/app', ['rev-parse', 'HEAD']),
+    );
+  });
+
+  test('what already passed is not checked again after a check fails only '
+      'once', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    bool hasFailed = false;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        final FailedRun? failed = readingTheApp(check, folder);
+        if (check.kind != TrainCheckKind.test || hasFailed) return failed;
+        hasFailed = true;
+        return unnamedFailure;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(checked.where((kind) => kind == TrainCheckKind.analyze).length, 1);
+  });
+
+  test('what a check writes does not ship, or hold the train', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final outcome = await runner(
+      beforeEachCheck: () async {
+        workspace.write('$staging/b.txt', 'scribbled\n');
+        workspace.write('$staging/stray.txt', 'stray\n');
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(workspace.read('Flutter/app/b.txt'), 'one\n');
+    expect(workspace.exists('Flutter/app/stray.txt'), isFalse);
+  });
+
+  test('an item that conflicts goes back, and main moving during checks is '
+      'checked again', () async {
+    await commitInCopy(first, 'a.txt', 'mine\n');
+    workspace.write('Flutter/app/a.txt', 'theirs\n');
+    workspace.commit('Flutter/app', 'theirs');
+    expect(
+      (await runner().ship(first)).message,
+      contains('conflicts in Flutter/app'),
+    );
+
+    await commitInCopy(second, 'b.txt', 'second\n');
+    bool hasMoved = false;
+    final outcome = await runner(
+      beforeEachCheck: () async {
+        if (hasMoved) return;
+        hasMoved = true;
+        workspace.write('Flutter/app/other.txt', 'meanwhile\n');
+        workspace.commit('Flutter/app', 'meanwhile');
+      },
+    ).ship(second);
+    expect(outcome.isLanded, isTrue);
+    expect(workspace.read('Flutter/app/other.txt'), 'meanwhile\n');
+    expect(workspace.read('Flutter/app/b.txt'), 'second\n');
+  });
+
+  test('a failed check is tried again on the files that failed, not as a '
+      'whole', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final runs = <List<String>?>[];
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        if (check.kind != TrainCheckKind.test) return null;
+        runs.add(check.files);
+        return runs.length > 1 ? null : failingAppTest;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    // Main alone, then with the rider. Its pass stands for the whole check.
+    expect(runs, [
+      null,
+      ['test/app_test.dart'],
+      ['test/app_test.dart'],
+    ]);
+    expect(
+      [for (final report in filed) '${report.app}: ${report.heading}'],
+      ['app: Flaky test: Flutter/app/test/app_test.dart: opens'],
+    );
+  });
+
+  test('a test that a rider breaks is not filed as flaky', () async {
+    await commitInCopy(first, 'a.txt', 'broken\n');
+    final outcome = await runner(
+      runCheck: (check, folder) async =>
+          readingTheApp(check, folder) == null ? null : failingAppTest,
+    ).ship(first);
+    expect(outcome.isLanded, isFalse);
+    expect(filed, isEmpty);
+  });
+
+  test('a flaky test the service did not take is filed by the next train, with '
+      'its output', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    bool hasFailed = false;
+    final outcome = await runner(
+      fileFeedback: (report) async => throw const SocketException('offline'),
+      runCheck: (check, folder) async {
+        if (check.kind != TrainCheckKind.test || hasFailed) return null;
+        hasFailed = true;
+        return const FailedRun(output: 'Timed out\n');
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(filed, isEmpty);
+
+    await commitInCopy(second, 'b.txt', 'second\n');
+    expect((await runner().ship(second)).isLanded, isTrue);
+    expect(
+      filed.single.message,
+      matches(
+        r'^Flaky check: flutter test in Flutter/app\n[\s\S]*The failure:\nTimed out\nAll of it: ',
+      ),
+    );
+  });
+
+  test('a flaky test with feedback still open is not filed again', () async {
+    final sent = <Map<String, dynamic>>[];
+    final service = FeedbackServiceClient(
+      urls: ['http://service'],
+      password: 'password',
+      httpClient: MockClient((request) async {
+        if (request.method == 'PUT') {
+          sent.add(jsonDecode(request.body) as Map<String, dynamic>);
+        }
+        return http.Response(jsonEncode({'feedback': sent}), 200);
+      }),
+    );
+    const report = FlakyReport(
+      heading: 'Flaky test: a_test.dart',
+      app: 'app',
+      message: 'Flaky test: a_test.dart\n\nfailed',
+    );
+    await MacTrainSteps.fileUnlessOpen(service, report);
+    await MacTrainSteps.fileUnlessOpen(service, report);
+    expect(sent.single['ownSession'], isTrue);
+  });
+
+  test('the test files to run again are those the failures name, unless one '
+      'names none', () {
+    final String folder = workspace.at('Flutter/app');
+    workspace.write('Flutter/app/test/a_test.dart', '');
+    workspace.write('Flutter/app/b.test.mjs', '');
+    List<String> files(List<String?> named) => CheckRunner.failedTestFiles([
+      for (final file in named)
+        CheckFailure(name: 'a', file: file, error: '', stack: '', printed: ''),
+    ], folder);
+    expect(files(['test/a_test.dart', 'test/a_test.dart']), [
+      'test/a_test.dart',
+    ]);
+    expect(files(['test/a_test.dart', null]), isEmpty);
+    expect(files(['b.test.mjs']), ['b.test.mjs']);
+  });
+
+  test('a failed node check says which test failed, where and why', () async {
+    workspace.write(
+      'scripts/adds.test.mjs',
+      "import assert from 'node:assert';\nimport test from 'node:test';\n"
+          "test('adds a shelf', () => assert.fail('no room left'));\n",
+    );
+    final FailedRun failed = (await CheckRunner(workspace.root).run(
+      const TrainCheck(
+        kind: TrainCheckKind.node,
+        folder: 'scripts',
+        label: 'node --test in scripts',
+      ),
+      workspace.root,
+    ))!;
+    expect(failed.failedFiles, ['adds.test.mjs']);
+    expect(failed.failures.first.name, 'adds a shelf');
+    expect(
+      failed.failures.first.error,
+      matches(r'no room left[\s\S]*adds\.test\.mjs:3'),
+    );
+  });
+
+  test('a rider sent back is told the failing test, and the whole run is '
+      'kept', () async {
+    await commitInCopy(first, 'a.txt', 'broken\n');
+    final outcome = await runner(
+      runCheck: (check, folder) async =>
+          readingTheApp(check, folder) == null ? null : failingAppTest,
+    ).ship(first);
+    expect(outcome.isLanded, isFalse);
+    expect(
+      outcome.message,
+      matches(
+        r'opens \(test/app_test\.dart\)\n  Bad state: boom\n  test/app_test\.dart 3:5[\s\S]*All of it: ',
+      ),
+    );
+    expect(
+      keptRecords().any(
+        (record) =>
+            record.contains('Bad state: boom') &&
+            record.contains('the whole output'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('a check that passes on rerun still leaves what failed, and the riders '
+      'are told', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    bool hasFailed = false;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        if (check.kind != TrainCheckKind.test || hasFailed) return null;
+        hasFailed = true;
+        return failingAppTest;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(
+      outcome.message,
+      matches(
+        r'then passed on rerun:\nflutter test in Flutter/app\nopens \(test/app_test\.dart\)',
+      ),
+    );
+    expect(
+      keptRecords().first,
+      matches(r'Bad state: boom[\s\S]*It then passed on rerun'),
+    );
+  });
+
+  test('a conflict with a rider ahead waits for it, and goes back only once '
+      'that one lands', () async {
+    await commitInCopy(first, 'a.txt', 'mine\n');
+    await commitInCopy(second, 'a.txt', 'theirs\n');
+    final outcomes = await shippedInOneTrain([first, second]);
+    expect(outcomes.first.isLanded, isTrue);
+    expect(outcomes.last.message, contains('conflicts in Flutter/app'));
+  });
+
+  test('a conflict with a rider that is sent back ships on the next '
+      'train', () async {
+    await commitInCopy(first, 'a.txt', 'broken\n');
+    await commitInCopy(second, 'a.txt', 'fine\n');
+    final outcomes = await shippedInOneTrain([first, second]);
+    expect(outcomes.map((outcome) => outcome.isLanded), [false, true]);
+    expect(workspace.read('Flutter/app/a.txt'), 'fine\n');
+  });
+
+  test('unfinished edits to its files hold a rider, in its place and without '
+      'trains, until they are gone', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    workspace.write('Flutter/app/a.txt', 'someone at work\n');
+    final firstLine = Completer<void>();
+    bool hasAnswered = false;
+    final Future<TrainOutcome> waiting = runner(
+      writeLine: (line) {
+        said.add(line);
+        if (!firstLine.isCompleted) firstLine.complete();
+      },
+    ).ship(first).whenComplete(() => hasAnswered = true);
+    await firstLine.future;
+    expect(hasAnswered, isFalse);
+    expect(checked, isEmpty);
+    expect(said, [
+      'copy_0a1b2c3d: Waiting for the unfinished edits in Flutter/app to be committed: a.txt.',
+    ]);
+    workspace.git('Flutter/app', ['checkout', '-q', 'a.txt']);
+    expect((await waiting).isLanded, isTrue);
+  });
+
+  test('edits begun during the checks hold the rider rather than send it '
+      'back', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    bool hasEdited = false;
+    final outcome = await runner(
+      beforeEachCheck: () async {
+        if (hasEdited) return;
+        hasEdited = true;
+        workspace.write('Flutter/app/a.txt', 'someone at work\n');
+        Timer(
+          const Duration(milliseconds: 1500),
+          () => workspace.git('Flutter/app', ['checkout', '-q', 'a.txt']),
+        );
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+  });
+
+  test('after main moves, only what reads the moved code is checked '
+      'again', () async {
+    workspace.repo('Flutter/other', {
+      'pubspec.yaml': 'name: other\n',
+      'mine.txt': 'one\n',
+    });
+    await copies.make(first);
+    for (final (package, file) in [
+      ('Flutter/app', 'a.txt'),
+      ('Flutter/other', 'mine.txt'),
+    ]) {
+      workspace.write(inCopy(first, '$package/$file'), 'two\n');
+      workspace.commit(inCopy(first, package), file);
+    }
+    final labels = <String>[];
+    bool hasMoved = false;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        labels.add(check.label);
+        if (!hasMoved) {
+          hasMoved = true;
+          workspace.write('Flutter/other/theirs.txt', 'meanwhile\n');
+          workspace.commit('Flutter/other', 'meanwhile');
+        }
+        return null;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    int timesChecked(String label) =>
+        labels.where((checkedLabel) => checkedLabel == label).length;
+    expect(timesChecked('flutter analyze in Flutter/app'), 1);
+    expect(timesChecked('flutter test in Flutter/app'), 1);
+    expect(timesChecked('flutter analyze in Flutter/other'), 2);
+  });
+
+  test('an app under a changed shared package deploys only once the Mac is '
+      'idle', () async {
+    await copies.make(first);
+    workspace.write(inCopy(first, 'Flutter/shared/shared.txt'), 'two\n');
+    workspace.commit(inCopy(first, 'Flutter/shared'), 'shared');
+    final release = runner();
+    expect(
+      (await release.ship(first)).message,
+      contains('once the Mac is idle: app'),
+    );
+    expect(deployed, isEmpty);
+    await release.deployDeferred();
+    expect(deployed, ['app macos', 'app ios']);
+    expect(workspace.exists('$train/deferred.json'), isFalse);
+  });
+
+  test('shipping again queues the app asked for, though nothing is left to '
+      'land', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    await runner().ship(first, apps: ['app']);
+    deployed = [];
+    final again = await runner().ship(first, apps: ['app']);
+    expect(
+      again.message,
+      'On main: nothing new. Queued to deploy: app macos, app ios.',
+    );
+    expect(deployed, ['app macos', 'app ios']);
+  });
+
+  test('the answer to a ship says how to wait for the deploys it '
+      'queued', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final outcome = await runner(
+      deploy: (appId, platform) async => 'job-$platform',
+    ).ship(first);
+    expect(
+      outcome.message,
+      contains('scripts/workbench wait job-macos job-ios`'),
+    );
+  });
+
+  test('a queued deploy is known by the job id the Workbench CLI '
+      'prints', () async {
+    const script = 'cli/Flutter/workbench/scripts/workbench';
+    // Dart writes its build notice on the same line.
+    workspace.write(
+      script,
+      '#!/bin/sh\nprintf "Running build hooks...17-a1\\tapp\\tios\\twaiting\\n"\n',
+    );
+    Process.runSync('chmod', ['755', workspace.at(script)]);
+    expect(
+      await MacTrainSteps(workspace.at('cli')).deploy('app', 'ios'),
+      '17-a1',
+    );
+  });
+
+  test('every package a change reaches is analyzed, and tested if it changed '
+      'or its app is asked for', () {
+    List<String> labels([List<String> asked = const []]) => [
+      for (final check in AffectedChecks.of(workspace.root, [
+        'Flutter/shared/shared.txt',
+      ], asked: asked).checks)
+        check.label,
+    ];
+    const analyses = [
+      'flutter analyze in Flutter/app',
+      'flutter analyze in Flutter/shared',
+    ];
+    expect(labels(), analyses);
+    expect(labels(['app']), [...analyses, 'flutter test in Flutter/app']);
+    workspace.write(
+      'Flutter/app/test/app_test.dart',
+      "testWidgets('opens', opens, tags: 'smoke');",
+    );
+    expect(labels(), [...analyses, 'smoke test in Flutter/app']);
+    expect(labels(['app']), [...analyses, 'flutter test in Flutter/app']);
+  });
+
+  test('native code and new dependencies are built before landing, on their '
+      'platform', () {
+    List<String> builds(String file) => [
+      for (final check in AffectedChecks.of(workspace.root, [file]).checks)
+        if (check.kind.isBuild) check.label,
+    ];
+    expect(builds('Flutter/app/macos/Runner/AppDelegate.swift'), [
+      'flutter build macos in Flutter/app',
+    ]);
+    expect(builds('Flutter/shared/pubspec.yaml'), [
+      'flutter build macos in Flutter/app',
+      'flutter build ios in Flutter/app',
+    ]);
+    expect(builds('Flutter/app/a.txt'), isEmpty);
+  });
+
+  test('documents and node scripts inside a package do not check or deploy the '
+      'app', () {
+    workspace.write('Flutter/app/scripts_service/service.mjs', '');
+    workspace.write('Flutter/app/scripts_service/service.test.mjs', '');
+    (List<TrainCheckKind>, int) reach(String file) {
+      final affected = AffectedChecks.of(workspace.root, [file]);
+      return (
+        [for (final check in affected.checks) check.kind],
+        affected.apps.length,
+      );
+    }
+
+    expect(reach('Flutter/app/README.md').$1, isEmpty);
+    expect(reach('Flutter/app/README.md').$2, 0);
+    expect(reach('Flutter/app/scripts_service/service.mjs').$1, [
+      TrainCheckKind.node,
+    ]);
+    expect(reach('Flutter/app/scripts_service/service.mjs').$2, 0);
+    expect(reach('Flutter/app/lib/notes.md').$1, [
+      TrainCheckKind.analyze,
+      TrainCheckKind.test,
+    ]);
+    expect(reach('Flutter/app/lib/notes.md').$2, 1);
+  });
+
+  test('two packages are checked at a time, and each step is timed', () async {
+    await copies.make(first);
+    workspace.write(inCopy(first, 'Flutter/shared/shared.txt'), 'two\n');
+    workspace.commit(inCopy(first, 'Flutter/shared'), 'shared');
+    int running = 0;
+    int most = 0;
+    // No check ends until two have run side by side, however slowly each
+    // starts.
+    final twoRunning = Completer<void>();
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        running += 1;
+        if (running > most) most = running;
+        if (running == 2 && !twoRunning.isCompleted) twoRunning.complete();
+        await twoRunning.future;
+        running -= 1;
+        return null;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(most, 2);
+    final steps = [
+      for (final line
+          in workspace.read('$train/timings.jsonl').trim().split('\n'))
+        (jsonDecode(line) as Map)['step'],
+    ];
+    expect(
+      steps,
+      containsAll([
+        'stack',
+        'flutter analyze in Flutter/app',
+        'land and queue deploys',
+        'train of 1',
+      ]),
+    );
+  });
+
+  test('the queue and the running train name what will be checked, for the '
+      'Factory to time', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final noted = <List<dynamic>>[];
+    await runner(
+      beforeEachCheck: () async {
+        for (final file in ['running.json', 'queue/copy_0a1b2c3d.json']) {
+          noted.add(
+            (jsonDecode(workspace.read('$train/$file')) as Map)['checks']
+                as List<dynamic>,
+          );
+        }
+      },
+    ).ship(first);
+    for (final checks in noted.take(2)) {
+      expect(
+        [for (final check in checks) '${check['kind']} ${check['folder']}'],
+        ['analyze Flutter/app', 'test Flutter/app'],
+      );
+    }
+  });
+}

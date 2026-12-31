@@ -125,6 +125,12 @@ README covers both. Run its tests by file through
 - Installing Workbench does not update it. After a change to the server's files,
   run `infra/deploy.sh --up` from `Active/`; the container, its volume and the
   backups are defined in `infra`. The scripts in `mac/` are live as saved.
+- The session starter and the release train are Dart (`lib/session_starter`,
+  `lib/release_train`, `bin/feedback_factory.dart`), compiled by
+  `mac/feedback-factory.sh` when their source changes, so they are live too once
+  in the checkout. The compiled program cannot import Flutter: keep
+  `ethan_utils`, `ethan_ui` and widgets out of everything it reaches, and check
+  with `mac/feedback-factory.sh --build`.
 - The apps send feedback with the client in `ethan_sync`. The code that reads it
   is in `lib/feedback`, so a field the service adds to its answers goes there.
 - This repo is public: keep addresses, passwords and home folder paths out of it.

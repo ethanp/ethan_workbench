@@ -8,11 +8,10 @@
 // for one, which is what the Factory shows under Testing.
 import { constants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, open, readdir, readFile, readlink, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { factoryFolder, limits } from './factory_hold.mjs';
 import { openLocked } from './file_lock.mjs';
-import { feedbackIdsIn } from './release_train_state.mjs';
 
 // Node does not name O_SHLOCK. The train's runs share this one, and waiting for
 // it only outlasts a session looking whether it is held.
@@ -54,6 +53,17 @@ export async function takeTestRunSlot({
     }
     await new Promise((done) => setTimeout(done, retryMs));
   }
+}
+
+/** The start of each feedback id that works in the copy: it may hold several. */
+export async function feedbackIdsIn(copiesFolder, copyName) {
+  const entries = await readdir(copiesFolder, { withFileTypes: true }).catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
+  const links = await Promise.all(entries.filter((entry) => entry.isSymbolicLink())
+    .map(async ({ name }) => [name, await readlink(join(copiesFolder, name))]));
+  return links.filter(([, target]) => target === copyName).flatMap(([name]) => name.split('_'));
 }
 
 function isAlive(pid) {

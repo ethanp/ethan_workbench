@@ -2,7 +2,7 @@
 // Claude Code hook for a session that handles feedback: tells the
 // service what the session is doing and what the user and it say to each other,
 // so the app can show both, and tells the session when the user adds a
-// follow-up or when it is given more feedback. start_sessions.mjs registers it for that session only:
+// follow-up or when it is given more feedback. The session starter registers it for that session only:
 //
 //   PreToolUse, Stop                progress, and a reply; what is new comes back
 //   PostToolUse, PostToolUseFailure what a command proved; for AskUserQuestion,
@@ -13,16 +13,16 @@
 //
 // Takes the settings listed in feedback_client.mjs, and FEEDBACK_CODE_ROOT, the
 // Active/ folder, under which the session's copy of the code is.
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { commandMatching, commandsIn, isTestCommand } from '../agent_work/command_evidence.mjs';
-import { tellOfInterrupt, unreadFollowUps } from './conversation.mjs';
-import { isContinued } from './continued_session.mjs';
+import { unreadFollowUps } from './conversation.mjs';
 import { feedbackClient, requireEnv } from './feedback_client.mjs';
-import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { modelCallsOf, tokensOf } from './token_usage.mjs';
 
 const maxStepLength = 120;
@@ -85,14 +85,18 @@ async function latestSaid() {
   return {};
 }
 
-/** The session's copy of the code, and an item of its that has it; nothing when it has none. */
-async function sessionCopy() {
-  const codeRoot = process.env.FEEDBACK_CODE_ROOT;
-  if (!codeRoot) return {};
-  const copies = new FeedbackCopies(codeRoot);
+/** What FEEDBACK_COPY_COMMAND, which keeps the sessions' copies of the code, printed as JSON. */
+const askCopies = async (...args) => JSON.parse((await promisify(execFile)(
+  process.env.FEEDBACK_COPY_COMMAND, args, { maxBuffer: 64 * 1024 * 1024 },
+)).stdout);
+
+const copyFolderOf = (id) => join(process.env.FEEDBACK_CODE_ROOT, '.feedback_copies', id.slice(0, 8));
+
+/** An item of the session's that has its copy of the code; undefined when it has none. */
+async function itemWithCopy() {
+  if (!process.env.FEEDBACK_COPY_COMMAND) return undefined;
   // Any will do: they share the copy. An item resolved a while ago has left it.
-  const id = (await itsFeedback()).map((feedback) => feedback.id).find((each) => existsSync(join(copies.folderOf(each), '.complete')));
-  return id ? { copies, id } : {};
+  return (await itsFeedback()).map((feedback) => feedback.id).find((id) => existsSync(join(copyFolderOf(id), '.complete')));
 }
 
 /**
@@ -102,10 +106,11 @@ async function sessionCopy() {
  */
 async function landingOf(feedback) {
   if (feedback.progress?.landedAt) return {};
-  const { copies, id } = await sessionCopy();
-  if (!id || !await copies.hasLanded(id, { since: feedback.startedAt })) return {};
-  const landedInputs = await copies.landedInputs(id);
-  return { hasLanded: true, ...(landedInputs ? { landedInputs } : {}) };
+  const id = await itemWithCopy();
+  if (!id) return {};
+  const { hasLanded, landedInputs } = await askCopies('landing', id, feedback.startedAt);
+  if (!hasLanded) return {};
+  return { hasLanded, ...(landedInputs ? { landedInputs } : {}) };
 }
 
 const event = JSON.parse(await text(process.stdin));
@@ -150,7 +155,8 @@ function typedByUser(prompt) {
   const typed = prompt.replace(/<!--[\s\S]*?-->/g, '').trim();
   const isFromMachine = /^(<[a-z]|Another Claude session sent|\/\w+$)/.test(typed)
     || typed.includes(`Feedback id: ${startedFor}`) || typed.includes('The user answered from Workbench.')
-    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback) || typed.includes(tellOfJoined) || typed.includes(tellOfInterrupt);
+    || typed.includes(tellOfFollowUp) || typed.includes(tellOfNewFeedback) || typed.includes(tellOfJoined)
+    || /\n\nFeedback id: [0-9a-f]{8}/.test(typed);
   return typed && !isFromMachine ? typed : null;
 }
 
@@ -190,7 +196,7 @@ async function reportProgress() {
     ...await landingOf(feedback),
     // What it was given while at work, or went on with after a review, counts from
     // then on, as its time does.
-    tokens: tokensOf(modelCalls, feedback.id === startedFor && !isContinued(feedback) ? undefined : Date.parse(feedback.sessionStartedAt)),
+    tokens: tokensOf(modelCalls, feedback.id === startedFor && !(feedback.supersededSessions ?? []).includes(feedback.claudeSession) ? undefined : Date.parse(feedback.sessionStartedAt)),
     ...(activity ? { activity } : {}),
     hasStopped,
   })).json()));
@@ -224,12 +230,13 @@ async function reportProgress() {
  */
 async function sendChangesSoFar(items, { fingerprint }) {
   if (!fingerprint) return;
-  const copies = new FeedbackCopies(process.env.FEEDBACK_CODE_ROOT);
   await Promise.all(items.map(async ({ id, startedAt, changes }) => {
-    if (!startedAt || await copies.sentFingerprint(id) === fingerprint) return;
+    // Kept in the copy: the fingerprint of what was last sent for the item.
+    const sentFile = join(copyFolderOf(id), `.sent_changes_${id.slice(0, 8)}`);
+    if (!startedAt || await readFile(sentFile, 'utf8').catch(() => undefined) === fingerprint) return;
     const earlier = changes ? (await (await request('GET', `/feedback/${id}/changes`)).json()).commits : [];
-    await report(id, 'changes', { changesSoFar: await copies.changesSoFar(id, { since: startedAt, earlier }) });
-    await copies.keepSentFingerprint(id, fingerprint);
+    await report(id, 'changes', { changesSoFar: await askCopies('changes-so-far', id, startedAt, JSON.stringify(earlier)) });
+    await writeFile(sentFile, fingerprint);
   }));
 }
 
@@ -237,8 +244,8 @@ async function sendChangesSoFar(items, { fingerprint }) {
 async function reportOutcome() {
   const { tool_name: tool, tool_input: input } = event;
   if (!['Edit', 'Write', 'NotebookEdit', 'Bash'].includes(tool)) return;
-  const { copies, id } = await sessionCopy();
-  const changes = id ? await copies.changes(id) : {};
+  const id = await itemWithCopy();
+  const changes = id ? await askCopies('unlanded', id) : {};
   // Items that share a session share its copy, and so whether it has landed.
   const items = (await itsFeedback()).filter(isWorkingOn);
   await Promise.all(items.map(async (feedback) => report(feedback.id, 'progress', {

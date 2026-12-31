@@ -5,6 +5,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 

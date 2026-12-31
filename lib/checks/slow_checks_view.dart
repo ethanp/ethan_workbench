@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback/feedback_reading.dart';
+import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../phone/server_unreachable_notice.dart';
 import 'slow_checks.dart';

@@ -1,0 +1,151 @@
+// The programs of the feedback factory that run outside the Workbench daemon:
+// the session starter, the feedback sessions' copies of the code and the
+// release train. `feedback_service/mac/feedback-factory.sh` compiles and runs
+// it, with FEEDBACK_CODE_ROOT set to `Active/` and FEEDBACK_WORKBENCH to the
+// package the script is of.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as path;
+import 'package:workbench/factory/factory_hold.dart';
+import 'package:workbench/feedback_service/feedback_service_client.dart';
+import 'package:workbench/finishing/shipped_change.dart';
+import 'package:workbench/release_train/check_runner.dart';
+import 'package:workbench/release_train/feedback_copies.dart';
+import 'package:workbench/release_train/mac_train_steps.dart';
+import 'package:workbench/release_train/release_train_runner.dart';
+import 'package:workbench/session_starter/mac_starter_steps.dart';
+import 'package:workbench/session_starter/session_pass.dart';
+import 'package:workbench/session_starter/session_starter.dart';
+import 'package:workbench/session_starter/unreported_starts.dart';
+
+const _usage = '''Usage: feedback_factory <command>
+  start-sessions               one pass of the session starter
+  await-arrival [count]        returns once something arrives, or after a minute
+  ship <id> [<app>...]         queues what the copy committed and waits for a train
+  deploy-deferred              deploys what shared changes left for an idle Mac
+  make <id> | join <id> <other id> | check <id> | check-committed <id>
+  changes <id> <since> [<earlier commits, as JSON>]
+  changes-so-far <id> <since> [<earlier commits, as JSON>]
+  unlanded <id> | landing <id> <since>''';
+
+class _Factory(final String codeRoot, final http.Client httpClient) {
+  late final FeedbackCopies copies = FeedbackCopies(codeRoot);
+  late final FactoryHold factoryHold = FactoryHold(
+    Platform.environment['FEEDBACK_WORKBENCH']!,
+  );
+  late final FeedbackServiceClient feedbackService =
+      FeedbackServiceClient.fromEnvironment(Platform.environment, httpClient);
+
+  late final ReleaseTrainRunner releaseTrain = ReleaseTrainRunner(
+    copies,
+    runCheck: CheckRunner(codeRoot).run,
+    deploy: MacTrainSteps(codeRoot).deploy,
+    fileFeedback: (report) =>
+        MacTrainSteps.fileUnlessOpen(feedbackService, report),
+    holdReason: factoryHold.reason,
+  );
+
+  Future<void> startSessions() {
+    final String home = Platform.environment['HOME']!;
+    final unreportedStarts = UnreportedStarts(
+      path.join(home, '.feedback-unreported-starts.json'),
+    );
+    return SessionPass(
+      starter: SessionStarter(
+        feedbackService: feedbackService,
+        steps: MacStarterSteps(
+          environment: Platform.environment,
+          copies: copies,
+          factoryHold: factoryHold,
+          unreportedStarts: unreportedStarts,
+          log: stdout.writeln,
+        ),
+        log: stdout.writeln,
+      ),
+      unreportedStarts: unreportedStarts,
+      copies: copies,
+      deployDeferred: releaseTrain.deployDeferred,
+      lockFile: path.join(home, '.feedback-start-sessions.lock'),
+    ).run();
+  }
+
+  List<CommitRange> _commitRanges(List<String> arguments) => [
+    if (arguments.length > 2)
+      for (final range in jsonDecode(arguments[2]) as List<dynamic>)
+        CommitRange.fromJson(range as Map<String, dynamic>),
+  ];
+
+  Future<void> run(String command, List<String> arguments) async {
+    switch ((command, arguments)) {
+      case ('start-sessions', []):
+        await startSessions();
+      case ('await-arrival', _):
+        stdout.writeln(
+          await feedbackService.awaitArrival(arguments.firstOrNull ?? ''),
+        );
+      case ('ship', [final id, ...final apps]):
+        final TrainOutcome outcome = await releaseTrain.ship(id, apps: apps);
+        // The last line, for the factory to read.
+        stdout.writeln(jsonEncode(outcome.toJson()));
+        if (!outcome.isLanded) exitCode = 1;
+      case ('deploy-deferred', []):
+        await releaseTrain.deployDeferred();
+      case ('make', [final id]):
+        stdout.writeln(await copies.make(id));
+      case ('join', [final id, final other]):
+        await copies.join(id, other);
+      case ('check', [final id]):
+        await copies.check(id);
+      case ('check-committed', [final id]):
+        await copies.checkCommitted(id);
+      case ('changes' || 'changes-so-far', [final id, final since, ...]):
+        final earlier = _commitRanges(arguments);
+        stdout.writeln(
+          jsonEncode(
+            command == 'changes'
+                ? await copies.landedChanges(id, since: since, earlier: earlier)
+                : await copies.changesSoFar(id, since: since, earlier: earlier),
+          ),
+        );
+      case ('unlanded', [final id]):
+        stdout.writeln(jsonEncode((await copies.changes(id)).toJson()));
+      case ('landing', [final id, final since]):
+        final bool hasLanded = await copies.hasLanded(id, since: since);
+        stdout.writeln(
+          jsonEncode({
+            'hasLanded': hasLanded,
+            'landedInputs': ?(hasLanded ? copies.landedInputs(id) : null),
+          }),
+        );
+      default:
+        stderr.writeln(_usage);
+        exitCode = 64;
+    }
+  }
+}
+
+Future<void> main(List<String> arguments) async {
+  final String? codeRoot = Platform.environment['FEEDBACK_CODE_ROOT'];
+  if (codeRoot == null || arguments.isEmpty) {
+    stderr.writeln(_usage);
+    exitCode = 64;
+    return;
+  }
+  final httpClient = http.Client();
+  try {
+    await _Factory(
+      codeRoot,
+      httpClient,
+    ).run(arguments.first, arguments.sublist(1));
+  } on CannotLand catch (error) {
+    stderr.writeln(error.message);
+    exitCode = 1;
+  } on Exception catch (error) {
+    stderr.writeln('${DateTime.now().toUtc().toIso8601String()} $error');
+    exitCode = 1;
+  } finally {
+    httpClient.close();
+  }
+}

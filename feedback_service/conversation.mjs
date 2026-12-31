@@ -70,12 +70,6 @@ export function isInFollowUpOfThisRound({ conversation = [] }, quote) {
     .some(({ kind, text }) => kind === 'followUp' && text.includes(quote.trim()));
 }
 
-/** What a session is told when it is continued after being interrupted. */
-export const tellOfInterrupt =
-  'The user stopped what you were doing so that you read their follow-up now. Whatever command was running was cut off: ' +
-  'check what it left before you run it again. Read the follow-up with the feedback MCP\'s get_feedback, do what it asks, ' +
-  'then carry on with the job.';
-
 /** A question as listed under /questions, as Claude would say it. */
 export function spokenQuestion({ header, question }) {
   const requestStart = question.indexOf('\n\n');

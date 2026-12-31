@@ -17,6 +17,7 @@ import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_home.dart';

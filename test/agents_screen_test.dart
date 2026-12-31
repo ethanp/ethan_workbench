@@ -13,6 +13,7 @@ import 'package:workbench/agents/agents_screen.dart';
 import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/commit/folder_diff_screen.dart';
 import 'package:workbench/feedback/feedback_changes.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 

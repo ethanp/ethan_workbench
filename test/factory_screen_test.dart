@@ -15,6 +15,7 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
 import 'package:workbench/factory/factory_timeline.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/session_progress.dart';

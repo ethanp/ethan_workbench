@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cut_off_button.dart';
 import 'device_picture_clipboard.dart';
+import 'feedback_status.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 import 'session_progress.dart';

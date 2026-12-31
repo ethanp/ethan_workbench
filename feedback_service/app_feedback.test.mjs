@@ -1,34 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
-import { awaitArrival } from './await_arrival.mjs';
 import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { QuestionBoard } from './question_board.mjs';
-import { FeedbackCopies } from './mac/feedback_copies/feedback_copy.mjs';
 import { createFeedbackServer } from './server.mjs';
 import { progressAfter } from './session_progress.mjs';
-import { canJoin, maxOpenItems, routeFrom, routingQuestion } from './session_router.mjs';
-import { feedbackSessionSettings, sessionInstructions, startNextSession as startNextSessionOf, stuckStep, takesASlot, unapprovedMcpServers } from './start_sessions.mjs';
-
-/**
- * Resolves to the feedback's id. Its sessions are at work, and take nothing more,
- * unless a test says otherwise. `now` is the service's clock too.
- */
-const startNextSession = ({ now = Date.now(), ...options }) => {
-  clock = () => now;
-  return startNextSessionOf({
-    claudeSessionWith: async (id) => ({ id, state: 'working' }), chooseSession: async () => ({ session: null }),
-    claudeSessions: async () => [], sessionToContinue: async () => null, stopSession: async () => {}, removeSession: async () => {}, now, ...options,
-  })
-    .then((found) => found && found.id)
-    .finally(() => { clock = Date.now; });
-};
 
 const password = 'long shared password';
 const png = Buffer.concat([
@@ -69,6 +51,19 @@ const send = (id, body = {}, authorization) =>
   });
 
 const listed = async (query = '') => (await (await call('GET', `/feedback${query}`)).json()).feedback;
+
+/** Takes what the service says comes next, as the session starter does, `minutes` from now. Resolves to its id. */
+async function startNext({ minutes = 0 } = {}) {
+  clock = () => Date.now() + minutes * 60_000;
+  try {
+    const { feedback } = await (await call('GET', '/next')).json();
+    if (!feedback) return null;
+    await call('POST', `/feedback/${feedback.id}/start`, { body: {} });
+    return feedback.id;
+  } finally {
+    clock = Date.now;
+  }
+}
 
 test('a step keeps the time it began while the reports about it go on', () => {
   const began = progressAfter(undefined, { step: 'Running tests' }, '2026-01-01T10:00:00Z');
@@ -417,48 +412,6 @@ test('refuses what is not feedback', async () => {
   assert.deepEqual(await listed(), []);
 });
 
-test('one session at a time, oldest first, and a failed start is tried again', async () => {
-  const [older, newer] = [randomUUID(), randomUUID()];
-  await send(newer, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
-  await send(older, { sentAt: '2026-12-24T18:00:00Z' });
-  const request = feedbackClient({ urls: baseUrl, password });
-  const sessions = [];
-  const startSession = async (feedback) => { sessions.push(feedback.id); };
-
-  const signedOut = async () => { throw new Error('Not logged in'); };
-  await assert.rejects(startNextSession({ request, startSession: signedOut }), /Not logged in/);
-  assert.equal((await listed())[0].startedAt, undefined);
-
-  assert.equal(await startNextSession({ request, startSession }), older);
-  assert.equal(await startNextSession({ request, startSession }), null);
-  await call('POST', `/feedback/${older}/resolve`, { body: { resolution: 'done' } });
-  assert.equal(await startNextSession({ request, startSession }), newer);
-  assert.equal(await startNextSession({ request, startSession, now: Date.now() + 3 * 3_600_000 }), null);
-  assert.deepEqual(sessions, [older, newer]);
-});
-
-test('whoever starts sessions hears of feedback and follow-ups as they arrive', async () => {
-  const request = feedbackClient({ urls: baseUrl, password });
-  const nothingSeen = await awaitArrival(request, '');
-  assert.equal(await awaitArrival(request, nothingSeen, { waitMs: 250 }), nothingSeen);
-
-  /** The count once `act` has happened, which must cut the wait short. */
-  const heardOf = async (seen, act) => {
-    const began = Date.now();
-    const heard = awaitArrival(request, seen, { waitMs: 10_000 });
-    await act();
-    const count = await heard;
-    assert.notEqual(count, seen);
-    assert.ok(Date.now() - began < 5_000);
-    return count;
-  };
-  const id = randomUUID();
-  const sent = await heardOf(nothingSeen, () => send(id));
-  await heardOf(sent, () => call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, {
-    body: { text: 'and the timer', sentAt: '2026-12-24T18:05:00Z' },
-  }));
-});
-
 /** Runs one tool of feedback_mcp.mjs, as Claude Code would. */
 async function tool(name, input) {
   const child = spawn('node', [fileURLToPath(new URL('feedback_mcp.mjs', import.meta.url))], {
@@ -532,13 +485,11 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   const [id, other] = [randomUUID(), randomUUID()];
   await send(id, { designFirst: true, sentAt: '2026-12-24T18:00:00Z' });
   await send(other, { sentAt: '2026-12-24T19:00:00Z' });
-  const request = feedbackClient({ urls: baseUrl, password });
-  const nextSession = () => startNextSession({ request, startSession: async () => {} });
   const step = async () => (await listed()).find((item) => item.id === id).designFirstStep;
   const designs = await fiveDesigns();
   const screenshots = [{ label: 'iPhone', imagePath: designs[0].imagePath }];
 
-  assert.equal(await nextSession(), id);
+  assert.equal(await startNext(), id);
   const { startedAt } = (await listed())[0];
   assert.match((await tool('get_feedback', { id })).text, /DESIGN FIRST[\s\S]*Change no app code/);
   assert.equal((await tool('review_build', { id, summary: 'Built', screenshots })).isError, true);
@@ -559,12 +510,12 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   assert.ok(Buffer.from(await fourth.arrayBuffer()).toString('latin1').endsWith('Four'));
 
   // Other feedback goes on while designs wait, and is not interrupted by the pick.
-  assert.equal(await nextSession(), other);
+  assert.equal(await startNext(), other);
   assert.equal((await answerQuestion(pick, 'Four')).status, 200);
   assert.equal((await answerQuestion(pick, 'One')).status, 409);
   assert.deepEqual(await openQuestions(), []);
   assert.equal(await step(), 'build');
-  assert.equal(await nextSession(), null);
+  assert.equal(await startNext(), null);
   const blockedOn = async (held) => (await listed()).find((item) => item.id === held).blockedOn;
   assert.deepEqual(await blockedOn(id), { id: other, isAwaitingReview: false, aheadCount: 0 });
   assert.equal(await blockedOn(other), undefined);
@@ -573,7 +524,7 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
 
   const pickOf = async () => (await conversationOf(id)).find(({ from, text }) => from === 'user' && text === 'Four');
   assert.equal((await pickOf()).isAwaitingPickUp, true, 'the session that asked is over');
-  assert.equal(await nextSession(), id);
+  assert.equal(await startNext(), id);
   const toBuild = await tool('get_feedback', { id });
   assert.ok((await pickOf()).pickedUpAt);
   assert.match(toBuild.text, /picked the design "Four": Idea Four/);
@@ -586,19 +537,19 @@ test('design-first feedback is picked, built, reviewed, changed, approved and on
   assert.deepEqual(review.pictures.map(({ label }) => label), ['The design you picked', 'iPhone']);
   // Unapproved work is in the checkout, so nothing else may start, however long it waits.
   assert.deepEqual(await blockedOn(older), { id, isAwaitingReview: true, aheadCount: 0 });
-  assert.equal(await startNextSession({ request, startSession: async () => {}, now: Date.now() + 9 * 3_600_000 }), null);
+  assert.equal(await startNext({ minutes: 9 * 60 }), null);
   assert.equal((await tool('resolve_feedback', { id, changeSummary: 'Done.', resolution: 'Shipped' })).isError, true);
 
   await answerQuestion(review, 'Make the title smaller');
   assert.equal(await step(), 'build');
-  assert.equal(await nextSession(), id);
+  assert.equal(await startNext(), id);
   assert.match((await tool('get_feedback', { id })).text, /answered: Make the title smaller/);
   assert.equal((await tool('resolve_feedback', { id, changeSummary: 'Done.', resolution: 'Shipped' })).isError, true);
 
   await tool('review_build', { id, summary: 'Smaller title', screenshots });
   await answerQuestion((await openQuestions())[0], 'Ship it');
   assert.equal(await step(), 'ship');
-  assert.equal(await nextSession(), id);
+  assert.equal(await startNext(), id);
   assert.equal((await tool('resolve_feedback', { id, changeSummary: 'Done.', resolution: 'Shipped' })).isError, false);
   assert.equal((await listed('?status=resolved')).find((item) => item.id === id).startedAt, startedAt);
 });
@@ -668,86 +619,6 @@ test('reviews saved on rounds, before all were kept, still read and answer', asy
   assert.equal((await listed())[0].designFirstStep, 'ship');
 });
 
-test('a session the user stops is stopped by the Mac, and only a follow-up starts another', async () => {
-  const [id, sharing] = [randomUUID(), randomUUID()];
-  await send(id, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(sharing, { sentAt: '2026-12-24T18:01:00Z' });
-  const item = async (held) => (await listed()).find((feedback) => feedback.id === held);
-  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 409);
-  for (const held of [id, sharing]) await call('POST', `/feedback/${held}/start`, { body: { claudeSession: 'abcd1234', isIsolated: true } });
-  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Running tests' } });
-  assert.equal((await item(id)).canStop, true);
-
-  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 200);
-  assert.equal((await item(id)).status, 'working');
-  assert.ok((await item(id)).stopRequestedAt);
-  assert.equal((await item(id)).canStop, undefined);
-  assert.equal((await call('POST', `/feedback/${id}/stop`)).status, 409);
-
-  const request = feedbackClient({ urls: baseUrl, password });
-  const stops = [];
-  const pass = (state) => startNextSession({
-    request,
-    startSession: async () => ({ isIsolated: true }),
-    stopSession: async (claudeSession) => stops.push(claudeSession),
-    claudeSessionWith: async (claudeSession) => ({ id: claudeSession, state }),
-  });
-  // Not stopped yet: asked again on the next pass.
-  await pass('working');
-  assert.ok((await item(id)).stopRequestedAt);
-  // The other item was not to be stopped, so a session takes it.
-  assert.equal(await pass('stopped'), sharing);
-  assert.deepEqual(stops, ['abcd1234', 'abcd1234']);
-  const stopped = await item(id);
-  assert.equal(stopped.status, 'stopped');
-  assert.ok(stopped.stoppedByUserAt);
-  assert.equal(stopped.progress.step, 'Running tests');
-  assert.equal(stopped.conversation.at(-1).text, 'Stop the session.');
-
-  await call('PUT', `/feedback/${id}/follow-ups/${randomUUID()}`, { body: { text: 'Go on', sentAt: new Date().toISOString() } });
-  assert.equal((await item(id)).status, 'waiting');
-});
-
-test('stopping an item its session has yet to read takes it back, and that session goes on', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Building' } });
-  await send(second);
-  await pass({ chosen: shortId });
-  assert.equal((await call('POST', `/feedback/${second}/stop`)).status, 200);
-
-  // At once: it does not wait for the Mac.
-  const takenBack = await itemOf(second);
-  assert.ok(takenBack.takenBackAt);
-  assert.deepEqual(
-    [takenBack.status, takenBack.claudeSession, takenBack.sharedSession, takenBack.stopRequestedAt, takenBack.startedAt, takenBack.stoppedByUserAt],
-    ['stopped', undefined, undefined, undefined, undefined, undefined],
-  );
-  assert.equal((await progressHook(first, toolCall)).stdout, '', 'the session is not told of it');
-  const later = await pass({ chosen: shortId, stopSession: async () => assert.fail('it is on something else') });
-  assert.deepEqual(later.started, [], 'it waits for the user');
-  assert.deepEqual([(await itemOf(first)).status, (await itemOf(first)).claudeSession], ['working', shortId]);
-
-  await followUp(second, 'Start.');
-  const started = await pass({ chosen: shortId });
-  assert.deepEqual([started.started, started.asked], [[second], []], 'it gets a session of its own');
-  assert.equal((await itemOf(second)).takenBackAt, undefined);
-});
-
-test('a stop still pending on an item its session has not read never stops that session', async () => {
-  const requests = [];
-  const unread = { id: 'x', status: 'working', claudeSession: shortId, isNewToSession: true, stopRequestedAt: new Date().toISOString() };
-  await startNextSession({
-    request: async (method, path) => {
-      requests.push(`${method} ${path}`);
-      return { json: async () => (path === '/next' ? { feedback: null } : { feedback: [unread] }) };
-    },
-    stopSession: async () => assert.fail('it is on something else'),
-  });
-  assert.ok(requests.includes('POST /feedback/x/hand-back'));
-});
-
 test('feedback reads as shipping from a command that ships until code changes again', async () => {
   const id = randomUUID();
   await send(id);
@@ -765,77 +636,6 @@ test('feedback reads as shipping from a command that ships until code changes ag
   assert.equal(await shippingAfter('reading'), true);
   assert.equal(await shippingAfter('running'), true);
   assert.equal(await shippingAfter('changing'), undefined);
-});
-
-test('a follow-up can interrupt the session, which the Mac stops and continues, though never while it ships', async () => {
-  const [id, sharing] = [randomUUID(), randomUUID()];
-  await send(id, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(sharing, { sentAt: '2026-12-24T18:01:00Z' });
-  const item = async (held) => (await listed()).find((feedback) => feedback.id === held);
-  for (const held of [id, sharing]) await call('POST', `/feedback/${held}/start`, { body: { claudeSession: 'abcd1234', isIsolated: true } });
-  const report = (activity) => call('POST', `/feedback/${id}/progress`, { body: { step: 'Working', activity } });
-  const followUp = (held, interrupt) => call('PUT', `/feedback/${held}/follow-ups/${randomUUID()}`,
-    { body: { text: 'Wrong screen', sentAt: new Date().toISOString(), interrupt } });
-  const read = async (held) => call('POST', `/feedback/${held}/read`,
-    { body: { messageIds: (await item(held)).conversation.map((message) => message.id) } });
-  await report('running');
-  assert.equal((await item(id)).canInterrupt, true);
-  // Nothing unread to interrupt for.
-  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 409);
-
-  // Sent to wait: it asks for no interrupt until the user does.
-  await followUp(id, false);
-  assert.equal((await item(id)).interruptRequestedAt, undefined);
-  await report('shipping');
-  assert.equal((await item(id)).canInterrupt, undefined);
-  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 409);
-  await report('running');
-  assert.equal((await call('POST', `/feedback/${id}/interrupt`)).status, 200);
-  assert.equal((await item(id)).isInterruptDue, true);
-  // A push that begins before the Mac gets there is left to finish.
-  await report('shipping');
-  assert.ok((await item(id)).interruptRequestedAt);
-  assert.equal((await item(id)).isInterruptDue, undefined);
-  // Reading it first leaves nothing to cut off, for this message or the next.
-  await read(id);
-  await report('running');
-  await followUp(id, false);
-  assert.equal((await item(id)).interruptRequestedAt, undefined);
-
-  await followUp(id, true);
-  await followUp(sharing, true);
-  const request = feedbackClient({ urls: baseUrl, password });
-  const stops = [];
-  const resumed = [];
-  let state = 'working';
-  const pass = (resumeSession = async (session, prompt) => resumed.push({ session: session.id, prompt })) => startNextSession({
-    request,
-    startSession: async () => ({ isIsolated: true }),
-    stopSession: async (claudeSession) => stops.push(claudeSession),
-    claudeSessionWith: async (claudeSession) => ({ id: claudeSession, sessionId: `${claudeSession}-0000`, state }),
-    resumeSession,
-  });
-  // Would not stop: tried again, and not continued beside itself.
-  await pass();
-  assert.deepEqual(resumed, []);
-  state = 'stopped';
-  await pass();
-  assert.deepEqual(stops, ['abcd1234', 'abcd1234']);
-  assert.equal(resumed.length, 1);
-  assert.ok(resumed[0].prompt.includes(id) && resumed[0].prompt.includes(sharing));
-  for (const held of [id, sharing]) {
-    assert.equal((await item(held)).interruptRequestedAt, undefined);
-    assert.equal((await item(held)).claudeSession, 'abcd1234');
-    assert.equal((await item(held)).status, 'working');
-  }
-
-  // One that cannot be continued stops, so that a new session takes its items.
-  await followUp(id, true);
-  await pass(async () => { throw new Error('gone'); });
-  assert.equal((await item(id)).status, 'stopped');
-  clock = () => Date.now() + 3 * 60 * 1000;
-  assert.equal((await item(id)).status, 'waiting');
-  clock = Date.now;
 });
 
 test('a written answer about the designs lists them numbered, as the user sees them', async () => {
@@ -1128,162 +928,38 @@ test('work is landed once the copy records it, however the ship was run', async 
   const id = randomUUID();
   await send(id);
   await call('POST', `/feedback/${id}/start`);
+  // Stands in for feedback-copy.sh, whose side is tested with the copies.
   const codeRoot = await mkdtemp(join(root, 'code-'));
-  const repo = join(codeRoot, 'Flutter/app');
-  await mkdir(join(repo, 'lib'), { recursive: true });
-  const git = (folder, ...args) => execFileSync('git', ['-C', folder, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args]);
-  git(repo, 'init', '-q', '-b', 'main');
-  await writeFile(join(repo, 'lib/a.dart'), 'one\n');
-  git(repo, 'add', '.');
-  git(repo, 'commit', '-qm', 'first');
-  const copy = join(await new FeedbackCopies(codeRoot).make(id), 'Flutter/app');
+  await mkdir(join(codeRoot, '.feedback_copies', id.slice(0, 8)), { recursive: true });
+  await writeFile(join(codeRoot, '.feedback_copies', id.slice(0, 8), '.complete'), '');
+  const copyCommand = join(codeRoot, 'copy_command.sh');
+  await writeFile(copyCommand, `#!/bin/sh
+case "$1" in
+  unlanded) if [ -e "${codeRoot}/edited" ]; then echo '{"files":["Flutter/app/lib/a.dart"],"fingerprint":"one"}'; else echo '{"files":[]}'; fi ;;
+  changes-so-far) echo null ;;
+  landing) if [ -e "${codeRoot}/landed" ]; then echo '{"hasLanded":true,"landedInputs":{"Flutter/app/lib/a.dart":"${'0'.repeat(64)}"}}'; else echo '{"hasLanded":false}'; fi ;;
+esac
+`, { mode: 0o755 });
+  const environment = { FEEDBACK_CODE_ROOT: codeRoot, FEEDBACK_COPY_COMMAND: copyCommand };
   const after = async (command, stdout = '') => {
-    await progressHook(id, { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout } }, { FEEDBACK_CODE_ROOT: codeRoot });
+    await progressHook(id, { hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_input: { command }, tool_response: { stdout } }, environment);
     return (await (await call('GET', `/feedback/${id}`)).json()).progress;
   };
 
   await after('ls');
-  await writeFile(join(copy, 'lib/a.dart'), 'two\n');
+  await writeFile(join(codeRoot, 'edited'), '');
   let progress = await after('python3 edit.py');
   assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
-  git(copy, 'commit', '-qam', 'fix');
   // A ship in the background ends its command before the release train lands.
   progress = await after('bash x/feedback-copy.sh ship abc');
   assert.equal(progress.landedAt, undefined);
-  await new FeedbackCopies(codeRoot).land(id);
+  await writeFile(join(codeRoot, 'landed'), '');
   // Any later report finds the copy's record of it.
-  await progressHook(id, { hook_event_name: 'PreToolUse', tool_name: 'mcp__workbench__deploy_history', tool_input: {} }, { FEEDBACK_CODE_ROOT: codeRoot });
+  await progressHook(id, { hook_event_name: 'PreToolUse', tool_name: 'mcp__workbench__deploy_history', tool_input: {} }, environment);
   progress = (await (await call('GET', `/feedback/${id}`)).json()).progress;
   assert.ok(progress.landedAt);
   assert.deepEqual(Object.keys(progress.landedInputs), ['Flutter/app/lib/a.dart']);
   assert.deepEqual(progress.files, ['Flutter/app/lib/a.dart']);
-});
-
-test("an owner's settings apply to a feedback session without displacing its progress hook", () => {
-  const settings = JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'item-1' }, {
-    autoMode: { allow: ['$defaults', 'Deploying is authorized.'] },
-    hooks: {},
-  }));
-  assert.deepEqual(settings.autoMode.allow, ['$defaults', 'Deploying is authorized.']);
-  assert.equal(settings.remoteControlAtStartup, true);
-  assert.equal(settings.hooks.PreToolUse[0].hooks[0].command, '"/hook.sh" item-1');
-});
-
-test('only a session for design-first feedback is told of design reviews and can ask for one', async () => {
-  const promptPath = join(root, 'prompt.md');
-  const designFirstPromptPath = join(root, 'design-first.md');
-  await writeFile(promptPath, 'Fix it.\n');
-  await writeFile(designFirstPromptPath, 'Draw designs.\n');
-  const told = (feedback) => sessionInstructions(feedback, { promptPath, designFirstPromptPath });
-  assert.equal(await told({ id: 'x' }), 'Fix it.\n\nFeedback id: x');
-  assert.equal(await told({ id: 'x', designFirst: true }), 'Fix it.\n\nDraw designs.\n\nFeedback id: x');
-
-  // Bare, a test run would take no test slot.
-  const bareTestRuns = ['Bash(flutter test:*)', 'Bash(/opt/homebrew/bin/flutter test:*)', 'Bash(/opt/homebrew/share/flutter/bin/flutter test:*)'];
-  const permissions = (feedback) =>
-    JSON.parse(feedbackSessionSettings('/hook.sh', feedback, { permissions: { allow: ['Bash(git push)'], deny: ['WebFetch'] } })).permissions;
-  assert.deepEqual(permissions({ id: 'x' }), {
-    allow: ['Bash(git push)'], deny: ['WebFetch', 'mcp__feedback__review_designs', 'mcp__feedback__review_build', ...bareTestRuns],
-  });
-  assert.deepEqual(permissions({ id: 'x', designFirst: true }).deny, ['WebFetch', ...bareTestRuns]);
-  assert.match(await sessionInstructions({ id: 'x' }, { promptPath, copyFolder: '/copies/x' }), /Your copy of the code: \/copies\/x\n\nFeedback id: x$/);
-});
-
-test('a session that never began gives its feedback back, or says it is stuck', async () => {
-  const [stuck, waiting] = [randomUUID(), randomUUID()];
-  await send(stuck, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(waiting, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
-  const request = feedbackClient({ urls: baseUrl, password });
-  const pass = (minutes, session) => startNextSession({
-    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
-  });
-  const stands = async () => (await listed()).find(({ id }) => id === stuck);
-  assert.equal(await pass(0), stuck);
-  assert.equal(await pass(1), null);
-  assert.equal(await pass(3, { id: 'abc', state: 'working' }), null);
-  assert.equal((await stands()).progress, undefined);
-
-  assert.equal(await pass(3, { id: 'abc', state: 'blocked' }), null);
-  assert.equal((await stands()).progress.step, stuckStep);
-  assert.match((await stands()).progress.note, /claude attach abc/);
-
-  assert.equal(await pass(4, undefined), stuck);
-  assert.equal((await stands()).progress, undefined);
-  assert.equal(await pass(8, { id: 'abc', state: 'stopped' }), stuck);
-  // The third in a row to fail is the last: the next item gets its turn.
-  assert.equal(await pass(12, { id: 'abc', state: 'failed' }), waiting);
-  assert.equal((await stands()).status, 'stopped');
-  await call('POST', `/feedback/${waiting}/resolve`, { body: { resolution: 'done' } });
-  assert.equal(await pass(20), null);
-  await followUp(stuck, 'Try again', { sentAt: new Date(Date.now() + 60_000).toISOString() });
-  assert.equal(await pass(20), stuck);
-});
-
-test('a session that was cut off reads as stopped, and as working again when it goes on', async () => {
-  const id = randomUUID();
-  await send(id);
-  const request = feedbackClient({ urls: baseUrl, password });
-  const pass = (minutes, session) => startNextSession({
-    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
-  });
-  const status = async () => (await listed())[0].status;
-  const report = () => call('POST', `/feedback/${id}/progress`, { body: { step: 'Reading main.dart' } });
-  assert.equal(await status(), 'waiting');
-  await pass(0);
-  await report();
-  assert.equal(await pass(1, undefined), null);
-  assert.equal(await status(), 'working');
-  assert.equal(await pass(3, undefined), null);
-  assert.equal(await status(), 'stopped');
-  assert.equal((await listed())[0].progress.step, 'Its session ended without finishing');
-  assert.equal(await pass(30, undefined), null);
-  await report();
-  assert.equal(await status(), 'working');
-});
-
-test('a session waiting on its background work has not ended', async () => {
-  const id = randomUUID();
-  await send(id);
-  const request = feedbackClient({ urls: baseUrl, password });
-  const pass = (minutes, session) => startNextSession({
-    request, startSession: async () => ({ claudeSession: 'abc' }), claudeSessionWith: async () => session, now: Date.now() + minutes * 60_000,
-  });
-  await pass(0);
-  await call('POST', `/feedback/${id}/progress`, { body: { step: 'Waiting on its background work' } });
-  await pass(30, { id: 'abc', state: 'done', status: 'busy' });
-  assert.equal((await listed())[0].status, 'working');
-  await pass(30, { id: 'abc', state: 'done', status: 'idle' });
-  assert.equal((await listed())[0].status, 'stopped');
-});
-
-test('sessions with copies of their own hold nothing up', async () => {
-  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
-  await send(first, { sentAt: '2026-12-24T18:00:00Z' });
-  await send(second, { app: 'books', sentAt: '2026-12-24T19:00:00Z' });
-  const request = feedbackClient({ urls: baseUrl, password });
-  const next = () => startNextSession({ request, startSession: async () => ({ claudeSession: 'abc', isIsolated: true }) });
-  assert.equal(await next(), first);
-  assert.equal(await next(), second);
-  // Each has its one session, however many are being worked on.
-  assert.equal(await next(), null);
-  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Stopped', hasStopped: true } });
-  await send(third, { sentAt: '2026-12-24T20:00:00Z' });
-  assert.deepEqual((await listed()).map(({ status, blockedOn }) => [status, blockedOn]),
-    [['stopped', undefined], ['working', undefined], ['waiting', undefined]]);
-  assert.equal(await next(), third);
-});
-
-test('only MCP servers the user approved are kept', async () => {
-  const [project, home] = [await mkdtemp(join(tmpdir(), 'project_')), await mkdtemp(join(tmpdir(), 'home_'))];
-  assert.deepEqual(await unapprovedMcpServers(project, home), []);
-  await writeFile(join(project, '.mcp.json'), JSON.stringify({ mcpServers: { old: {}, added: {} } }));
-  assert.deepEqual(await unapprovedMcpServers(project, home), ['old', 'added']);
-  await mkdir(join(project, '.claude'));
-  await writeFile(join(project, '.claude/settings.local.json'), JSON.stringify({ enabledMcpjsonServers: ['old'] }));
-  assert.deepEqual(await unapprovedMcpServers(project, home), ['added']);
-  assert.deepEqual(JSON.parse(feedbackSessionSettings('/hook.sh', { id: 'x' }, {}, ['added'])).disabledMcpjsonServers, ['added']);
-  await rm(project, { recursive: true });
-  await rm(home, { recursive: true });
 });
 
 const conversationOf = async (id) => (await (await call('GET', `/feedback/${id}`)).json()).conversation ?? [];
@@ -1295,7 +971,7 @@ const followUp = (id, text, { messageId = randomUUID(), sentAt = new Date().toIS
 /** Runs progress_hook.mjs as Claude Code would in the session started for `id`. */
 function progressHook(id, event, env = {}) {
   const child = spawn(process.execPath, [fileURLToPath(new URL('progress_hook.mjs', import.meta.url)), id], {
-    env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password, ...env },
+    env: { ...process.env, FEEDBACK_URLS: baseUrl, FEEDBACK_PASSWORD: password, FEEDBACK_COPY_COMMAND: '', ...env },
   });
   let stdout = '';
   let stderr = '';
@@ -1417,10 +1093,7 @@ test('a follow-up on resolved feedback reopens it for a new session, and keeps t
   const [{ pictures: [after] }] = await conversationOf(id);
   assert.equal((await call('GET', `/feedback/${id}/pictures/${after.file}`)).status, 200);
 
-  const started = [];
-  const request = feedbackClient({ urls: baseUrl, password });
-  await startNextSession({ request, startSession: async (feedback) => { started.push(feedback.id); } });
-  assert.deepEqual(started, [id]);
+  assert.equal(await startNext(), id);
 
   // The next fix shows its own picture, and the earlier one stays in the conversation.
   await call('POST', `/feedback/${id}/read`, { body: { messageIds: [(await conversationOf(id)).at(-1).id] } });
@@ -1436,13 +1109,10 @@ test('a session that stopped unresolved is followed by a new one once the user w
   await send(id);
   await call('POST', `/feedback/${id}/start`);
   await progressHook(id, { hook_event_name: 'Stop', last_assistant_message: 'I could not find it.' });
-  const request = feedbackClient({ urls: baseUrl, password });
-  const startsIn = async (minutes) =>
-    startNextSession({ request, startSession: async () => {}, now: Date.now() + minutes * 60_000 });
-  assert.equal(await startsIn(5), null);
+  assert.equal(await startNext({ minutes: 5 }), null);
   await followUp(id, 'It is on the second tab');
-  assert.equal(await startsIn(0), null, 'its own session is being told');
-  assert.equal(await startsIn(5), id);
+  assert.equal(await startNext({ minutes: 0 }), null, 'its own session is being told');
+  assert.equal(await startNext({ minutes: 5 }), id);
   assert.deepEqual(await said(id), ['claude: I could not find it.', 'user: It is on the second tab']);
 });
 
@@ -1510,309 +1180,6 @@ const shortId = atWork.slice(0, 8);
 const itemOf = async (id) => (await call('GET', `/feedback/${id}`)).json();
 const toolCall = { session_id: atWork, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls', description: 'Look' } };
 
-/** One pass in which the router picks the session of `chosen`, or none. Resolves to what it did. */
-async function pass({ chosen, minutes = 0, state = 'working', ...options } = {}) {
-  const did = { started: [], asked: [], shared: [] };
-  did.found = await startNextSession({
-    request: feedbackClient({ urls: baseUrl, password }),
-    now: Date.now() + minutes * 60_000,
-    startSession: async ({ id }) => { did.started.push(id); return { claudeSession: did.started.length === 1 ? shortId : 'bbbb2222', isIsolated: true }; },
-    chooseSession: async (feedback, sessions) => {
-      did.asked.push(sessions.map(({ claudeSession, items }) => [claudeSession, items.length]));
-      return { session: sessions.find(({ claudeSession }) => claudeSession === chosen) ?? null, reason: 'Shares the set list.' };
-    },
-    shareCopy: async (feedback, other) => { did.shared.push([feedback.id, other.id]); },
-    claudeSessionWith: async (id) => (state ? { id, state } : undefined),
-    removeSession: async () => {},
-    ...options,
-  });
-  return did;
-}
-
-test('new feedback starts a session at once, and the next joins it if it fits', async () => {
-  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
-  await send(first, { sentAt: new Date().toISOString() });
-  const one = await pass();
-  assert.deepEqual([one.started, one.asked], [[first], []], 'with nobody at work there is nothing to choose');
-
-  await send(second);
-  const two = await pass({ chosen: shortId });
-  assert.deepEqual([two.started, two.asked, two.shared], [[], [[[shortId, 1]]], [[second, first]]]);
-  const given = await itemOf(second);
-  assert.deepEqual([given.status, given.claudeSession, given.isNewToSession], ['working', shortId, true]);
-  assert.match(given.progress.step, /reads it next/);
-  assert.deepEqual(given.sharedSession, { id: first, isUnread: true, reason: 'Shares the set list.' });
-  assert.equal((await itemOf(first)).sharedSession, undefined, 'the session started on that one');
-
-  await send(third);
-  assert.deepEqual((await pass()).started, [third]);
-});
-
-test('a session is told of new feedback until it has read it, and reports on it only then', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await send(second);
-  await pass({ chosen: shortId });
-  const { additionalContext } = JSON.parse((await progressHook(first, toolCall)).stdout).hookSpecificOutput;
-  assert.ok(additionalContext.includes(second) && !additionalContext.includes(first));
-  assert.match((await itemOf(second)).progress.step, /reads it next/);
-  // Also when it was about to stop, even after an earlier wake.
-  const stopping = await progressHook(first, { session_id: atWork, hook_event_name: 'Stop', last_assistant_message: 'Done.' });
-  assert.equal(stopping.code, 2);
-  assert.ok(stopping.stderr.includes(second));
-  // The notice comes back as a prompt; the user did not type it.
-  await progressHook(first, { session_id: atWork, hook_event_name: 'UserPromptSubmit', prompt: stopping.stderr });
-  assert.deepEqual(await said(second), []);
-
-  await tool('get_feedback', { id: second });
-  assert.equal((await itemOf(second)).isNewToSession, undefined);
-  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: false, reason: 'Shares the set list.' });
-  assert.equal((await progressHook(first, toolCall)).stdout, '');
-  assert.equal((await itemOf(second)).progress.step, 'Look');
-
-  // It goes on with the second once the first is done, and hears of follow-ups to it.
-  await call('POST', `/feedback/${first}/resolve`, { body: { resolution: 'done' } });
-  await followUp(second, 'Bigger');
-  assert.ok(JSON.parse((await progressHook(first, toolCall)).stdout).hookSpecificOutput.additionalContext.includes(second));
-});
-
-test('feedback a session never read goes to one of its own', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Reading' } });
-  await send(second);
-  await pass({ chosen: shortId });
-  assert.deepEqual((await pass({ minutes: 0.4, state: 'done' })).started, [], 'it may be waking up');
-  const later = await pass({ minutes: 0.6, state: 'blocked', chosen: shortId });
-  assert.deepEqual([later.started, later.asked], [[second], []], 'it does not go round again');
-  assert.equal((await itemOf(first)).status, 'working');
-});
-
-test('a session that plans what it was given has taken it', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Building' } });
-  await send(second);
-  await pass({ chosen: shortId });
-  await tool('report_plan', { id: second, summary: 'Dates overlap.', steps: ['Fix it'], done: 0 });
-  assert.equal((await itemOf(second)).isNewToSession, undefined);
-  assert.deepEqual((await pass({ minutes: 11 })).started, []);
-});
-
-test('a session in one very long step does not keep new feedback waiting', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await call('POST', `/feedback/${first}/progress`, { body: { step: 'Building' } });
-  await send(second);
-  await pass({ chosen: shortId });
-  assert.deepEqual((await pass({ minutes: 9 })).started, []);
-  assert.deepEqual((await pass({ minutes: 11 })).started, [second]);
-});
-
-/** Claude's doubt whether the new item overlaps the session of `shortId`. */
-const unsure = async (feedback, sessions) => routeFrom(
-  { doubt: 'The message does not say which button.', sessions: [{ session: shortId, link: 'possible', name: '', why: 'Possibly the same screen.' }] },
-  sessions,
-);
-
-const routingQuestions = async () =>
-  (await (await call('GET', '/questions')).json()).questions.filter(({ questions }) => questions[0].header === 'Route');
-
-/** A first item with a session at work, and a second the user is asked about. */
-async function askedAboutSecond() {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await call('POST', `/feedback/${first}/plan`, { body: { summary: 'Dates overlap.', steps: ['Fix', 'Ship'], done: 1 } });
-  await send(second, { message: 'Sync button label is unclear' });
-  const did = await pass({ chooseSession: unsure });
-  return { first, second, did };
-}
-
-const answerRouting = async (label) => {
-  const [asked] = await routingQuestions();
-  return call('POST', `/questions/${asked.sessionId}/answer`, { body: { id: asked.id, answers: { [asked.questions[0].question]: label } } });
-};
-
-test('a session takes a new item only for something shared that can be named, and doubt asks', () => {
-  const sessions = ['near', 'far'].map((claudeSession) => ({
-    claudeSession,
-    items: [{ progress: { plan: [{ title: 'Fix', doneAt: null }, ...(claudeSession === 'far' ? [{ title: 'Ship' }] : [])] } }],
-  }));
-  const route = (near, far) => routeFrom({ doubt: '', sessions: [{ session: 'near', why: '', name: '', ...near }, { session: 'far', why: '', name: '', ...far }] }, sessions);
-  assert.equal(route({ link: 'none' }, { link: 'none' }).session, null);
-  assert.equal(route({ link: 'shared', name: 'the rest timer' }, { link: 'shared', name: 'the rest timer' }).session.claudeSession, 'near', 'less left to do');
-  assert.deepEqual(
-    route({ link: 'none' }, { link: 'shared', name: ' ' }).doubt.candidates,
-    [{ claudeSession: 'far', note: 'No shared screen found. 2 steps left.' }, { claudeSession: 'near', note: 'No shared screen found. 1 step left.' }],
-  );
-});
-
-test('doubt asks the user, holds nothing up, and the answer is followed', async () => {
-  const { first, second, did } = await askedAboutSecond();
-  assert.deepEqual([did.found, did.started, did.shared], [second, [], []]);
-  const [asked] = await routingQuestions();
-  assert.equal(asked.questions[0].question, 'Which session should fix "Sync button label is unclear"?');
-  assert.equal(asked.context, 'The message does not say which button.');
-  assert.equal(Date.parse(asked.defaultsAt) - Date.parse(asked.askedAt), 2 * 60_000);
-  assert.deepEqual(asked.questions[0].options, [
-    { label: 'Its own session', description: 'Starts clean. Costs one more session.' },
-    { label: 'With: Dates overlap.', description: 'Possibly the same screen. 1 step left.' },
-  ]);
-  assert.equal((await itemOf(second)).status, 'waiting');
-
-  // Another item does not wait behind it.
-  const third = randomUUID();
-  await send(third);
-  const elsewhere = await pass({ startSession: async () => ({ claudeSession: 'cccc3333', isIsolated: true }) });
-  assert.equal(elsewhere.found, third);
-
-  assert.equal((await answerRouting('Whichever')).status, 400);
-  assert.equal((await answerRouting('With: Dates overlap.')).status, 200);
-  assert.deepEqual(await routingQuestions(), []);
-  const followed = await pass({ chooseSession: async () => assert.fail('it was decided') });
-  assert.deepEqual([followed.started, followed.shared], [[], [[second, first]]]);
-  assert.deepEqual((await itemOf(second)).sharedSession, { id: first, isUnread: true, reason: 'You picked it.' });
-});
-
-test('an item the user keeps apart, or says nothing about for two minutes, gets its own session', async () => {
-  const kept = await askedAboutSecond();
-  await answerRouting('Its own session');
-  assert.deepEqual((await pass()).started, [kept.second]);
-
-  await rm(root, { recursive: true });
-  await mkdir(root);
-  const silent = await askedAboutSecond();
-  assert.deepEqual((await pass({ minutes: 1.9 })).found, null);
-  assert.deepEqual((await pass({ minutes: 2.1, chooseSession: async () => assert.fail('asked once') })).started, [silent.second]);
-});
-
-test('a session picked after it stopped taking items leaves the item its own, and says so', async () => {
-  const { second } = await askedAboutSecond();
-  await answerRouting('With: Dates overlap.');
-  assert.deepEqual((await pass({ state: 'done' })).started, [second]);
-  assert.match((await said(second)).at(-1), /could no longer take it/);
-});
-
-test('a follow-up on an item being asked about withdraws the question', async () => {
-  const { second } = await askedAboutSecond();
-  await followUp(second, 'Bigger too');
-  assert.deepEqual(await routingQuestions(), []);
-  assert.deepEqual((await pass({ chooseSession: async () => assert.fail('asked once') })).started, [second]);
-});
-
-test('a session that handed over a review leaves the list once another has taken the item on', async () => {
-  const id = randomUUID();
-  await send(id, { designFirst: true });
-  await pass();
-  const designs = ['A', 'B', 'C', 'D', 'E'];
-  await call('POST', `/feedback/${id}/review`, { body: {
-    kind: 'design', question: 'Which?', options: designs.map((label) => ({ label })),
-    pictures: designs.map((label) => ({ label, option: label, data: png.toString('base64') })),
-  } });
-  const removed = [];
-  const name = `Feedback ${id.slice(0, 8)}`;
-  const listing = (state) => async () => [{ id: shortId, name, state, startedAt: 1 }, ...(hasSecond ? [{ id: 'bbbb2222', name, state, startedAt: 2 }] : [])];
-  let hasSecond = false;
-  const watch = { removeSession: async (session) => { removed.push(session); }, state: 'blocked', claudeSessions: listing('blocked') };
-  await pass(watch);
-  assert.deepEqual(removed, [], 'nothing is picked yet');
-
-  const [asked] = (await (await call('GET', '/questions')).json()).questions;
-  await call('POST', `/questions/${id}/answer`, { body: { id: asked.id, answers: { 'Which?': 'B' } } });
-  await pass({ ...watch, startSession: async () => ({ claudeSession: 'bbbb2222', isIsolated: true }) });
-  hasSecond = true;
-  await pass({ ...watch, state: 'working', claudeSessions: listing('working') });
-  assert.deepEqual(removed, [], 'one in the middle of a turn is left to end it');
-  await pass(watch);
-  assert.deepEqual(removed, [shortId]);
-});
-
-test('a session can hand back what it was given, and only that', async () => {
-  const [first, second] = [randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await send(second);
-  await pass({ chosen: shortId });
-  await tool('get_feedback', { id: second });
-  await tool('hand_back_feedback', { id: second });
-  const handedBack = await itemOf(second);
-  assert.deepEqual([handedBack.status, handedBack.startedAt, handedBack.progress], ['waiting', undefined, undefined]);
-  assert.equal((await progressHook(first, toolCall)).stdout, '');
-  assert.deepEqual((await pass({ chosen: shortId })).started, [second]);
-  assert.equal((await call('POST', `/feedback/${first}/hand-back`)).status, 409);
-});
-
-test('a router that fails, or a copy that cannot be shared, leaves feedback a session of its own', async () => {
-  const [first, second, third] = [randomUUID(), randomUUID(), randomUUID()];
-  await send(first);
-  await pass();
-  await send(second);
-  assert.deepEqual((await pass({ chooseSession: async () => { throw new Error('No answer'); } })).started, [second]);
-  await send(third);
-  const { started } = await pass({ chosen: shortId, shareCopy: async () => { throw new Error('No copy'); } });
-  assert.deepEqual(started, [third]);
-  assert.equal((await itemOf(third)).isNewToSession, undefined);
-});
-
-test('only new feedback joins, and only a session with room that is in the middle of something', async () => {
-  const first = randomUUID();
-  await send(first);
-  await pass();
-  for (const state of ['blocked', 'done', null]) {
-    const id = randomUUID();
-    await send(id);
-    assert.deepEqual((await pass({ state, chosen: shortId })).asked, [], `${state} would not hear of it`);
-    await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'done' } });
-  }
-  for (let count = 1; count < maxOpenItems; count += 1) {
-    await send(randomUUID());
-    assert.deepEqual((await pass({ chosen: shortId })).asked, [[[shortId, count]]]);
-  }
-  await send(randomUUID());
-  assert.deepEqual((await pass({ chosen: shortId })).asked, [], 'it is full');
-
-  assert.equal(canJoin({}), true);
-  assert.equal(canJoin({ designFirst: true }), false);
-  assert.equal(canJoin({ hasHadSession: true }), false);
-  assert.equal(canJoin({ ownSession: true }), false);
-  assert.equal(canJoin({ conversation: [{ text: 'Also this' }] }), false);
-});
-
-test('a design-first session takes nothing else', async () => {
-  await send(randomUUID(), { designFirst: true });
-  await pass();
-  await send(randomUUID());
-  assert.deepEqual((await pass({ chosen: shortId })).asked, []);
-});
-
-test('a session on an item with its own session takes nothing else', async () => {
-  await send(randomUUID(), { ownSession: true });
-  await pass();
-  await send(randomUUID());
-  assert.deepEqual((await pass({ chosen: shortId })).asked, []);
-});
-
-test('the router sees what an item says and how far each session is', () => {
-  const asked = JSON.parse(routingQuestion(
-    { app: 'books', message: '', hasScreenshot: true, screenshotMarkup: { marks: [{ note: 'Cut off' }, {}] } },
-    [{ claudeSession: shortId, items: [{ app: 'books', message: 'Dates', progress: { plan: [{ title: 'Fix', doneAt: 'x' }], files: ['a.dart'] } }] }],
-  ));
-  assert.deepEqual(asked.newItem, { app: 'books', notesOnScreenshot: ['Cut off'] });
-  assert.deepEqual(asked.sessions[0].items[0].plan, [{ title: 'Fix', isDone: true }]);
-});
-
-test('a session takes over what an earlier one of its item left unfinished', async () => {
-  const promptPath = join(root, 'prompt.md');
-  await writeFile(promptPath, 'Fix it.');
-  const copyFolder = join(root, 'copy');
-  await mkdir(join(copyFolder, 'earlier_copy'), { recursive: true });
-  assert.match(await sessionInstructions({ id: 'x' }, { promptPath, copyFolder }), /unfinished is in .*earlier_copy/);
-});
 
 test('a shared session speaks only for what it still works on', async () => {
   const [first, second] = [randomUUID(), randomUUID()];
@@ -1922,20 +1289,6 @@ test('a session with other feedback still open asks under that, and reopens noth
   await call('PUT', `/questions/${session}`, { body: { id: 'question', questions: [{ question: 'Which color?' }] } });
   const statuses = Object.fromEntries((await listed('?status=all')).map(({ id, status }) => [id, status]));
   assert.deepEqual(statuses, { [closed]: 'resolved', [open]: 'working' });
-});
-
-test('the limit counts sessions just started, and none that have finished', () => {
-  const now = Date.now();
-  const session = (state, startedAgoMs = 0) => ({ name: 'Feedback 1234abcd', state, startedAt: now - startedAgoMs });
-  const withOpenItems = new Set(['a1']);
-  for (const state of ['working', 'blocked', undefined]) assert.equal(takesASlot(session(state), withOpenItems, now), true, `${state}`);
-  assert.equal(takesASlot(session('blocked', 10 * 60_000), withOpenItems, now), false);
-  for (const state of ['done', 'failed', 'stopped']) assert.equal(takesASlot(session(state), withOpenItems, now), false, state);
-  assert.equal(takesASlot({ name: 'Another session', state: 'working' }, withOpenItems, now), false);
-  const longAgo = { id: 'b2', name: 'Feedback 78e5b334', state: 'working', startedAt: now - 2 * 60 * 60_000 };
-  assert.equal(takesASlot({ ...longAgo, status: 'idle' }, withOpenItems, now), false, 'finished, though still called working');
-  assert.equal(takesASlot({ ...longAgo, status: 'busy' }, withOpenItems, now), true, 'winding up');
-  assert.equal(takesASlot({ ...longAgo, id: 'a1', status: 'idle' }, withOpenItems, now), true, 'between turns on an open item');
 });
 
 const unsend = (id, messageId) => call('DELETE', `/feedback/${id}/follow-ups/${messageId}`);

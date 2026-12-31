@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 
@@ -144,7 +145,9 @@ FeedbackService sampleFeedbackService({
                         'holdsBay': true,
                         'claudeSession': baySession,
                       },
-                      'shippedAt': ?feedback.shippedAt?.toUtc().toIso8601String(),
+                      'shippedAt': ?feedback.shippedAt
+                          ?.toUtc()
+                          .toIso8601String(),
                       if (feedback.isShipmentLanded)
                         'shipment': {'landed': <String, Object?>{}},
                       if (feedback.sharedSession case final shared?)

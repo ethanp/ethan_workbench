@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import 'factory_pipeline.dart';

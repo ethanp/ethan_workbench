@@ -9,6 +9,7 @@ import '../feedback/feedback_before_after.dart';
 import '../feedback/feedback_conversation_panel.dart';
 import '../feedback/feedback_progress_panel.dart';
 import '../feedback/feedback_result_panel.dart';
+import '../feedback/feedback_status.dart';
 import '../feedback/feedback_status_appearance.dart';
 import '../feedback/inbox_style.dart';
 import '../feedback/question_picture.dart';

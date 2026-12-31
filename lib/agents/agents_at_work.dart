@@ -189,7 +189,7 @@ class AgentsAtWork({
       );
 
   /// The copy of [gitRoot] that a session started on feedback works in (see
-  /// feedback_service/mac/feedback_copies). `.feedback_copies/` sits in
+  /// lib/release_train/feedback_copies.dart). `.feedback_copies/` sits in
   /// Active/, one or two folders above a repo.
   static String? _copyOf(String gitRoot, OpenAgentSession session) {
     final String? feedbackIdStart = session.feedbackIdStart;

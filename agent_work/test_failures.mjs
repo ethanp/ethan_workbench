@@ -1,6 +1,6 @@
 // The failing tests of a run, each as `{ name, file, error, stack, printed }`,
-// read from what `flutter test` and `node --test` report. `file` is relative to
-// the folder the run was in, and missing when the report names none.
+// read from what `flutter test` reports. `file` is relative to the folder the
+// run was in, and missing when the report names none.
 import { relative } from 'node:path';
 
 /** What a test printed is kept up to this many characters. */
@@ -51,31 +51,4 @@ export function flutterTestFailures(report, folder, { unfinishedIds = [], unfini
       printed: keptPrinted(printed),
     };
   });
-}
-
-/** From the "failing tests" that end the output of `node --test`. */
-export function nodeTestFailures(output) {
-  const [, ...blocks] = output.split(/^test at /m);
-  return blocks.map((block) => {
-    const [place, title = '', ...error] = block.trimEnd().split('\n');
-    return {
-      name: title.replace(/^✖ /, '').replace(/ \([\d.]+ms\)$/, ''),
-      file: place.match(/^(.+?):\d+:\d+$/)?.[1],
-      error: error.join('\n'),
-      stack: '',
-      printed: '',
-    };
-  });
-}
-
-/** For reading: each test's name and file, then its error. */
-export function describeFailures(failures, { mostTests = Infinity, mostLines = Infinity } = {}) {
-  const described = failures.slice(0, mostTests).map(({ name, file, error, stack, printed }) => {
-    const exception = printed.startsWith(exceptionBanner) ? printed : '';
-    const lines = [error, stack, exception].filter(Boolean).join('\n').trimEnd().split('\n');
-    const cut = lines.length > mostLines ? [...lines.slice(0, mostLines), '...'] : lines;
-    return [`${name} (${file ?? 'file not named'})`, ...cut.map((line) => `  ${line}`)].join('\n');
-  });
-  if (failures.length > mostTests) described.push(`and ${failures.length - mostTests} more`);
-  return described.join('\n');
 }

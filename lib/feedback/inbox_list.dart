@@ -10,6 +10,7 @@ import '../projects/project_app_icon_tile.dart';
 import 'changed_lines_button.dart';
 import 'feedback_before_after.dart';
 import 'feedback_changes.dart';
+import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
 import 'feedback_deploy_evidence.dart';
 import 'inbox_style.dart';

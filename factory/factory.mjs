@@ -7,6 +7,7 @@
 //   factory stop [--all | <owner id>]
 //   factory resume
 //   factory hold          prints why no new work may start, if it may not
+//   factory limits        prints the limits it keeps to, as JSON
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { cpus, homedir } from 'node:os';
@@ -15,7 +16,6 @@ import { fileURLToPath } from 'node:url';
 import { factoryFolder, freeDiskGB, limits, pauseFile, reasonToHold } from './factory_hold.mjs';
 import { ownersOf } from './factory_inventory.mjs';
 import * as machine from './factory_machine.mjs';
-import { releaseTrainState } from './release_train_state.mjs';
 import { testRunsUnderWay } from './test_run_slot.mjs';
 
 const workbenchRoot = resolve(fileURLToPath(import.meta.url), '../..');
@@ -32,8 +32,8 @@ async function takeInventory() {
 }
 
 async function status({ withDisk }) {
-  const [{ owners, services }, simulators, gpu, free, holdReason, isPaused, releaseTrain, testRuns] = await Promise.all(
-    [takeInventory(), machine.readBootedSimulators(), machine.readGpu(), freeDiskGB(), reasonToHold(), existsSync(pauseFile), releaseTrainState(activeRoot), testRunsUnderWay(activeRoot)],
+  const [{ owners, services }, simulators, gpu, free, holdReason, isPaused, testRuns] = await Promise.all(
+    [takeInventory(), machine.readBootedSimulators(), machine.readGpu(), freeDiskGB(), reasonToHold(), existsSync(pauseFile), testRunsUnderWay(activeRoot)],
   );
   const load = Math.round(machine.readLoad() * 10) / 10;
   return {
@@ -49,7 +49,6 @@ async function status({ withDisk }) {
     services: services.loaded,
     owners: owners.map(({ pids, claudeId, ...owner }) => owner),
     simulators,
-    releaseTrain,
     testRuns,
     limits,
     disk: withDisk ? await machine.readDiskUse(activeRoot) : null,
@@ -176,9 +175,6 @@ const [verb, ...rest] = process.argv.slice(2);
 if (verb === 'status') {
   const report = await status({ withDisk: rest.includes('--disk') });
   console.log(rest.includes('--json') ? JSON.stringify(report) : described(report));
-} else if (verb === 'train') {
-  // The release train alone, cheap enough to follow while it runs.
-  console.log(JSON.stringify(await releaseTrainState(activeRoot)));
 } else if (verb === 'pause') {
   await pause();
   console.log('Paused. Work under way finishes; nothing new starts.');
@@ -195,7 +191,9 @@ if (verb === 'status') {
 } else if (verb === 'hold') {
   const reason = await reasonToHold();
   if (reason) console.log(reason);
+} else if (verb === 'limits') {
+  console.log(JSON.stringify(limits));
 } else {
-  console.error('Usage: factory status [--json] [--disk] | train | pause | stop [--all | <owner id>] | resume | hold');
+  console.error('Usage: factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume | hold | limits');
   process.exitCode = 2;
 }

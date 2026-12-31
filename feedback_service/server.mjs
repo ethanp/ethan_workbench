@@ -183,7 +183,7 @@ function progressReport(body) {
   return body;
 }
 
-/** The combined diff of an item's code: see feedback_copy.mjs. */
+/** The combined diff of an item's code: see lib/release_train/feedback_copies.dart. */
 function isChanges(changes) {
   const isText = (value) => typeof value === 'string';
   return Array.isArray(changes?.commits) && changes.commits.every((run) => [run?.repo, run?.base, run?.head].every(isText))

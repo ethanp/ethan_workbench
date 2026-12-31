@@ -1,3 +1,4 @@
+import '../feedback_service/feedback_service_client.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
 
@@ -36,12 +37,18 @@ class const ShippedChangeFinisher({
         await steps.resolve(change, resolution: '${change.resolution}$leftOut');
       }
     } on FinishingFailure catch (failure) {
-      log(failure.message);
-      await _sendBack(
-        changes,
-        'The factory could not finish this: ${failure.message}',
-      );
+      await _sendBackUnfinished(changes, failure.message);
+    } on FeedbackServiceFailure catch (failure) {
+      await _sendBackUnfinished(changes, failure.message);
     }
+  }
+
+  Future<void> _sendBackUnfinished(
+    List<ShippedChange> changes,
+    String why,
+  ) async {
+    log(why);
+    await _sendBack(changes, 'The factory could not finish this: $why');
   }
 
   Future<void> _sendBack(List<ShippedChange> changes, String reason) async {

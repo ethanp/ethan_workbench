@@ -3,8 +3,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
-import '../finishing/feedback_service_client.dart';
-import '../finishing/finishing_steps.dart';
+import '../feedback_service/feedback_service_client.dart';
 import '../finishing/mac_finishing_steps.dart';
 import '../finishing/shipped_change.dart';
 import '../finishing/shipped_change_finisher.dart';
@@ -18,20 +17,12 @@ class const FinishCommands({
   required final void Function(String line) writeLine,
 }) {
   Future<void> finishShippedChanges() async {
-    final String? urls = Platform.environment['FEEDBACK_URLS'];
-    final String? password = Platform.environment['FEEDBACK_PASSWORD'];
-    if (urls == null || password == null) {
-      throw const CommandFailure(
-        'Set FEEDBACK_URLS and FEEDBACK_PASSWORD, as feedback-env.sh does.',
-      );
-    }
     final httpClient = http.Client();
-    final feedbackService = FeedbackServiceClient(
-      urls: urls.trim().split(RegExp(r'\s+')),
-      password: password,
-      httpClient: httpClient,
-    );
     try {
+      final feedbackService = FeedbackServiceClient.fromEnvironment(
+        Platform.environment,
+        httpClient,
+      );
       final served = await feedbackService.get('/feedback?status=all');
       // At once, so that the copies waiting together share one release train.
       await Future.wait([
@@ -40,7 +31,7 @@ class const FinishCommands({
         ).entries)
           _finishUnlessTaken(copyName, changes, feedbackService),
       ]);
-    } on FinishingFailure catch (failure) {
+    } on FeedbackServiceFailure catch (failure) {
       throw CommandFailure(failure.message);
     } finally {
       httpClient.close();

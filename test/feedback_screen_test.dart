@@ -17,6 +17,7 @@ import 'package:workbench/feedback/feedback_message.dart';
 import 'package:workbench/feedback/feedback_review.dart';
 import 'package:workbench/feedback/feedback_changes.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
+import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/feedback_status_appearance.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/question_picture.dart';

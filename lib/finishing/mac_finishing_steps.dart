@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import 'feedback_service_client.dart';
+import '../feedback_service/feedback_service_client.dart';
 import 'finishing_steps.dart';
 import 'shipped_change.dart';
 

@@ -1,0 +1,100 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+/// The feedback service, as a program on this Mac calls it: at the first of its
+/// addresses that answers, which changes as the Mac changes networks.
+/// What the service answered, or that it did not.
+class const FeedbackServiceFailure(final String message) implements Exception {
+  @override
+  String toString() => message;
+}
+
+class FeedbackServiceClient({
+  /// Most preferred first.
+  required final List<String> urls,
+  required final String password,
+  required final http.Client httpClient,
+}) {
+  /// From `FEEDBACK_URLS` and `FEEDBACK_PASSWORD`, as `feedback-env.sh` sets
+  /// them.
+  factory fromEnvironment(
+    Map<String, String> environment,
+    http.Client httpClient,
+  ) {
+    final String? urls = environment['FEEDBACK_URLS']?.trim();
+    final String? password = environment['FEEDBACK_PASSWORD']?.trim();
+    if (urls == null || urls.isEmpty || password == null || password.isEmpty) {
+      throw const FeedbackServiceFailure(
+        'Set FEEDBACK_URLS and FEEDBACK_PASSWORD, as feedback-env.sh does.',
+      );
+    }
+    return FeedbackServiceClient(
+      urls: urls.split(RegExp(r'\s+')),
+      password: password,
+      httpClient: httpClient,
+    );
+  }
+
+  static const _routeTimeout = Duration(seconds: 2);
+  static const _requestTimeout = Duration(seconds: 30);
+
+  Future<String> _reachableUrl() async {
+    for (final url in urls) {
+      try {
+        final response = await httpClient
+            .get(Uri.parse('$url/health'))
+            .timeout(_routeTimeout);
+        if (response.statusCode == 200) return url;
+      } on Exception {
+        continue;
+      }
+    }
+    throw const FeedbackServiceFailure(
+      'The feedback service did not answer at any of its addresses.',
+    );
+  }
+
+  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+
+  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) =>
+      _send('POST', path, body);
+
+  Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) =>
+      _send('PUT', path, body);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async {
+    final request = http.Request(
+      method,
+      Uri.parse('${await _reachableUrl()}$path'),
+    )..headers['Authorization'] = 'Bearer $password';
+    if (body != null) request.body = jsonEncode(body);
+    final response = await http.Response.fromStream(
+      await httpClient.send(request).timeout(_requestTimeout),
+    );
+    final payload = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode >= 400) {
+      throw FeedbackServiceFailure('${payload['error']}');
+    }
+    return payload;
+  }
+
+  /// The service's count of arrivals (feedback and follow-ups) once it is not
+  /// [seen], or after [wait], for what no arrival announces.
+  Future<String> awaitArrival(
+    String seen, {
+    Duration wait = const Duration(minutes: 1),
+  }) async {
+    final DateTime deadline = DateTime.now().add(wait);
+    String count;
+    do {
+      count =
+          '${(await get('/arrivals?after=${Uri.encodeQueryComponent(seen)}'))['arrivals']}';
+    } while (count == seen && DateTime.now().isBefore(deadline));
+    return count;
+  }
+}

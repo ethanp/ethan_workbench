@@ -12,6 +12,11 @@ Workbench's Feedback tab shows it.
 
 - `mac/` runs all of that on this Mac; see [On this Mac](#on-this-mac).
 
+The session starter, the sessions' copies of the code and the release train are
+Dart, in `lib/session_starter` and `lib/release_train` of Workbench, so that they
+and the Factory share one definition of a change and its session. They run as one
+compiled program, `bin/feedback_factory.dart`.
+
 Node 20 or later, no npm dependencies. `feedback_mcp.mjs` takes the MCP protocol
 from `ethan_sync`, which sits beside `workbench`.
 
@@ -58,17 +63,23 @@ session by itself.
 
 ## Start a session for each new item
 
-`start_sessions.mjs` checks the queue once and, oldest first, finds a Claude Code
-session for each item that waits for one: a session already at work that
-[it fits](#new-items-join-a-session-at-work), or a new background session. Run it on
-the machine that holds your code.
+`mac/feedback-factory.sh start-sessions` checks the queue once and, oldest
+first, finds a Claude Code session for each item that waits for one: a session
+already at work that [it fits](#new-items-join-a-session-at-work), or a new
+background session. Run it on the machine that holds your code.
 
-To start on feedback as soon as it arrives, run `await_arrival.mjs` before each
-pass, in a loop. It holds a request open until the service has new feedback, a
-follow-up or an answered review, and returns after a minute regardless, so the
-pass also finds what nothing announces, such as a session that ended silently.
-It prints a count to give it the next time. A timer (cron, launchd) that only
-runs `start_sessions.mjs` works too, and is as slow as its interval.
+To start on feedback as soon as it arrives, run `mac/feedback-factory.sh
+await-arrival` before each pass, in a loop. It holds a request open until the
+service has new feedback, a follow-up or an answered review, and returns after a
+minute regardless, so the pass also finds what nothing announces, such as a
+session that ended silently. It prints a count to give it the next time. A timer
+(cron, launchd) that only runs `start-sessions` works too, and is as slow as its
+interval.
+
+`feedback-factory.sh` compiles the program into `.workbench/feedback_factory/`
+and builds it again once `bin/`, `lib/` or the pubspec has changed, so these are
+live as saved, like the scripts. A change that does not compile leaves the last
+build that did in use, and says so.
 
 Only one pass runs at a time on a machine, whoever started it: two at once would
 each start a session for the same item. A second one waits for the first. The
@@ -101,7 +112,7 @@ with the sessions that worked on it, its reviews and its result.
 
 Two sessions on one screen change the same lines, and a session given unrelated
 work muddles both. So a new item is not held until others arrive. It gets a
-session at once, or a question, and `session_router.mjs` decides which. It asks
+session at once, or a question, and the session router (`lib/session_starter/session_router.dart`) decides which. It asks
 Claude (one `claude -p` call without tools, about 2 seconds), which sees the item's
 text and what each session has to do, has done and has changed, and says for each
 what they share. The code decides from that:
@@ -218,6 +229,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 |---|---|
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
+| `feedback-factory.sh` | Runs the compiled session starter and release train, building it first when its source changed |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
 | `feedback-copy.sh` | Makes, ships, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Shipping deletes the copy's build output |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
@@ -236,7 +248,7 @@ checkout they run in.
 
 A session commits in its copy and runs `feedback-copy.sh ship`, which waits.
 Whichever waiting session holds the train's lock ships everything queued
-(`mac/feedback_copies/release_train.mjs`); what arrives meanwhile goes next.
+(`lib/release_train/release_train_runner.dart`); what arrives meanwhile goes next.
 
 1. Each item's commits are stacked on main in a staging copy, which takes the
    `.env` files and real-data snapshots from `Active/` again. One that conflicts
@@ -264,7 +276,7 @@ Whichever waiting session holds the train's lock ships everything queued
    While the train runs Flutter tests, sessions get one test slot fewer, and the
    train never waits for one.
    A test that fails and then passes on the same committed code is flaky
-   (`mac/feedback_copies/flaky_tests.mjs`), also when the pass is a later
+   (`lib/release_train/flaky_tests.dart`), also when the pass is a later
    train's. The train files feedback with its failure output, which gets a
    session of its own, unless an item for that test is still open. The
    riders do not wait for it. What the service does not take, the next train
@@ -299,7 +311,8 @@ A session that asks for a design or build review ends its turn and stays open,
 idle. It keeps its copy of the code and does not count against the limit on
 sessions at work.
 
-When you answer, `start_sessions.mjs` has it go on (`continued_session.mjs`) if it
+When you answer, the session starter has it go on
+(`lib/session_starter/continued_session.dart`) if it
 still runs, is not mid-turn, and last asked the model something under 55 minutes
 ago. Claude keeps what it has read cached for an hour after that, so going on is
 then much cheaper than a new session. Otherwise a new session starts. Either way
@@ -321,7 +334,7 @@ mid-turn or has another item open.
 ## Stop a session
 
 `POST /feedback/<id>/stop` asks for the session on an item to be stopped. The
-service cannot reach it, so `start_sessions.mjs` does, with `claude stop`, on its
+service cannot reach it, so the session starter does, with `claude stop`, on its
 next pass, which the request wakes. Until it has, the item stays `working` with a
 `stopRequestedAt`. Other items that shared the session go to a new one. Only a
 session the starter began can be stopped.
@@ -335,7 +348,7 @@ follow-up gives it a session of its own.
 
 A follow-up reaches a working session at its next step, which after a long command
 can be minutes. `interrupt: true` on the follow-up, or `POST
-/feedback/<id>/interrupt` once it is sent, has it read now: `start_sessions.mjs`
+/feedback/<id>/interrupt` once it is sent, has it read now: the session starter
 runs `claude stop` and then `claude --bg --resume`, which cuts off the running
 command and continues the same session, with what it knew. An item says
 `canInterrupt` while that may be done: a session the starter began is working, has
@@ -358,7 +371,7 @@ Both reviews are listed at `GET /questions` under the feedback's own id, and are
 answered like any other question. They are kept on disk with the feedback, so no
 session has to wait for the answer. Every review and its answer is kept and served
 as `reviews`, oldest first. While a build waits for its review,
-`start_sessions.mjs` starts nothing else, unless each item has its own copy of the
+the session starter starts nothing else, unless each item has its own copy of the
 code.
 
 `FEEDBACK_DESIGN_FIRST_PROMPT` says how each step is done; `get_feedback` says
@@ -416,7 +429,7 @@ your other devices.
 `progress_hook.mjs` reports what a feedback session is doing to
 `POST /feedback/<id>/progress`, which Workbench shows while you wait. It also
 reports what is said in the session and passes on follow-ups.
-`start_sessions.mjs` registers it with `--settings` on the sessions it starts
+The session starter registers it with `--settings` on the sessions it starts
 and no others; `FEEDBACK_PROGRESS_HOOK` names the command, which gets the
 id of the feedback the session was started for.
 
@@ -531,8 +544,12 @@ The other routes are listed at the top of `server.mjs`.
 
 ## Test
 
+From `Flutter/workbench`, by file: the Node tests of the server, and the Dart
+tests of the starter and the release train.
+
 ```bash
-node --test
+node agent_work/timed_test_run.mjs feedback_service/app_feedback.test.mjs
+node agent_work/timed_test_run.mjs test/session_starter/session_starter_test.dart
 ```
 
 ## Shipping and finishing

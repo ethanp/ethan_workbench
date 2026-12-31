@@ -1,0 +1,1013 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path/path.dart' as path;
+
+import '../finishing/shipped_change.dart';
+import 'affected_checks.dart';
+import 'check_failure.dart';
+import 'exclusive_file_lock.dart';
+import 'failed_checks.dart';
+import 'feedback_copies.dart';
+import 'flaky_tests.dart';
+import 'git_checkout.dart';
+import 'json_lines.dart';
+import 'mac_load.dart';
+import 'train_check.dart';
+import 'train_progress_folder.dart';
+import 'train_queue.dart';
+
+/// Builds are left to run alone; other checks go two packages at a time.
+const packagesAtOnce = 2;
+
+/// A rider on the train and the commits it has on the staging copy.
+class const _Stacked({
+  required final QueuedRider rider,
+  required final List<({CommitRange range, List<String> files})> ranges,
+});
+
+/// The staging copy with the riders' commits on it. [behind] are those left
+/// waiting for riders in this stack.
+class _Train({
+  required final String folder,
+  required var List<_Stacked> stacked,
+  required final List<QueuedRider> behind,
+});
+
+/// How cherry-picking one rider went.
+class const _Picked({
+  final _Stacked? stacked,
+  final String? unfinishedEdits,
+  final String? conflictsIn,
+  final String? error,
+});
+
+/// How a train's first failing check was settled: against [rider], or against
+/// main itself when there is none.
+class const _Failure({
+  required final TrainCheck check,
+  final QueuedRider? rider,
+});
+
+/// What the deploys of a landing came to.
+class const _Deploys({
+  required final String said,
+  final List<String> jobIds = const [],
+  final List<String> notQueued = const [],
+  final List<String> afterAnyWorkout = const [],
+});
+
+/// Ships what feedback sessions committed in their copies, everything waiting
+/// in one go: stacked on main, checked once as a whole, landed, and deployed
+/// once.
+///
+/// There is no service. Each [ship] waits. Whichever holds the train's lock
+/// ships all that is queued, and the others find their answer when the lock
+/// reaches them. What arrives during a run goes on the next one.
+///
+/// A pass is remembered with the committed code it ran on, so that stacking
+/// again, or a train started again, re-runs only what reads code that changed
+/// since. Which rider broke a check is found by running just the test files
+/// that failed.
+///
+/// A rider goes back only for what has landed or its own checks. It keeps its
+/// place in the queue while riders ahead of it, which it conflicts with, are
+/// still on their way, or `Active/` has unfinished edits to its files.
+///
+/// Every failed run of a check is kept (see [FailedChecks]), and what it said
+/// goes to whoever it sends back, or ships after it passed on rerun. A test
+/// that fails and then passes on the same code is flaky: feedback is filed to
+/// get it fixed, and the riders go on (see [FlakyTests]).
+///
+/// Nothing lands while a check fails. When main itself fails one, the first
+/// rider is sent to fix it and the rest wait in the queue until it has. One
+/// that no train has tried since is tried once first, in case it brings the
+/// fix.
+class ReleaseTrainRunner(
+  final FeedbackCopies copies, {
+
+  /// Null when [check] passes on the code in [folder]; [progressFile] is where
+  /// it says how far its files are.
+  required final Future<FailedRun?> Function(
+    TrainCheck check,
+    String folder, {
+    String? progressFile,
+  })
+  runCheck,
+
+  /// Puts one app in Workbench's deploy queue and resolves to the job's id.
+  required final Future<String?> Function(String appId, String platform) deploy,
+  required final Future<void> Function(FlakyReport report) fileFeedback,
+
+  /// Why no new work may start, or null.
+  required final Future<String?> Function() holdReason,
+  final void Function(String line)? writeLine,
+  final Duration retryAfter = const Duration(seconds: 15),
+}) {
+  /// How long a pass stands in for running the check again on the same code.
+  static const _passHoldsFor = Duration(hours: 3);
+
+  /// How long riders wait for the one sent to fix main before another is sent.
+  static const _fixMayTake = Duration(hours: 1);
+
+  late final TrainQueue queue = TrainQueue(copies.root);
+  late final FailedChecks failedChecks = FailedChecks(queue.folder);
+  late final TrainProgressFolder progress = TrainProgressFolder(queue.folder);
+  late final FlakyTests flakyTests = FlakyTests(
+    queue.folder,
+    fileFeedback: fileFeedback,
+    log: _log,
+  );
+
+  /// By check, its last failed run. A check and the run of just its failed
+  /// files are one.
+  final Map<String, KeptFailure> _lastFailure = {};
+
+  /// The copies on the train under way.
+  List<String> _aboard = const [];
+
+  /// What failed on this train and then passed on rerun.
+  final List<String> _passedOnRerun = [];
+
+  void _log(String line) => (writeLine ?? stdout.writeln)(line);
+
+  File _resultFile(String name) =>
+      File(path.join(queue.folder, 'results', '$name.json'));
+  File get _brokenMainFile => File(path.join(queue.folder, 'broken_main.json'));
+  late final JsonLines _passes = JsonLines(
+    path.join(queue.folder, 'passed_checks.jsonl'),
+  );
+  File get _deferredFile => File(path.join(queue.folder, 'deferred.json'));
+
+  /// Queues what the copy of [id] has committed and resolves once a train has
+  /// taken it. [apps] are the project ids to deploy at once even if only a
+  /// shared package changed under them.
+  Future<TrainOutcome> ship(String id, {List<String> apps = const []}) async {
+    final String name = copies.copyNameOf(id);
+    await _join(name, apps);
+    String? toldWaitingFor;
+    while (queue.isQueued(name)) {
+      final ExclusiveFileLock lock = await ExclusiveFileLock.take(
+        path.join(queue.folder, 'lock'),
+      );
+      try {
+        if (queue.isQueued(name) && await _isRunDue()) await _runOnce();
+      } finally {
+        await lock.release();
+      }
+      final String? waitingFor = queue.riderNamed(name)?.waitingFor;
+      if (waitingFor != null && waitingFor != toldWaitingFor) {
+        toldWaitingFor = waitingFor;
+        _log('$name: $waitingFor');
+      }
+      if (queue.isQueued(name)) await Future<void>.delayed(retryAfter);
+    }
+    return TrainOutcome.fromJson(
+      jsonDecode(_resultFile(name).readAsStringSync()) as Map<String, dynamic>,
+    );
+  }
+
+  Map<String, dynamic>? _readBrokenMain() => _brokenMainFile.existsSync()
+      ? jsonDecode(_brokenMainFile.readAsStringSync()) as Map<String, dynamic>
+      : null;
+
+  /// What is known of main failing a check, while main has not moved and a fix
+  /// may still come.
+  Future<Map<String, dynamic>?> _brokenMain() async {
+    final Map<String, dynamic>? broken = _readBrokenMain();
+    if (broken == null) return null;
+    final int age =
+        DateTime.now().millisecondsSinceEpoch - (broken['at'] as int);
+    return age < _fixMayTake.inMilliseconds && broken['mains'] == await _mains()
+        ? broken
+        : null;
+  }
+
+  Future<String> _headOf(String folder) =>
+      GitCheckout(folder).run(['rev-parse', 'HEAD']);
+
+  Future<String> _mains() async => (await Future.wait([
+    for (final repo in copies.repos())
+      _headOf(path.join(copies.codeRoot, repo)),
+  ])).join(' ');
+
+  /// Whether a train now could get anywhere: some rider is clear of unfinished
+  /// edits, and, while main is broken, one of those is the fixer or untried.
+  Future<bool> _isRunDue() async {
+    final List<QueuedRider> clear = [];
+    for (final rider in _queued()) {
+      String? edits;
+      try {
+        edits = await _unfinishedEdits(rider);
+      } on GitFailure {
+        // A broken copy is for the train to find and answer.
+        edits = null;
+      }
+      _noteWait(rider, edits);
+      if (edits == null) clear.add(rider);
+    }
+    final Map<String, dynamic>? broken = await _brokenMain();
+    if (broken == null) return clear.isNotEmpty;
+    return clear.any(
+      (rider) =>
+          rider.name == broken['fixer'] ||
+          !(broken['tried'] as List<dynamic>).contains(rider.queuing),
+    );
+  }
+
+  /// Records on the queued rider what holds it, or null, keeping its place.
+  void _noteWait(QueuedRider rider, String? waitingFor) {
+    final QueuedRider? queued = queue.riderNamed(rider.name);
+    if (queued?.queuedAt != rider.queuedAt ||
+        queued!.waitingFor == waitingFor) {
+      return;
+    }
+    queue.save(
+      QueuedRider(
+        name: queued.name,
+        apps: queued.apps,
+        heads: queued.heads,
+        checks: queued.checks,
+        queuedAt: queued.queuedAt,
+        waitingFor: waitingFor,
+      ),
+    );
+  }
+
+  Future<void> _join(String name, List<String> apps) async {
+    final String folder = path.join(copies.root, name);
+    final Map<String, RiderCommits> heads = {};
+    final List<String> changed = [];
+    for (final repo in copies.repos()) {
+      final String copy = path.join(folder, repo);
+      if (!Directory(copy).existsSync()) continue;
+      final git = GitCheckout(copy);
+      if ((await git.run(['status', '--porcelain'])).isNotEmpty) {
+        throw CannotLand('Commit these in the copy first: $copy');
+      }
+      final String main = await _headOf(path.join(copies.codeRoot, repo));
+      final String head = await git.run(['rev-parse', 'HEAD']);
+      final String base = await git.run(['merge-base', head, main]);
+      if (base == head) continue;
+      heads[repo] = RiderCommits(base: base, head: head);
+      changed.addAll([
+        for (final file in await _filesBetween(repo, base, head))
+          path.join(repo, file),
+      ]);
+    }
+    final AffectedChecks affected = AffectedChecks.of(
+      folder,
+      changed,
+      asked: apps,
+    );
+    if (_resultFile(name).existsSync()) _resultFile(name).deleteSync();
+    queue.save(
+      QueuedRider(
+        name: name,
+        apps: apps,
+        heads: heads,
+        checks: affected.checks,
+        queuedAt: DateTime.now().toUtc().toIso8601String(),
+      ),
+    );
+  }
+
+  /// First come first, but a fix for main goes under the others, so that they
+  /// are checked on top of it.
+  List<QueuedRider> _queued() {
+    final Object? fixer = _readBrokenMain()?['fixer'];
+    String placeOf(QueuedRider rider) =>
+        '${rider.name == fixer ? 0 : 1} ${rider.queuedAt}';
+    return queue.riders()
+      ..sort((left, right) => placeOf(left).compareTo(placeOf(right)));
+  }
+
+  void _answer(QueuedRider rider, TrainOutcome outcome) {
+    _resultFile(rider.name)
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(jsonEncode(outcome.toJson()));
+    queue.remove(rider.name);
+    _log('${rider.name}: ${outcome.message}');
+  }
+
+  void _sendBack(QueuedRider rider, String why) => _answer(
+    rider,
+    TrainOutcome(isLanded: false, message: 'Not shipped: $why'),
+  );
+
+  /// Runs [action] and notes what it took in timings.jsonl, to see what is worth
+  /// speeding up.
+  Future<T> _timed<T>(String step, Future<T> Function() action) async {
+    final startedAt = DateTime.now().toUtc();
+    // The busier of the two, as the one-minute load lags behind what starts.
+    final double loadAtStart = oneMinuteLoad();
+    T? outcome;
+    try {
+      return outcome = await action();
+    } finally {
+      final double seconds =
+          (DateTime.now().difference(startedAt).inMilliseconds / 100).round() /
+          10;
+      JsonLines(path.join(queue.folder, 'timings.jsonl')).append([
+        {
+          'at': startedAt.toIso8601String(),
+          'step': step,
+          'seconds': seconds,
+          'load': max(loadAtStart, oneMinuteLoad()),
+          if (outcome case final bool passed) 'passed': passed,
+        },
+      ]);
+      _log('$step: ${seconds}s');
+    }
+  }
+
+  List<Map<String, dynamic>> _recentPasses() => [
+    for (final pass in _passes.read())
+      if (DateTime.now().millisecondsSinceEpoch - (pass['at'] as int) <
+          _passHoldsFor.inMilliseconds)
+        pass,
+  ];
+
+  void _rememberPass(String? inputs) {
+    if (inputs == null) return;
+    _passes.append([
+      {'inputs': inputs, 'at': DateTime.now().millisecondsSinceEpoch},
+    ]);
+  }
+
+  /// The check by name with the committed code it reads, or null like
+  /// [_treesReadBy].
+  Future<String?> inputsOf(TrainCheck check, String folder) async {
+    final List<String>? trees = await _treesReadBy(check, folder);
+    return trees == null ? null : [check.label, ...trees].join(' ');
+  }
+
+  /// The committed code the check reads in [folder]: the packages it takes by
+  /// path, or the whole repo for node tests, whose scripts import across
+  /// folders. Null when some of that is in no repo, so no pass can stand for it.
+  Future<List<String>?> _treesReadBy(TrainCheck check, String folder) async {
+    final List<String> repos = copies.repos();
+    final List<String?> trees = await Future.wait([
+      for (final package in check.needs ?? [check.folder])
+        () async {
+          final String? repo = repos
+              .where((each) => package == each || package.startsWith('$each/'))
+              .firstOrNull;
+          if (repo == null) return null;
+          final String within = check.needs == null || package == repo
+              ? ''
+              : package.substring(repo.length + 1);
+          try {
+            return await GitCheckout(path.join(folder, repo))
+                .run(['rev-parse', 'HEAD:$within']);
+          } on GitFailure {
+            return null;
+          }
+        }(),
+    ]);
+    return trees.contains(null) ? null : trees.cast<String>();
+  }
+
+  /// With [isShown] the run is the one the Factory follows; a rerun that looks
+  /// for who broke a check is not.
+  Future<bool> _passesOn(
+    TrainCheck check,
+    String folder, {
+    bool isShown = false,
+  }) async {
+    final List<String>? trees = await _treesReadBy(check, folder);
+    final String? inputs = trees == null
+        ? null
+        : [check.label, ...trees].join(' ');
+    // Unlike `inputs`, the same for a whole check and a run of a few of its
+    // files.
+    final String? code = trees != null && check.kind.runsTestFiles
+        ? [check.kind.key, check.folder, ...trees].join(' ')
+        : null;
+    if (inputs != null &&
+        _recentPasses().any((pass) => pass['inputs'] == inputs)) {
+      // It may have failed earlier on this train and passed since.
+      if (isShown) progress.notePassed(check);
+      return true;
+    }
+    final bool isPassing = await _timed(check.label, () async {
+      final String? progressFile = isShown ? progress.start(check) : null;
+      final FailedRun? failed = await runCheck(
+        check,
+        folder,
+        progressFile: progressFile,
+      );
+      if (isShown) progress.end(check, passed: failed == null);
+      if (failed == null) {
+        if (code != null) flakyTests.notePass(code, check);
+        return true;
+      }
+      final KeptFailure kept = failedChecks.keep(check, failed, _aboard);
+      _lastFailure[check.wholeKey] = kept;
+      _log('Failed: ${check.label}\n${kept.report}');
+      if (code != null) {
+        flakyTests.noteFailure(
+          code,
+          label: check.label,
+          failures: failed.failures,
+          report: kept.report,
+        );
+      }
+      return false;
+    });
+    if (isPassing) _rememberPass(inputs);
+    return isPassing;
+  }
+
+  Future<List<TrainCheck>> _withoutRecentPass(
+    List<TrainCheck> checks,
+    String folder,
+  ) async {
+    final Set<Object?> passed = {
+      for (final pass in _recentPasses()) pass['inputs'],
+    };
+    return [
+      for (final check in checks)
+        if (!passed.contains(await inputsOf(check, folder))) check,
+    ];
+  }
+
+  /// Takes what is queued now to main, dropping what cannot go.
+  Future<void> _runOnce() async {
+    for (;;) {
+      final String? reason = await holdReason();
+      if (reason == null) break;
+      _log('Waiting: $reason');
+      await Future<void>.delayed(const Duration(seconds: 30));
+    }
+    // Under the lock, so nothing is appending while the expired ones are
+    // dropped.
+    _passes.write(_recentPasses());
+    final List<QueuedRider> riders = _queued();
+    _log('Shipping ${riders.map((rider) => rider.name).join(', ')}');
+    final String startedAt = DateTime.now().toUtc().toIso8601String();
+    try {
+      await _timed(
+        'train of ${riders.length}',
+        () => _carry(riders, startedAt),
+      );
+    } finally {
+      // After the riders have their answers, so that filing holds none of them
+      // up.
+      await flakyTests.fileWaiting();
+      queue.noteOver();
+    }
+  }
+
+  List<String> _changedFiles(Iterable<_Stacked> stacked) => [
+    for (final each in stacked)
+      for (final (:range, :files) in each.ranges)
+        for (final file in files) path.join(range.repo, file),
+  ];
+
+  Future<void> _carry(List<QueuedRider> queued, String startedAt) async {
+    var riders = queued;
+    _passedOnRerun.clear();
+    for (;;) {
+      final _Train train = await _timed('stack', () => _stack(riders));
+      riders = [for (final each in train.stacked) each.rider];
+      if (riders.isEmpty) return;
+      _aboard = [for (final rider in riders) rider.name];
+      final List<TrainCheck> checks = AffectedChecks.of(
+        train.folder,
+        _changedFiles(train.stacked),
+        asked: [for (final rider in riders) ...rider.apps],
+      ).checks;
+      final List<TrainCheck> toRun = await _withoutRecentPass(
+        checks,
+        train.folder,
+      );
+      progress.clear();
+      queue.noteRunning(
+        RunningTrain(
+          pid: pid,
+          startedAt: startedAt,
+          riders: [for (final rider in riders) rider.queuing],
+          checks: [
+            for (final check in toRun)
+              check.withFiles(
+                AffectedChecks.testFilesOf(
+                  check,
+                  path.join(train.folder, check.folder),
+                ),
+              ),
+          ],
+        ),
+      );
+      final _Failure? failure = await _failureOf(train, checks);
+      if (failure != null) {
+        final QueuedRider? rider = failure.rider;
+        if (rider == null) {
+          return _sendToFixMain(riders, train.behind, failure.check);
+        }
+        _sendBack(
+          rider,
+          '${failure.check.label} fails with your commits and passes without them. '
+          'Run it in your copy after `git rebase` onto main, fix, commit and ship again.\n'
+          '${_lastFailure[failure.check.wholeKey]!.report}',
+        );
+        riders = [
+          for (final each in riders)
+            if (each != rider) each,
+        ];
+        continue;
+      }
+      if (await _timed('land and queue deploys', () => _land(train))) return;
+      _log(
+        'main or its pending edits moved while the checks ran. Stacking and checking again.',
+      );
+    }
+  }
+
+  /// The staging copy at each repo's main, keeping its build output warm.
+  Future<String> _freshStaging() async {
+    final String folder = copies.folderOf(FeedbackCopies.stagingId);
+    final List<String> repos = copies.repos();
+    if (!repos.every(
+      (repo) => File(path.join(folder, repo, '.git')).existsSync(),
+    )) {
+      return copies.make(FeedbackCopies.stagingId);
+    }
+    for (final repo in repos) {
+      final git = GitCheckout(path.join(folder, repo));
+      // Left under way if main changed the same lines while the last checks ran.
+      try {
+        await git.run(['rebase', '--abort']);
+      } on GitFailure {
+        // There was none.
+      }
+      await git.run(['reset', '--quiet', '--hard']);
+      await git.run(['clean', '-fdq']);
+      await git.run([
+        'checkout',
+        '--quiet',
+        '--detach',
+        await _headOf(path.join(copies.codeRoot, repo)),
+      ]);
+    }
+    for (final stale in ['.landed_commits.json', '.landed_inputs.json']) {
+      final file = File(path.join(folder, stale));
+      if (file.existsSync()) file.deleteSync();
+    }
+    await copies.retakeSettingsAndRealData(folder);
+    return folder;
+  }
+
+  /// Each rider's commits on top of main and of those queued before it. One
+  /// that cannot go on now waits or goes back.
+  Future<_Train> _stack(List<QueuedRider> riders) async {
+    final String folder = await _freshStaging();
+    final List<_Stacked> stacked = [];
+    final List<QueuedRider> behind = [];
+    for (final rider in riders) {
+      _Picked picked;
+      // One rider's broken copy must not stop every train after it.
+      try {
+        picked = await _pick(folder, rider);
+      } on Exception catch (error) {
+        picked = _Picked(error: '$error');
+      }
+      if (picked.stacked case final _Stacked onTrain) {
+        stacked.add(onTrain);
+      } else if (picked.unfinishedEdits != null) {
+        _noteWait(rider, picked.unfinishedEdits);
+      } else if (picked.conflictsIn != null &&
+          stacked.isNotEmpty &&
+          await _appliesToMain(rider)) {
+        behind.add(rider);
+        _noteWait(
+          rider,
+          'Waiting for ${stacked.map((ahead) => ahead.rider.name).join(', ')} to land or go back: '
+          'it conflicts with them in ${picked.conflictsIn}, not with main.',
+        );
+      } else {
+        _sendBack(
+          rider,
+          picked.error ??
+              'It conflicts in ${picked.conflictsIn}. '
+                  "In your copy, `git rebase` onto that repo's main, resolve, run your checks and ship again.",
+        );
+      }
+    }
+    return _Train(folder: folder, stacked: stacked, behind: behind);
+  }
+
+  /// Cherry-picks the rider onto [folder], leaving it as it was when it cannot
+  /// go on.
+  Future<_Picked> _pick(String folder, QueuedRider rider) async {
+    final String? edits = await _unfinishedEdits(rider);
+    if (edits != null) return _Picked(unfinishedEdits: edits);
+    final List<({CommitRange range, List<String> files})> ranges = [];
+    for (final MapEntry(key: repo, value: commits) in rider.heads.entries) {
+      final git = GitCheckout(path.join(folder, repo));
+      final String before = await git.run(['rev-parse', 'HEAD']);
+      try {
+        await git.run([
+          'cherry-pick',
+          '--empty=drop',
+          '${commits.base}..${commits.head}',
+        ]);
+      } on GitFailure {
+        await git.run(['cherry-pick', '--abort']);
+        for (final done in ranges) {
+          await GitCheckout(path.join(folder, done.range.repo))
+              .run(['reset', '--quiet', '--hard', done.range.base]);
+        }
+        await git.run(['reset', '--quiet', '--hard', before]);
+        return _Picked(conflictsIn: repo);
+      }
+      ranges.add((
+        range: CommitRange(
+          repo: repo,
+          base: before,
+          head: await git.run(['rev-parse', 'HEAD']),
+        ),
+        files: await _filesBetween(repo, commits.base, commits.head),
+      ));
+    }
+    return _Picked(
+      stacked: _Stacked(rider: rider, ranges: ranges),
+    );
+  }
+
+  Future<List<String>> _filesBetween(String repo, String base, String head) =>
+      GitCheckout(path.join(copies.codeRoot, repo))
+          .paths(['diff', '--name-only', '-z', base, head]);
+
+  /// What to wait for when `Active/` has unfinished edits to the rider's files,
+  /// else null.
+  Future<String?> _unfinishedEdits(QueuedRider rider) async {
+    for (final MapEntry(key: repo, value: commits) in rider.heads.entries) {
+      final List<String> files = await _filesBetween(
+        repo,
+        commits.base,
+        commits.head,
+      );
+      final List<String> pending = await GitCheckout(
+        path.join(copies.codeRoot, repo),
+      ).pendingFiles();
+      final List<String> inTheWay = [
+        for (final file in pending)
+          if (files.contains(file)) file,
+      ];
+      if (inTheWay.isNotEmpty) {
+        return 'Waiting for the unfinished edits in $repo to be committed: ${inTheWay.join(', ')}.';
+      }
+    }
+    return null;
+  }
+
+  /// Whether the rider conflicts with nothing that has landed.
+  Future<bool> _appliesToMain(QueuedRider rider) async {
+    for (final MapEntry(key: repo, value: commits) in rider.heads.entries) {
+      try {
+        await GitCheckout(path.join(copies.codeRoot, repo)).run([
+          'merge-tree',
+          '--write-tree',
+          '--merge-base=${commits.base}',
+          'HEAD',
+          commits.head,
+        ]);
+      } on GitFailure {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Sends the first rider to fix main. The others are not yet tried: one of
+  /// them may hold the fix, hidden in this train under a rider that fails the
+  /// check too.
+  Future<void> _sendToFixMain(
+    List<QueuedRider> riders,
+    List<QueuedRider> behind,
+    TrainCheck check,
+  ) async {
+    final Map<String, dynamic>? broken = await _brokenMain();
+    if (broken != null &&
+        !riders.any((rider) => rider.name == broken['fixer'])) {
+      // Those behind would only be stacked behind the same riders again.
+      _brokenMainFile.writeAsStringSync(
+        jsonEncode({
+          ...broken,
+          'tried': [
+            for (final rider in [...riders, ...behind]) rider.queuing,
+          ],
+        }),
+      );
+      return;
+    }
+    final QueuedRider fixer = riders.first;
+    _brokenMainFile.writeAsStringSync(
+      jsonEncode({
+        'label': check.label,
+        'fixer': fixer.name,
+        'mains': await _mains(),
+        'at': DateTime.now().millisecondsSinceEpoch,
+        'tried': <String>[],
+      }),
+    );
+    _sendBack(
+      fixer,
+      '${check.label} fails on main itself, so nothing can ship until it passes. '
+      'Fix it in your copy along with your work, commit and ship again. Whatever else is queued waits for you.\n'
+      '${_lastFailure[check.wholeKey]!.report}',
+    );
+  }
+
+  /// The first check in the list's order that the stack fails, or null. A
+  /// package's own checks run one after another, and builds after all the rest.
+  Future<TrainCheck?> _firstFailing(
+    List<TrainCheck> checks,
+    String folder,
+  ) async {
+    Future<bool> passes(TrainCheck check) =>
+        _passesOn(check, folder, isShown: true);
+    final Map<String, List<TrainCheck>> byPackage = {};
+    for (final check in checks) {
+      if (!check.kind.isBuild) {
+        byPackage.putIfAbsent(check.folder, () => []).add(check);
+      }
+    }
+    final List<List<TrainCheck>> waiting = byPackage.values.toList();
+    final List<TrainCheck> failed = [];
+    Future<void> work() async {
+      while (failed.isEmpty && waiting.isNotEmpty) {
+        for (final check in waiting.removeAt(0)) {
+          if (!await passes(check)) {
+            failed.add(check);
+            break;
+          }
+        }
+      }
+    }
+
+    // All are waited for, so that none still runs while the staging copy is
+    // reset.
+    await Future.wait([
+      for (var lane = 0; lane < packagesAtOnce; lane++) work(),
+    ]);
+    if (failed.isNotEmpty) {
+      failed.sort(
+        (left, right) => checks.indexOf(left).compareTo(checks.indexOf(right)),
+      );
+      return failed.first;
+    }
+    for (final check in checks.where((check) => check.kind.isBuild)) {
+      if (!await passes(check)) return check;
+    }
+    return null;
+  }
+
+  /// The first check the stack fails, with the rider that breaks it, or with
+  /// none when no rider does and main fails it alone. Null when all pass.
+  Future<_Failure?> _failureOf(_Train train, List<TrainCheck> checks) async {
+    final List<QueuedRider> riders = [
+      for (final each in train.stacked) each.rider,
+    ];
+    for (;;) {
+      final TrainCheck? check = await _firstFailing(checks, train.folder);
+      if (check == null) return null;
+      final (QueuedRider? rider, bool isPassing) = await _addOneByOne(
+        check,
+        riders,
+      );
+      if (rider != null) return _Failure(check: check, rider: rider);
+      if (!isPassing) return _Failure(check: check);
+      final KeptFailure kept = _lastFailure[check.wholeKey]!;
+      failedChecks.notePassedOnRerun(kept);
+      _passedOnRerun.add('${check.label}\n${kept.report}');
+      // It passed this time with every rider on. Picked anew, under new commit
+      // ids.
+      train.stacked = (await _stack(riders)).stacked;
+    }
+  }
+
+  /// Stacks the riders on main one at a time, up to the one that turns [check]
+  /// from passing to failing, running only the test files that failed. When
+  /// they pass with every rider on, the whole check has: the rest of it passed
+  /// before.
+  Future<(QueuedRider?, bool)> _addOneByOne(
+    TrainCheck check,
+    List<QueuedRider> riders,
+  ) async {
+    final List<String> files = _lastFailure[check.wholeKey]!.failedFiles;
+    final TrainCheck retried = check.onlyFiles(files);
+    final String folder = await _freshStaging();
+    var isPassing = await _passesOn(retried, folder);
+    for (final rider in riders) {
+      await _pick(folder, rider);
+      final bool passesWithIt = await _passesOn(retried, folder);
+      if (isPassing && !passesWithIt) return (rider, false);
+      isPassing = passesWithIt;
+    }
+    if (isPassing && files.isNotEmpty) {
+      _rememberPass(await inputsOf(check, folder));
+    }
+    return (null, isPassing);
+  }
+
+  /// False when main moved, so that the riders must be stacked and checked
+  /// again.
+  Future<bool> _land(_Train train) async {
+    final String folder = train.folder;
+    // What a check wrote is not part of what ships.
+    for (final repo in copies.repos()) {
+      final git = GitCheckout(path.join(folder, repo));
+      await git.run(['checkout', '--quiet', '--', '.']);
+      await git.run(['clean', '-fdq']);
+    }
+    var warning = '';
+    try {
+      await copies.land(FeedbackCopies.stagingId, keepsBuildOutput: true);
+    } on CannotLand catch (error) {
+      if (RegExp(r'main (had moved on|has changed the same lines)')
+          .hasMatch(error.message)) {
+        return false;
+      }
+      // Edits made since stacking: stacking again leaves those riders waiting.
+      for (final each in train.stacked) {
+        if (await _unfinishedEdits(each.rider) != null) return false;
+      }
+      if (!error.message.contains('was not pushed')) {
+        for (final each in train.stacked) {
+          _sendBack(each.rider, error.message);
+        }
+        return true;
+      }
+      warning = ' ${error.message}';
+    }
+    if (_brokenMainFile.existsSync()) _brokenMainFile.deleteSync();
+    final inputsFile = File(path.join(folder, '.landed_inputs.json'));
+    final Map<String, dynamic>? inputs = inputsFile.existsSync()
+        ? jsonDecode(inputsFile.readAsStringSync()) as Map<String, dynamic>
+        : null;
+    final _Deploys deploys = await _deployFor(
+      folder,
+      _changedFiles(train.stacked),
+      [for (final each in train.stacked) ...each.rider.apps],
+    );
+    final String flaky = _passedOnRerun.isEmpty
+        ? ''
+        : '\nFailed on this train, then passed on rerun:\n${_passedOnRerun.join('\n')}';
+    for (final each in train.stacked) {
+      var unmoved = '';
+      try {
+        await _recordOn(each, inputs);
+      } on Exception catch (error) {
+        unmoved = ' Your copy could not be moved up to main: $error';
+      }
+      final String repos = each.ranges.isEmpty
+          ? 'nothing new'
+          : each.ranges.map((stacked) => stacked.range.repo).join(', ');
+      // What the factory has left to do for it: see lib/finishing.
+      _answer(
+        each.rider,
+        TrainOutcome(
+          isLanded: true,
+          message: 'On main: $repos. ${deploys.said}$warning$unmoved$flaky',
+          files: _changedFiles([each]),
+          jobIds: deploys.jobIds,
+          notQueued: deploys.notQueued,
+          afterAnyWorkout: deploys.afterAnyWorkout,
+        ),
+      );
+    }
+    return true;
+  }
+
+  /// What Feedback reads about the landing, and the rider's copy moved up to
+  /// main.
+  Future<void> _recordOn(_Stacked landed, Map<String, dynamic>? inputs) async {
+    final String folder = path.join(copies.root, landed.rider.name);
+    final List<String> own = _changedFiles([landed]);
+    final inputsFile = File(path.join(folder, '.landed_inputs.json'));
+    if (inputsFile.existsSync()) inputsFile.deleteSync();
+    if (inputs != null) {
+      inputsFile.writeAsStringSync(
+        jsonEncode({
+          for (final file in own)
+            if (inputs.containsKey(file)) file: inputs[file],
+        }),
+      );
+    }
+    for (final (:range, files: _) in landed.ranges) {
+      await copies.recordLanded(folder, range);
+      // Only what was queued is replaced; anything committed since stays on
+      // top.
+      await GitCheckout(path.join(folder, range.repo)).run([
+        'rebase',
+        '--quiet',
+        '--autostash',
+        '--onto',
+        await _headOf(path.join(copies.codeRoot, range.repo)),
+        landed.rider.heads[range.repo]!.head,
+      ]);
+    }
+    await copies.deleteBuildOutput(folder);
+  }
+
+  List<AffectedApp> _deferred() => _deferredFile.existsSync()
+      ? [
+          for (final app
+              in jsonDecode(_deferredFile.readAsStringSync()) as List<dynamic>)
+            AffectedApp.fromJson(app as Map<String, dynamic>),
+        ]
+      : [];
+
+  /// Deploys the apps whose own code changed and those asked for; the rest that
+  /// a shared package reaches wait for the Mac to be idle. One asked for
+  /// deploys even when nothing changed under it, so that shipping again retries
+  /// a failed deploy; Workbench skips an app it already installed.
+  Future<_Deploys> _deployFor(
+    String folder,
+    List<String> changed,
+    List<String> asked,
+  ) async {
+    final List<AffectedApp> apps = AffectedChecks.of(folder, changed).apps;
+    final List<AffectedApp> now = [
+      for (final app in apps)
+        if (app.hasOwnChange || asked.contains(app.id)) app,
+      for (final id in asked.toSet())
+        if (!apps.any((app) => app.id == id)) AffectedApp.unchanged(folder, id),
+    ];
+    final Set<String> nowIds = {for (final app in now) app.id};
+    final List<AffectedApp> later = [
+      for (final app in apps)
+        if (!nowIds.contains(app.id)) app,
+    ];
+    final Map<String, AffectedApp> deferred = {
+      for (final app in [..._deferred(), ...later]) app.id: app,
+    }..removeWhere((id, _) => nowIds.contains(id));
+    _deferredFile.writeAsStringSync(
+      jsonEncode([for (final app in deferred.values) app.toJson()]),
+    );
+    final _Deploys deploys = await _deployEach(now);
+    return _Deploys(
+      said: [
+        if (deploys.said.isNotEmpty) deploys.said,
+        if (later.isNotEmpty)
+          'Deploys once the Mac is idle: ${later.map((app) => app.id).join(', ')}.',
+      ].join(' '),
+      jobIds: deploys.jobIds,
+      notQueued: deploys.notQueued,
+      afterAnyWorkout: deploys.afterAnyWorkout,
+    );
+  }
+
+  Future<_Deploys> _deployEach(List<AffectedApp> apps) async {
+    final List<String> queued = [];
+    final List<String> jobIds = [];
+    final List<String> failed = [];
+    final List<String> yours = [];
+    for (final app in apps) {
+      for (final platform in app.platforms) {
+        // An install on the phone during a workout stops the Watch recording.
+        if (app.id == 'workouts' && platform == 'ios') {
+          yours.add('${app.id} $platform');
+          continue;
+        }
+        try {
+          final String? jobId = await deploy(app.id, platform);
+          queued.add('${app.id} $platform');
+          if (jobId != null) jobIds.add(jobId);
+        } on Exception catch (error) {
+          failed.add('${app.id} $platform ($error)');
+        }
+      }
+    }
+    return _Deploys(
+      said: [
+        if (queued.isNotEmpty) 'Queued to deploy: ${queued.join(', ')}.',
+        if (jobIds.isNotEmpty)
+          'Wait for them with `Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}`, not a loop of your own.',
+        if (failed.isNotEmpty)
+          'Could not queue, so deploy these yourself: ${failed.join(', ')}.',
+        if (yours.isNotEmpty)
+          'Deploy yourself, waiting for any open workout: ${yours.join(', ')}.',
+      ].join(' '),
+      jobIds: jobIds,
+      notQueued: failed,
+      afterAnyWorkout: yours,
+    );
+  }
+
+  /// The deploys that shared changes left for later, unless a train has riders
+  /// on the way.
+  Future<void> deployDeferred() async {
+    final List<AffectedApp> deferred = _deferred();
+    if (queue.riders().any((rider) => rider.waitingFor == null) ||
+        deferred.isEmpty ||
+        await holdReason() != null) {
+      return;
+    }
+    _deferredFile.deleteSync();
+    _log((await _deployEach(deferred)).said);
+  }
+}

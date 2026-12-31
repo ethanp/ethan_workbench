@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 
+import 'feedback_status.dart';
 import 'received_feedback.dart';
 
 extension FeedbackStatusAppearance on FeedbackStatus {
