@@ -8,7 +8,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { FeedbackCopies } from './feedback_copy.mjs';
 import { ReleaseTrain } from './release_train.mjs';
-import { affectedBy } from './train_checks.mjs';
+import { affectedBy, failedTestFiles } from './train_checks.mjs';
 
 const first = '0a1b2c3d-0000-4000-8000-000000000000';
 const second = '1a1b2c3d-0000-4000-8000-000000000000';
@@ -239,6 +239,56 @@ test('an item that conflicts goes back, and main moving during checks is checked
   assert.equal(shipped.isShipped, true);
   assert.equal(await read('Flutter/app/other.txt'), 'meanwhile\n');
   assert.equal(await read('Flutter/app/b.txt'), 'second\n');
+});
+
+test('a failed check is tried again on the files that failed, not as a whole', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const runs = [];
+  const release = train();
+  release.runCheck = async (check) => {
+    if (check.kind !== 'test') return true;
+    runs.push(check.files ?? 'whole');
+    return runs.length > 1 || { failedFiles: ['test/app_test.dart'] };
+  };
+  assert.equal((await release.ship(first)).isShipped, true);
+  // Main alone, then with the rider. Its pass stands for the whole check.
+  assert.deepEqual(runs, ['whole', ['test/app_test.dart'], ['test/app_test.dart']]);
+});
+
+test('the files a failed run names are read from its output, or none when one is unnamed', async () => {
+  await write('package/test/a_test.dart', '');
+  await write('package/b.test.mjs', '');
+  const folder = join(root, 'package');
+  const named = `00:01 +1 -1: ${folder}/test/a_test.dart: adds a book [E]\n00:02 +2 -2: loading ${folder}/test/a_test.dart [E]`;
+  assert.deepEqual(failedTestFiles('test', named, folder), ['test/a_test.dart']);
+  assert.deepEqual(failedTestFiles('test', `${named}\n00:03 +3 -3: adds a shelf [E]`, folder), []);
+  assert.deepEqual(failedTestFiles('node', 'test at b.test.mjs:245:1\n', folder), ['b.test.mjs']);
+});
+
+test('after main moves, only what reads the moved code is checked again', async () => {
+  await repo('Flutter/other', { 'pubspec.yaml': 'name: other\n', 'mine.txt': 'one\n' });
+  const folder = (await copies.make(first)).slice(root.length + 1);
+  for (const [path, file] of [['Flutter/app', 'a.txt'], ['Flutter/other', 'mine.txt']]) {
+    await write(join(folder, path, file), 'two\n');
+    commit(join(folder, path), file);
+  }
+  const labels = [];
+  let hasMoved = false;
+  const release = train();
+  release.runCheck = async (check) => {
+    labels.push(check.label);
+    if (!hasMoved) {
+      hasMoved = true;
+      await write('Flutter/other/theirs.txt', 'meanwhile\n');
+      commit('Flutter/other', 'meanwhile');
+    }
+    return true;
+  };
+  assert.equal((await release.ship(first)).isShipped, true);
+  const timesChecked = (label) => labels.filter((checkedLabel) => checkedLabel === label).length;
+  assert.equal(timesChecked('flutter analyze in Flutter/app'), 1);
+  assert.equal(timesChecked('flutter test in Flutter/app'), 1);
+  assert.equal(timesChecked('flutter analyze in Flutter/other'), 2);
 });
 
 test('an app under a changed shared package deploys only once the Mac is idle', async () => {

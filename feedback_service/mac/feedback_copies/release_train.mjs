@@ -9,6 +9,10 @@
 //                                            until a train has shipped it or sent it back
 //   release_train.mjs deploy-deferred        deploys what shared changes left for an idle Mac
 //
+// A pass is remembered with the committed code it ran on, so that stacking again,
+// or a train started again, re-runs only what reads code that changed since.
+// Which rider broke a check is found by running just the test files that failed.
+//
 // Nothing lands while a check fails. When main itself fails one, the first rider
 // is sent to fix it and the rest wait in the queue until it has. One that no
 // train has tried since is tried once first, in case it brings the fix.
@@ -31,6 +35,9 @@ async function lockedFile(path) {
   // Node does not name macOS's O_EXLOCK.
   return open(path, constants.O_RDWR | constants.O_CREAT | 0x20);
 }
+
+/** How long a pass stands in for running the check again on the same code. */
+const passHoldsMs = 3 * 60 * 60 * 1000;
 
 /** How long riders wait for the one sent to fix main before another is sent. */
 const fixMayTakeMs = 60 * 60 * 1000;
@@ -86,13 +93,18 @@ const changedFiles = (stacked) =>
 
 export class ReleaseTrain {
   /**
-   * `runCheck(check, folder)` resolves to whether the check passes on the code in
-   * `folder`. `deploy(app, platform)` puts one app in Workbench's deploy queue.
+   * `runCheck(check, folder)` resolves to true when the check passes on the code
+   * in `folder`, and otherwise to false or `{ failedFiles }`; `check.files`
+   * narrows a run to those test files. `deploy(app, platform)` puts one app in
+   * Workbench's deploy queue.
    */
   constructor(copies, { runCheck, deploy, holdReason = reasonToHold, log = console.log, retryMs = 15_000 }) {
     Object.assign(this, { copies, runCheck, deploy, holdReason, log, retryMs });
     this.folder = join(copies.root, '.release_train');
   }
+
+  /** By check label, the test files its last failed run named. */
+  #failedFiles = new Map();
 
   #queueFile = (name) => join(this.folder, 'queue', `${name}.json`);
   #resultFile = (name) => join(this.folder, 'results', `${name}.json`);
@@ -187,8 +199,43 @@ export class ReleaseTrain {
     }
   }
 
-  #passes(check, folder) {
-    return this.#timed(check.label, () => this.runCheck(check, folder));
+  #passedFile = () => join(this.folder, 'passed_checks.jsonl');
+
+  async #recentPasses() {
+    const lines = (await readFile(this.#passedFile(), 'utf8').catch(() => '')).split('\n').filter(Boolean);
+    return lines.map((line) => JSON.parse(line)).filter(({ at }) => Date.now() - at < passHoldsMs);
+  }
+
+  /**
+   * The check with the committed code it reads in `folder`: the packages it
+   * takes by path, or the whole repo for node tests, whose scripts import across
+   * folders. Null when some of that is in no repo, so no pass can stand for it.
+   */
+  async inputsOf(check, folder) {
+    const repos = await this.copies.repos();
+    const trees = await Promise.all((check.needs ?? [check.folder]).map(async (path) => {
+      const repo = repos.find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
+      if (!repo) return null;
+      const within = check.needs ? path.slice(repo.length + 1) : '';
+      return gitIn(join(folder, repo))('rev-parse', `HEAD:${within}`).catch(() => null);
+    }));
+    return trees.includes(null) ? null : [check.label, ...trees].join(' ');
+  }
+
+  async #passes(check, folder) {
+    const inputs = await this.inputsOf(check, folder);
+    if (inputs && (await this.#recentPasses()).some((pass) => pass.inputs === inputs)) return true;
+    const isPassing = await this.#timed(check.label, async () => {
+      const outcome = await this.runCheck(check, folder);
+      this.#failedFiles.set(check.label, outcome?.failedFiles ?? []);
+      return outcome === true;
+    });
+    if (isPassing) await this.#rememberPass(inputs);
+    return isPassing;
+  }
+
+  async #rememberPass(inputs) {
+    if (inputs) await appendFile(this.#passedFile(), `${JSON.stringify({ inputs, at: Date.now() })}\n`);
   }
 
   /** Takes what is queued now to main, dropping what cannot go. */
@@ -197,6 +244,8 @@ export class ReleaseTrain {
       this.log(`Waiting: ${reason}`);
       await new Promise((done) => setTimeout(done, 30_000));
     }
+    // Under the lock, so nothing is appending while the expired ones are dropped.
+    await writeFile(this.#passedFile(), (await this.#recentPasses()).map((pass) => `${JSON.stringify(pass)}\n`).join(''));
     const riders = await this.#queued();
     this.log(`Shipping ${riders.map(({ name }) => name).join(', ')}`);
     await this.#timed(`train of ${riders.length}`, () => this.#carry(riders));
@@ -311,38 +360,34 @@ export class ReleaseTrain {
   async #failureOf(train) {
     const riders = train.stacked.map(({ rider }) => rider);
     const { checks } = await affectedBy(train.folder, changedFiles(train.stacked), riders.flatMap(({ apps }) => apps));
-    const passed = new Set();
-    const passesOnStack = async (check) => {
-      const isPassing = await this.#passes(check, train.folder);
-      if (isPassing) passed.add(check);
-      return isPassing;
-    };
-    let mains = await this.#mains();
-    for (let check; (check = await firstFailing(checks.filter((check) => !passed.has(check)), passesOnStack));) {
+    const passesOnStack = (check) => this.#passes(check, train.folder);
+    for (let check; (check = await firstFailing(checks, passesOnStack));) {
       const { rider, isPassing } = await this.#addOneByOne(check, riders);
       if (rider) return { check, rider };
       if (!isPassing) return { check, isOnMain: true };
       // It passed this time with every rider on. Picked anew, under new commit ids.
       train.stacked = (await this.#stack(riders)).stacked;
-      // What passed holds for the same commits on the same main, and only for those.
-      const stackedOn = await this.#mains();
-      if (stackedOn !== mains || train.stacked.length !== riders.length) passed.clear();
-      mains = stackedOn;
-      passed.add(check);
     }
     return null;
   }
 
-  /** Stacks the riders on main one at a time, up to the one that turns `check` from passing to failing. */
+  /**
+   * Stacks the riders on main one at a time, up to the one that turns `check`
+   * from passing to failing, running only the test files that failed. When they
+   * pass with every rider on, the whole check has: the rest of it passed before.
+   */
   async #addOneByOne(check, riders) {
+    const files = this.#failedFiles.get(check.label) ?? [];
+    const retried = files.length > 0 ? { ...check, files, label: `${check.label}: ${files.join(' ')}` } : check;
     const folder = await this.#freshStaging();
-    let isPassing = await this.#passes(check, folder);
+    let isPassing = await this.#passes(retried, folder);
     for (const rider of riders) {
       await this.#pick(folder, rider);
-      const passesWithIt = await this.#passes(check, folder);
+      const passesWithIt = await this.#passes(retried, folder);
       if (isPassing && !passesWithIt) return { rider };
       isPassing = passesWithIt;
     }
+    if (isPassing && retried !== check) await this.#rememberPass(await this.inputsOf(check, folder));
     return { isPassing };
   }
 

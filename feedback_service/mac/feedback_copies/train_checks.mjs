@@ -157,7 +157,7 @@ async function generate(cwd) {
 
 const commandOf = ({ kind }, codeRoot, cwd) => ({
   analyze: ['/opt/homebrew/bin/flutter', ['analyze', '--no-fatal-infos']],
-  test: ['/opt/homebrew/bin/node', [join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs')]],
+  test: ['/opt/homebrew/bin/node', [join(codeRoot, 'Flutter/workbench/agent_work/timed_test_run.mjs'), ...cwd.tests]],
   // Not timed: one test's time would read as its whole file's in Slow checks.
   smoke: ['/opt/homebrew/bin/flutter', ['test', ...cwd.tests, '--tags', 'smoke']],
   node: ['/opt/homebrew/bin/node', ['--test', '--test-timeout=60000', ...cwd.tests]],
@@ -166,7 +166,23 @@ const commandOf = ({ kind }, codeRoot, cwd) => ({
   'build-ios': ['/opt/homebrew/bin/flutter', ['build', 'ios', '--release', '--no-codesign', '--no-tree-shake-icons']],
 })[kind];
 
-/** Runs one check on the code in `folder`; false when it fails. */
+/**
+ * The test files a failed run names, from the current folder. Empty when some
+ * failure names none, so that only the whole check can stand for it.
+ */
+export function failedTestFiles(kind, output, folder) {
+  const failures = kind === 'node' ? output.match(/^test at .+$/gm) : output.match(/^.*\[E\]$/gm);
+  const named = (failures ?? []).map((line) => (kind === 'node'
+    ? line.match(/^test at (.+?\.test\.mjs):\d+:\d+$/)
+    : line.match(/[ /](test\/[^: ]+_test\.dart)[: ]/))?.[1]);
+  if (named.includes(undefined)) return [];
+  return [...new Set(named)].filter((file) => existsSync(join(folder, file)));
+}
+
+/**
+ * Runs one check on the code in `folder`, or just its `files`. True when it
+ * passes, and otherwise `{ failedFiles }`.
+ */
 export const runCheckIn = (codeRoot) => {
   // Checks of different packages share dependencies, so one generates at a time.
   let generating = Promise.resolve();
@@ -182,7 +198,11 @@ export const runCheckIn = (codeRoot) => {
     // Main may not have the package or its tests yet.
     if (!existsSync(cwd)) return true;
     let tests = [];
-    if (check.kind === 'node') tests = (await readdir(cwd)).filter((name) => name.endsWith('.test.mjs'));
+    if (check.files) {
+      // Main may not have them yet.
+      tests = check.files.filter((file) => existsSync(join(cwd, file)));
+      if (tests.length === 0) return true;
+    } else if (check.kind === 'node') tests = (await readdir(cwd)).filter((name) => name.endsWith('.test.mjs'));
     if (check.kind === 'smoke') {
       tests = await smokeTestFiles(cwd);
       // Main may not have it yet.
@@ -192,14 +212,15 @@ export const runCheckIn = (codeRoot) => {
     console.log(`Checking: ${check.label}`);
     try {
       await generateFor(folder, check.needs ?? []);
-      await run(command, args, { cwd, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
+      const env = check.kind === 'test' ? { ...process.env, RELEASE_TRAIN_TEST_RUN: '1' } : process.env;
+      await run(command, args, { cwd, env, timeout: 30 * 60_000, maxBuffer: 256 * 1024 * 1024 });
       return true;
     } catch (error) {
       // 75 is timed_test_run refusing to start, and a string is a missing tool:
       // neither says anything about the code, so neither may count as a failure.
       if (error.code === 75 || typeof error.code === 'string') throw error;
       console.log(`${error.stdout ?? ''}${error.stderr ?? ''}`.trim().split('\n').slice(-30).join('\n'));
-      return false;
+      return { failedFiles: ['test', 'node'].includes(check.kind) ? failedTestFiles(check.kind, error.stdout ?? '', cwd) : [] };
     }
   };
 };

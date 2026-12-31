@@ -70,3 +70,18 @@ test('a test run waits while every slot is taken', async () => {
   await second.close();
   await rm(folder, { recursive: true });
 });
+
+test('the train never waits for a slot, and sessions get one fewer while it tests', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'factory_slots_'));
+  const options = { folder, slots: 2, retryMs: 10, log: () => {} };
+  const trainRuns = await Promise.all([1, 2].map(() => takeTestRunSlot({ ...options, isForTrain: true })));
+  const first = await takeTestRunSlot(options);
+  let second;
+  const waiting = takeTestRunSlot(options).then((handle) => { second = handle; });
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(second, undefined);
+  await Promise.all(trainRuns.map((handle) => handle.close()));
+  await waiting;
+  await Promise.all([first.close(), second.close()]);
+  await rm(folder, { recursive: true });
+});

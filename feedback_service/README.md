@@ -234,11 +234,15 @@ Whichever waiting session holds the train's lock ships everything queued
    again. When main fails it without them, the first item's session is told to
    fix main and the others wait in the queue, for up to an hour. One that no
    train has tried since main broke is tried once, in case it brings the fix.
-   A node test is stopped after a minute. A check that
-   fails only once does not make the others run again: what passed stays passed
-   while the same commits are stacked on the same main.
-3. It lands and is pushed. If main moved meanwhile, it is stacked and checked
-   again.
+   A node test is stopped after a minute. A pass stands for three hours while
+   the committed code the check reads is unchanged: the packages it takes by
+   path, or the whole repo for node tests. So a check that fails only once, or a
+   train started again, does not run the rest again.
+   Which item broke a check is found by running only the test files that failed.
+   While the train runs Flutter tests, sessions get one test slot fewer, and the
+   train never waits for one.
+3. It lands and is pushed. If main moved meanwhile, it is stacked again and
+   what reads the moved code is checked again.
    Documents and screenshots the app does not bundle, and folders of node
    scripts with their own tests, do not check or deploy the app.
 4. Each changed app is queued to deploy once. An app that only takes a changed
