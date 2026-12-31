@@ -8,7 +8,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { FeedbackCopies } from './feedback_copy.mjs';
 import { fileThroughFeedbackService } from './flaky_tests.mjs';
-import { ReleaseTrain } from './release_train.mjs';
+import { deployThroughWorkbench, ReleaseTrain } from './release_train.mjs';
 import { affectedBy, failedTestFiles, runCheckIn } from './train_checks.mjs';
 
 const first = '0a1b2c3d-0000-4000-8000-000000000000';
@@ -475,6 +475,22 @@ test('shipping again queues the app asked for, though nothing is left to land', 
   const again = await train().ship(first, ['app']);
   assert.equal(again.message, 'On main: nothing new. Queued to deploy: app macos, app ios.');
   assert.deepEqual(deployed, ['app macos', 'app ios']);
+});
+
+test('the answer to a ship says how to wait for the deploys it queued', async () => {
+  await commitInCopy(first, 'a.txt', 'first\n');
+  const release = train();
+  release.deploy = async (id, platform) => `job-${platform}`;
+  const { message } = await release.ship(first);
+  assert.match(message, /scripts\/workbench wait job-macos job-ios`/);
+});
+
+test('a queued deploy is known by the job id the Workbench CLI prints', async () => {
+  const scripts = join(root, 'cli/Flutter/workbench/scripts');
+  await mkdir(scripts, { recursive: true });
+  // Dart writes its build notice on the same line.
+  await writeFile(join(scripts, 'workbench'), '#!/bin/sh\nprintf "Running build hooks...17-a1\\tapp\\tios\\twaiting\\n"\n', { mode: 0o755 });
+  assert.equal(await deployThroughWorkbench(join(root, 'cli'))('app', 'ios'), '17-a1');
 });
 
 test('every package a change reaches is analyzed, and tested if it changed or its app is asked for', async () => {

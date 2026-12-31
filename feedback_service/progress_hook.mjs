@@ -37,7 +37,7 @@ const tellOfNewFeedback =
   'before you change anything for it.';
 
 const shippingCommand = commandMatching(
-  String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+deploy(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
+  String.raw`(?:git(?:\s+-[Cc]\s+\S+)*\s+(?:commit|push)(?![\w-])|\S*workbench\s+(?:deploy|wait)(?![\w-])|(?:(?:bash|sh|zsh)\s+)?\S*\b(?:deploy\.sh\b|feedback-copy\.sh\s+ship\b))`,
 );
 /** Programs that only look, so a command of nothing but these is reading. */
 const readingProgram = /^(?:cd|ls|cat|head|tail|wc|rg|grep|find|sed -n|sort|uniq|echo|pwd|git(?: -C \S+)? (?:log|diff|status|show))(?![\w-])/;

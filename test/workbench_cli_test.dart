@@ -202,6 +202,61 @@ void main() {
       expect(lines.single, startsWith('job-1\tweather'));
     });
 
+    test('a refused deploy says why', () async {
+      final deployCommands = DeployCommands(
+        writeLine: (_) {},
+        daemonClient: _daemonClient(
+          workbenchPackage,
+          (request) =>
+              http.Response(jsonEncode({'error': 'Factory paused'}), 409),
+        ),
+      );
+
+      await expectLater(
+        deployCommands.deploy(['books']),
+        throwsA(
+          isA<CommandFailure>().having(
+            (failure) => failure.message,
+            'message',
+            'Factory paused',
+          ),
+        ),
+      );
+    });
+
+    test('wait ends once every job has, and gives up at its limit', () async {
+      final lines = <String>[];
+      DeployCommands waiting(String status, {required Duration waitLimit}) =>
+          DeployCommands(
+            writeLine: lines.add,
+            waitLimit: waitLimit,
+            daemonClient: _daemonClient(
+              workbenchPackage,
+              (request) => http.Response(
+                jsonEncode({'jobId': 'j1', 'status': status}),
+                200,
+              ),
+            ),
+          );
+
+      await waiting(
+        'succeeded',
+        waitLimit: const Duration(minutes: 1),
+      ).wait(['j1', 'j2']);
+      expect(lines, ['j1\tsucceeded', 'j2\tsucceeded']);
+
+      await expectLater(
+        waiting('running', waitLimit: Duration.zero).wait(['j1']),
+        throwsA(
+          isA<CommandFailure>().having(
+            (failure) => failure.exitCode,
+            'exit code',
+            124,
+          ),
+        ),
+      );
+    });
+
     test('says whom a held deploy waits for, once', () async {
       final lines = <String>[];
       var polls = 0;

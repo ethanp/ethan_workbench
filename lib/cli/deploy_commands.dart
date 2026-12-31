@@ -55,11 +55,15 @@ class DeployRequest({
   }
 }
 
-/// `workbench projects`, `deploy`, `job` and `history`: the deploy queue and
-/// what has been through it.
+/// `workbench projects`, `deploy`, `job`, `wait` and `history`: the deploy
+/// queue and what has been through it.
 class DeployCommands({
   required final WorkbenchDaemonClient daemonClient,
   required final void Function(String line) writeLine,
+
+  /// How long `wait` gives its jobs, together. Several times what one deploy
+  /// takes, since they may be behind others in the queue.
+  final Duration waitLimit = const Duration(minutes: 30),
 }) {
   Future<void> listProjects() async {
     final response = await daemonClient.get('/projects');
@@ -85,17 +89,34 @@ class DeployCommands({
       _printJob(job);
       jobIds.add(job['jobId'] as String);
     }
-    if (!request.wait) return;
+    if (request.wait) await _waitForAll(jobIds);
+  }
+
+  /// Waits for jobs already queued, such as the release train's. Gives up
+  /// after [waitLimit] with exit code 124, leaving the jobs as they are.
+  Future<void> wait(List<String> jobIds) async {
+    if (jobIds.isEmpty) {
+      throw CommandFailure('Usage: workbench wait <jobId> [jobId ...]');
+    }
+    await _waitForAll(jobIds, deadline: DateTime.now().add(waitLimit));
+  }
+
+  Future<void> _waitForAll(List<String> jobIds, {DateTime? deadline}) async {
     var failedExitCode = 0;
     for (final jobId in jobIds) {
-      failedExitCode = max(failedExitCode, await _waitForJob(jobId));
+      failedExitCode = max(
+        failedExitCode,
+        await _waitForJob(jobId, deadline: deadline),
+      );
     }
     if (failedExitCode != 0) {
       throw CommandFailure('Deploy failed', exitCode: failedExitCode);
     }
   }
 
-  /// A 409 means the project is already queued; its existing job is returned.
+  /// The job queued for this request. When the project already waits in the
+  /// queue (a 409 that carries the job), that job. Any other refusal, such as a
+  /// paused factory, throws with the daemon's reason.
   Future<Map<String, dynamic>> _enqueue(
     String projectId,
     DeployRequest request, {
@@ -114,10 +135,11 @@ class DeployCommands({
       conflictOk: true,
     );
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    if (response.statusCode == 409) {
-      return payload['job'] as Map<String, dynamic>;
+    if (response.statusCode != 409) return payload;
+    if (payload['job'] case final Map<String, dynamic> queuedJob) {
+      return queuedJob;
     }
-    return payload;
+    throw CommandFailure(payload['error'] as String);
   }
 
   /// The job with this id, or the active job when [jobId] is null.
@@ -210,13 +232,26 @@ class DeployCommands({
   /// Prints each status change, and whom a held job waits for; returns 0 for a succeeded job, otherwise
   /// the job's own exit code (or 1). Throws for a job removed from the queue
   /// before it ran.
-  Future<int> _waitForJob(String jobId) async {
+  Future<int> _waitForJob(String jobId, {DateTime? deadline}) async {
     String? lastStatus;
     String? lastHoldLine;
+    void giveUpPastDeadline() {
+      if (deadline == null || DateTime.now().isBefore(deadline)) return;
+      throw CommandFailure(
+        'Gave up after ${waitLimit.inMinutes} minutes: $jobId is still '
+        '${lastStatus ?? 'unanswered'}. See `workbench job $jobId`.',
+        exitCode: 124,
+      );
+    }
+
     while (true) {
+      giveUpPastDeadline();
       final response = await daemonClient.getPolling(
         '/jobs/$jobId',
-        onRetry: writeLine,
+        onRetry: (line) {
+          giveUpPastDeadline();
+          writeLine(line);
+        },
         notFoundOk: true,
       );
       if (response.statusCode == 404) {

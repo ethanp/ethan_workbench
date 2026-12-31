@@ -23,8 +23,11 @@ the way without me: assigned, fixed, committed, pushed and deployed.
    that sent the feedback (its path under `Flutter/`). It puts your commits, with
    whatever else is waiting, on `main`, pushes them and queues the deploys, so do
    neither yourself. When it says `Not shipped`, do what it says and ship again.
-   Before resolving, see with the Workbench MCP's deploy_history that each
-   deploy it queued succeeded. Fix one that failed, and ship again.
+   Before resolving, wait for the deploys it queued: run the
+   `workbench wait` command its answer gives, in the background. It ends when
+   they do, fails if one failed, and gives up with exit code 124 after 30
+   minutes; then look at what holds the job and say so. Never write your own
+   loop to wait for a deploy. Fix one that failed, and ship again.
    Do what it says is left to you, and run `bash infra/deploy.sh --up` if the
    server side changed. Refresh the running apps your change touches.
    Before Workouts goes on the phone, run

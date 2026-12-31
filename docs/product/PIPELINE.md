@@ -36,7 +36,7 @@ with everything in it.
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you, then a place among the 4 sessions | |
 | Release train | The waiting session that holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The session sees each deploy succeed and resolves the item | A failed deploy | |
+| Installed | The session waits with `workbench wait` for the deploys the train queued, then resolves the item | A failed deploy; one not over in 30 minutes, when the session stops waiting and says what holds it | |
 
 The details have their own homes:
 

@@ -30,6 +30,7 @@ Usage: workbench <command>
   projects
   deploy <projectId> [projectId ...] [--ios|--macos] [--force] [--anyway] [--wait]
   job [jobId]
+  wait <jobId> [jobId ...]
   history [projectId]
   cancel [jobId]
   runs
@@ -107,6 +108,8 @@ Usage: workbench <command>
         await deployCommands.deploy(rest);
       case 'job':
         await deployCommands.showJob(rest.firstOrNull);
+      case 'wait':
+        await deployCommands.wait(rest);
       case 'history':
         await deployCommands.showHistory(projectId: rest.firstOrNull);
       case 'cancel':

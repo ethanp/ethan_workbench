@@ -594,17 +594,22 @@ export class ReleaseTrain {
 
   async #deployEach(apps) {
     const queued = [];
+    const jobIds = [];
     const failed = [];
     const yours = [];
     for (const { id, platforms } of apps) {
       for (const platform of platforms) {
         // An install on the phone during a workout stops the Watch recording.
         if (id === 'workouts' && platform === 'ios') yours.push(`${id} ${platform}`);
-        else await this.deploy(id, platform).then(() => queued.push(`${id} ${platform}`), (error) => failed.push(`${id} ${platform} (${error.message})`));
+        else await this.deploy(id, platform).then((jobId) => {
+          queued.push(`${id} ${platform}`);
+          if (jobId) jobIds.push(jobId);
+        }, (error) => failed.push(`${id} ${platform} (${error.message})`));
       }
     }
     return [
       ...(queued.length > 0 ? [`Queued to deploy: ${queued.join(', ')}.`] : []),
+      ...(jobIds.length > 0 ? [`Wait for them with \`Flutter/workbench/scripts/workbench wait ${jobIds.join(' ')}\`, not a loop of your own.`] : []),
       ...(failed.length > 0 ? [`Could not queue, so deploy these yourself: ${failed.join(', ')}.`] : []),
       ...(yours.length > 0 ? [`Deploy yourself, waiting for any open workout: ${yours.join(', ')}.`] : []),
     ];
@@ -621,13 +626,19 @@ export class ReleaseTrain {
   }
 }
 
-/** Puts one app in Workbench's deploy queue, where an earlier waiting one covers it. */
+/**
+ * Puts one app in Workbench's deploy queue, where an earlier waiting one covers
+ * it, and resolves to that job's id.
+ */
 export const deployThroughWorkbench = (codeRoot) => async (id, platform) => {
   const workbench = join(codeRoot, 'Flutter/workbench/scripts/workbench');
-  await run(workbench, ['deploy', id, ...(platform === 'macos' ? ['--macos'] : [])], { cwd: codeRoot, timeout: 5 * 60_000 })
+  // An already queued app is no failure: the command prints the job that has it.
+  const { stdout } = await run(workbench, ['deploy', id, ...(platform === 'macos' ? ['--macos'] : [])], { cwd: codeRoot, timeout: 5 * 60_000 })
     .catch((error) => {
-      if (!/already queued/i.test(`${error.stdout}${error.stderr}`)) throw new Error((error.stderr || error.message).trim());
+      throw new Error((error.stderr || error.message).trim());
     });
+  // Dart may print "Running build hooks..." ahead of the job's line, unbroken.
+  return /([^\s.]+)\t[^\t\n]+\t(?:ios|macos)\t\w+$/m.exec(stdout)?.[1];
 };
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

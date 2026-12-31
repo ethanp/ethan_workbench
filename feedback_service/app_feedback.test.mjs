@@ -1090,6 +1090,7 @@ test('a tool call of a feedback session is reported with its step, note and what
   assert.equal(await run('git -C "$repo" add . && git -C "$repo" commit -qm "fix"'), 'shipping');
   assert.equal(await run('cd app && RENDER_DIR=out node ../agent_work/timed_test_run.mjs test/a_test.dart'), 'testing');
   assert.equal(await run('rg "flutter test" .'), 'reading');
+  assert.equal(await run('Flutter/workbench/scripts/workbench wait j1'), 'shipping');
   await before('Edit', { file_path: '/work/app/lib/a.dart' });
   assert.equal((await progress()).spans.at(-1).activity, 'changing');
 });
