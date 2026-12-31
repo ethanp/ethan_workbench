@@ -6,8 +6,10 @@ import 'package:workbench/projects/projects_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/projects_screen_sample.dart';
+import '../test/support/projects_screen_sample.dart';
 
+/// Draws the README's picture of the projects screen:
+/// `flutter test tool/readme_screenshot.dart --update-goldens`
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 

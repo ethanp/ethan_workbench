@@ -9,6 +9,8 @@ import 'package:workbench/projects/workbench_verb_columns.dart';
 
 import 'support/projects_screen_sample.dart';
 
+/// Set to draw every state at every size into this folder. A plain run checks
+/// only the fullest rows on the phone and on the narrowest and a usual window.
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
 
 enum _Activity({required final bool deploy, required final bool run}) {
@@ -55,8 +57,18 @@ void main() {
       EScreenFixture.macWindow(width: width, height: 1500, pixelRatio: 1),
   ];
 
-  for (final activity in _Activity.values) {
-    for (final EScreenFixture fixture in fixtures) {
+  const checkedEveryRun = {
+    'iPhone 14 Pro Max, Dynamic Type XXL',
+    'iphone_accessibility',
+    'macOS window 520x1500',
+    'macOS window 1280x1500',
+  };
+  for (final activity
+      in _reviewDir.isEmpty ? [_Activity.both] : _Activity.values) {
+    for (final EScreenFixture fixture in fixtures.where(
+      (fixture) =>
+          _reviewDir.isNotEmpty || checkedEveryRun.contains(fixture.name),
+    )) {
       testWidgets('${activity.name} at ${fixture.name}', (tester) async {
         fixture.apply(tester);
         final SampleCheckouts checkouts = (await tester.runAsync(

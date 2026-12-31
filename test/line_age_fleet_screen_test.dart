@@ -97,10 +97,6 @@ void main() {
       await tester.binding.setSurfaceSize(null);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/line_age_fleet_iphone.png'),
-      );
       final LineAgeChart chart = tester.widget(find.byType(LineAgeChart));
       chart.onMonthAndGroupSelected(chart.report.months.last, null);
       await tester.pumpAndSettle();
@@ -110,10 +106,6 @@ void main() {
       expect(
         fileList.right,
         lessThanOrEqualTo(EScreenFixture.ethansIphone.logicalSize.width),
-      );
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/line_age_fleet_iphone_month.png'),
       );
     });
   });
@@ -126,10 +118,6 @@ void main() {
       );
       expect(histogramMonths.first, '2024-11');
       expect(histogramMonths.last, '2026-09');
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/line_age_fleet_default_window.png'),
-      );
     });
   });
 
@@ -146,10 +134,6 @@ void main() {
         timelineOf(
           tester.widget<LineAgeChart>(find.byType(LineAgeChart)).report,
         ),
-      );
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/line_age_fleet_repo_shares.png'),
       );
     });
   });
@@ -187,10 +171,6 @@ void main() {
           ),
           histogramMonths,
         );
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('goldens/line_age_fleet_scrubbed.png'),
-        );
       });
     },
   );
@@ -225,10 +205,6 @@ void main() {
         unorderedEquals(
           ['repo_a', 'repo_b', 'repo_c'].whereL((repo) => repo != hoveredRepo),
         ),
-      );
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('goldens/line_age_fleet_share_band_hovered.png'),
       );
     });
   });

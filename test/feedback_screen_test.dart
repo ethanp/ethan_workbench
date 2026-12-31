@@ -28,6 +28,7 @@ import 'package:workbench/projects/project_app_icon_tile.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
+import 'support/screens_drawn_this_run.dart';
 
 /// The Feedback tab on the phone and on the Mac.
 /// Sends without touching the disk, which a widget test's fake clock stalls.
@@ -320,7 +321,7 @@ void main() {
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
     ('mac-tall', EScreenFixture.macWindow(width: 1255, height: 1200)),
-  ]) {
+  ].drawnThisRun) {
     final bool isPhone = !name.startsWith('mac');
 
     testWidgets('one tap answers, then the next question shows ($name)', (
@@ -532,7 +533,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1500)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('five designs are offered, each with its idea ($name)', (
       tester,
     ) async {
@@ -716,7 +717,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('each step opens what was shown at it ($name)', (tester) async {
       await openFeedback(
         tester,
@@ -809,7 +810,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1500)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('a resolved item keeps its work record above the '
         'conversation ($name)', (tester) async {
       PastSession past(
@@ -939,7 +940,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1700)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('the diary shows when each message was picked up ($name)', (
       tester,
     ) async {
@@ -1186,7 +1187,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('stopped feedback resumes with one button ($name)', (
       tester,
     ) async {
@@ -1218,7 +1219,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('blocked feedback links to what blocks it '
         '($name)', (tester) async {
       final blocker = ReceivedFeedback(
@@ -1536,7 +1537,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1000)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('an item keeps its conversation, and takes a follow-up '
         'with marked pictures ($name)', (tester) async {
       screen.apply(tester);
@@ -1838,7 +1839,7 @@ void main() {
   for (final (device, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('what is shipping is listed apart from the work on $device', (
       tester,
     ) async {
@@ -2042,7 +2043,7 @@ void main() {
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1150, height: 1000)),
     ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('rows and heading size the diff and picture the fix, $name', (
       tester,
     ) async {
@@ -2173,7 +2174,7 @@ void main() {
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1204, height: 1054)),
-  ]) {
+  ].drawnThisRun) {
     testWidgets('an urgent follow-up can stop what runs, when sent or after '
         '($name)', (tester) async {
       screen.apply(tester);
