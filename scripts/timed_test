@@ -1,0 +1,5 @@
+#!/bin/bash
+# `flutter test`, or `node --test` of *.test.mjs files, timed per file
+# (lib/checks/timed_test.dart). Run it from a package folder.
+set -euo pipefail
+exec "$(cd "$(dirname "$0")/.." && pwd)/feedback_service/mac/feedback-factory.sh" timed-test "$@"

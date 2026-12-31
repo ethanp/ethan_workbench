@@ -19,6 +19,14 @@ class const CheckFailure({
     printed: json['printed'] as String? ?? '',
   );
 
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'file': ?file,
+    'error': error,
+    'stack': stack,
+    'printed': printed,
+  };
+
   bool get namesTestFile => file != null && _testFile.hasMatch(file!);
 
   /// From the "failing tests" that end the output of `node --test`.

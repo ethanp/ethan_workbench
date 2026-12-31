@@ -120,13 +120,14 @@ out of commands. The feedback service's `progress_hook.mjs` uses it too.
 
 `feedback_service/` runs on the home server and on this Mac, not in the app. Its
 README covers both. Run its tests by file through
-`agent_work/timed_test_run.mjs`, so their time is recorded.
+`scripts/timed_test`, so their time is recorded.
 
 - Installing Workbench does not update it. After a change to the server's files,
   run `infra/deploy.sh --up` from `Active/`; the container, its volume and the
   backups are defined in `infra`. The scripts in `mac/` are live as saved.
-- The session starter and the release train are Dart (`lib/session_starter`,
-  `lib/release_train`, `bin/feedback_factory.dart`), compiled by
+- The session starter, the release train, timed test runs and `scripts/factory`
+  are Dart (`lib/session_starter`, `lib/release_train`, `lib/checks`,
+  `lib/factory`, `bin/feedback_factory.dart`), compiled by
   `mac/feedback-factory.sh` when their source changes, so they are live too once
   in the checkout. The compiled program cannot import Flutter: keep
   `ethan_utils`, `ethan_ui` and widgets out of everything it reaches, and check

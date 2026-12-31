@@ -1,0 +1,564 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path/path.dart' as path;
+
+import '../factory/factory_hold.dart';
+import '../factory/test_run_slot.dart';
+import '../release_train/check_failure.dart';
+import '../tooling/this_process.dart';
+import 'flutter_test_report.dart';
+import 'stuck_test_watch.dart';
+import 'test_bundles.dart';
+import 'test_run_processes.dart';
+import 'timed_test_run_record.dart';
+
+/// Options that leave tests out of the files they name.
+final _narrowing = RegExp(
+  r'^(?:-n|-N|-t|-x|--name|--plain-name|--tags|--exclude-tags)(?:=|$)',
+);
+
+/// What one `flutter test` or `node --test` came to.
+class const _Outcome({
+  required final int exitCode,
+  required final List<TimedTestFile> files,
+  final FlutterTestReport? report,
+  final int? stuckTestId,
+  final List<int> heldOutput = const [],
+});
+
+/// `flutter test`, timed per test file, so that Workbench can rank the slow
+/// ones. `scripts/timed_test` runs it, from a package folder, with the
+/// arguments `flutter test` takes. It prints only failures, the slowest files
+/// and the verdict, so that a session reads no more than it needs.
+///
+/// Given `*.test.mjs` files it runs them with `node --test` instead, timed the
+/// same way. Those take no test slot.
+///
+/// Each run is kept as a [TimedTestRun]. In a feedback session's copy the whole
+/// suite runs only with `--whole-suite`: the release train runs it anyway, and
+/// it holds a test slot for minutes. While it runs,
+/// `~/.claude/test-times/running/<pid>` exists. With `--untimed` first, no file
+/// is written for it. With TEST_PROGRESS_FILE, how far along each file is gets
+/// appended there as the run goes, as `node_progress_reporter.mjs` does. With no
+/// other arguments the whole suite runs as bundles ([TestBundler]).
+///
+/// The failing tests, with their errors and stacks, are kept for 7 days in
+/// `~/.claude/test-times/failed/`, or in the file TEST_FAILURES_FILE names. A
+/// test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
+/// Stopping this, or the process that called it, ends everything the run
+/// started. Each run first ends what an earlier one, killed outright, left
+/// behind.
+class TimedTest(
+  final String workbenchRoot, {
+  required final Map<String, String> environment,
+  required final FactoryHold factoryHold,
+}) {
+  static const _keptFor = Duration(days: 7);
+  static const _listedSlowest = 3;
+  static const _processes = TestRunProcesses();
+
+  final String _packageFolder = Directory.current.path;
+
+  String get _home => environment['HOME']!;
+
+  String get _folder => path.join(_home, '.claude', 'test-times');
+
+  bool get _isForTrain => environment['RELEASE_TRAIN_TEST_RUN'] == '1';
+
+  String get _project => path.basename(_packageFolder);
+
+  late final File _report = File(
+    path.join(Directory.systemTemp.path, 'test-report-$pid.jsonl'),
+  );
+
+  late final TestBundler _bundler = TestBundler(
+    File(
+      environment['TEST_UNBUNDLED_LIST'] ??
+          path.join(_home, '.claude', 'test-unbundled.json'),
+    ),
+  );
+
+  late final Duration _stuckAfter = Duration(
+    seconds: int.parse(environment['STUCK_TEST_SECONDS'] ?? '90'),
+  );
+
+  List<String> _testArguments = [];
+  bool _isTimed = true;
+  bool _isWholeSuite = false;
+  DateTime? _waitStartedAt;
+  DateTime? _startedAt;
+  double _loadAtStart = 0;
+  HeldTestRun? _testRun;
+  Future<int>? _stopping;
+
+  Future<double> _load() async {
+    final ProcessResult load = await Process.run('/usr/sbin/sysctl', [
+      '-n',
+      'vm.loadavg',
+    ]);
+    return double.parse((load.stdout as String).split(' ')[1]);
+  }
+
+  /// Runs it and returns the exit code. A stop by signal, or the caller dying,
+  /// exits the process itself.
+  Future<int> run(List<String> arguments) async {
+    _isTimed = arguments.firstOrNull != '--untimed';
+    final List<String> given = _isTimed ? arguments : arguments.sublist(1);
+    _testArguments = [
+      for (final argument in given)
+        if (argument != '--whole-suite') argument,
+    ];
+    final bool isNodeRun = _testArguments.any(
+      (argument) => argument.endsWith('.mjs'),
+    );
+    final bool namesFiles = _testArguments.any(
+      (argument) =>
+          RegExp(r'\.(?:dart|mjs)$').hasMatch(argument) ||
+          argument.startsWith('test'),
+    );
+    _isWholeSuite = !namesFiles && !_testArguments.any(_narrowing.hasMatch);
+    if (_isWholeSuite &&
+        TestRunSlots.copyOf(_packageFolder) != null &&
+        !_isForTrain &&
+        !given.contains('--whole-suite')) {
+      stderr.writeln(
+        'Not run: in a feedback copy, name the test files your change touches, '
+        'as the release train runs the whole suite. If you do need all of it '
+        'here, add --whole-suite.',
+      );
+      return 64;
+    }
+    _loadAtStart = await _load();
+    _endWhenStopped();
+    final int abandonedCount = await _processes.endAbandoned();
+    if (abandonedCount > 0) {
+      stdout.writeln(
+        'Ended $abandonedCount processes left by an earlier test run.',
+      );
+    }
+    final String? holdReason = await factoryHold.reason();
+    if (holdReason != null) {
+      stderr.writeln(holdReason);
+      return 75;
+    }
+    if (!isNodeRun) _waitStartedAt = DateTime.now();
+    final TestRunSlot? slot = isNodeRun
+        ? null
+        : await TestRunSlots(factoryHold.folder).take(
+            isForTrain: _isForTrain,
+            runFolder: _packageFolder,
+            log: stdout.writeln,
+          );
+    Directory(path.join(_folder, 'running')).createSync(recursive: true);
+    _startedAt = DateTime.now();
+    _loadAtStart = await _load();
+    final _Outcome outcome = isNodeRun
+        ? await _runNodeTest()
+        : await _runFlutterSuite();
+    final DateTime endedAt = DateTime.now();
+
+    if (outcome.exitCode != 0 && !isNodeRun) {
+      final List<CheckFailure> failures = outcome.report!.failures(
+        unfinishedIds: [?outcome.stuckTestId],
+        unfinishedError:
+            'Had not finished after ${_stuckAfter.inSeconds}s, so the run was '
+            'stopped.',
+      );
+      _keepFailures(failures);
+      final String? rerun = _rerunCommand(failures);
+      if (rerun != null) stdout.writeln('Rerun only what failed:\n  $rerun');
+    }
+    await _keepRunRecord(
+      outcome.exitCode == 0 ? 'passed' : 'failed',
+      outcome.files,
+    );
+    if (_isTimed) {
+      final List<TimedTestFile> slowest = [...outcome.files]
+        ..sort((a, b) => b.length.compareTo(a.length));
+      for (final file in slowest.take(_listedSlowest)) {
+        stdout.writeln(
+          '${(file.length.inMilliseconds / 1000).toStringAsFixed(1)}s '
+          '${file.file}',
+        );
+      }
+    }
+    final int waitedSeconds = _waitStartedAt == null
+        ? 0
+        : (_startedAt!.difference(_waitStartedAt!).inMilliseconds / 1000)
+              .round();
+    stdout.writeln(
+      '${outcome.files.length} test files in '
+      '${(endedAt.difference(_startedAt!).inMilliseconds / 1000).round()}s'
+      '${waitedSeconds > 0 ? ', after waiting ${waitedSeconds}s for a test slot' : ''}',
+    );
+    stdout.writeln(
+      outcome.exitCode == 0 ? 'All tests passed!' : 'Some tests failed.',
+    );
+    await slot?.release();
+    return outcome.exitCode;
+  }
+
+  void _endWhenStopped() {
+    for (final (signal, exitCode) in [
+      (ProcessSignal.sighup, 129),
+      (ProcessSignal.sigint, 130),
+      (ProcessSignal.sigterm, 143),
+    ]) {
+      signal.watch().listen((_) => _stop(exitCode));
+    }
+    // A caller that dies sends no signal; this process just gets another parent.
+    final int callerId = parentProcessId();
+    Timer.periodic(const Duration(milliseconds: 500), (timer) {
+      if (parentProcessId() != callerId) _stop(1);
+    });
+  }
+
+  Future<void> _stop(int exitCode) async {
+    if (_stopping != null) return;
+    _stopping = Future.value(exitCode);
+    await _keepRunRecord('stopped', const []);
+    final report = _flutterReport();
+    _keepFailures(
+      report.failures(
+        unfinishedIds: report.unfinishedTests.keys,
+        unfinishedError: 'Still running when the run was stopped.',
+      ),
+    );
+    await _testRun?.end();
+    exit(exitCode);
+  }
+
+  String _readReport() {
+    try {
+      return utf8.decode(_report.readAsBytesSync(), allowMalformed: true);
+    } on PathNotFoundException {
+      return '';
+    }
+  }
+
+  FlutterTestReport _flutterReport([
+    Map<String, List<String>> bundles = const {},
+  ]) => FlutterTestReport(
+    _readReport(),
+    packageFolder: _packageFolder,
+    bundles: bundles,
+  );
+
+  void _forgetOldRuns(String folder) {
+    final DateTime keptSince = DateTime.now().subtract(_keptFor);
+    for (final entry in Directory(folder).listSync()) {
+      if (entry is! File || !entry.path.endsWith('.json')) continue;
+      try {
+        if (entry.lastModifiedSync().isBefore(keptSince)) entry.deleteSync();
+      } on PathNotFoundException {
+        // Another run forgot it first.
+      }
+    }
+  }
+
+  void _keepFailures(List<CheckFailure> failures) {
+    if (failures.isEmpty) return;
+    final String? namedFile = environment['TEST_FAILURES_FILE'];
+    final String failedFolder = path.join(_folder, 'failed');
+    final String file =
+        namedFile ??
+        path.join(
+          failedFolder,
+          '${DateTime.now().millisecondsSinceEpoch}-$pid.json',
+        );
+    File(file).parent.createSync(recursive: true);
+    File(file).writeAsStringSync(
+      jsonEncode([for (final failure in failures) failure.toJson()]),
+    );
+    stdout.writeln('Failing tests kept in $file');
+    if (namedFile == null) _forgetOldRuns(failedFolder);
+  }
+
+  Future<void> _keepRunRecord(
+    String outcome,
+    List<TimedTestFile> files,
+  ) async {
+    if (!_isTimed) return;
+    final endedAt = DateTime.now();
+    final DateTime startedAt = _startedAt ?? endedAt;
+    final String? copy = TestRunSlots.copyOf(_packageFolder);
+    final run = TimedTestRun(
+      project: _project,
+      startedAt: startedAt,
+      endedAt: endedAt,
+      // The busier of the two, as the one-minute load lags behind what starts.
+      load: max(_loadAtStart, await _load()),
+      waited: _waitStartedAt == null
+          ? Duration.zero
+          : startedAt.difference(_waitStartedAt!),
+      outcome: outcome,
+      session: environment['CLAUDE_CODE_SESSION_ID'],
+      feedbackIds: copy == null
+          ? const []
+          : TestRunSlots.feedbackIdsIn(
+              _packageFolder.substring(0, _packageFolder.indexOf('/$copy')),
+              copy,
+            ),
+      isForTrain: _isForTrain,
+      // A run that timed no file says nothing of how long the suite takes.
+      isWholeSuite: _isWholeSuite && files.isNotEmpty,
+      files: files,
+    );
+    Directory(_folder).createSync(recursive: true);
+    File(
+      path.join(_folder, '${endedAt.millisecondsSinceEpoch}-$pid.json'),
+    ).writeAsStringSync(jsonEncode(run.toJson()));
+    _forgetOldRuns(_folder);
+  }
+
+  /// What the run starts gets this process's environment, without what is only
+  /// for this run: not for the runs that the tests themselves start.
+  Map<String, String> _childEnvironment(HeldTestRun testRun) => {
+    ...environment,
+    ...testRun.environment,
+  }..removeWhere((name, _) => _ownVariables.contains(name));
+
+  /// The last two are what the script that compiles this sets.
+  static const _ownVariables = {
+    'TEST_FAILURES_FILE',
+    'TEST_PROGRESS_FILE',
+    'FEEDBACK_CODE_ROOT',
+    'FEEDBACK_WORKBENCH',
+  };
+
+  /// One `flutter test` of [targets]. With [isOutputHeld] what it prints comes
+  /// back instead of showing, as a run that may be repeated has no verdict yet.
+  Future<_Outcome> _runFlutterTest(
+    List<String> targets, {
+    Map<String, List<String>> bundles = const {},
+    bool isOutputHeld = false,
+  }) async {
+    final HeldTestRun testRun = _testRun = await _processes.hold(
+      path.join(_folder, 'running', '$pid'),
+    );
+    final runStartedAt = DateTime.now();
+    final String? progressFile = environment['TEST_PROGRESS_FILE'];
+    final writtenStates = <String, String>{};
+    void noteProgress() {
+      if (progressFile == null) return;
+      final changed = StringBuffer();
+      for (final MapEntry(key: file, value: progress)
+          in _flutterReport(bundles).progress.entries) {
+        if (writtenStates[file] == progress.state) continue;
+        writtenStates[file] = progress.state;
+        changed.writeln(
+          jsonEncode({
+            'file': file,
+            'state': progress.state,
+            'startedAt':
+                runStartedAt.millisecondsSinceEpoch + progress.startedMs,
+            'ms': ?progress.ms,
+          }),
+        );
+      }
+      if (changed.isNotEmpty) {
+        File(
+          progressFile,
+        ).writeAsStringSync('$changed', mode: FileMode.append);
+      }
+    }
+
+    final Timer? progressWatch = progressFile == null
+        ? null
+        : Timer.periodic(const Duration(seconds: 1), (_) => noteProgress());
+    await stdout.flush();
+    final Process flutterTest = await Process.start(
+      '/opt/homebrew/bin/flutter',
+      [
+        'test',
+        '--reporter=failures-only',
+        '--file-reporter=json:${_report.path}',
+        ...targets,
+      ],
+      environment: _childEnvironment(testRun),
+      includeParentEnvironment: false,
+      mode: isOutputHeld
+          ? ProcessStartMode.normal
+          : ProcessStartMode.inheritStdio,
+    );
+    final output = <int>[];
+    final Future<List<void>> read = isOutputHeld
+        ? Future.wait([
+            flutterTest.stdout.forEach(output.addAll),
+            flutterTest.stderr.forEach(output.addAll),
+          ])
+        : Future.value(const []);
+    // Flutter may exit cleanly when asked to stop, which says nothing of the
+    // tests.
+    int? stuckTestId;
+    final stuckWatch = StuckTestWatch(
+      report: _report,
+      stuckAfter: _stuckAfter,
+      log: stderr.writeln,
+      endTestRun: (testId) {
+        stuckTestId = testId;
+        return testRun.end();
+      },
+    )..start();
+    final int exitCode = await flutterTest.exitCode;
+    stuckWatch.stop();
+    await testRun.end();
+    await read;
+    progressWatch?.cancel();
+    noteProgress();
+    // A stop under way still reads the report.
+    if (_stopping != null) await Completer<void>().future;
+    final FlutterTestReport report = _flutterReport(bundles);
+    if (_report.existsSync()) _report.deleteSync();
+    return _Outcome(
+      exitCode: stuckTestId == null ? exitCode : 1,
+      files: report.files,
+      report: report,
+      stuckTestId: stuckTestId,
+      heldOutput: output,
+    );
+  }
+
+  /// The run asked for: the whole suite as bundles, whose failures are then run
+  /// on their own.
+  Future<_Outcome> _runFlutterSuite() async {
+    final TestBundles? bundled = _testArguments.isEmpty
+        ? _bundler.write(_packageFolder, project: _project)
+        : null;
+    if (bundled == null) return _runFlutterTest(_testArguments);
+    final _Outcome outcome = await _runFlutterTest(
+      bundled.targets,
+      bundles: bundled.bundles,
+      isOutputHeld: true,
+    );
+    bundled.remove();
+    final List<String> bundledFiles = [
+      for (final files in bundled.bundles.values) ...files,
+    ];
+    final Set<String> failedFiles = outcome.report!.failedFiles;
+    // A failure that names no file, such as a crash, could be any bundled
+    // one's.
+    final List<String> suspects =
+        outcome.exitCode != 0 && failedFiles.isEmpty
+        ? bundledFiles
+        : bundledFiles.where(failedFiles.contains).toList();
+    if (suspects.isEmpty) {
+      stdout.add(outcome.heldOutput);
+      return outcome;
+    }
+    final List<String> failedAlone = [
+      for (final file in failedFiles)
+        if (!bundledFiles.contains(file)) file,
+    ];
+    stdout.writeln(
+      'Running ${suspects.length + failedAlone.length} test files on their own, '
+      'as the bundled run failed.',
+    );
+    final _Outcome rerun = await _runFlutterTest([...suspects, ...failedAlone]);
+    final List<String> failedByBundling = [
+      for (final file in suspects)
+        if (!rerun.report!.failedFiles.contains(file)) file,
+    ];
+    // After a crash no file is known to be at fault, so none is singled out.
+    if (failedFiles.isNotEmpty && failedByBundling.isNotEmpty) {
+      _bundler.keepUnbundled(_project, failedByBundling);
+      stdout.writeln(
+        'Kept out of bundles from now on, as they pass alone:\n  '
+        '${failedByBundling.join('\n  ')}',
+      );
+    }
+    final Map<String, TimedTestFile> files = {
+      for (final file in [...outcome.files, ...rerun.files]) file.file: file,
+    };
+    return _Outcome(
+      exitCode: rerun.exitCode,
+      files: files.values.toList(),
+      report: rerun.report,
+      stuckTestId: rerun.stuckTestId,
+    );
+  }
+
+  /// `node --test` of the files named, timed per file by
+  /// `node_file_times_reporter.mjs`. The tests of one file run one after
+  /// another, so their times add up.
+  Future<_Outcome> _runNodeTest() async {
+    final HeldTestRun testRun = _testRun = await _processes.hold(
+      path.join(_folder, 'running', '$pid'),
+    );
+    await stdout.flush();
+    final Process nodeTest = await Process.start(
+      '/opt/homebrew/bin/node',
+      [
+        '--test',
+        '--test-timeout=60000',
+        '--test-reporter=dot',
+        '--test-reporter-destination=stdout',
+        '--test-reporter=${path.join(workbenchRoot, 'agent_work', 'node_file_times_reporter.mjs')}',
+        '--test-reporter-destination=${_report.path}',
+        ..._testArguments,
+      ],
+      environment: _childEnvironment(testRun),
+      includeParentEnvironment: false,
+      mode: ProcessStartMode.inheritStdio,
+    );
+    final int exitCode = await nodeTest.exitCode;
+    await testRun.end();
+    if (_stopping != null) await Completer<void>().future;
+    final byFile = <String, List<Map<String, dynamic>>>{};
+    for (final line in const LineSplitter().convert(_readReport())) {
+      final test = jsonDecode(line) as Map<String, dynamic>;
+      (byFile[path.relative(test['file'] as String, from: _packageFolder)] ??=
+              [])
+          .add(test);
+    }
+    if (_report.existsSync()) _report.deleteSync();
+    int milliseconds(Map<String, dynamic> test) =>
+        (test['ms'] as num).round();
+    return _Outcome(
+      exitCode: exitCode,
+      files: [
+        for (final MapEntry(key: file, value: tests) in byFile.entries)
+          TimedTestFile(
+            file: file,
+            length: Duration(
+              milliseconds: tests.fold(
+                0,
+                (sum, test) => sum + milliseconds(test),
+              ),
+            ),
+            slowestTest:
+                tests.reduce(
+                      (a, b) => milliseconds(b) > milliseconds(a) ? b : a,
+                    )['name']
+                    as String?,
+            slowestTestRun: Duration(
+              milliseconds: tests.map(milliseconds).reduce(max),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// A command that reruns [failures] alone, so that fixing one does not repeat
+  /// its whole file.
+  String? _rerunCommand(List<CheckFailure> failures) {
+    final Set<String?> files = {for (final failure in failures) failure.file};
+    if (failures.isEmpty || failures.length > 5 || files.contains(null)) {
+      return null;
+    }
+    final String names = failures
+        .map(
+          (failure) => failure.name.replaceAllMapped(
+            RegExp(r'[.*+?^${}()|[\]\\]'),
+            (match) => '\\${match[0]}',
+          ),
+        )
+        .join('|');
+    final quoted = "'${'^($names)\$'.replaceAll("'", r"'\''")}'";
+    return '${path.join(workbenchRoot, 'scripts', 'timed_test')} '
+        '${files.join(' ')} --name $quoted';
+  }
+}

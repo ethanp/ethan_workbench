@@ -1,0 +1,216 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
+import 'package:workbench/factory/factory_hold.dart';
+import 'package:workbench/release_train/exclusive_file_lock.dart';
+import 'package:workbench/tooling/this_process.dart';
+
+/// The compiled program, as `scripts/timed_test` runs it, with a scratch folder
+/// for the home it writes to.
+void main() {
+  final String workbench = Directory.current.path;
+  final String program = path.join(
+    workbench,
+    '.workbench/feedback_factory/current/bundle/bin/feedback_factory',
+  );
+  late Directory root;
+  late String copyPackage;
+
+  setUpAll(() async {
+    final ProcessResult build = await Process.run(
+      path.join(workbench, 'feedback_service/mac/feedback-factory.sh'),
+      ['--build'],
+    );
+    expect(build.exitCode, 0, reason: '${build.stderr}');
+  });
+
+  setUp(() async {
+    final Directory created = await Directory.systemTemp.createTemp(
+      'timed_test_',
+    );
+    root = Directory(created.resolveSymbolicLinksSync());
+    final String copies = path.join(root.path, '.feedback_copies');
+    copyPackage = path.join(copies, 'copy_ab', 'app');
+    Directory(copyPackage).createSync(recursive: true);
+    Link(path.join(copies, '0a1b2c3d-item')).createSync('copy_ab');
+  });
+  tearDown(() => root.delete(recursive: true));
+
+  Future<({Process process, StringBuffer printed, Future<int> ended})> start(
+    List<String> arguments, {
+    String command = 'timed-test',
+  }) async {
+    final Map<String, String> environment = {...Platform.environment}
+      ..removeWhere(
+        (name, _) => const {
+          'RELEASE_TRAIN_TEST_RUN',
+          'NODE_TEST_CONTEXT',
+          'TEST_FAILURES_FILE',
+          'TEST_PROGRESS_FILE',
+          'WORKBENCH_TEST_RUN',
+        }.contains(name),
+      );
+    final Process process = await Process.start(
+      program,
+      [command, ...arguments],
+      workingDirectory: copyPackage,
+      includeParentEnvironment: false,
+      environment: {
+        ...environment,
+        'HOME': root.path,
+        'CLAUDE_CODE_SESSION_ID': 'session-one',
+        'FEEDBACK_CODE_ROOT': root.path,
+        'FEEDBACK_WORKBENCH': workbench,
+      },
+    );
+    final printed = StringBuffer();
+    final Future<void> read = Future.wait([
+      process.stdout.transform(utf8.decoder).forEach(printed.write),
+      process.stderr.transform(utf8.decoder).forEach(printed.write),
+    ]);
+    return (
+      process: process,
+      printed: printed,
+      ended: read.then((_) => process.exitCode),
+    );
+  }
+
+  List<Map<String, dynamic>> keptRuns() {
+    final folder = Directory(path.join(root.path, '.claude', 'test-times'));
+    if (!folder.existsSync()) return [];
+    return [
+      for (final entry in folder.listSync())
+        if (entry is File && entry.path.endsWith('.json'))
+          jsonDecode(entry.readAsStringSync()) as Map<String, dynamic>,
+    ];
+  }
+
+  Future<void> until(bool Function() isSo) async {
+    while (!isSo()) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+  }
+
+  void write(String file, String source) =>
+      File(path.join(copyPackage, file)).writeAsStringSync(source);
+
+  test('a Node test run is kept with its session, item and file times, and '
+      'read back per session', () async {
+    write(
+      'sums.test.mjs',
+      "import { test } from 'node:test';\ntest('adds', () => {});\n"
+          "test('breaks (badly)', () => { throw new Error('no'); });\n",
+    );
+    final run = await start(['sums.test.mjs']);
+    expect(await run.ended, 1, reason: '${run.printed}');
+    expect('${run.printed}', contains('Some tests failed.'));
+    final Map<String, dynamic> kept = keptRuns().single;
+    expect(
+      [
+        kept['project'],
+        kept['session'],
+        kept['feedbackIds'],
+        kept['outcome'],
+        kept['waitedMs'],
+        (kept['files'] as List<dynamic>).map((file) => (file as Map)['file']),
+      ],
+      [
+        'app',
+        'session-one',
+        ['0a1b2c3d-item'],
+        'failed',
+        0,
+        ['sums.test.mjs'],
+      ],
+    );
+    final read = await start([], command: 'test-times');
+    await read.ended;
+    expect(
+      '${read.printed}',
+      contains('session- (feedback 0a1b2c3d): 1 runs, waited 0.0 min'),
+    );
+  });
+
+  test('a feedback copy runs its whole suite only when told to', () async {
+    final run = await start([]);
+    expect(await run.ended, 64, reason: '${run.printed}');
+    expect('${run.printed}', contains('--whole-suite'));
+    expect(keptRuns(), isEmpty);
+  });
+
+  test('a run stopped while it waits for a slot keeps how long it waited', () async {
+    final factory = Directory(path.join(root.path, '.workbench-factory'))
+      ..createSync(recursive: true);
+    final List<ExclusiveFileLock> taken = [
+      for (var slot = 1; slot <= FactoryHold.testRunsAtOnce; slot++)
+        ExclusiveFileLock.tryTake(
+          path.join(factory.path, 'test-run-slot-$slot'),
+        )!,
+    ];
+    final run = await start(['test/shelf_test.dart']);
+    await until(() => '${run.printed}'.contains('Waiting:'));
+    run.process.kill();
+    expect(await run.ended, 143, reason: '${run.printed}');
+    for (final lock in taken) {
+      await lock.release();
+    }
+    final Map<String, dynamic> kept = keptRuns().single;
+    expect(kept['outcome'], 'stopped');
+    expect(kept['isWholeSuite'], isFalse);
+    expect(kept['startedAt'], kept['endedAt']);
+  });
+
+  /// A test that says which processes are its, then never ends.
+  String idling(String pidsFile) =>
+      "import { test } from 'node:test';\n"
+      "import { spawn } from 'node:child_process';\n"
+      "import { writeFileSync } from 'node:fs';\n"
+      "test('idles', async () => {\n"
+      // The shell hides its environment, so it is found as a descendant.
+      "  const shell = spawn('/bin/sh', ['-c', 'sleep 40; true']);\n"
+      "  writeFileSync('$pidsFile', `\${process.pid} \${shell.pid}`);\n"
+      '  await new Promise((done) => setTimeout(done, 40000));\n'
+      '});\n';
+
+  Future<List<int>> idlingProcesses(String pidsFile) async {
+    final file = File(path.join(copyPackage, pidsFile));
+    await until(
+      () => file.existsSync() && file.readAsStringSync().contains(' '),
+    );
+    return [
+      for (final id in file.readAsStringSync().split(' ')) int.parse(id),
+    ];
+  }
+
+  test('stopping a run ends what it started', () async {
+    write('idle.test.mjs', idling('pids'));
+    final run = await start(['idle.test.mjs']);
+    final List<int> started = await idlingProcesses('pids');
+    run.process.kill();
+    await run.ended;
+    await until(() => !started.any(isProcessAlive));
+  });
+
+  test('the next run ends what a killed one left, and leaves alone what only '
+      'mentions the variable', () async {
+    write('idle.test.mjs', idling('pids'));
+    write('quick.test.mjs', "import { test } from 'node:test';\ntest('ok', () => {});\n");
+    final run = await start(['idle.test.mjs']);
+    final List<int> started = await idlingProcesses('pids');
+    final Process bystander = await Process.start('/bin/sh', [
+      '-c',
+      'sleep 40; true',
+      'WORKBENCH_TEST_RUN=${root.path}/.claude/test-times/running/${run.process.pid}',
+    ]);
+    addTearDown(() => bystander.kill(ProcessSignal.sigkill));
+    run.process.kill(ProcessSignal.sigkill);
+    await run.process.exitCode;
+    // Any test run on this Mac may end them first.
+    await (await start(['quick.test.mjs'])).ended;
+    await until(() => !started.any(isProcessAlive));
+    expect(isProcessAlive(bystander.pid), isTrue);
+  });
+}

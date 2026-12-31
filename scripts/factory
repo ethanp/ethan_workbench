@@ -1,4 +1,6 @@
 #!/bin/bash
-# Lists and stops what the software factory runs (see factory/factory.mjs).
+# Lists and stops what the software factory runs (lib/factory/factory_control.dart).
+#
+#   factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume
 set -euo pipefail
-exec /opt/homebrew/bin/node "$(cd "$(dirname "$0")/.." && pwd)/factory/factory.mjs" "$@"
+exec "$(cd "$(dirname "$0")/.." && pwd)/feedback_service/mac/feedback-factory.sh" factory "$@"

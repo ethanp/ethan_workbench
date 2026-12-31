@@ -1,0 +1,4 @@
+#!/bin/bash
+# What testing cost each session: scripts/test_times [--hours 24]
+set -euo pipefail
+exec "$(cd "$(dirname "$0")/.." && pwd)/feedback_service/mac/feedback-factory.sh" test-times "$@"

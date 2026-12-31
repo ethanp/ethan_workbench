@@ -1,5 +1,9 @@
-// A `node --test` reporter that says when each test file starts and ends, in
-// the lines of test_progress_log.mjs.
+// A `node --test` reporter that says when each test file starts and ends, as
+// lines appended while the run goes:
+//   {"file": "shelf.test.mjs", "state": "running", "startedAt": ms}
+//   {"file": "shelf.test.mjs", "state": "passed", "startedAt": ms, "ms": 900}
+// The last line of a file is how it stands, so that a rerun only adds lines.
+// lib/checks/timed_test.dart writes the same for `flutter test`.
 import { relative, resolve } from 'node:path';
 
 export default async function* nodeProgress(events) {

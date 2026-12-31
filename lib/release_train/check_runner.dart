@@ -24,7 +24,7 @@ class CheckRunner(
   static const _node = '/opt/homebrew/bin/node';
   static const _mostCheckTime = Duration(minutes: 30);
 
-  /// `timed_test_run` exits with this when it refuses to start.
+  /// `scripts/timed_test` exits with this when it refuses to start.
   static const _refusedToStart = 75;
 
   /// Checks of different packages share dependencies, so one generates at a
@@ -136,16 +136,16 @@ class CheckRunner(
   ) {
     final String testRunner = path.join(
       codeRoot,
-      'Flutter/workbench/agent_work/timed_test_run.mjs',
+      'Flutter/workbench/scripts/timed_test',
     );
     return switch (kind) {
       TrainCheckKind.analyze => (_flutter, ['analyze', '--no-fatal-infos']),
-      TrainCheckKind.test => (_node, [testRunner, ...tests]),
+      TrainCheckKind.test => (testRunner, tests),
       // Not timed: one test's time would read as its whole file's in Slow
       // checks.
       TrainCheckKind.smoke => (
-        _node,
-        [testRunner, '--untimed', ...tests, '--tags', 'smoke'],
+        testRunner,
+        ['--untimed', ...tests, '--tags', 'smoke'],
       ),
       TrainCheckKind.node => (
         _node,

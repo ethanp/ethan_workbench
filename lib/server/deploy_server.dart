@@ -1,7 +1,6 @@
 import '../checks/test_run_log.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
@@ -261,7 +260,7 @@ class DeployServer({
   Future<void> _recordLoad() async {
     try {
       await _factoryCommand.recordLoad();
-    } on ProcessException catch (error, stackTrace) {
+    } on Exception catch (error, stackTrace) {
       _log.warn('Could not record the processor load', error, stackTrace);
     }
   }

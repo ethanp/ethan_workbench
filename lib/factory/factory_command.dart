@@ -1,31 +1,31 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
 import 'package:path/path.dart' as path;
 
 import '../release_train/release_train_state.dart';
+import 'factory_control.dart';
 import 'factory_hold.dart';
 import 'factory_report.dart';
 import 'release_train.dart';
 
-/// Runs `factory/factory.mjs`, the one place that knows what the factory runs.
+/// The factory as the daemon reads and stops it.
 class const FactoryCommand(final String workbenchRoot) {
+  FactoryControl get _control =>
+      FactoryControl(workbenchRoot, FactoryHold.onThisMac());
+
   /// Why no new work may start, or null.
-  Future<String?> reasonNotToStart() => FactoryHold(workbenchRoot).reason();
+  Future<String?> reasonNotToStart() => FactoryHold.onThisMac().reason();
 
   Future<FactoryReport> report() async =>
       FactoryReport.fromJson(await rawReport());
 
   Future<Map<String, dynamic>> rawReport() async {
-    final (String status, Map<String, dynamic> releaseTrain) = await (
-      _run(['status', '--json']),
+    final (status, releaseTrain) = await (
+      _control.status(),
       rawReleaseTrain(),
     ).wait;
-    return {
-      ...jsonDecode(status) as Map<String, dynamic>,
-      'releaseTrain': releaseTrain,
-    };
+    return {...status, 'releaseTrain': releaseTrain};
   }
 
   /// Read on another isolate: it reads every kept test time.
@@ -38,29 +38,23 @@ class const FactoryCommand(final String workbenchRoot) {
       ReleaseTrain.fromJson(await rawReleaseTrain());
 
   /// Adds the processor's load now to the history the report carries.
-  Future<void> recordLoad() => _run(['sample']);
+  Future<void> recordLoad() => _control.recordLoad();
 
-  Future<void> pause() => _run(['pause']);
+  Future<void> pause() => _control.pause();
 
-  Future<void> resume() => _run(['resume']);
+  Future<void> resume() => _control.resume();
 
   /// Stops one owner, or every stoppable one without [ownerId]. Throws with
   /// what survived.
-  Future<void> stop({String? ownerId}) => _run(['stop', ?ownerId]);
-
-  Future<String> _run(List<String> arguments) async {
-    final ProcessResult factoryRun = await Process.run(
-      '/opt/homebrew/bin/node',
-      [path.join(workbenchRoot, 'factory', 'factory.mjs'), ...arguments],
+  Future<void> stop({String? ownerId}) async {
+    final List<FactoryOwner> survivors = await _control.stop(ownerId);
+    if (survivors.isEmpty) return;
+    throw ProcessException(
+      'factory',
+      ['stop', ?ownerId],
+      'Still running: '
+          '${survivors.map((owner) => '${owner.name} (${owner.processCount})').join(', ')}',
+      1,
     );
-    if (factoryRun.exitCode != 0) {
-      throw ProcessException(
-        'factory',
-        arguments,
-        '${factoryRun.stdout}${factoryRun.stderr}'.trim(),
-        factoryRun.exitCode,
-      );
-    }
-    return factoryRun.stdout as String;
   }
 }

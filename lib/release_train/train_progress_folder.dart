@@ -13,7 +13,7 @@ String get testTimesFolder =>
 /// How far the running release train's checks are, in
 /// `.release_train/progress`: by check, `<check>.json` with when it started and
 /// ended, and `<check>.tests.jsonl` with its test files, as
-/// `agent_work/test_progress_log.mjs` writes them. The times of node test files
+/// `scripts/timed_test` writes them. The times of node test files
 /// are kept for 7 days in `~/.claude/test-times/node`, in the shape of the
 /// timing script's runs, which covers Flutter's.
 class TrainProgressFolder(String trainFolder, {String? timesFolder}) {

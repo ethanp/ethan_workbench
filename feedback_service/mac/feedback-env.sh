@@ -23,3 +23,13 @@ if [[ "${0##*/}" == start-feedback-sessions.sh && -z "${STARTS_ITSELF_OVER:-}" ]
   "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
   exec /bin/bash "$0" "$@"
 fi
+
+# The daily build sweep installed before the factory's scripts were compiled
+# Dart still runs the one that is gone, and a daemon that old still asks
+# factory.mjs what the factory runs. The starter loop installs the sweep again
+# and restarts the daemon. Once that has happened on this Mac, this can go.
+if [[ -n "${STARTS_ITSELF_OVER:-}" ]] && grep -q 'build_sweep\.mjs' \
+  "$HOME/Library/LaunchAgents/com.ethan.workbench.build-sweep.plist" 2>/dev/null; then
+  "$ACTIVE_ROOT/Flutter/workbench/factory/mac/install-build-sweep.sh" || true
+  "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
+fi

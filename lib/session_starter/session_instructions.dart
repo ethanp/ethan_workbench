@@ -73,7 +73,7 @@ extension SessionSetup on ServedFeedback {
           ...?permissions['deny'] as List<dynamic>?,
           if (!isDesignFirst) ..._reviewTools,
           // A bare `flutter test` takes no test slot;
-          // `agent_work/timed_test_run.mjs` does.
+          // `scripts/timed_test` does.
           for (final flutter in const [
             'flutter',
             '/opt/homebrew/bin/flutter',

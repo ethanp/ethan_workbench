@@ -134,13 +134,16 @@ class _FullMac extends MacStarterSteps {
 
 class _Holding(final String? holdReason) implements FactoryHold {
   @override
-  Future<String?> reason() async => holdReason;
+  Future<String?> reason({double? freeGB}) async => holdReason;
 
   @override
-  Future<int> workingFeedbackSessionLimit() async => 4;
+  String get folder => '/none';
 
   @override
-  String get workbenchRoot => '/none';
+  bool get isPaused => false;
+
+  @override
+  File get pauseFile => File('/none/paused');
 }
 
 Future<StartedWork?> pass() async {

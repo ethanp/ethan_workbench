@@ -258,7 +258,7 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 
 ## What a test run records
 
-`agent_work/timed_test_run.mjs` keeps a file for each run in `~/.claude/test-times/`, for 7 days:
+`scripts/timed_test` keeps a file for each run in `~/.claude/test-times/`, for 7 days:
 
 - how long it waited for a test slot, and how long it then ran;
 - the Claude session it ran in, the feedback items of its copy, and whether it was the release train's;
@@ -266,7 +266,7 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 
 Given `*.test.mjs` files the script runs `node --test` and records them the same way. Those take no test slot, so their wait is zero.
 
-`node agent_work/test_time_report.mjs` (`--hours 24` by default) adds them up: in all and per session, with the files that cost most.
+`scripts/test_times` (`--hours 24` by default) adds them up: in all and per session, with the files that cost most.
 
 Two things shorten what sessions spend testing:
 
@@ -275,7 +275,7 @@ Two things shorten what sessions spend testing:
 
 ## What slow checks lists
 
-Only test runs through `agent_work/timed_test_run.mjs` count, over the past 7 days.
+Only test runs through `scripts/timed_test` count, over the past 7 days.
 
 A run made while the Mac was overloaded, with a load above twice its number of cores, says nothing about the tests: it counts for no file and for no suite's length. It still counts toward suites run side by side.
 
@@ -316,7 +316,7 @@ Every day at 4:00, or when the Mac next wakes, each app and package loses the bu
 - compiled Dart kernels, which test runs and builds leave one of per set of `--dart-define` values;
 - the products of an iOS or Mac build configuration, such as a Simulator or Debug build of an app you only deploy.
 
-What you keep building stays, so the next deploy is as quick as the last. A removed part is built again when next needed, which takes a few minutes. Xcode's module caches and downloaded Swift packages stay. An app with a deploy, run or test under way is left until the next day. What was removed is listed in `~/Library/Logs/workbench-build-sweep.log`, and `node factory/build_sweep.mjs --dry-run` says what would go now. `factory/mac/install-build-sweep.sh` sets up the daily job.
+What you keep building stays, so the next deploy is as quick as the last. A removed part is built again when next needed, which takes a few minutes. Xcode's module caches and downloaded Swift packages stay. An app with a deploy, run or test under way is left until the next day. What was removed is listed in `~/Library/Logs/workbench-build-sweep.log`, and `feedback_service/mac/feedback-factory.sh build-sweep --dry-run` says what would go now. `factory/mac/install-build-sweep.sh` sets up the daily job.
 
 ## What the factory runs
 
@@ -332,7 +332,7 @@ The 4 limits taking up new work. A session holds its bay until it ships, asks yo
 
 The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn, test times count for nothing and the Factory tab counts it.
 
-**The machine under it** charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The daemon records the load each minute (`factory sample`, kept in `~/.workbench-factory/load-history.json`) and the chart ends with the load as just read. Nothing is filled in: time the Mac slept or the daemon was off stays empty, and a silence over 3 minutes breaks the line.
+**The machine under it** charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The daemon records the load each minute (kept in `~/.workbench-factory/load-history.json`) and the chart ends with the load as just read. Nothing is filled in: time the Mac slept or the daemon was off stays empty, and a silence over 3 minutes breaks the line.
 
 ## Session bays
 

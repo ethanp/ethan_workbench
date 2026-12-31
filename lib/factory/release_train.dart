@@ -1,5 +1,3 @@
-import 'package:ethan_utils/ethan_utils.dart';
-
 /// An item's session that has shipped and waits for the release train to take
 /// it to main. One session may hold several items.
 class const TrainRider({
@@ -111,13 +109,16 @@ class const TrainStep({
     kind: json['kind'] as String,
     folder: json['folder'] as String,
     state: TrainTestState.values.byName(json['state'] as String),
-    tests: (json['tests'] as List<dynamic>).mapL(
+    tests: (json['tests'] as List<dynamic>).map(
       (test) => TrainTest.fromJson(test as Map<String, dynamic>),
-    ),
+    ).toList(),
     left: SecondsRange.fromJsonOrNull(json['left']),
   );
 
   String get id => '$kind $folder';
+
+  String get _capitalizedFolderWords =>
+      '${_folderWords.substring(0, 1).toUpperCase()}${_folderWords.substring(1)}';
 
   String get _folderWords => folder.split('/').last.replaceAll('_', ' ');
 
@@ -138,9 +139,9 @@ class const TrainProgress({
   final SecondsRange? left,
 }) {
   factory fromJson(Map<String, dynamic> json) => TrainProgress(
-    steps: (json['steps'] as List<dynamic>).mapL(
+    steps: (json['steps'] as List<dynamic>).map(
       (step) => TrainStep.fromJson(step as Map<String, dynamic>),
-    ),
+    ).toList(),
     left: SecondsRange.fromJsonOrNull(json['left']),
   );
 
@@ -161,11 +162,11 @@ class const TrainProgress({
     return switch (step.kind) {
       'analyze' => isOnlyOfKind ? 'Analyze' : 'Analyze ${step._folderWords}',
       'test' =>
-        isOnlyOfKind ? 'App tests' : '${step._folderWords.capitalize} tests',
-      'smoke' => '${step._folderWords.capitalize} smoke test',
-      'node' => '${step._folderWords.capitalize} tests',
-      'build-macos' => '${step._folderWords.capitalize} Mac build',
-      _ => '${step._folderWords.capitalize} iPhone build',
+        isOnlyOfKind ? 'App tests' : '${step._capitalizedFolderWords} tests',
+      'smoke' => '${step._capitalizedFolderWords} smoke test',
+      'node' => '${step._capitalizedFolderWords} tests',
+      'build-macos' => '${step._capitalizedFolderWords} Mac build',
+      _ => '${step._capitalizedFolderWords} iPhone build',
     };
   }
 
@@ -212,7 +213,7 @@ class const ReleaseTrain({
       seconds == null ? null : Duration(seconds: seconds as int);
 
   factory fromJson(Map<String, dynamic> json) => ReleaseTrain(
-    riders: (json['riders'] as List<dynamic>).mapL(
+    riders: (json['riders'] as List<dynamic>).map(
       (rider) => TrainRider(
         feedbackIds:
             ((rider as Map<String, dynamic>)['feedbackIds'] as List<dynamic>)
@@ -220,7 +221,7 @@ class const ReleaseTrain({
         queuedAt: DateTime.parse(rider['queuedAt'] as String),
         isOnTrain: rider['isOnTrain'] as bool,
       ),
-    ),
+    ).toList(),
     startedAt: json['startedAt'] == null
         ? null
         : DateTime.parse(json['startedAt'] as String),

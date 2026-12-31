@@ -1,5 +1,3 @@
-import 'package:ethan_utils/ethan_utils.dart';
-
 import 'release_train.dart';
 
 /// Who a set of the factory's processes belongs to, and what it takes.
@@ -19,6 +17,15 @@ class const FactoryOwner({
     cpuPercent: json['cpuPercent'] as int,
     memoryMB: json['memoryMB'] as int,
   );
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    'stoppable': isStoppable,
+    'processCount': processCount,
+    'cpuPercent': cpuPercent,
+    'memoryMB': memoryMB,
+  };
 }
 
 /// A session's test run through the timing script, which either holds one of
@@ -28,7 +35,12 @@ class const TestRun({
   /// started.
   required final List<String> feedbackIds,
   required final bool isWaiting,
-});
+}) {
+  Map<String, dynamic> toJson() => {
+    'feedbackIds': feedbackIds,
+    'isWaiting': isWaiting,
+  };
+}
 
 /// What a [FactoryReport.utilizationPercent] means for the work. Over 200 is
 /// also where a test run's time stops counting.
@@ -44,7 +56,17 @@ class const LoadReading({
 
   /// Processes running or waiting for a core, averaged over the past minute.
   required final double load,
-});
+}) {
+  factory fromJson(Map<String, dynamic> json) => LoadReading(
+    at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
+    load: (json['load'] as num).toDouble(),
+  );
+
+  Map<String, dynamic> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'load': load,
+  };
+}
 
 /// What `factory status --json` reports.
 class const FactoryReport({
@@ -114,7 +136,7 @@ class const FactoryReport({
       releaseTrain: ReleaseTrain.fromJson(
         json['releaseTrain'] as Map<String, dynamic>,
       ),
-      testRuns: (json['testRuns'] as List<dynamic>).mapL(
+      testRuns: (json['testRuns'] as List<dynamic>).map(
         (testRun) => TestRun(
           feedbackIds:
               ((testRun as Map<String, dynamic>)['feedbackIds']
@@ -122,28 +144,26 @@ class const FactoryReport({
                   .cast<String>(),
           isWaiting: testRun['isWaiting'] as bool,
         ),
-      ),
-      loadHistory: (json['loadHistory'] as List<dynamic>).mapL(
-        (reading) => LoadReading(
-          at: DateTime.fromMillisecondsSinceEpoch(
-            (reading as Map<String, dynamic>)['at'] as int,
-          ),
-          load: (reading['load'] as num).toDouble(),
-        ),
-      ),
+      ).toList(),
+      loadHistory: (json['loadHistory'] as List<dynamic>)
+          .map(
+            (reading) =>
+                LoadReading.fromJson(reading as Map<String, dynamic>),
+          )
+          .toList(),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,
       gpuPercent: gpu['devicePercent'] as int?,
-      gpuApps: (gpu['apps'] as List<dynamic>).mapL(
+      gpuApps: (gpu['apps'] as List<dynamic>).map(
         (app) => '${(app as Map<String, dynamic>)['name']} ${app['percent']}%',
-      ),
-      owners: (json['owners'] as List<dynamic>).mapL(
+      ).toList(),
+      owners: (json['owners'] as List<dynamic>).map(
         (owner) => FactoryOwner.fromJson(owner as Map<String, dynamic>),
-      ),
-      bootedSimulators: (json['simulators'] as List<dynamic>).mapL(
+      ).toList(),
+      bootedSimulators: (json['simulators'] as List<dynamic>).map(
         (simulator) => (simulator as Map<String, dynamic>)['name'] as String,
-      ),
+      ).toList(),
     );
   }
 }

@@ -171,7 +171,7 @@ class MacStarterSteps({
       final int working = (await claudeSessions())
           .where((session) => session.takesASlot(sessionsWithOpenItems, now))
           .length;
-      if (working >= await factoryHold.workingFeedbackSessionLimit()) {
+      if (working >= FactoryHold.workingFeedbackSessionLimit) {
         return '$working feedback sessions are already working.';
       }
     }

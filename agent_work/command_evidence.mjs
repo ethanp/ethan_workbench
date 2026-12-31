@@ -6,7 +6,7 @@
 const commandStart = String.raw`(?:^|[;&|({]|\b(?:then|do)\b)[ \t]*(?:(?:\w+=\S*|env|time|nohup|timeout \S+)\s+)*`;
 export const commandMatching = (program) => new RegExp(commandStart + program, 'm');
 
-const testCommand = commandMatching(String.raw`(?:\S*flutter\s+test|node\s+--test|node\s+\S*timed_test_run\.mjs)(?![\w-])`);
+const testCommand = commandMatching(String.raw`(?:\S*flutter\s+test|node\s+--test|\S*scripts/timed_test|node\s+\S*timed_test_run\.mjs)(?![\w-])`);
 const commitCommand = commandMatching(String.raw`git(?:\s+-[Cc]\s+\S+)*\s+commit(?![\w-])`);
 const deployResultCommand = commandMatching(String.raw`\S*workbench\s+(?:deploy|job)(?![\w-])`);
 export const deployTools = ['mcp__workbench__deploy', 'mcp__workbench__job'];
@@ -41,7 +41,7 @@ export function testRunOf(command, output) {
     .map(([, nodeCount, flutterCount]) => Number(nodeCount ?? flutterCount));
   return {
     passed: !hasFailed,
-    command: command.match(/flutter\s+test|node\s+--test|timed_test_run\.mjs/)[0],
+    command: command.match(/flutter\s+test|node\s+--test|timed_test(?:_run\.mjs)?/)[0],
     ...(!hasFailed && counts.length > 0 ? { count: Math.max(...counts) } : {}),
   };
 }

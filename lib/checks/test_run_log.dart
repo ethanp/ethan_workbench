@@ -1,82 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
-import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 
 import 'slow_checks.dart';
-
-/// One test file's time in one run.
-class const TimedTestFile({
-  required final String file,
-  required final Duration length,
-  required final String? slowestTest,
-  required final Duration slowestTestRun,
-}) {
-  factory fromJson(Map<String, dynamic> json) => TimedTestFile(
-    file: json['file'] as String,
-    length: Duration(milliseconds: json['ms'] as int),
-    slowestTest: json['slowestTest'] as String?,
-    slowestTestRun: Duration(
-      milliseconds: max(0, json['slowestTestMs'] as int),
-    ),
-  );
-}
-
-/// One run that `agent_work/timed_test_run.mjs` timed.
-class const TimedTestRun({
-  required final String project,
-  required final DateTime startedAt,
-  required final DateTime endedAt,
-  required final bool isWholeSuite,
-  required final List<TimedTestFile> files,
-
-  /// The Mac's load while it ran; null for a run timed before it was noted.
-  required final double? load,
-}) {
-  factory fromJson(Map<String, dynamic> json) => TimedTestRun(
-    project: json['project'] as String,
-    startedAt: DateTime.fromMillisecondsSinceEpoch(json['startedAt'] as int),
-    endedAt: DateTime.fromMillisecondsSinceEpoch(json['endedAt'] as int),
-    isWholeSuite: json['isWholeSuite'] as bool,
-    load: (json['load'] as num?)?.toDouble(),
-    files: (json['files'] as List<dynamic>).mapL(
-      (file) => TimedTestFile.fromJson(file as Map<String, dynamic>),
-    ),
-  );
-
-  Duration get length => endedAt.difference(startedAt);
-
-  /// Whether so much else was running that its times say little about its
-  /// tests: more than twice [coreCount] waiting to run.
-  bool isOverloaded({required int coreCount}) => (load ?? 0) > 2 * coreCount;
-
-  /// How long this run shared the Mac with any of [others], which may include
-  /// itself.
-  Duration timeBeside(List<TimedTestRun> others) {
-    final List<TimedTestRun> overlapping = others.whereL(
-      (other) =>
-          !identical(other, this) &&
-          other.startedAt.isBefore(endedAt) &&
-          other.endedAt.isAfter(startedAt),
-    )..sort((a, b) => a.startedAt.compareTo(b.startedAt));
-    var countedUntil = startedAt;
-    var shared = Duration.zero;
-    for (final other in overlapping) {
-      final DateTime from = other.startedAt.isAfter(countedUntil)
-          ? other.startedAt
-          : countedUntil;
-      final DateTime until = other.endedAt.isBefore(endedAt)
-          ? other.endedAt
-          : endedAt;
-      if (!until.isAfter(from)) continue;
-      shared += until.difference(from);
-      countedUntil = until;
-    }
-    return shared;
-  }
-}
+import 'timed_test_run_record.dart';
 
 /// The timed test runs on this Mac, and the ones going on now.
 class const TestRunLog(final Directory folder) {
@@ -98,9 +26,9 @@ class const TestRunLog(final Directory folder) {
       '-n',
       'vm.loadavg',
     ]);
-    final List<TimedTestRun> calmRuns = runs.whereL(
+    final List<TimedTestRun> calmRuns = runs.where(
       (run) => !run.isOverloaded(coreCount: Platform.numberOfProcessors),
-    );
+    ).toList();
     return SlowChecks(
       ranked: _ranked(runs, calmRuns: calmRuns),
       costliestSuite: _costliestSuite(calmRuns),
@@ -145,7 +73,7 @@ class const TestRunLog(final Directory folder) {
         (timings[(run.project, file.file)] ??= []).add(file);
       }
     }
-    final List<TimedTestRun> wholeRuns = runs.whereL((run) => run.isWholeSuite);
+    final List<TimedTestRun> wholeRuns = runs.where((run) => run.isWholeSuite).toList();
     final List<Duration> sharedTimes = wholeRuns
         .map((run) => run.timeBeside(wholeRuns))
         .where((shared) => shared > Duration.zero)

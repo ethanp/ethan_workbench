@@ -182,7 +182,7 @@ build that waits for your review holds up everything else: other work would mix
 with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
 copy, and items no longer wait on each other. At most 4 feedback sessions then
 work at once, and none starts while the factory is paused or short of disk
-(`factory/factory_hold.mjs`). The limit is on taking up new work: a session keeps
+(`lib/factory/factory_hold.dart`). The limit is on taking up new work: a session keeps
 its place while it waits for the release train or a deploy, one that waits for
 you gives it up, and what you answer goes on at once, even past 4. It is called as
 
@@ -548,8 +548,8 @@ From `Flutter/workbench`, by file: the Node tests of the server, and the Dart
 tests of the starter and the release train.
 
 ```bash
-node agent_work/timed_test_run.mjs feedback_service/app_feedback.test.mjs
-node agent_work/timed_test_run.mjs test/session_starter/session_starter_test.dart
+scripts/timed_test feedback_service/app_feedback.test.mjs
+scripts/timed_test test/session_starter/session_starter_test.dart
 ```
 
 ## Shipping and finishing
