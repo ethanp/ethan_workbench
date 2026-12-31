@@ -26,6 +26,7 @@ FeedbackService sampleFeedbackService({
   Map<String, Object?>? changes,
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
+  void Function(http.Request cancel)? onFollowUpUnsent,
   void Function(http.Request stop)? onStopPosted,
   void Function(http.Request interrupt)? onInterruptPosted,
 
@@ -44,7 +45,10 @@ FeedbackService sampleFeedbackService({
         : request.url.path.endsWith('/work')
         ? _listWork(workRecords[request.url.pathSegments[1]] ?? const [])
         : request.url.path.contains('/follow-ups/')
-        ? _takeFollowUp(request, onFollowUpSent)
+        ? _takeFollowUp(
+            request,
+            request.method == 'DELETE' ? onFollowUpUnsent : onFollowUpSent,
+          )
         : request.url.path.endsWith('/stop')
         ? _takeStop(request, onStopPosted)
         : request.url.path.endsWith('/interrupt')

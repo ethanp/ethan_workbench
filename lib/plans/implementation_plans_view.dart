@@ -234,9 +234,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       if (item.needsOwner) 'Needs you',
     ].join(' · ');
     return Material(
-      color: item.id == _assignmentId
-          ? EColors.accentSoft
-          : Colors.transparent,
+      color: item.id == _assignmentId ? EColors.accentSoft : Colors.transparent,
       borderRadius: ELayout.borderRadiusSm,
       child: InkWell(
         borderRadius: ELayout.borderRadiusSm,
@@ -253,8 +251,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('${item.id}. ${item.title}', style: EText.body.medium),
-                    if (caption.isNotEmpty)
-                      Text(caption, style: EText.caption),
+                    if (caption.isNotEmpty) Text(caption, style: EText.caption),
                   ],
                 ),
               ),
@@ -348,8 +345,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       child: InkWell(
         onTap: () => Navigator.of(context).push<void>(
           MaterialPageRoute(
-            builder: (_) =>
-                JobScreen(trigger: widget.trigger, initialJob: job),
+            builder: (_) => JobScreen(trigger: widget.trigger, initialJob: job),
           ),
         ),
         child: Row(

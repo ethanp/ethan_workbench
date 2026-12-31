@@ -50,8 +50,7 @@ class const TimedTestRun({
 
   /// Whether so much else was running that its times say little about its
   /// tests: more than twice [coreCount] waiting to run.
-  bool isOverloaded({required int coreCount}) =>
-      (load ?? 0) > 2 * coreCount;
+  bool isOverloaded({required int coreCount}) => (load ?? 0) > 2 * coreCount;
 
   /// How long this run shared the Mac with any of [others], which may include
   /// itself.

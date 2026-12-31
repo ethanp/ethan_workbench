@@ -5,6 +5,15 @@ import { unreadFollowUps, withExchange, withMessage } from './conversation.mjs';
 import { allReviews, buildReviewOf, currentRound, designReviewOf, openReview, openSession } from './feedback_status.mjs';
 import { planAfter, progressAfter } from './session_progress.mjs';
 
+/** Only what no session has read can be unsent. */
+export class FollowUpAlreadyRead extends Error {
+  status = 409;
+
+  constructor() {
+    super('A session has already read that follow-up');
+  }
+}
+
 /** Work cannot be handed over before the session has read what the user added. */
 export class UnreadFollowUp extends Error {
   status = 409;
@@ -287,7 +296,8 @@ export class FeedbackStore {
     const message = { id: messageId, at, from: 'user', kind: 'followUp', text: text || picturesOnly, ...(kept.length ? { pictures: kept } : {}) };
     return this.#update(id, (feedback) => {
       const { conversation = [] } = feedback;
-      if (conversation.some((said) => said.id === messageId)) return {};
+      // Unsent stays so, though the sender's retry can arrive after.
+      if (feedback.unsentMessageIds?.includes(messageId) || conversation.some((said) => said.id === messageId)) return {};
       const review = openReview(feedback);
       if (review) {
         const { question, askedAt, pictures: shown } = exchangeOf(feedback, message.text);
@@ -307,6 +317,26 @@ export class FeedbackStore {
         conversation: withMessage(conversation, message),
       };
     });
+  }
+
+  /**
+   * Unsends a follow-up no session has read, with what sending it did: an
+   * interrupt asked for it, the answer it gave a review, and the round it began,
+   * unless a session has started on that. Throws [FollowUpAlreadyRead]. One
+   * that has not arrived is refused when it does.
+   */
+  async unsendFollowUp(id, messageId) {
+    let pictureFiles = [];
+    const updated = await this.#update(id, (feedback) => {
+      const message = feedback.conversation?.find((said) => said.id === messageId);
+      if (message && (message.kind !== 'followUp' || message.isRead)) throw new FollowUpAlreadyRead();
+      const unsentMessageIds = [...new Set([...(feedback.unsentMessageIds ?? []), messageId])];
+      if (!message) return { unsentMessageIds };
+      pictureFiles = (message.pictures ?? []).flatMap(({ file, markedFile }) => [file, markedFile].filter(Boolean));
+      return { unsentMessageIds, ...withFollowUpUnsent(feedback, message) };
+    });
+    await Promise.all(pictureFiles.map((file) => rm(join(this.root, id, file), { force: true })));
+    return updated;
   }
 
   /** A session has read it, with these follow-ups and any answer to a review it had yet to get. */
@@ -504,6 +534,38 @@ const reviewAnswered = (feedback, answer, answeredAt) => {
     } : round)),
   };
 };
+
+/** What changes when the unread `followUp` was never sent. */
+function withFollowUpUnsent(feedback, followUp) {
+  let conversation = feedback.conversation.filter((said) => said !== followUp);
+  let { rounds } = feedback;
+  const round = currentRound(feedback);
+  // Sessions that never began leave things as they were when it arrived.
+  const begun = round.sessions.filter(({ end }) => end !== 'neverBegan');
+
+  const answered = round.reviews?.find(({ answer, answeredAt }) => answeredAt === followUp.at && answer === followUp.text);
+  if (answered && (begun.length === 0 || begun.at(-1).end === 'handedOver')) {
+    const [next] = unreadFollowUps({ conversation }).filter(({ at }) => at >= followUp.at);
+    const reviews = round.reviews.map((review) => (
+      review === answered ? { ...review, answer: next?.text, answeredAt: next?.at } : review
+    ));
+    rounds = rounds.with(-1, { ...round, reviews });
+    if (!next) conversation = conversation.filter(({ from, at }) => from !== 'claude' || at !== answered.askedAt);
+  }
+
+  const reopened = rounds.at(-2)?.result;
+  const resultIndex = conversation.findLastIndex(({ kind, at }) => kind === 'result' && at === reopened?.at);
+  const isStillFollowedUp = conversation.slice(resultIndex + 1).some(({ kind }) => kind === 'followUp');
+  if (reopened && begun.length === 0 && !round.result && !round.earlierResult && resultIndex >= 0 && !isStillFollowedUp) {
+    rounds = rounds.slice(0, -1);
+    conversation = conversation.toSpliced(resultIndex, 1);
+  }
+
+  const changed = { conversation, rounds };
+  const session = openSession({ ...feedback, ...changed });
+  if (!session?.interruptRequestedAt || unreadFollowUps(changed).length > 0) return changed;
+  return { ...changed, ...withSession({ ...feedback, ...changed }, { interruptRequestedAt: undefined }) };
+}
 
 /**
  * Once feedback is resolved, or handed to the user for a review, no session on

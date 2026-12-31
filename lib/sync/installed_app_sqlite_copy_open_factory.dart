@@ -37,9 +37,7 @@ class InstalledAppSqliteCopyOpenFactory({
       final copy = File('$_copiesDirectory/$library');
       // Never replaced: a new file at this path would load as a second library.
       if (copy.existsSync()) continue;
-      File(
-            '$installedAppPath/Contents/Frameworks/$library.framework/$library',
-          )
+      File('$installedAppPath/Contents/Frameworks/$library.framework/$library')
           .copySync('${copy.path}.partial')
           .renameSync(copy.path);
     }
@@ -48,8 +46,7 @@ class InstalledAppSqliteCopyOpenFactory({
   static const _sqliteLibrary = 'CSQLite';
   static const _powersyncCoreLibrary = 'powersync-sqlite-core';
 
-  final String _copiesDirectory =
-      '$copiesRootPath/$pid';
+  final String _copiesDirectory = '$copiesRootPath/$pid';
 
   @override
   String getLibraryForPlatform({String? path}) =>

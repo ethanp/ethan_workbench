@@ -3,6 +3,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'unsend_follow_up_button.dart';
 import 'feedback_message.dart';
 import 'follow_up_composer.dart';
 import 'inbox_style.dart';
@@ -81,14 +82,11 @@ class _FeedbackConversationPanelState()
               number: widget.feedback.messageNumbers[message.id],
               pictures: _picturesOf(message),
               // One wait for all that is unread, told under the latest.
-              wait:
+              isWaitedOn:
                   widget.feedback.status == FeedbackStatus.working &&
-                      message.id == latestUnread?.id
-                  ? UnreadFollowUpWait(
-                      feedback: widget.feedback,
-                      service: widget.service,
-                    )
-                  : null,
+                  message.id == latestUnread?.id,
+              feedback: widget.feedback,
+              service: widget.service,
             ),
           ],
         ],
@@ -106,9 +104,12 @@ class const _FeedbackMessageBubble({
   /// What the diary calls it; null for Claude's.
   required final int? number,
   required final List<QuestionPictureShown> pictures,
+  required final ReceivedFeedback feedback,
+  required final FeedbackService service,
 
-  /// What this unread follow-up is waiting for, and how to cut that short.
-  final Widget? wait,
+  /// Whether to say under this unread follow-up what it is waiting for, with
+  /// the way to cut that short.
+  required final bool isWaitedOn,
 }) extends StatefulWidget {
   @override
   State<_FeedbackMessageBubble> createState() => _FeedbackMessageBubbleState();
@@ -147,9 +148,9 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
           ? EColors.accentSoft
           : EColors.surfaceRaised,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
-      border: widget.wait == null
-          ? null
-          : Border.all(color: EColors.warning.withValues(alpha: 0.6)),
+      border: widget.isWaitedOn
+          ? Border.all(color: EColors.warning.withValues(alpha: 0.6))
+          : null,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,17 +192,31 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
             ],
           ),
         ],
-        if (widget.wait case final Widget wait) ...[ELayout.vSpace.sm, wait],
+        if (widget.message.isUnread) ...[ELayout.vSpace.sm, _unreadActions()],
       ],
     ),
   );
+
+  Widget _unreadActions() {
+    final unsendButton = UnsendFollowUpButton(
+      feedbackId: widget.feedback.id,
+      messageId: widget.message.id,
+      service: widget.service,
+    );
+    if (!widget.isWaitedOn) return unsendButton;
+    return UnreadFollowUpWait(
+      feedback: widget.feedback,
+      service: widget.service,
+      unsendButton: unsendButton,
+    );
+  }
 
   String _pickUpCaption() {
     if (widget.message.wasPickedUpLater) {
       return ' · picked up ${widget.message.pickedUpAt!.clockTime()}';
     }
     // The wait under the latest unread one says it at more length.
-    if (widget.message.isAwaitingPickUp && widget.wait == null) {
+    if (widget.message.isAwaitingPickUp && !widget.isWaitedOn) {
       return ' · Claude has not read this yet';
     }
     return '';

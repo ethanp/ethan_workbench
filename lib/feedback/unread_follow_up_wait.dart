@@ -16,6 +16,9 @@ class const UnreadFollowUpWait({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+
+  /// Unsends the message instead, shown beside the interrupt.
+  required final Widget unsendButton,
 }) extends StatefulWidget {
   @override
   State<UnreadFollowUpWait> createState() => _UnreadFollowUpWaitState();
@@ -68,14 +71,20 @@ class _UnreadFollowUpWaitState() extends State<UnreadFollowUpWait> {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Text(_waitingFor, style: InboxText.meta.copyWith(color: EColors.warning)),
-      if (widget.feedback.canInterrupt && !_isInterrupting) ...[
-        ELayout.vSpace.sm,
-        CutOffButton(
-          icon: Icons.bolt_rounded,
-          label: 'Interrupt now',
-          onPressed: _interrupt,
-        ),
-      ],
+      ELayout.vSpace.sm,
+      Wrap(
+        spacing: ELayout.spaceSm,
+        runSpacing: ELayout.spaceSm,
+        children: [
+          if (widget.feedback.canInterrupt && !_isInterrupting)
+            CutOffButton(
+              icon: Icons.bolt_rounded,
+              label: 'Interrupt now',
+              onPressed: _interrupt,
+            ),
+          widget.unsendButton,
+        ],
+      ),
       if (_failure != null) Text(_failure!, style: EText.error),
     ],
   );

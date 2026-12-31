@@ -54,10 +54,12 @@ class const SimulatorRuntimeCleanup() {
     required Map<String, dynamic> runtimesById,
     required Map<String, dynamic> devicesByRuntime,
   }) {
-    bool hasDevice(Object? runtimeId, bool Function(Map<String, dynamic>) test) =>
-        (devicesByRuntime[runtimeId] as List<dynamic>? ?? const [])
-            .cast<Map<String, dynamic>>()
-            .any(test);
+    bool hasDevice(
+      Object? runtimeId,
+      bool Function(Map<String, dynamic>) test,
+    ) => (devicesByRuntime[runtimeId] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>()
+        .any(test);
     bool isMeSim(Map<String, dynamic> device) =>
         device['name'] == MeSimIphoneSimulator.simulatorName;
 
@@ -67,12 +69,11 @@ class const SimulatorRuntimeCleanup() {
     final runtimes = runtimesById.map(
       (imageId, runtime) => MapEntry(imageId, runtime as Map<String, dynamic>),
     );
-    final watchVersions =
-        [
-          for (final runtime in runtimes.values)
-            if (runtime['platformIdentifier'] == _watchPlatform)
-              runtime['version'] as String,
-        ]..sort(_compareVersions);
+    final watchVersions = [
+      for (final runtime in runtimes.values)
+        if (runtime['platformIdentifier'] == _watchPlatform)
+          runtime['version'] as String,
+    ]..sort(_compareVersions);
 
     return [
       for (final MapEntry(key: imageId, value: runtime) in runtimes.entries)

@@ -1467,6 +1467,25 @@ test('a follow-up answers an open design review, and the picks stay in the conve
   ]);
 });
 
+test('unsending the follow-up that answered a review asks it again', async () => {
+  const id = randomUUID();
+  await send(id, { designFirst: true });
+  const names = ['A', 'B', 'C', 'D', 'E'];
+  const review = (body) => call('POST', `/feedback/${id}/review`, { body });
+  const designs = {
+    kind: 'design', question: 'Which design should be built?', context: 'See it at once.',
+    options: names.map((label) => ({ label })),
+    pictures: names.map((option) => ({ label: option, option, data: png.toString('base64') })),
+  };
+  assert.equal((await review(designs)).status, 200);
+  const messageId = randomUUID();
+  await followUp(id, 'B, but with the bar of D', { messageId });
+  assert.equal((await unsend(id, messageId)).status, 200);
+  assert.equal((await openQuestions()).length, 1);
+  assert.equal((await servedItem(id)).status, 'review');
+  assert.deepEqual(await said(id), []);
+});
+
 test('the summary a session gives names the feedback after the session too', async () => {
   const id = randomUUID();
   await send(id);
@@ -1912,4 +1931,47 @@ test('the limit counts sessions just started, and none that have finished', () =
   assert.equal(takesASlot({ ...longAgo, status: 'idle' }, withOpenItems, now), false, 'finished, though still called working');
   assert.equal(takesASlot({ ...longAgo, status: 'busy' }, withOpenItems, now), true, 'winding up');
   assert.equal(takesASlot({ ...longAgo, id: 'a1', status: 'idle' }, withOpenItems, now), true, 'between turns on an open item');
+});
+
+const unsend = (id, messageId) => call('DELETE', `/feedback/${id}/follow-ups/${messageId}`);
+const servedItem = async (id) => (await call('GET', `/feedback/${id}`)).json();
+
+test('an unsent follow-up, not yet read, it was read is gone, and stays gone when retried', async () => {
+  const id = randomUUID();
+  const messageId = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`, { body: { claudeSession: randomUUID() } });
+  await followUp(id, 'Never mind this', { messageId });
+  assert.equal((await unsend(id, messageId)).status, 200);
+  assert.equal((await unsend(id, messageId)).status, 200);
+  assert.equal((await followUp(id, 'Never mind this', { messageId })).status, 200);
+  assert.deepEqual(await said(id), []);
+  assert.equal((await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Done' } })).status, 200);
+});
+
+test('a follow-up a session has read cannot be unsent', async () => {
+  const id = randomUUID();
+  const messageId = randomUUID();
+  await send(id);
+  await followUp(id, 'Also the footer', { messageId });
+  await call('POST', `/feedback/${id}/read`, { body: { messageIds: [messageId] } });
+  assert.equal((await unsend(id, messageId)).status, 409);
+  assert.deepEqual(await said(id), ['user: Also the footer']);
+});
+
+test('unsending the follow-up that reopened an item resolves it again', async () => {
+  const id = randomUUID();
+  const first = randomUUID();
+  const second = randomUUID();
+  await send(id);
+  await call('POST', `/feedback/${id}/start`);
+  await call('POST', `/feedback/${id}/resolve`, { body: { resolution: 'Moved it' } });
+  await followUp(id, 'Not quite', { messageId: first });
+  await followUp(id, 'Lower', { messageId: second });
+  await unsend(id, first);
+  assert.notEqual((await servedItem(id)).status, 'resolved');
+  assert.deepEqual(await said(id), ['claude: Moved it', 'user: Lower']);
+  await unsend(id, second);
+  assert.equal((await servedItem(id)).status, 'resolved');
+  assert.deepEqual(await said(id), []);
 });

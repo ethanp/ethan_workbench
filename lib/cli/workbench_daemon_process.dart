@@ -47,13 +47,12 @@ class WorkbenchDaemonProcess() {
       // Mac app then stays an HTTP client and never syncs the same file.
       syncedDeployLedger = await SyncedDeployLedger.attachTo(
         deployServer,
-        openFactory: (databasePath) =>
-            InstalledAppSqliteCopyOpenFactory(
-              path: databasePath,
-              copiesRootPath:
-                  '${Platform.environment['HOME']}/Library/Application Support/'
-                  'com.ethan.workbench/daemon_sqlite',
-            ),
+        openFactory: (databasePath) => InstalledAppSqliteCopyOpenFactory(
+          path: databasePath,
+          copiesRootPath:
+              '${Platform.environment['HOME']}/Library/Application Support/'
+              'com.ethan.workbench/daemon_sqlite',
+        ),
       );
       await deployServer.restoreDeploySession();
     } on SocketException catch (error) {

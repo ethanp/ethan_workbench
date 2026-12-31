@@ -62,6 +62,9 @@
 //                                      markedPngBase64?, markup? }] } the user
 //                                      adds to it, at any time; reopens it when
 //                                      resolved. Repeating it is harmless
+//   DELETE /feedback/<uuid>/follow-ups/<uuid>
+//                                      the user unsends one no session has
+//                                      read, and what sending it did; 409 once read
 //   POST /feedback/<uuid>/read         { messageIds } a session read it, and these
 //   POST /feedback/<uuid>/conversation { from: user | claude, text, question? }
 //                                      what was said in its session
@@ -302,6 +305,13 @@ export function createFeedbackServer({ store, password, questions = new Question
     return { ok: true };
   }
 
+  async function unsendFollowUp(id, messageId) {
+    if (!(await store.find(id))) throw new RequestError(404, `No feedback ${id}`);
+    await store.unsendFollowUp(id, messageId);
+    arrivals.note();
+    return { ok: true };
+  }
+
   /** Keeps an answer given here with the feedback its session is on, if it is on one. */
   async function keepAnswers({ title, questions: asked }, answers) {
     const [, idStart] = title?.match(/^Feedback ([0-9a-f]{8})$/) ?? [];
@@ -476,6 +486,9 @@ export function createFeedbackServer({ store, password, questions = new Question
     const [, followedUpId, messageId] = pathname.match(followUpPath) ?? [];
     if (request.method === 'PUT' && messageId) {
       return sendJson(response, 200, await receiveFollowUp(request, followedUpId, messageId));
+    }
+    if (request.method === 'DELETE' && messageId) {
+      return sendJson(response, 200, await unsendFollowUp(followedUpId, messageId));
     }
 
     const [, picturedId, pictureFile] = pathname.match(picturePath) ?? [];

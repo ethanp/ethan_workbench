@@ -2138,6 +2138,7 @@ void main() {
       addTearDown(checkouts.delete);
       addTearDown(() => tester.pumpWidget(const SizedBox()));
       final followUps = <Map<String, dynamic>>[];
+      final unsends = <String>[];
       final interrupts = <String>[];
       final navigatorKey = GlobalKey<NavigatorState>();
       final running = ReceivedFeedback(
@@ -2157,6 +2158,13 @@ void main() {
         ),
         conversation: [
           FeedbackMessage(
+            id: 'round-minutes',
+            at: ago(const Duration(minutes: 1)),
+            isFromUser: true,
+            isUnread: true,
+            text: 'Round it to whole minutes.',
+          ),
+          FeedbackMessage(
             id: 'wrong-screen',
             at: ago(const Duration(seconds: 20)),
             isFromUser: true,
@@ -2170,6 +2178,7 @@ void main() {
         onFollowUpSent: (request) =>
             followUps.add(jsonDecode(request.body) as Map<String, dynamic>),
         onInterruptPosted: (request) => interrupts.add(request.url.path),
+        onFollowUpUnsent: (request) => unsends.add(request.url.path),
       );
       await tester.pumpWidget(
         EApp(
@@ -2232,6 +2241,17 @@ void main() {
       expect(interrupts.single, '/feedback/running-tests/interrupt');
       expect(find.textContaining('Interrupting.'), findsOneWidget);
       expect(find.text('Interrupt now'), findsNothing);
+
+      // Every unread message can be unsent, not only the one waited on.
+      expect(find.text('Unsend'), findsNWidgets(2));
+      await tester.ensureVisible(find.text('Unsend').first);
+      await tester.runAsync(() => tester.tap(find.text('Unsend').first));
+      await settle();
+      expect(
+        unsends.single,
+        '/feedback/running-tests/follow-ups/round-minutes',
+      );
+      expect(find.text('Unsending'), findsOneWidget);
     });
   }
 

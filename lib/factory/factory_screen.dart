@@ -136,8 +136,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
             ELayout.vSpace.sm,
             _controls(report),
             ELayout.vSpace.md,
-            if (report.owners.isNotEmpty ||
-                report.bootedSimulators.isNotEmpty)
+            if (report.owners.isNotEmpty || report.bootedSimulators.isNotEmpty)
               _running(report),
           ],
         ),

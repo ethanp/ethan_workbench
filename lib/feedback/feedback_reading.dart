@@ -68,6 +68,11 @@ extension FeedbackReading on FeedbackService {
   Future<void> interruptSession(String feedbackId) =>
       request('POST', '/feedback/$feedbackId/interrupt');
 
+  /// Unsends a follow-up no session has read, with what sending it did.
+  /// Refused once one has.
+  Future<void> unsendFollowUp(String feedbackId, String messageId) =>
+      request('DELETE', '/feedback/$feedbackId/follow-ups/$messageId');
+
   Future<Uint8List> fetchQuestionPicture(
     OpenQuestion question,
     QuestionPicture picture,

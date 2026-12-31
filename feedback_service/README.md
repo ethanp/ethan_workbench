@@ -357,6 +357,11 @@ A session that resolved an item and then asks you something reopens it the same
 way, but keeps it: the item is in progress, with the question, until that
 session resolves it again. A permission prompt does not reopen it.
 
+While it is unread you can unsend it with `DELETE` on the same path (Unsend
+in Workbench). What it did goes with it: an answer to a review, an
+interrupt asked for it, and the reopening of a resolved item, unless a session
+has started on that already.
+
 Each item keeps that `conversation`: follow-ups, the questions sessions asked with
 their answers, what the user typed into the session, and the replies to it.
 
