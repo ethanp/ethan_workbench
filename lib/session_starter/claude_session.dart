@@ -17,7 +17,7 @@ class const ClaudeSession({
   final bool isIsolated = false,
 }) {
   /// A session just started need not read as working yet; one blocked for
-  /// longer waits for the user and costs the Mac nothing.
+  /// longer waits for the user and takes no part of the model's limits.
   static const _startsWithin = Duration(minutes: 5);
 
   factory fromJson(Map<String, dynamic> json) => ClaudeSession(
@@ -54,6 +54,27 @@ class const ClaudeSession({
       state == 'failed' ||
       state == 'stopped' ||
       (state == 'done' && status != 'busy');
+
+  /// Whether nothing is left for its process to do, so that it may be stopped
+  /// once it has been quiet: it runs, is not busy, and either is [isOver] or
+  /// had items among [all] which are all resolved, whatever Claude Code calls
+  /// it then. Its items are those it was started for, has or handed over.
+  bool isFinishedWithItsWork(List<ServedFeedback> all) {
+    if (!(name?.startsWith('Feedback ') ?? false) ||
+        pid == null ||
+        status != 'idle') {
+      return false;
+    }
+    if (isOver) return true;
+    final List<ServedFeedback> its = [
+      for (final item in all)
+        if (item.sessionName == name ||
+            item.claudeSession == id ||
+            item.supersededSessions.contains(id))
+          item,
+    ];
+    return its.isNotEmpty && its.every((item) => item.isResolved);
+  }
 
   /// Whether it counts against the limit on those working at once. One waiting
   /// for the release train or a deploy keeps its place, as it goes on by itself.

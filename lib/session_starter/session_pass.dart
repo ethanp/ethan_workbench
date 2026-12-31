@@ -44,6 +44,8 @@ class SessionPass({
       for (final item in await starter.feedbackWith('all'))
         if (item.claudeSession != null) item.id,
     ]);
+    // Ahead of the starts, so that one that fails does not keep them running.
+    await starter.stopFinishedSessions();
     for (
       StartedWork? found = await starter.startNext();
       found != null;

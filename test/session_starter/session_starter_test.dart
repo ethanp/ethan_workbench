@@ -669,6 +669,63 @@ void main() {
     expect(steps.removed, [shortId]);
   });
 
+  test('a finished session is stopped after 10 quiet minutes, and no other '
+      'is', () async {
+    final (resolved, open) = (newId(), newId());
+    await service.send(resolved);
+    await resolve(resolved);
+    await service.send(open);
+    final DateTime now = DateTime.now();
+    ClaudeSession session(
+      String claudeSession,
+      String feedbackId, {
+      String state = 'done',
+      String status = 'idle',
+      int? pid = 1,
+    }) => ClaudeSession(
+      id: claudeSession,
+      name: 'Feedback ${feedbackId.substring(0, 8)}',
+      state: state,
+      status: status,
+      pid: pid,
+    );
+    steps.listing = [
+      session('done-open', open),
+      session('done-resolved', resolved),
+      session('working-resolved', resolved, state: 'working'),
+      session('blocked-resolved', resolved, state: 'blocked'),
+      session('working-open', open, state: 'working'),
+      session('blocked-open', open, state: 'blocked'),
+      session('busy-resolved', resolved, status: 'busy'),
+      session('not-running', resolved, pid: null),
+      session('just-quiet', resolved),
+      session('never-spoke', resolved),
+      const ClaudeSession(
+        id: 'the-users',
+        state: 'done',
+        status: 'idle',
+        pid: 1,
+      ),
+    ];
+    for (final each in steps.listing!) {
+      if (each.id == 'never-spoke') continue;
+      steps.conversationAt[each.id] = now.subtract(
+        Duration(minutes: each.id == 'just-quiet' ? 9 : 11),
+      );
+    }
+    await SessionStarter(
+      feedbackService: service.client,
+      steps: steps,
+      log: (_) {},
+    ).stopFinishedSessions(now: now);
+    expect(steps.stopped, [
+      'done-open',
+      'done-resolved',
+      'working-resolved',
+      'blocked-resolved',
+    ]);
+  });
+
   test('a session can hand back what it was given', () async {
     final (first, second) = (newId(), newId());
     await service.send(first);

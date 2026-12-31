@@ -32,6 +32,10 @@ abstract interface class StarterSteps {
 
   Future<void> removeSession(String claudeSession);
 
+  /// When its conversation last got a message or a reply; null when that is not
+  /// known.
+  Future<DateTime?> lastConversationAt(ClaudeSession session);
+
   /// The session that goes on with [feedback], or null for a new one.
   Future<ClaudeSession?> sessionToContinue(
     ServedFeedback feedback,
@@ -91,6 +95,10 @@ class SessionStarter({
   /// Longer than nearly any one step. Past it, a new session is quicker.
   static const _readsWithin = Duration(minutes: 10);
 
+  /// An idle session's process holds hundreds of MB, and Claude Code itself
+  /// ends one only after 8 hours.
+  static const _stopsAfterQuiet = Duration(minutes: 10);
+
   Future<List<ServedFeedback>> feedbackWith(String status) async => [
     for (final item
         in (await feedbackService.get('/feedback?status=$status'))['feedback']
@@ -106,6 +114,27 @@ class SessionStarter({
 
   Future<ClaudeSession?> _sessionWith(String claudeSession) async =>
       (await steps.claudeSessions()).withId(claudeSession);
+
+  /// Stops the sessions that are finished with their work and have been quiet
+  /// for 10 minutes. Each keeps its conversation, and can be continued.
+  Future<void> stopFinishedSessions({DateTime? now}) async {
+    final DateTime passAt = now ?? DateTime.now();
+    final List<ServedFeedback> all = await feedbackWith('all');
+    for (final session in await steps.claudeSessions()) {
+      if (!session.isFinishedWithItsWork(all)) continue;
+      try {
+        final DateTime? quietSince = await steps.lastConversationAt(session);
+        if (quietSince == null ||
+            passAt.difference(quietSince) < _stopsAfterQuiet) {
+          continue;
+        }
+        await steps.stopSession(session.id);
+        log('Stopped finished session ${session.id} (${session.name})');
+      } on Exception catch (error) {
+        log('Could not stop ${session.id}: $error');
+      }
+    }
+  }
 
   /// Settles what is under way, then finds a session for what comes next. Null
   /// when nothing can start.

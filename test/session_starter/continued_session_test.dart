@@ -296,17 +296,20 @@ void main() {
     expect(steps.calls.last, 'remove $asker');
   });
 
+  for (final state in ['stopped', 'done']) {
+    test('an answer continues the asker whose process is gone, read as '
+        '$state', () async {
+      final String asker = await designed();
+      await answer('Two');
+      steps.change(asker, state: state);
+      expect((await pass())?.claudeSession, asker);
+    });
+  }
+
   final Map<String, void Function(String asker)> goneAskers = {
-    'has ended': (asker) => steps.change(asker, state: 'stopped'),
-    'reads as done with no process left': (asker) =>
-        steps.change(asker, state: 'done'),
     'is no longer listed': (_) => steps.listing = [],
     'is still in the middle of a turn': (asker) =>
         steps.change(asker, state: 'done', status: 'busy', pid: 1),
-    'never asked the model anything after the review': (_) =>
-        steps.lastRequestAt = DateTime.now().subtract(
-          const Duration(minutes: 10),
-        ),
     'has no conversation to be found': (_) => steps.lastRequestAt = null,
   };
   for (final MapEntry(key: why, value: change) in goneAskers.entries) {
@@ -465,6 +468,26 @@ void main() {
       DateTime.parse('2026-12-30T10:00:00Z'),
     );
   });
+
+  test(
+    'a quiet conversation is timed from its last message or reply',
+    () async {
+      final transcript = File('${service.root.path}/quiet.jsonl');
+      expect(await lastConversationEntryAt(transcript), isNull);
+      transcript.writeAsStringSync(
+        [
+          '{"type":"assistant","timestamp":"2026-12-30T10:00:00Z"}',
+          '{"type":"user","timestamp":"2026-12-30T10:05:00Z"}',
+          '{"type":"system","timestamp":"2026-12-30T11:00:00Z"}',
+          '{"type":"atis-latch"}',
+        ].join('\n'),
+      );
+      expect(
+        await lastConversationEntryAt(transcript),
+        DateTime.parse('2026-12-30T10:05:00Z'),
+      );
+    },
+  );
 
   test('a continued session reports only what it used since, and its wake-up is '
       'not taken for the user typing', () async {

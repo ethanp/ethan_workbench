@@ -11,6 +11,10 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   String? get claudeSession => json['claudeSession'] as String?;
   List<String> get supersededSessions =>
       (json['supersededSessions'] as List<dynamic>? ?? const []).cast<String>();
+
+  /// The session that asked the last review, until another takes the item on or
+  /// it stops being that session's to go on with.
+  String? get reviewAskerSession => json['reviewAskerSession'] as String?;
   DateTime? get sessionStartedAt => _time('sessionStartedAt');
   DateTime? get resolvedAt => _time('resolvedAt');
   Map<String, dynamic>? get progress =>

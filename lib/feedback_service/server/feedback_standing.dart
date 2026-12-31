@@ -308,6 +308,13 @@ extension FeedbackStanding on StoredFeedback {
     ];
   }
 
+  /// The session that asked the last review, while nothing has happened to the
+  /// item's sessions since: one that was given up on is not offered again.
+  String? get _reviewAskerSession {
+    final FeedbackSession? last = currentRound.sessions.lastOrNull;
+    return last?.end == 'handedOver' ? last!.claudeSession : null;
+  }
+
   Map<String, dynamic>? get _servedShipment {
     final Map<String, dynamic>? shipment = currentRound.shipment;
     if (shipment == null) return null;
@@ -490,6 +497,7 @@ extension FeedbackStanding on StoredFeedback {
       // no other.
       'workedInSession': itemOfWork._workedInSession,
       'supersededSessions': superseded.isEmpty ? null : superseded,
+      'reviewAskerSession': _reviewAskerSession,
       'sessionStartedAt': session?.json['startedAt'],
       'progress': progress == null
           ? null

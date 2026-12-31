@@ -151,6 +151,12 @@ class MacStarterSteps({
   );
 
   @override
+  Future<DateTime?> lastConversationAt(ClaudeSession session) async =>
+      session.cwd == null || session.sessionId == null
+      ? null
+      : lastConversationEntryAt(_transcriptOf(session));
+
+  @override
   Future<ClaudeSession?> sessionToContinue(
     ServedFeedback feedback,
     DateTime now,

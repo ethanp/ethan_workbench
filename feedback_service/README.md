@@ -363,14 +363,14 @@ names the checks it would need. The Factory
 
 ## Sessions that handed over
 
-A session that asks for a design or build review ends its turn and stays open,
-idle. It keeps its copy of the code and does not count against the limit on
-sessions at work.
+A session that asks for a design or build review ends its turn. It keeps its copy
+of the code and does not count against the limit on sessions at work.
 
 When you answer, the session starter has it go on
 (`lib/session_starter/continued_session.dart`) if it
-still runs, is not mid-turn, and last asked the model something under 55 minutes
-ago. Claude keeps what it has read cached for an hour after that, so going on is
+is not mid-turn, last asked the model something under 55 minutes ago, and no
+session has had the item since (`reviewAskerSession`). It may have been
+[stopped](#finished-sessions-are-stopped) meanwhile. Claude keeps what it has read cached for an hour after that, so going on is
 then much cheaper than a new session. Otherwise a new session starts. Either way
 it does not wait for a place among the sessions at work, only while the factory
 is paused or short of disk.
@@ -386,6 +386,15 @@ is paused or short of disk.
 Once another session has gone on with the item, the watcher takes the earlier one
 off Claude Code's list (`claude rm`, which keeps the conversation), unless it is
 mid-turn or has another item open.
+
+## Finished sessions are stopped
+
+An idle session's process holds hundreds of MB, and Claude Code itself ends one
+only after 8 hours. So on each pass the session starter runs `claude stop` on
+every `Feedback ` session that runs, is not busy, has had nothing in its
+conversation for 10 minutes, and either is over (`done`) or has had all its items
+resolved, whatever `claude agents` calls it. A session with an unresolved item
+that reads as `working` or `blocked` is left. The conversation is kept.
 
 ## Work handed over from main
 

@@ -9,9 +9,9 @@ import 'served_feedback.dart';
 const _staysReady = Duration(minutes: 55);
 
 /// The session of [sessions] that goes on with waiting [feedback], or null for
-/// a new one. It asked the review that was answered, still runs, is not in the
-/// middle of a turn, and is recent enough. One that was stopped, as after it did
-/// not respond to an answer, no longer runs, so it is never tried twice.
+/// a new one. It asked the review that was answered, no other has had the item
+/// since, it is not in the middle of a turn, and is recent enough. It may have
+/// been stopped since it asked.
 Future<ClaudeSession?> continuedSessionAmong(
   ServedFeedback feedback, {
   required List<ClaudeSession> sessions,
@@ -20,16 +20,13 @@ Future<ClaudeSession?> continuedSessionAmong(
   required Future<DateTime?> Function(ClaudeSession session) lastRequestAt,
   required DateTime now,
 }) async {
-  final Map<String, dynamic>? review = feedback.answeredReview;
-  if (review == null) return null;
-  final ClaudeSession? session = sessions.latestOf(feedback);
-  if (session?.pid == null || session!.status != 'idle') return null;
+  if (feedback.answeredReview == null) return null;
+  final ClaudeSession? session = sessions.withId(feedback.reviewAskerSession);
+  if (session?.sessionId == null) return null;
+  if (session!.pid != null && session.status != 'idle') return null;
   final DateTime? requestedAt = await lastRequestAt(session);
-  // The asker closed its turn after asking. An earlier session did not.
-  final bool isAsker =
-      requestedAt != null &&
-      !requestedAt.isBefore(DateTime.parse(review['askedAt'] as String));
-  return isAsker && now.difference(requestedAt) < _staysReady ? session : null;
+  if (requestedAt == null) return null;
+  return now.difference(requestedAt) < _staysReady ? session : null;
 }
 
 /// What the session is told. The answer itself stays out, as every message of
@@ -51,25 +48,48 @@ String tellOfInterrupt(ServedFeedback feedback, List<String> unreadIds) =>
 /// When the session itself, not a subagent of it, last had a reply from the
 /// model; null when it never did. Claude Code writes some replies itself, such
 /// as after an error, which use nothing.
-Future<DateTime?> lastModelRequestAt(File transcript) async {
+Future<DateTime?> lastModelRequestAt(File transcript) => _lastEntryAt(
+  transcript,
+  marker: '"usage"',
+  timeOf: (entry) => switch (entry) {
+    {
+      'type': 'assistant',
+      'timestamp': final String at,
+      'message': {'usage': {'output_tokens': final int written}},
+    }
+        when written > 0 =>
+      at,
+    _ => null,
+  },
+);
+
+/// When the conversation last got a message or a reply, what a session is
+/// resumed with included; null when it has none. Claude Code also appends
+/// records of its own to a quiet one, which do not count.
+Future<DateTime?> lastConversationEntryAt(File transcript) => _lastEntryAt(
+  transcript,
+  marker: '"timestamp"',
+  timeOf: (entry) => switch (entry) {
+    {'type': 'user' || 'assistant', 'timestamp': final String at} => at,
+    _ => null,
+  },
+);
+
+Future<DateTime?> _lastEntryAt(
+  File transcript, {
+  required String marker,
+  required String? Function(Object? entry) timeOf,
+}) async {
   if (!transcript.existsSync()) return null;
   for (final line in (await transcript.readAsString()).split('\n').reversed) {
-    if (!line.contains('"usage"')) continue;
+    if (!line.contains(marker)) continue;
     final Object? entry;
     try {
       entry = jsonDecode(line);
     } on FormatException {
       continue; // The last line may still be being written.
     }
-    if (entry
-        case {
-          'type': 'assistant',
-          'timestamp': final String at,
-          'message': {'usage': {'output_tokens': final int written}},
-        }
-        when written > 0) {
-      return DateTime.parse(at);
-    }
+    if (timeOf(entry) case final String at) return DateTime.parse(at);
   }
   return null;
 }

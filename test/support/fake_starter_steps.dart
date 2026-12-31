@@ -28,6 +28,9 @@ class FakeStarterSteps implements StarterSteps {
   String? picks;
   ClaudeSession? asker;
   String? holdReason;
+
+  /// When each session's conversation last got something, by its id.
+  final Map<String, DateTime> conversationAt = {};
   Object? startFailure;
   Object? stopFailure;
   Object? resumeFailure;
@@ -101,6 +104,10 @@ class FakeStarterSteps implements StarterSteps {
   @override
   Future<void> removeSession(String claudeSession) async =>
       removed.add(claudeSession);
+
+  @override
+  Future<DateTime?> lastConversationAt(ClaudeSession session) async =>
+      conversationAt[session.id];
 
   @override
   Future<ClaudeSession?> sessionToContinue(
