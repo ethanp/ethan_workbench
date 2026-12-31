@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { reasonToHold } from './factory_hold.mjs';
 import { ownersOf } from './factory_inventory.mjs';
+import { readLoadHistory, recordLoad } from './load_history.mjs';
 import { takeTestRunSlot, testRunsUnderWay } from './test_run_slot.mjs';
 
 const running = (pid, ppid, command, cpuPercent = 1) => ({ pid, ppid, command, cpuPercent, rssKB: 1024 });
@@ -50,6 +51,22 @@ test('a build tool left behind under Active/ is unowned, and names its feedback'
 
 test('only background sessions, daemon jobs and leftovers are stopped', () => {
   assert.deepEqual(owners.filter(({ stoppable }) => stoppable).map(({ id }) => id).sort(), ['jobs', 'session:aaaa1111', 'unowned:bbbb2222']);
+});
+
+test('the load history keeps the past 3 hours, oldest first', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'load-history-'));
+  try {
+    const file = join(folder, 'nested', 'load-history.json');
+    const hour = 60 * 60_000;
+    assert.deepEqual(await readLoadHistory(10 * hour, file), []);
+    await recordLoad(2, 6 * hour, file);
+    await recordLoad(5, 8 * hour, file);
+    await recordLoad(9, 10 * hour, file);
+    assert.deepEqual(await readLoadHistory(10 * hour, file), [{ at: 8 * hour, load: 5 }, { at: 10 * hour, load: 9 }]);
+    assert.deepEqual(await readLoadHistory(12 * hour, file), [{ at: 10 * hour, load: 9 }]);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
 });
 
 test('new work is held while paused or short of disk', async () => {

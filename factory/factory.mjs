@@ -3,6 +3,7 @@
 // works while the daemon is off and starts no compiler on a loaded machine.
 //
 //   factory status [--json] [--disk]
+//   factory sample        records the processor's load for the utilization chart
 //   factory pause
 //   factory stop [--all | <owner id>]
 //   factory resume
@@ -16,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { factoryFolder, freeDiskGB, limits, pauseFile, reasonToHold } from './factory_hold.mjs';
 import { ownersOf } from './factory_inventory.mjs';
 import * as machine from './factory_machine.mjs';
+import { readLoadHistory, recordLoad } from './load_history.mjs';
 import { testRunsUnderWay } from './test_run_slot.mjs';
 
 const workbenchRoot = resolve(fileURLToPath(import.meta.url), '../..');
@@ -36,6 +38,7 @@ async function status({ withDisk }) {
     [takeInventory(), machine.readBootedSimulators(), machine.readGpu(), freeDiskGB(), reasonToHold(), existsSync(pauseFile), testRunsUnderWay(activeRoot)],
   );
   const load = Math.round(machine.readLoad() * 10) / 10;
+  const now = Date.now();
   return {
     isPaused,
     holdReason,
@@ -43,6 +46,8 @@ async function status({ withDisk }) {
       ...(free < limits.freeDiskGB ? ['Disk nearly full'] : []),
     ],
     load,
+    // Ends with the reading above, so the chart ends where the figure does.
+    loadHistory: [...(await readLoadHistory(now)), { at: now, load }],
     coreCount: cpus().length,
     freeDiskGB: Math.round(free),
     gpu,
@@ -172,7 +177,9 @@ async function resume() {
 }
 
 const [verb, ...rest] = process.argv.slice(2);
-if (verb === 'status') {
+if (verb === 'sample') {
+  await recordLoad(Math.round(machine.readLoad() * 10) / 10, Date.now());
+} else if (verb === 'status') {
   const report = await status({ withDisk: rest.includes('--disk') });
   console.log(rest.includes('--json') ? JSON.stringify(report) : described(report));
 } else if (verb === 'pause') {
@@ -194,6 +201,6 @@ if (verb === 'status') {
 } else if (verb === 'limits') {
   console.log(JSON.stringify(limits));
 } else {
-  console.error('Usage: factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume | hold | limits');
+  console.error('Usage: factory status [--json] [--disk] | sample | pause | stop [--all | <owner id>] | resume | hold | limits');
   process.exitCode = 2;
 }

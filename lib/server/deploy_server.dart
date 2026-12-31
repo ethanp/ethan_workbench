@@ -1,7 +1,9 @@
 import '../checks/test_run_log.dart';
 
 import 'dart:async';
+import 'dart:io';
 
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart';
 
@@ -35,6 +37,8 @@ import 'known_repos.dart';
 import 'repo_http_routes.dart';
 import 'request_origin.dart';
 import 'server_config.dart';
+
+const _log = ELogger('DeployServer');
 
 /// Mac façade: deploy workbench + LAN HTTP server for the iOS client.
 class DeployServer({
@@ -237,10 +241,30 @@ class DeployServer({
     );
   }
 
-  Future<void> start({bool takeOverOccupiedPort = false}) =>
-      _httpServer.start(takeOverOccupiedPort: takeOverOccupiedPort);
+  Timer? _loadSampling;
 
-  Future<void> stop() => _httpServer.stop();
+  /// Also records the processor's load each minute while serving.
+  Future<void> start({bool takeOverOccupiedPort = false}) async {
+    await _httpServer.start(takeOverOccupiedPort: takeOverOccupiedPort);
+    _loadSampling ??= Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(_recordLoad()),
+    );
+  }
+
+  Future<void> stop() {
+    _loadSampling?.cancel();
+    _loadSampling = null;
+    return _httpServer.stop();
+  }
+
+  Future<void> _recordLoad() async {
+    try {
+      await _factoryCommand.recordLoad();
+    } on ProcessException catch (error, stackTrace) {
+      _log.warn('Could not record the processor load', error, stackTrace);
+    }
+  }
 
   /// Reclaim a `flutter run` left alive across workbench hot restart.
   Future<void> restoreLocalRun() => _localRunRegistry.restorePersisted();

@@ -55,6 +55,7 @@ dependencies:
   material_ui: ^1.11.1
   image_picker: ^1.2.4
   intl: ^0.20.2
+  collection: ^1.19.1
   re_highlight: ^0.0.3
 
 dev_dependencies:

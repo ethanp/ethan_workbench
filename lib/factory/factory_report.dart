@@ -32,14 +32,19 @@ class const TestRun({
 
 /// What a [FactoryReport.utilizationPercent] means for the work. Over 200 is
 /// also where a test run's time stops counting.
-enum UtilizationZone({
-  required final int abovePercent,
-  required final String rangeCaption,
-}) {
-  spare(abovePercent: 0, rangeCaption: 'under 100%'),
-  target(abovePercent: 100, rangeCaption: '100–200%'),
-  overloaded(abovePercent: 200, rangeCaption: '200%+'),
+enum UtilizationZone({required final int abovePercent}) {
+  spare(abovePercent: 0),
+  target(abovePercent: 100),
+  overloaded(abovePercent: 200),
 }
+
+/// The processor's load [at] one moment.
+class const LoadReading({
+  required final DateTime at,
+
+  /// Processes running or waiting for a core, averaged over the past minute.
+  required final double load,
+});
 
 /// What `factory status --json` reports.
 class const FactoryReport({
@@ -59,6 +64,10 @@ class const FactoryReport({
   required final List<String> bootedSimulators,
   final ReleaseTrain releaseTrain = const ReleaseTrain(),
   final List<TestRun> testRuns = const [],
+
+  /// The past 3 hours, oldest first, ending with [load]. Sparse while the Mac
+  /// slept or nothing was recording.
+  final List<LoadReading> loadHistory = const [],
   final int feedbackSessionLimit = 4,
   final int testSlotCount = 2,
 }) {
@@ -76,6 +85,7 @@ class const FactoryReport({
     bootedSimulators: bootedSimulators,
     releaseTrain: releaseTrain,
     testRuns: testRuns,
+    loadHistory: loadHistory,
     feedbackSessionLimit: feedbackSessionLimit,
     testSlotCount: testSlotCount,
   );
@@ -111,6 +121,14 @@ class const FactoryReport({
                       as List<dynamic>)
                   .cast<String>(),
           isWaiting: testRun['isWaiting'] as bool,
+        ),
+      ),
+      loadHistory: (json['loadHistory'] as List<dynamic>).mapL(
+        (reading) => LoadReading(
+          at: DateTime.fromMillisecondsSinceEpoch(
+            (reading as Map<String, dynamic>)['at'] as int,
+          ),
+          load: (reading['load'] as num).toDouble(),
         ),
       ),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,

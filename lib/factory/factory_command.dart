@@ -37,6 +37,9 @@ class const FactoryCommand(final String workbenchRoot) {
   Future<ReleaseTrain> releaseTrain() async =>
       ReleaseTrain.fromJson(await rawReleaseTrain());
 
+  /// Adds the processor's load now to the history the report carries.
+  Future<void> recordLoad() => _run(['sample']);
+
   Future<void> pause() => _run(['pause']);
 
   Future<void> resume() => _run(['resume']);

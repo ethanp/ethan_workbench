@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:ethan_ui/ethan_ui.dart';
@@ -14,6 +15,7 @@ import 'package:workbench/factory/factory_line.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
+import 'package:workbench/factory/factory_utilization_chart.dart';
 import 'package:workbench/factory/factory_timeline.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
@@ -232,6 +234,21 @@ void main() {
     holdReason: null,
     warnings: const [],
     load: 14.6,
+    loadHistory: [
+      // Quiet, a spike past 300%, and 20 minutes asleep before now.
+      for (var minute = 179; minute >= 0; minute--)
+        if (minute < 50 || minute > 70)
+          LoadReading(
+            at: ago(minute),
+            load: minute == 0
+                ? 14.6
+                : minute == 118
+                ? 27
+                : 4 +
+                      (minute % 60 - 30).abs() * 0.45 +
+                      Random(minute).nextDouble() * 6,
+          ),
+    ],
     coreCount: 8,
     freeDiskGB: 79,
     gpuPercent: 7,
@@ -565,6 +582,28 @@ void main() {
       // 15 minutes is not over it.
       for (final text in ['Running the finances chart tests', 'for 15m']) {
         expect(colorOf(text), isNot(EColors.warning), reason: text);
+      }
+    });
+  }
+
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
+  ]) {
+    testWidgets('the machine card charts utilization on the $size', (
+      tester,
+    ) async {
+      await openFactory(tester, screen: screen);
+      await tester.ensureVisible(find.text('Emergency stop'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(FactoryUtilizationChart), findsOneWidget);
+      final String? renderDir = Platform.environment['RENDER_DIR'];
+      if (renderDir != null && autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/machine_$size.png'),
+        );
       }
     });
   }

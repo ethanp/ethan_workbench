@@ -332,6 +332,8 @@ The 4 limits taking up new work. A session holds its bay until it ships, asks yo
 
 The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn, test times count for nothing and the Factory tab counts it.
 
+**The machine under it** charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The daemon records the load each minute (`factory sample`, kept in `~/.workbench-factory/load-history.json`) and the chart ends with the load as just read. Nothing is filled in: time the Mac slept or the daemon was off stays empty, and a silence over 3 minutes breaks the line.
+
 ## Session bays
 
 One bay per feedback session that may work at once. A bay's bar runs from when a session began a change until it shipped it. Test runs show inside it, from a test command until the session's next activity. Changes of one session share its bay. Which bay a session took is not recorded, so each goes in the first one free when it began; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs). What waits for you holds no bay. An item worked as one with another holds none either: its time is in the other's bar.
