@@ -11,6 +11,8 @@ user_code:
     - lib/session_starter
     - lib/agents
     - lib/plans
+    - lib/session_hooks
+    - agent_work/record-change-hook.sh
     - bin/feedback_factory.dart
     - agent_work/record_change_hook.mjs
     - agent_work/install-record-change-hook.sh
@@ -23,6 +25,7 @@ user_code:
   Feedback:
     - lib/feedback
     - lib/feedback_service
+    - lib/feedback_mcp
     - feedback_service
   Release train:
     - lib/release_train
@@ -61,6 +64,7 @@ user_code:
     - lib/workbench_state
     - lib/cursor
     - lib/cli
+    - lib/mcp
     - lib/server
     - lib/agent
     - lib/api
