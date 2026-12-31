@@ -11,6 +11,8 @@
 //               "slowestTest": "adds a book", "slowestTestMs": 400}]}
 // While it runs, ~/.claude/test-times/running/<pid> exists.
 // A test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
+// Stopping this script, or the process that called it, ends everything the run
+// started. Each run first ends what an earlier one, killed outright, left behind.
 //
 // lib/checks/test_run_log.dart reads them.
 import { spawn } from 'node:child_process';
@@ -20,6 +22,7 @@ import { basename, join, relative } from 'node:path';
 import { reasonToHold } from '../factory/factory_hold.mjs';
 import { takeTestRunSlot } from '../factory/test_run_slot.mjs';
 import { watchForStuckTest } from './stuck_test_watch.mjs';
+import { endAbandonedTestRuns, holdTestRun } from './test_run_processes.mjs';
 
 const keptFor = 7 * 24 * 60 * 60 * 1000;
 const listedSlowest = 3;
@@ -64,6 +67,21 @@ async function forgetOldRuns() {
 }
 
 const testArguments = process.argv.slice(2);
+const callerId = process.ppid;
+let testRun;
+async function stop(exitCode) {
+  await testRun?.end();
+  process.exit(exitCode);
+}
+for (const [signalName, exitCode] of [['SIGHUP', 129], ['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(signalName, () => stop(exitCode));
+}
+// A caller that dies sends no signal; this process just gets another parent.
+setInterval(() => {
+  if (process.ppid !== callerId) stop(1);
+}, 500).unref();
+const abandonedCount = await endAbandonedTestRuns();
+if (abandonedCount > 0) console.log(`Ended ${abandonedCount} processes left by an earlier test run.`);
 const holdReason = await reasonToHold();
 if (holdReason) {
   console.error(holdReason);
@@ -74,24 +92,33 @@ const testRunSlot = await takeTestRunSlot();
 const reportPath = join(tmpdir(), `test-report-${process.pid}.jsonl`);
 const runningMarker = join(folder, 'running', String(process.pid));
 await mkdir(join(folder, 'running'), { recursive: true });
-await writeFile(runningMarker, '');
+testRun = await holdTestRun(runningMarker);
 
 const startedAt = Date.now();
 const loadAtStart = loadavg()[0];
 const exitCode = await new Promise((done) => {
-  const testRun = spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
+  const flutterTest = spawn('/opt/homebrew/bin/flutter', ['test', '--reporter=failures-only', `--file-reporter=json:${reportPath}`, ...testArguments], {
     stdio: 'inherit',
+    env: testRun.environment,
   });
-  const endStuckTestWatch = watchForStuckTest({ testRun, reportPath });
-  testRun.on('close', (code) => {
+  // Flutter may exit cleanly when asked to stop, which says nothing of the tests.
+  let isStuck = false;
+  const endStuckTestWatch = watchForStuckTest({
+    reportPath,
+    endTestRun: () => {
+      isStuck = true;
+      return testRun.end();
+    },
+  });
+  flutterTest.on('close', (code) => {
     endStuckTestWatch();
-    done(code ?? 1);
+    done(isStuck ? 1 : code ?? 1);
   });
 });
 const endedAt = Date.now();
 // The busier of the two, as the one-minute load lags behind what starts.
 const load = Math.max(loadAtStart, loadavg()[0]);
-await rm(runningMarker, { force: true });
+await testRun.end();
 
 const files = filesIn(await readFile(reportPath, 'utf8').catch(() => ''));
 await rm(reportPath, { force: true });

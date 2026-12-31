@@ -1,7 +1,6 @@
 // Ends a test run in which one test has stopped finishing. A widget test that
 // awaits real work (a picture, a file) on its fake clock never returns, and
 // Flutter gives it ten minutes before saying so, without saying why.
-import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 
 export const stuckAfterSeconds = Number(process.env.STUCK_TEST_SECONDS ?? 90);
@@ -24,28 +23,12 @@ export function unfinishedTests(report) {
   return unfinished;
 }
 
-function killWithDescendants(processId) {
-  const processes = execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' })
-    .trim().split('\n').map((line) => line.trim().split(/\s+/).map(Number));
-  const family = [processId];
-  for (const parent of family) {
-    family.push(...processes.filter(([, parentId]) => parentId === parent).map(([childId]) => childId));
-  }
-  for (const member of family) {
-    try {
-      process.kill(member, 'SIGKILL');
-    } catch {
-      // It had already exited.
-    }
-  }
-}
-
 /**
- * Reads the JSON report at [reportPath] while the run of [testRun] writes it,
- * and kills the run once a test has been unfinished for [stuckAfter] seconds.
+ * Reads the JSON report at [reportPath] while a run writes it, and
+ * calls [endTestRun] once a test has been unfinished for [stuckAfter] seconds.
  * Returns a function that ends the watch.
  */
-export function watchForStuckTest({ testRun, reportPath, stuckAfter = stuckAfterSeconds, checkEveryMs = 2000 }) {
+export function watchForStuckTest({ endTestRun, reportPath, stuckAfter = stuckAfterSeconds, checkEveryMs = 2000 }) {
   const firstSeen = new Map();
   const timer = setInterval(async () => {
     const unfinished = unfinishedTests(await readFile(reportPath, 'utf8').catch(() => ''));
@@ -58,7 +41,7 @@ export function watchForStuckTest({ testRun, reportPath, stuckAfter = stuckAfter
       console.error('A testWidgets body runs on a fake clock: awaiting a picture, a file, a socket or a process');
       console.error('there never returns. Do that inside tester.runAsync, and draw screens with');
       console.error('ERenderedScreen or tester.loadImages() from package:ethan_ui/testing.dart.');
-      killWithDescendants(testRun.pid);
+      await endTestRun();
       return;
     }
   }, checkEveryMs);
