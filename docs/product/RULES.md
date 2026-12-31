@@ -319,7 +319,7 @@ The usual time is the median, from a session's start to the item resolved, of th
 | --- | --- |
 | Waiting | Now plus the usual time, marked `~` |
 | Working or testing | Its start plus the usual time, and never sooner than a usual train and the app's usual deploys from now |
-| Merging | When it joined the train plus a usual train, then the app's usual deploys |
+| Merging | On the running train: when it left plus a usual train. Waiting for the next: one usual train after that. Then the app's usual deploys |
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
 | Waiting for you, designed and not yet approved, held, or a session you opened | None |
 
@@ -327,7 +327,7 @@ An app's time is that of its last change. It turns amber with **was** and the fi
 
 ## Which stage is the chokepoint
 
-The stage holding the most changes at its limit; the later stage on a tie. Waiting counts when every session is busy or the factory is starting nothing, Testing when every test slot is taken, Merging with more than one aboard or a train past its usual time, Deploying by the deploys queued. With none of these, nothing is queuing.
+The stage holding the most changes at its limit; the later stage on a tie. Waiting counts when every session is busy or the factory is starting nothing, Testing when every test slot is taken, Merging with changes waiting for the next train or the running one past its usual time, Deploying by the deploys queued. With none of these, nothing is queuing.
 
 ## What ships together
 

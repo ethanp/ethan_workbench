@@ -26,6 +26,12 @@ enum PipelineStage() {
   String get title => nameAsCapitalizedWords;
 }
 
+/// Which release train a change being merged goes on.
+enum MergeTrain({required final String heading}) {
+  running(heading: 'On the train'),
+  next(heading: 'Next train'),
+}
+
 /// One change, or one app's deploy, as it stands in a [stage].
 class const PipelineCard({
   required final PipelineStage stage,
@@ -50,6 +56,9 @@ class const PipelineCard({
   /// Where its first deploy is in the deploy queue, the ongoing one first;
   /// -1 while none of it is queued.
   final int queuePosition = -1,
+
+  /// Set on the cards of [PipelineStage.merging] alone.
+  final MergeTrain? mergeTrain,
 });
 
 /// One app's changes in flight and when the last of them should be installed.
@@ -95,6 +104,10 @@ class const FactoryPipeline({
   required final String lineSummary,
   required final List<InstalledToday> installedToday,
   required final int workingSessionCount,
+
+  /// How long the running release train has been going; null while none runs.
+  required final Duration? runningTrainLength,
+  required final Duration? usualTrainLength,
 }) {
   factory from({
     required List<ReceivedFeedback> feedback,
@@ -216,6 +229,8 @@ class _PipelineReading({
       lineSummary: _lineSummary(lanes, chokepoint?.stage),
       installedToday: _installedToday(),
       workingSessionCount: workingSessions,
+      runningTrainLength: _trainLength,
+      usualTrainLength: report.usualTrain,
     );
   }
 
@@ -292,23 +307,10 @@ class _PipelineReading({
     final Duration deployTypical = _usualDeployOf(item.app) ?? Duration.zero;
     final TrainRider? rider = _riderOf(item);
     if (rider != null) {
-      final Duration aboard = now.difference(rider.queuedAt);
-      final DateTime merged = _later(
-        rider.queuedAt.add(report.usualTrain ?? Duration.zero),
-        now,
-      );
-      final bool isSlow =
-          report.usualTrain != null && aboard > report.usualTrain!;
       return _PlacedItem(
         item: item,
-        card: PipelineCard(
-          stage: PipelineStage.merging,
-          titles: [title],
-          detail: 'aboard ${FactoryPipeline.lengthCaption(aboard)}',
-          brief: _briefLength(aboard, isSlow: isSlow),
-          isSlow: isSlow,
-        ),
-        installedBy: merged.add(deployTypical),
+        card: _mergingCard(title, rider),
+        installedBy: _mergedBy(rider).add(deployTypical),
         firstEstimate: firstEstimate,
       );
     }
@@ -343,6 +345,47 @@ class _PipelineReading({
       installedBy: installedBy,
       firstEstimate: firstEstimate,
     );
+  }
+
+  /// How long the running train has been going; null while none runs.
+  Duration? get _trainLength => report.trainStartedAt == null
+      ? null
+      : now.difference(report.trainStartedAt!);
+
+  bool get _isTrainSlow =>
+      _trainLength != null &&
+      report.usualTrain != null &&
+      _trainLength! > report.usualTrain!;
+
+  PipelineCard _mergingCard(String title, TrainRider rider) {
+    final MergeTrain train = rider.isOnTrain
+        ? MergeTrain.running
+        : MergeTrain.next;
+    final Duration length = rider.isOnTrain
+        ? _trainLength!
+        : now.difference(rider.queuedAt);
+    return PipelineCard(
+      stage: PipelineStage.merging,
+      mergeTrain: train,
+      titles: [title],
+      detail:
+          '${train.heading.toLowerCase()} · '
+          '${FactoryPipeline.lengthCaption(length)}',
+      // The one-line pipeline heads each train instead.
+      brief: '',
+      isSlow: rider.isOnTrain && _isTrainSlow,
+    );
+  }
+
+  /// When the train that takes [rider] should land: the running one, or the one
+  /// that leaves after it.
+  DateTime _mergedBy(TrainRider rider) {
+    final Duration usualTrain = report.usualTrain ?? Duration.zero;
+    final DateTime? startedAt = report.trainStartedAt;
+    final DateTime runningDone = startedAt == null
+        ? now
+        : _later(startedAt.add(usualTrain), now);
+    return rider.isOnTrain ? runningDone : runningDone.add(usualTrain);
   }
 
   static String _briefLength(Duration length, {required bool isSlow}) =>
@@ -580,16 +623,28 @@ class _PipelineReading({
       PipelineStage.testing:
           '${cardsByStage[PipelineStage.testing]!.length} · '
           '${report.testSlotCount} slots',
+      // The counts keep a line to themselves in a narrow column.
       PipelineStage.merging: [
-        '${cardsByStage[PipelineStage.merging]!.length} aboard',
+        [
+          '${_countOn(MergeTrain.running, cardsByStage)} on the train',
+          if (_countOn(MergeTrain.next, cardsByStage) > 0)
+            '${_countOn(MergeTrain.next, cardsByStage)} next',
+        ].join(' · '),
         if (report.usualTrain != null)
           'usual ${FactoryPipeline.lengthCaption(report.usualTrain!)}',
-      ].join(' · '),
+      ].join('\n'),
       PipelineStage.deploying:
           '${_deploys.length - queuedDeployCount} now · '
           '$queuedDeployCount queued',
     };
   }
+
+  static int _countOn(
+    MergeTrain train,
+    Map<PipelineStage, List<PipelineCard>> cardsByStage,
+  ) => cardsByStage[PipelineStage.merging]!
+      .where((card) => card.mergeTrain == train)
+      .length;
 
   /// The stage with the most held up at its limit, the later one on a tie.
   _Chokepoint? _chokepoint(
@@ -598,10 +653,8 @@ class _PipelineReading({
   ) {
     final int waiting = cardsByStage[PipelineStage.waiting]!.length;
     final int testing = cardsByStage[PipelineStage.testing]!.length;
-    final int aboard = cardsByStage[PipelineStage.merging]!.length;
-    final bool isTrainSlow = cardsByStage[PipelineStage.merging]!.any(
-      (card) => card.isSlow,
-    );
+    final int onTrain = _countOn(MergeTrain.running, cardsByStage);
+    final int nextTrain = _countOn(MergeTrain.next, cardsByStage);
     final int queued = _deploys.where((deploy) => !deploy.isOngoing).length;
     final bool areSessionsFull = workingSessions >= report.feedbackSessionLimit;
     final List<_Chokepoint> heldUp = [
@@ -621,14 +674,16 @@ class _PipelineReading({
           reason: 'every test slot is taken',
           figure: 'every slot taken',
         ),
-      if (aboard > 1 || isTrainSlow)
+      if (nextTrain > 0 || _isTrainSlow)
         _Chokepoint(
           stage: PipelineStage.merging,
-          heldUpCount: aboard,
-          reason: isTrainSlow
-              ? 'the train is taking longer than usual, with $aboard aboard'
-              : 'one train runs at a time, and $aboard changes are aboard',
-          figure: _trainFigure(aboard),
+          heldUpCount: _isTrainSlow ? onTrain + nextTrain : nextTrain,
+          reason: _isTrainSlow
+              ? 'the train is taking longer than usual, with $onTrain on it'
+              : '${report.trainStartedAt == null ? '' : 'one train runs at a time, and '}'
+                    '$nextTrain ${nextTrain == 1 ? 'change waits' : 'changes wait'} '
+                    'for the next one',
+          figure: _isTrainSlow ? 'train is slow' : '$nextTrain waiting',
         ),
       if (queued > 0)
         _Chokepoint(
@@ -643,29 +698,6 @@ class _PipelineReading({
     return heldUp.reduce(
       (worst, next) => next.heldUpCount >= worst.heldUpCount ? next : worst,
     );
-  }
-
-  /// How long the earliest change aboard has been there, against the usual.
-  String _trainFigure(int aboard) {
-    final Iterable<DateTime> boardings = report.trainRiders.map(
-      (rider) => rider.queuedAt,
-    );
-    final Duration? usualTrain = report.usualTrain;
-    return [
-      if (aboard > 1) 'together',
-      if (boardings.isNotEmpty)
-        [
-          FactoryPipeline.lengthCaption(
-            now.difference(
-              boardings.reduce(
-                (first, next) => next.isBefore(first) ? next : first,
-              ),
-            ),
-          ),
-          if (usualTrain != null)
-            'usual ${FactoryPipeline.lengthCaption(usualTrain)}',
-        ].join(', '),
-    ].join(' · ');
   }
 
   static String _are(int count) => count == 1 ? 'is' : 'are';

@@ -166,8 +166,13 @@ void main() {
     ],
     bootedSimulators: const [],
     usualTrain: const Duration(minutes: 3),
+    trainStartedAt: ago(4),
     trainRiders: [
-      TrainRider(feedbackIds: const ['ship0001'], queuedAt: ago(4)),
+      TrainRider(
+        feedbackIds: const ['ship0001'],
+        queuedAt: ago(5),
+        isOnTrain: true,
+      ),
       TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
     ],
   );
@@ -327,6 +332,9 @@ void main() {
       );
     }
     expect(find.textContaining('Merging is the chokepoint'), findsOneWidget);
+    expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
+    expect(find.text('on the train · 4m'), findsOneWidget);
+    expect(find.text('next train · 1m'), findsOneWidget);
     expect(find.textContaining('4 of 4 sessions'), findsOneWidget);
     expect(find.text('your pick of 5 designs'), findsOneWidget);
     expect(find.textContaining('All but what needs you'), findsOneWidget);
@@ -348,7 +356,9 @@ void main() {
       'Testing',
       'FIRE age chart',
       'Merging',
+      'On the train · 4m, usual 3m',
       'Rest timer under sets',
+      'Next train',
       'Hang grip log',
       'Deploying',
       'Symptom filter',
@@ -359,7 +369,7 @@ void main() {
     );
     expect(find.text('Merging is backed up'), findsOneWidget);
     expect(find.textContaining('Everything else moves.'), findsOneWidget);
-    expect(find.text('together · 4m, usual 3m'), findsOneWidget);
+    expect(find.text('train is slow'), findsOneWidget);
     expect(find.text('31m, long'), findsOneWidget);
     expect(find.text('your pick'), findsOneWidget);
     expect(find.text('iPhone, ~3m'), findsOneWidget);

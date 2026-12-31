@@ -59,6 +59,27 @@ export async function queuedSessionIds(codeRoot) {
 /** One time a rider joined the queue: shipping again makes another. */
 const queuing = ({ name, queuedAt }) => `${name} ${queuedAt}`;
 
+const runningFile = (codeRoot) => join(codeRoot, '.feedback_copies', '.release_train', 'running.json');
+
+const isAlive = (pid) => {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+};
+
+/**
+ * The train under way, as `{ startedAt, carries(rider) }`, or null. What is
+ * queued and not carried waits for the next one. A train that was killed leaves
+ * its file behind, so its process must still be there.
+ */
+export async function runningTrain(codeRoot) {
+  const train = await readJson(runningFile(codeRoot), null);
+  if (!train || !isAlive(train.pid)) return null;
+  return { startedAt: train.startedAt, carries: (rider) => train.riders.includes(queuing(rider)) };
+}
+
 /** Builds are left to run alone; other checks go two packages at a time. */
 const packagesAtOnce = 2;
 
@@ -272,15 +293,21 @@ export class ReleaseTrain {
     await writeFile(this.#passedFile(), (await this.#recentPasses()).map((pass) => `${JSON.stringify(pass)}\n`).join(''));
     const riders = await this.#queued();
     this.log(`Shipping ${riders.map(({ name }) => name).join(', ')}`);
-    await this.#timed(`train of ${riders.length}`, () => this.#carry(riders));
+    const startedAt = new Date().toISOString();
+    try {
+      await this.#timed(`train of ${riders.length}`, () => this.#carry(riders, startedAt));
+    } finally {
+      await rm(runningFile(this.copies.codeRoot), { force: true });
+    }
   }
 
-  async #carry(queued) {
+  async #carry(queued, startedAt) {
     let riders = queued;
     for (;;) {
       const train = await this.#timed('stack', () => this.#stack(riders));
       riders = train.stacked.map(({ rider }) => rider);
       if (riders.length === 0) return;
+      await writeFile(runningFile(this.copies.codeRoot), JSON.stringify({ pid: process.pid, startedAt, riders: riders.map(queuing) }));
       const failure = await this.#failureOf(train);
       if (failure?.isOnMain) return this.#sendToFixMain(riders, train.behind, failure.check);
       if (failure) {

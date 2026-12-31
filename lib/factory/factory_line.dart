@@ -40,6 +40,12 @@ class const FactoryLine({
             left.$2.queuePosition.compareTo(right.$2.queuePosition),
       );
     }
+    if (stage == PipelineStage.merging) {
+      stageCards.sort(
+        (left, right) =>
+            left.$2.mergeTrain!.index.compareTo(right.$2.mergeTrain!.index),
+      );
+    }
     final List<_StageChange> changes = [
       for (final (lane, card) in stageCards)
         for (final (index, title) in card.titles.indexed)
@@ -48,6 +54,7 @@ class const FactoryLine({
             iconPngBytes: lane.iconPngBytes,
             // Changes travelling together share one deploy's words.
             card: index == 0 ? card : null,
+            mergeTrain: card.mergeTrain,
           ),
     ];
     final bool isChokepoint = stage == pipeline.chokepoint;
@@ -122,8 +129,6 @@ class const FactoryLine({
 
   Widget _stageBody(PipelineStage stage, List<_StageChange> changes) {
     final bool isChokepoint = stage == pipeline.chokepoint;
-    // The boxed train already says how long it has been, once for all aboard.
-    final bool isTimedByStage = isChokepoint && stage == PipelineStage.merging;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -141,8 +146,13 @@ class const FactoryLine({
             if (stage == PipelineStage.deploying) _deploysLink(),
           ],
         ),
-        for (final change in changes)
-          _changeRow(change, showsBrief: !isTimedByStage),
+        for (final (index, change) in changes.indexed) ...[
+          if (change.mergeTrain != null &&
+              (index == 0 ||
+                  changes[index - 1].mergeTrain != change.mergeTrain))
+            _trainHeading(change.mergeTrain!, change.card!),
+          _changeRow(change),
+        ],
       ],
     );
   }
@@ -161,7 +171,28 @@ class const FactoryLine({
     );
   }
 
-  Widget _changeRow(_StageChange change, {required bool showsBrief}) {
+  /// Heads the changes of one train; the running one says how long it has been.
+  Widget _trainHeading(MergeTrain train, PipelineCard card) {
+    final Duration? length = pipeline.runningTrainLength;
+    final Duration? usual = pipeline.usualTrainLength;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Text(
+        [
+          if (train == MergeTrain.running && length != null) ...[
+            '${train.heading} · ${FactoryPipeline.lengthCaption(length)}',
+            if (usual != null) 'usual ${FactoryPipeline.lengthCaption(usual)}',
+          ] else
+            train.heading,
+        ].join(', '),
+        style: FactoryText.lineBrief.copyWith(
+          color: card.isSlow ? EColors.danger : null,
+        ),
+      ),
+    );
+  }
+
+  Widget _changeRow(_StageChange change) {
     final PipelineCard? card = change.card;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
@@ -169,9 +200,7 @@ class const FactoryLine({
         children: [
           ProjectAppIconTile(iconPngBytes: change.iconPngBytes, size: 22),
           const SizedBox(width: ELayout.spaceSm),
-          Expanded(
-            child: _titleAndBrief(change.title, showsBrief ? card : null),
-          ),
+          Expanded(child: _titleAndBrief(change.title, card)),
         ],
       ),
     );
@@ -215,4 +244,5 @@ class const _StageChange({
 
   /// Null on the later changes of a card, which say nothing of their own.
   required final PipelineCard? card,
+  required final MergeTrain? mergeTrain,
 });

@@ -252,7 +252,8 @@ Whichever waiting session holds the train's lock ships everything queued
    open workout. An app the item named is queued even when nothing is left to
    land, so shipping again retries a deploy that failed.
 
-`.feedback_copies/.release_train/timings.jsonl` has what each step took.
+`.feedback_copies/.release_train/timings.jsonl` has what each step took, and
+`running.json` there what the running train carries, for the Factory.
 
 ## Sessions that handed over
 

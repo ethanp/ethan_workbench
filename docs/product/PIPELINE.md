@@ -77,5 +77,5 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Waiting | Feedback no session has begun |
 | Working | A session at work, or one that waits for you. Sessions you opened yourself in Claude too, until their turn ends |
 | Testing | A feedback session whose current command is a test run |
-| Merging | Feedback queued on the release train |
+| Merging | Feedback queued on the release train, told apart as **on the train** (the running one carries it) or **next train** (it waits) |
 | Deploying | One card per app: what landed on main, and its deploys in the queue |

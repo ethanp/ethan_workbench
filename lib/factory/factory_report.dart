@@ -25,6 +25,9 @@ class const TrainRider({
   /// The first 8 characters of each of its items' ids.
   required final List<String> feedbackIds,
   required final DateTime queuedAt,
+
+  /// The running train carries it; otherwise it waits for the next one.
+  final bool isOnTrain = false,
 });
 
 /// What `factory status --json` reports.
@@ -41,6 +44,9 @@ class const FactoryReport({
   required final List<FactoryOwner> owners,
   required final List<String> bootedSimulators,
   final List<TrainRider> trainRiders = const [],
+
+  /// When the running release train left; null while none runs.
+  final DateTime? trainStartedAt,
 
   /// The median of recent release trains; null before the first.
   final Duration? usualTrain,
@@ -62,8 +68,12 @@ class const FactoryReport({
               ((rider as Map<String, dynamic>)['feedbackIds'] as List<dynamic>)
                   .cast<String>(),
           queuedAt: DateTime.parse(rider['queuedAt'] as String),
+          isOnTrain: rider['isOnTrain'] as bool,
         ),
       ),
+      trainStartedAt: train['startedAt'] == null
+          ? null
+          : DateTime.parse(train['startedAt'] as String),
       usualTrain: train['usualSeconds'] == null
           ? null
           : Duration(seconds: train['usualSeconds'] as int),
