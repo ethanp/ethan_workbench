@@ -38,7 +38,7 @@ class const FileWriters({
 /// A command that rewrites a file leaves no note of which file, so only the
 /// latest write of one can be traced to it.
 ///
-/// Imports nothing of Flutter: the CLI reads it under plain `dart run`.
+/// Imports nothing of Flutter: the CLI reads it, compiled without Flutter.
 class const NotedToolCalls<Session>(
   final Map<Session, List<AgentToolCall>> callsBySession,
 ) {

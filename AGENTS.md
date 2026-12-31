@@ -122,7 +122,7 @@ installs out of commands. The progress hook of feedback sessions uses it too.
 ## The daemon is plain Dart
 
 `bin/workbench_daemon.dart` is compiled by `scripts/workbench-daemon`
-(`scripts/run-compiled`) and cannot import Flutter, in this package or in what
+(`scripts/run-compiled`, which also builds the CLI and the MCP server) and cannot import Flutter, in this package or in what
 it reaches of `ethan_utils` and `ethan_sync`: import their `headless.dart`,
 and keep colors and widgets in files only the app imports. Check with
 `scripts/workbench-daemon --build`. `daemon restart` compiles before the old

@@ -5,8 +5,8 @@ import 'package:path/path.dart' as path;
 
 /// The `workbench` checkout the CLI runs from, and its `.env`.
 ///
-/// Imports nothing that needs Flutter: the CLI runs under plain `dart run`,
-/// where it fails to load.
+/// Imports nothing that needs Flutter: the CLI runs on the plain Dart VM
+/// (`scripts/workbench`), where it fails to load.
 class WorkbenchPackage(final Directory root) {
   late final Map<String, String> _envFileValues = readEnvFile(
     File(path.join(root.path, '.env')),

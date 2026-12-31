@@ -137,8 +137,8 @@ class FactoryCommand(
     ).read();
   }
 
-  /// Hands the files over as the user, by `workbench hand-over`: it runs under
-  /// `dart run`, with where the feedback service answers.
+  /// Hands the files over as the user, by `workbench hand-over`: `scripts/workbench`
+  /// runs it, with where the feedback service answers.
   Future<void> handOver(HeldCheckout checkout) async {
     final ProcessResult handOver = await Process.run(
       path.join(workbenchRoot, 'scripts', 'workbench'),

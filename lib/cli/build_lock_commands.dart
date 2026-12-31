@@ -32,8 +32,8 @@ class BuildLockCommands({
     }
   }
 
-  /// `m:ss`. Not ethan_utils: `lib/cli/` stays free of Flutter so it runs
-  /// under plain `dart run`.
+  /// `m:ss`. Not ethan_utils: `lib/cli/` stays free of Flutter so it compiles
+  /// without it.
   String _elapsedSince(String isoTimestamp) {
     final Duration elapsed = DateTime.now().difference(
       DateTime.parse(isoTimestamp),

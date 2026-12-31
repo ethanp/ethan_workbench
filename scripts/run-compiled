@@ -1,0 +1,156 @@
+#!/bin/bash
+# Runs bin/<program>.dart compiled, rebuilding it first when its source has
+# changed since the last build, so that no process carries the compiler that
+# `dart run` keeps in memory. A build that fails leaves the last good one in
+# use, so that a broken edit does not stop what runs it. What the build says
+# goes to stderr: the callers read stdout.
+#
+#   run-compiled [--on-dart-vm] [--sign <identifier>] [--build] <program> [args]
+#
+# --on-dart-vm compiles to a kernel file and runs that on `dart`: for a program
+# that calls the home server from wherever it is started. macOS grants the local
+# network program by program, and a compiled one is new to it on every build.
+# It takes more memory than a compiled program, far less than `dart run`.
+#
+# --sign signs each build with the developer certificate under one identifier.
+#
+# --build only compiles, and fails when the source does not compile.
+set -euo pipefail
+
+SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+WORKBENCH="$(cd "$(dirname "$SCRIPT")/.." && pwd)"
+FLUTTER_BIN=/opt/homebrew/share/flutter/bin
+DART="$FLUTTER_BIN/cache/dart-sdk/bin/dart"
+
+options=()
+on_dart_vm=
+signing_identifier=
+build_only=
+holding_the_lock=
+while [[ "${1:-}" == --* ]]; do
+  case "$1" in
+    --on-dart-vm) on_dart_vm=1 ;;
+    --sign)
+      signing_identifier="$2"
+      options+=("$1")
+      shift
+      ;;
+    --build) build_only=1 ;;
+    --build-holding-the-lock) holding_the_lock=1 ;;
+    *)
+      echo "run-compiled: unknown option $1" >&2
+      exit 64
+      ;;
+  esac
+  [[ "$1" == --build* ]] || options+=("$1")
+  shift
+done
+name="$1"
+shift
+
+OUTPUT="$WORKBENCH/.workbench/$name"
+if [[ -n "$on_dart_vm" ]]; then
+  BUILT_PROGRAM="$OUTPUT/current/$name.dill"
+else
+  BUILT_PROGRAM="$OUTPUT/current/bundle/bin/$name"
+fi
+
+# Whether a source file or folder is newer than the stamp: a build's, or that of
+# a build that failed, so that it is not tried again until the source changes.
+# The shared packages are source too.
+changed_since() {
+  [[ ! -e "$1" ]] && return 0
+  local sources=("$WORKBENCH/bin" "$WORKBENCH/lib" "$WORKBENCH/pubspec.yaml")
+  [[ -e "$WORKBENCH/pubspec.lock" ]] && sources+=("$WORKBENCH/pubspec.lock")
+  local package
+  for package in "$WORKBENCH/../ethan_utils" "$WORKBENCH/../ethan_sync"; do
+    [[ -d "$package/lib" ]] && sources+=("$package/lib" "$package/pubspec.yaml")
+  done
+  [[ -n "$(find "${sources[@]}" -newer "$1" -print -quit)" ]]
+}
+
+is_stale() {
+  [[ ! -f "$BUILT_PROGRAM" ]] && return 0
+  # A kernel file runs only on the SDK that wrote it.
+  if [[ -n "$on_dart_vm" ]] &&
+    ! cmp -s "$FLUTTER_BIN/cache/dart-sdk/version" "$OUTPUT/current/sdk-version"; then
+    return 0
+  fi
+  changed_since "$OUTPUT/built" && changed_since "$OUTPUT/failed"
+}
+
+compile_into() {
+  local folder="$1"
+  # `dart run` resolved a changed pubspec by itself; a compile does not.
+  local manifest
+  for manifest in pubspec.yaml ../ethan_utils/pubspec.yaml ../ethan_sync/pubspec.yaml; do
+    [[ -f "$manifest" ]] || continue
+    if [[ ! -f .dart_tool/package_config.json || "$manifest" -nt .dart_tool/package_config.json ]]; then
+      # Offline, what is resolved already may still compile.
+      "$FLUTTER_BIN/flutter" pub get || echo "pub get failed."
+      break
+    fi
+  done
+  if [[ -n "$on_dart_vm" ]]; then
+    mkdir -p "$folder" &&
+      "$DART" compile kernel "bin/$name.dart" -o "$folder/$name.dill" &&
+      cp "$FLUTTER_BIN/cache/dart-sdk/version" "$folder/sdk-version"
+    return
+  fi
+  "$DART" build cli --target "bin/$name.dart" -o "$folder" || return 1
+  [[ -n "$signing_identifier" ]] || return 0
+  # macOS lets a program reach the local network, where the home server is,
+  # only once it knows it, and a fresh build's own signature is new every
+  # time. Signed with the developer certificate under one name, each build is
+  # the same program.
+  codesign --force --sign "Apple Development" \
+    --identifier "$signing_identifier" "$folder/bundle/bin/$name" ||
+    echo "Could not sign $name: it may not reach the home server."
+}
+
+build() {
+  is_stale || return 0
+  local next="next-$$"
+  # Stamped before the build reads the source, so an edit during it counts.
+  touch "$OUTPUT/starting"
+  echo "Compiling $name" >&2
+  if (cd "$WORKBENCH" && compile_into "$OUTPUT/$next") 2>&1 |
+    tee "$OUTPUT/compile.log" >&2; then
+    # macOS remembers what a program was allowed by its path, so every build
+    # takes the same one. The one before stays for what is still running it.
+    rm -rf "$OUTPUT/previous"
+    [[ ! -e "$OUTPUT/current" ]] || mv "$OUTPUT/current" "$OUTPUT/previous"
+    mv "$OUTPUT/$next" "$OUTPUT/current"
+    mv -f "$OUTPUT/starting" "$OUTPUT/built"
+    rm -f "$OUTPUT/failed"
+  else
+    rm -rf "$OUTPUT/$next"
+    mv -f "$OUTPUT/starting" "$OUTPUT/failed"
+    echo "$name did not compile." >&2
+    [[ -f "$BUILT_PROGRAM" ]] || return 1
+    echo "Running the last build that did." >&2
+  fi
+}
+
+# Run under the lock, by the line below.
+if [[ -n "$holding_the_lock" ]]; then
+  build
+  exit
+fi
+if is_stale; then
+  mkdir -p "$OUTPUT"
+  # One build at a time; the others find it done.
+  /usr/bin/lockf -k "$OUTPUT/lock" /bin/bash "$SCRIPT" \
+    ${options[@]+"${options[@]}"} --build-holding-the-lock "$name"
+fi
+if [[ -n "$build_only" ]]; then
+  # A build that failed leaves its stamp until one succeeds. What the compiler
+  # said then is said again, for a caller that did not see that build.
+  [[ -e "$OUTPUT/failed" ]] || exit 0
+  cat "$OUTPUT/compile.log" >&2
+  exit 1
+fi
+if [[ -n "$on_dart_vm" ]]; then
+  exec "$DART" "$BUILT_PROGRAM" "$@"
+fi
+exec "$BUILT_PROGRAM" "$@"

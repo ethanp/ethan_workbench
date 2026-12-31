@@ -9,4 +9,5 @@ if [[ "${1:-}" == hand-over ]]; then
   ACTIVE_ROOT="$(cd "$ROOT/../.." && pwd)"
   source "$ROOT/feedback_service/mac/feedback-env.sh"
 fi
-exec /opt/homebrew/share/flutter/bin/dart run bin/workbench.dart "$@"
+# Some commands, `finish` among them, call the home server: see --on-dart-vm.
+exec /bin/bash "$ROOT/scripts/run-compiled" --on-dart-vm workbench "$@"

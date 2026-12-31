@@ -75,6 +75,7 @@ user_code:
     - scripts/workbench
     - scripts/workbench_mcp
     - scripts/workbench-daemon
+    - scripts/run-compiled
   Shared UI:
     - lib
     - scripts
