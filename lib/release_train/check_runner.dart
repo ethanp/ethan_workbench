@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import 'affected_checks.dart';
 import 'check_failure.dart';
+import 'mac_load.dart';
 import 'train_check.dart';
 
 /// A check that could not be run, which says nothing about the code and so may
@@ -80,6 +81,7 @@ class CheckRunner(
         tests,
         progressFile,
       );
+      final bool isOverloadedBefore = MacLoad.now().isOverloaded;
       final (int exitCode, String output) = await _printedBy(
         executable,
         arguments,
@@ -116,6 +118,7 @@ class CheckRunner(
             : const [],
         failures: failures,
         output: output,
+        isOnOverloadedMac: isOverloadedBefore || MacLoad.now().isOverloaded,
       );
     } finally {
       reportFolder.deleteSync(recursive: true);

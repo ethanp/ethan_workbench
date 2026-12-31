@@ -296,7 +296,8 @@ Whichever waiting session holds the train's lock ships everything queued
    with main goes back to its session. It keeps its place in the queue, and its
    `ship` says what it waits for, when it conflicts only with items stacked ahead
    of it, or touches a file with unfinished edits under `Active/`.
-2. The stack is checked once, two packages at a time: `flutter analyze` in every
+2. The stack is checked once, two packages at a time (one while the Mac is
+   short of memory): `flutter analyze` in every
    package the change reaches, after `build_runner` where one uses it,
    `flutter test` in the packages that changed and the apps the items named,
    on [the test files the change can affect](#which-tests-the-train-runs);
@@ -325,6 +326,8 @@ Whichever waiting session holds the train's lock ships everything queued
    failure. A test an open item already lists is left out. That item gets a
    session of its own. The riders do not wait for it. What the service does not
    take, the next train files.
+   None of that holds for what an
+   [overloaded Mac](../docs/product/RULES.md#an-overloaded-mac) may have caused.
 3. It lands and is pushed. If main moved meanwhile, it is stacked again and
    what reads the moved code is checked again.
    Documents and screenshots the app does not bundle, and folders of node

@@ -8,6 +8,7 @@ import 'package:path/path.dart' as path;
 import '../factory/factory_hold.dart';
 import '../factory/test_run_slot.dart';
 import '../release_train/check_failure.dart';
+import '../release_train/mac_load.dart';
 import '../tooling/this_process.dart';
 import 'flutter_test_report.dart';
 import 'stuck_test_watch.dart';
@@ -27,6 +28,9 @@ class const _Outcome({
   final FlutterTestReport? report,
   final int? stuckTestId,
   final List<int> heldOutput = const [],
+
+  /// Whether the Mac was overloaded as the run began or ended.
+  final bool isOnOverloadedMac = false,
 });
 
 /// `flutter test`, timed per test file, so that Workbench can rank the slow
@@ -48,6 +52,10 @@ class const _Outcome({
 ///
 /// What failed in a whole suite and then passed alone is written to the file
 /// TEST_PASSED_ALONE_FILE names, as a [PassedAloneRun].
+///
+/// On an overloaded Mac ([MacLoad]) a file that passes alone is not taken as
+/// leaking state, unless its error says so, and files that still fail run once
+/// more, one at a time. Short of memory, fewer files and runs go side by side.
 ///
 /// The failing tests, with their errors and stacks, are kept for 7 days in
 /// `~/.claude/test-times/failed/`, or in the file TEST_FAILURES_FILE names. A
@@ -73,6 +81,8 @@ class TimedTest(
   bool get _isForTrain => environment['RELEASE_TRAIN_TEST_RUN'] == '1';
 
   String get _project => path.basename(_packageFolder);
+
+  MacLoad get _macLoad => MacLoad.nowOrSetBy(environment);
 
   late final File _report = File(
     path.join(Directory.systemTemp.path, 'test-report-$pid.jsonl'),
@@ -151,7 +161,10 @@ class TimedTest(
     if (!isNodeRun) _waitStartedAt = DateTime.now();
     final TestRunSlot? slot = isNodeRun
         ? null
-        : await TestRunSlots(factoryHold.folder).take(
+        : await TestRunSlots(
+            factoryHold.folder,
+            atOnceNow: () => _macLoad.testRunsAtOnce,
+          ).take(
             isForTrain: _isForTrain,
             runFolder: _packageFolder,
             log: stdout.writeln,
@@ -327,6 +340,7 @@ class TimedTest(
     'TEST_PASSED_ALONE_FILE',
     'FEEDBACK_CODE_ROOT',
     'FEEDBACK_WORKBENCH',
+    'TEST_MAC_LOAD',
   };
 
   /// One `flutter test` of [targets]. With [isOutputHeld] what it prints comes
@@ -335,6 +349,7 @@ class TimedTest(
     List<String> targets, {
     Map<String, List<String>> bundles = const {},
     bool isOutputHeld = false,
+    int? filesAtOnce,
 
     /// How the progress file names a file's state.
     String Function({required String file, required String state})? shownAs,
@@ -374,12 +389,15 @@ class TimedTest(
         ? null
         : Timer.periodic(const Duration(seconds: 1), (_) => noteProgress());
     await stdout.flush();
+    final MacLoad loadBefore = _macLoad;
+    final int? concurrency = filesAtOnce ?? loadBefore.testFilesAtOnce;
     final Process flutterTest = await Process.start(
       '/opt/homebrew/bin/flutter',
       [
         'test',
         '--reporter=failures-only',
         '--file-reporter=json:${_report.path}',
+        if (concurrency != null) '--concurrency=$concurrency',
         ...targets,
       ],
       environment: _childEnvironment(testRun),
@@ -409,6 +427,8 @@ class TimedTest(
     )..start();
     final int exitCode = await flutterTest.exitCode;
     stuckWatch.stop();
+    final bool isOnOverloadedMac =
+        loadBefore.isOverloaded || _macLoad.isOverloaded;
     await testRun.end();
     await read;
     progressWatch?.cancel();
@@ -423,6 +443,7 @@ class TimedTest(
       report: report,
       stuckTestId: stuckTestId,
       heldOutput: output,
+      isOnOverloadedMac: isOnOverloadedMac,
     );
   }
 
@@ -432,7 +453,9 @@ class TimedTest(
     final TestBundles? bundled = _testArguments.isEmpty
         ? _bundler.write(_packageFolder, project: _project)
         : null;
-    if (bundled == null) return _runFlutterTest(_testArguments);
+    if (bundled == null) {
+      return _rerunOneAtATime(await _runFlutterTest(_testArguments));
+    }
     final _Outcome outcome = await _runFlutterTest(
       bundled.targets,
       bundles: bundled.bundles,
@@ -453,7 +476,7 @@ class TimedTest(
         : bundledFiles.where(failedFiles.contains).toList();
     if (suspects.isEmpty) {
       stdout.add(outcome.heldOutput);
-      return outcome;
+      return _rerunOneAtATime(outcome);
     }
     final List<String> failedAlone = [
       for (final file in failedFiles)
@@ -481,9 +504,27 @@ class TimedTest(
         if (!failedAgain.contains(file)) file,
     ];
     // After a crash no file is known to be at fault, so none is singled out.
-    final List<String> failedByBundling = failedFiles.isEmpty
+    final List<String> passedOnItsOwn = failedFiles.isEmpty
         ? const []
         : passing(suspects);
+    // What an overloaded Mac failed says nothing of a file, unless its error
+    // does. A leak shows again in a run under normal conditions.
+    final Set<String?> leaking = {
+      for (final failure in outcome.report!.failures())
+        if (failure.showsLeakedState) failure.file,
+    };
+    List<String> believed(List<String> files) => [
+      for (final file in files)
+        if (!outcome.isOnOverloadedMac || leaking.contains(file)) file,
+    ];
+    final List<String> failedByBundling = believed(passedOnItsOwn);
+    if (failedByBundling.length < passedOnItsOwn.length) {
+      stdout.writeln(
+        'Not taken as leaked state, as the Mac was overloaded: '
+        '${passedOnItsOwn.length - failedByBundling.length} files that passed '
+        'alone.',
+      );
+    }
     if (failedByBundling.isNotEmpty) {
       _bundler.keepUnbundled(_project, failedByBundling);
       stdout.writeln(
@@ -494,10 +535,40 @@ class TimedTest(
     _keepPassedAlone(
       outcome,
       bundledFiles: failedByBundling,
-      otherFiles: passing(failedAlone),
-      isPassingAfterCrash: failedFiles.isEmpty && rerun.exitCode == 0,
+      otherFiles: believed(passing(failedAlone)),
+      isPassingAfterCrash:
+          !outcome.isOnOverloadedMac &&
+          failedFiles.isEmpty &&
+          rerun.exitCode == 0,
     );
-    return _wholeSuiteOutcome(outcome, rerun);
+    return _rerunOneAtATime(_wholeSuiteOutcome(outcome, rerun));
+  }
+
+  /// [failed] as it is, unless the Mac was overloaded: then the files that
+  /// failed run again one at a time, and that says how the run came out. Not
+  /// when a stuck test stopped the run or a failure names no file, as files
+  /// may not have run, nor when options narrow which tests run.
+  Future<_Outcome> _rerunOneAtATime(_Outcome failed) async {
+    if (failed.exitCode == 0 ||
+        !failed.isOnOverloadedMac ||
+        failed.stuckTestId != null ||
+        _testArguments.any((argument) => argument.startsWith('-'))) {
+      return failed;
+    }
+    final List<CheckFailure> failures = failed.report!.failures();
+    if (failures.isEmpty ||
+        !failures.every((failure) => failure.namesTestFile)) {
+      return failed;
+    }
+    final Set<String> files = failed.report!.failedFiles;
+    stdout.writeln(
+      'The Mac is overloaded, so ${files.length} failed test files run again '
+      'one at a time.',
+    );
+    return _wholeSuiteOutcome(
+      failed,
+      await _runFlutterTest([...files], filesAtOnce: 1),
+    );
   }
 
   _Outcome _wholeSuiteOutcome(_Outcome first, _Outcome rerun) {
@@ -509,6 +580,7 @@ class TimedTest(
       files: files.values.toList(),
       report: rerun.report,
       stuckTestId: rerun.stuckTestId,
+      isOnOverloadedMac: first.isOnOverloadedMac || rerun.isOnOverloadedMac,
     );
   }
 

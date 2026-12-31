@@ -10,6 +10,14 @@ class const CheckFailure({
 }) {
   static const _exceptionBanner = '══╡ EXCEPTION';
   static final _testFile = RegExp(r'(_test\.dart|\.test\.mjs)$');
+  static final _outOfTime = RegExp(
+    r'TimeoutException|Had not finished after|timed out after|'
+    r'Still running when the run was stopped',
+  );
+  static final _leakedState = RegExp(
+    r'has already been initialized|is already registered|'
+    r'already been listened to',
+  );
 
   factory fromJson(Map<String, dynamic> json) => CheckFailure(
     name: json['name'] as String,
@@ -28,6 +36,13 @@ class const CheckFailure({
   };
 
   bool get namesTestFile => file != null && _testFile.hasMatch(file!);
+
+  /// Ran out of time, as anything may on an overloaded Mac.
+  bool get isOutOfTime => _outOfTime.hasMatch(error);
+
+  /// Says outright that something else set up in the same process what this
+  /// sets up, which no load brings about.
+  bool get showsLeakedState => _leakedState.hasMatch('$error\n$printed');
 
   /// From the "failing tests" that end the output of `node --test`.
   static List<CheckFailure> fromNodeOutput(String output) => [
@@ -77,7 +92,17 @@ class const FailedRun({
   final List<String> failedFiles = const [],
   final List<CheckFailure> failures = const [],
   final String output = '',
-});
+
+  /// Whether the Mac was overloaded as the run began or ended.
+  final bool isOnOverloadedMac = false,
+}) {
+  /// Every failure is one an overloaded Mac brings about, so the run says
+  /// nothing of the code.
+  bool get isOnlyOverload =>
+      isOnOverloadedMac &&
+      failures.isNotEmpty &&
+      failures.every((failure) => failure.isOutOfTime);
+}
 
 /// What a whole suite run by the timing script saw fail and then pass when the
 /// files were run alone, in the same run. With neither list naming a file, the

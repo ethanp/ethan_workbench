@@ -101,6 +101,9 @@ class const _Shipment(final List<_QueuedDeploy> deploys) {
   }
 }
 
+/// A check of [check] that an overloaded Mac kept from saying anything.
+class const _NoVerdict(final TrainCheck check) implements Exception;
+
 /// Ships what feedback sessions committed in their copies, everything waiting
 /// in one go: stacked on main, checked once as a whole, landed, and each app
 /// deployed once. Each rider's answer names only the deploys of the apps it
@@ -160,6 +163,8 @@ class ReleaseTrainRunner(
 
   /// Why no new work may start, or null.
   required final Future<String?> Function() holdReason,
+  final MacLoad Function() macLoad = MacLoad.now,
+  final Duration easeCheckEvery = const Duration(seconds: 30),
   final void Function(String line)? writeLine,
   final Duration retryAfter = const Duration(seconds: 15),
 }) {
@@ -197,6 +202,13 @@ class ReleaseTrainRunner(
   late final JsonLines _passes = JsonLines(
     path.join(queue.folder, 'passed_checks.jsonl'),
   );
+  late final JsonLines _putOff = JsonLines(
+    path.join(queue.folder, 'put_off_checks.jsonl'),
+  );
+
+  /// Past this many, a check that keeps running out of time is judged as any
+  /// other: by then it hangs, however busy the Mac is.
+  static const _trainsPutOffAtMost = 2;
 
   /// Queues what the copy of [id] has committed and resolves once a train has
   /// taken it. [apps] are the project ids to deploy even if only a shared
@@ -467,12 +479,17 @@ class ReleaseTrainRunner(
     final bool isPassing = await _timed(check.label, () async {
       final String? progressFile = isShown ? progress.start(check) : null;
       PassedAloneRun? passedAlone;
-      final FailedRun? failed = await runCheck(
+      Future<FailedRun?> run() => runCheck(
         check,
         folder,
         progressFile: progressFile,
         onPassedAlone: (run) => passedAlone = run,
       );
+      FailedRun? failed = await run();
+      if (failed != null && failed.isOnlyOverload) {
+        await _untilMacEases(check);
+        failed = await run();
+      }
       if (isShown) progress.end(check, passed: failed == null);
       if (passedAlone case final PassedAloneRun run) {
         _notePassedAlone(check, run);
@@ -481,14 +498,29 @@ class ReleaseTrainRunner(
         if (code != null) flakyTests.notePass(code, check);
         return true;
       }
+      if (failed.isOnlyOverload &&
+          _putOffSoFar(inputs ?? check.label) < _trainsPutOffAtMost) {
+        _putOff.append([
+          {
+            'inputs': inputs ?? check.label,
+            'at': DateTime.now().millisecondsSinceEpoch,
+          },
+        ]);
+        throw _NoVerdict(check);
+      }
       final KeptFailure kept = failedChecks.keep(check, failed, _aboard);
       _lastFailure[check.wholeKey] = kept;
       _log('Failed: ${check.label}\n${kept.report}');
-      if (code != null) {
+      // What may be the overload's doing is no sign of a flaky test.
+      final List<CheckFailure> telling = [
+        for (final failure in failed.failures)
+          if (!failed.isOnOverloadedMac || failure.showsLeakedState) failure,
+      ];
+      if (code != null && (!failed.isOnOverloadedMac || telling.isNotEmpty)) {
         flakyTests.noteFailure(
           code,
           label: check.label,
-          failures: failed.failures,
+          failures: telling,
           kept: kept,
         );
       }
@@ -496,6 +528,26 @@ class ReleaseTrainRunner(
     });
     if (isPassing) _rememberPass(inputs);
     return isPassing;
+  }
+
+  /// How many trains in the past day ran out of time on these [inputs] on an
+  /// overloaded Mac and judged nobody.
+  int _putOffSoFar(String inputs) => _putOff.read().where((putOff) {
+    return putOff['inputs'] == inputs &&
+        DateTime.now().millisecondsSinceEpoch - (putOff['at'] as int) <
+            const Duration(days: 1).inMilliseconds;
+  }).length;
+
+  /// Waits for the Mac to stop being overloaded, for 15 minutes at most.
+  Future<void> _untilMacEases(TrainCheck check) async {
+    _log(
+      'Waiting: ${check.label} ran out of time on an overloaded Mac, so it '
+      'runs again once the Mac eases.',
+    );
+    final DateTime givenUpAt = DateTime.now().add(const Duration(minutes: 15));
+    while (macLoad().isOverloaded && DateTime.now().isBefore(givenUpAt)) {
+      await Future<void>.delayed(easeCheckEvery);
+    }
   }
 
   /// Keeps what failed as any failed run is, and queues it as flaky.
@@ -546,6 +598,11 @@ class ReleaseTrainRunner(
             for (final rider in riders) ...copies.sharersOf(rider.name),
           ],
         },
+      );
+    } on _NoVerdict catch (noVerdict) {
+      _log(
+        'Not judged: ${noVerdict.check.label} ran out of time on an overloaded '
+        'Mac twice, so what is queued stays for the next train.',
       );
     } finally {
       // After the riders have their answers, so that filing holds none of them
@@ -856,11 +913,10 @@ class ReleaseTrainRunner(
       }
     }
 
+    final int lanes = macLoad().isMemoryShort ? 1 : packagesAtOnce;
     // All are waited for, so that none still runs while the staging copy is
     // reset.
-    await Future.wait([
-      for (var lane = 0; lane < packagesAtOnce; lane++) work(),
-    ]);
+    await Future.wait([for (var lane = 0; lane < lanes; lane++) work()]);
     if (failed.isNotEmpty) {
       failed.sort(
         (left, right) => checks.indexOf(left).compareTo(checks.indexOf(right)),
@@ -1122,6 +1178,11 @@ class ReleaseTrainRunner(
         );
         owedFullSuites.settle(owed);
       }
+    } on _NoVerdict catch (noVerdict) {
+      _log(
+        'Not judged: ${noVerdict.check.label} ran out of time on an overloaded '
+        'Mac twice, so the whole suite stays owed.',
+      );
     } finally {
       await flakyTests.fileWaiting();
       await lock.release();

@@ -352,9 +352,18 @@ Every process has one owner: a Claude session, the deploys and local runs under 
 
 Stop ends background sessions, deploys, local runs, unowned processes and, for all work, booted simulators. It never ends an interactive session or the process that asked. It names anything that survives.
 
-No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 3 hold a bay, and a test run while 2 are under way.
+No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 3 hold a bay, and a test run while 2 are under way (1 while memory is short).
 
 The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish. New feedback waits until fewer than 3 are. The deploy queue already bounds builds.
+
+## An overloaded Mac
+
+The Mac is **short of memory** while macOS reports memory pressure, and **overloaded** while it is that or its one-minute load is over 3 times its cores. Then:
+
+- While memory is short, one session's test run works at once, each `flutter test` runs 2 test files side by side, and the release train checks one package at a time.
+- A test file that fails bundled and passes alone stays bundled and is not reported as flaky, unless its error shows that something else had already set up what it sets up.
+- Test files that still fail run once more, one at a time, and that decides.
+- A train check whose failures are all timeouts waits up to 15 minutes for the Mac to ease and runs again. If it times out again, nothing is judged and what is queued stays for the next train. After 2 such trains in a day it is judged as any failure.
 
 ## Utilization
 

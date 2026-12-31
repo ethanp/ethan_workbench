@@ -45,7 +45,7 @@ from one copy of the code are the exception, and are delivered together.
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
 | Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 3 bays held, factory paused, under 20 GB free, a question about which session takes it, or a [block on another item](../../feedback_service/README.md#an-item-blocked-on-another) | |
-| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
+| Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs, 1 while [memory is short](RULES.md#an-overloaded-mac) (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
@@ -54,7 +54,7 @@ from one copy of the code are the exception, and are delivered together.
 The details have their own homes:
 
 - [Which session an item gets](../../feedback_service/README.md#new-items-join-a-session-at-work)
-- [Flaky tests the train finds become feedback](../../feedback_service/README.md#the-release-train)
+- [Flaky tests the train finds become feedback](../../feedback_service/README.md#the-release-train), except failures an [overloaded Mac](RULES.md#an-overloaded-mac) may have caused
 - [Design first](WORKFLOWS.md#pick-a-design-before-anything-is-built)
 - [What the train checks and sends back](../../feedback_service/README.md#the-release-train)
 - [Which tests it runs, and the whole suites owed after landing](../../feedback_service/README.md#which-tests-the-train-runs)

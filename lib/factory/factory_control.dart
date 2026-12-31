@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
+import '../release_train/mac_load.dart';
 import 'factory_hold.dart';
 import 'factory_inventory.dart';
 import 'factory_machine.dart';
@@ -105,7 +106,7 @@ class const FactoryControl(
       ],
       'limits': {
         'workingFeedbackSessions': FactoryHold.workingFeedbackSessionLimit,
-        'testRunsAtOnce': FactoryHold.testRunsAtOnce,
+        'testRunsAtOnce': MacLoad.now().testRunsAtOnce,
         'freeDiskGB': FactoryHold.leastFreeDiskGB,
       },
       'disk': withDisk ? await machine.diskUse(activeRoot) : null,

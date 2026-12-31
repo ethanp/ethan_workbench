@@ -41,6 +41,23 @@ void main() {
     await second!.release();
   });
 
+  test('a session waits when only one run may work at once just now', () async {
+    TestRunSlots oneAtOnce() => TestRunSlots(
+      folder,
+      atOnceNow: () => 1,
+      retry: const Duration(milliseconds: 10),
+    );
+    final TestRunSlot first = await take(oneAtOnce());
+    TestRunSlot? second;
+    final Future<void> waiting = take(oneAtOnce())
+        .then((slot) => second = slot);
+    await aMoment();
+    expect(second, isNull);
+    await first.release();
+    await waiting;
+    await second!.release();
+  });
+
   test('the train never waits for a slot, and sessions get one fewer while it '
       'tests', () async {
     final List<TestRunSlot> trainRuns = await Future.wait([

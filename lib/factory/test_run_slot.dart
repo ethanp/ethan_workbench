@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as path;
 
@@ -19,6 +20,10 @@ import 'factory_report.dart';
 class TestRunSlots(
   final String folder, {
   final int count = FactoryHold.testRunsAtOnce,
+
+  /// The most sessions' runs that may work at once just now, if fewer than
+  /// [count]: asked at each try.
+  final int Function()? atOnceNow,
   final Duration retry = const Duration(seconds: 2),
 }) {
   static int _recordsMade = 0;
@@ -81,7 +86,8 @@ class TestRunSlots(
     for (var attempt = 0; ; attempt++) {
       final ExclusiveFileLock? probe = ExclusiveFileLock.tryTake(_trainRuns);
       await probe?.release();
-      final int usable = probe != null ? count : count - 1;
+      final int free = probe != null ? count : count - 1;
+      final int usable = min(free, atOnceNow?.call() ?? count);
       for (var slot = 1; slot <= usable; slot++) {
         final ExclusiveFileLock? lock = ExclusiveFileLock.tryTake(
           path.join(folder, 'test-run-slot-$slot'),
@@ -93,7 +99,8 @@ class TestRunSlots(
       if (attempt == 0) {
         log(
           probe != null
-              ? 'Waiting: $count test runs are already under way.'
+              ? 'Waiting: as many test runs as may work at once ($usable) are '
+                    'already under way.'
               : 'Waiting: the release train is testing.',
         );
         say(isWaiting: true);

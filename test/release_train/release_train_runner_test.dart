@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
+import 'package:workbench/release_train/mac_load.dart';
 import 'package:workbench/release_train/affected_checks.dart';
 import 'package:workbench/release_train/check_failure.dart';
 import 'package:workbench/release_train/check_runner.dart';
@@ -38,6 +39,20 @@ const failingAppTest = FailedRun(
 
 /// What a check answers when it fails and names nothing.
 const unnamedFailure = FailedRun();
+
+const calmMac = MacLoad(oneMinute: 2, cores: 8, memoryPressure: 1);
+
+/// A test check's run that ran out of time.
+FailedRun timedOut({required bool isOnOverloadedMac}) => FailedRun(
+  failures: const [
+    CheckFailure(
+      name: 'opens',
+      file: 'test/app_test.dart',
+      error: 'TimeoutException after 0:00:30.000000: Test timed out',
+    ),
+  ],
+  isOnOverloadedMac: isOnOverloadedMac,
+);
 
 late GitWorkspace workspace;
 late FeedbackCopies copies;
@@ -74,6 +89,7 @@ ReleaseTrainRunner runner({
   Future<void> Function(List<FlakyTest> tests)? fileFlakyTests,
   PassedAloneRun? Function(TrainCheck check)? passedAlone,
   void Function(String line)? writeLine,
+  MacLoad Function()? macLoad,
 }) => ReleaseTrainRunner(
   copies,
   runCheck: (check, folder, {progressFile, onPassedAlone}) async {
@@ -95,6 +111,9 @@ ReleaseTrainRunner runner({
       failedSuites.add(message),
   holdReason: () async => null,
   writeLine: writeLine ?? said.add,
+  // Not this Mac's, which may be busy.
+  macLoad: macLoad ?? () => calmMac,
+  easeCheckEvery: const Duration(milliseconds: 1),
   retryAfter: const Duration(milliseconds: 20),
 );
 
@@ -392,6 +411,49 @@ void main() {
     ).ship(first);
     expect(outcome.isLanded, isFalse);
     expect(filed, isEmpty);
+  });
+
+  test('a test that runs out of time on an overloaded Mac is run again, and '
+      'is neither held against the rider nor filed as flaky', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    bool hasFailed = false;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        if (check.kind != TrainCheckKind.test || hasFailed) return null;
+        hasFailed = true;
+        return timedOut(isOnOverloadedMac: true);
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(filed, isEmpty);
+    expect(said, anyElement(contains('once the Mac eases')));
+  });
+
+  test('a rider whose tests run out of time on an overloaded Mac waits for '
+      'a later train instead of being sent back', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    int testRuns = 0;
+    final outcome = await runner(
+      runCheck: (check, folder) async {
+        if (check.kind != TrainCheckKind.test) return null;
+        testRuns += 1;
+        return testRuns > 4 ? null : timedOut(isOnOverloadedMac: true);
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(said, anyElement(contains('Not judged')));
+    expect(filed, isEmpty);
+  });
+
+  test('a test that runs out of time on every train is sent back in the end, '
+      'however busy the Mac', () async {
+    await commitInCopy(first, 'a.txt', 'broken\n');
+    final outcome = await runner(
+      runCheck: (check, folder) async => readingTheApp(check, folder) == null
+          ? null
+          : timedOut(isOnOverloadedMac: true),
+    ).ship(first);
+    expect(outcome.isLanded, isFalse);
   });
 
   test('a flaky test the service did not take is filed by the next train, with '
@@ -898,6 +960,17 @@ void main() {
       expect(filed, isEmpty);
     });
 
+    test('stays owed while it only runs out of time on an overloaded '
+        'Mac', () async {
+      await landTested();
+      await runOwed((_) => timedOut(isOnOverloadedMac: true));
+      expect(filed, isEmpty);
+      expect(failedSuites, isEmpty);
+      suiteRuns.clear();
+      await runOwed((_) => null);
+      expect(suiteRuns, [null]);
+    });
+
     test('files what fails again on rerun, once', () async {
       await landTested();
       suiteRuns.clear();
@@ -955,6 +1028,26 @@ void main() {
       expect(failedSuites.single, contains('Bad state: boom'));
       expect(jsonDecode(workspace.read(owed)), isEmpty);
     });
+  });
+
+  test('one package is checked at a time while memory is short', () async {
+    await copies.make(first);
+    workspace.write(inCopy(first, 'Flutter/shared/shared.txt'), 'two\n');
+    workspace.commit(inCopy(first, 'Flutter/shared'), 'shared');
+    int running = 0;
+    int most = 0;
+    final outcome = await runner(
+      macLoad: () => const MacLoad(oneMinute: 2, cores: 8, memoryPressure: 2),
+      runCheck: (check, folder) async {
+        running += 1;
+        if (running > most) most = running;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        running -= 1;
+        return null;
+      },
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(most, 1);
   });
 
   test('two packages are checked at a time, and each step is timed', () async {
