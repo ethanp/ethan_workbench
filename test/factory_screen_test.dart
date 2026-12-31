@@ -483,6 +483,8 @@ void main() {
           for (var index = 0; index < 17; index++)
             trainTest('set_log_$index', TrainTestState.passed),
           trainTest('rest_timer', TrainTestState.failed),
+          trainTest('shelf_sync', TrainTestState.rerunning),
+          trainTest('deploy_mirror', TrainTestState.flaky),
           trainTest('hang_grip', TrainTestState.running),
           trainTest('watch_haptics', TrainTestState.running),
           for (var index = 0; index < 27; index++)
@@ -515,6 +517,8 @@ void main() {
       await tester.tap(find.text('Release train'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      expect(find.text('rerunning alone'), findsOneWidget);
+      expect(find.text('passed alone'), findsOneWidget);
       if (isRendering) {
         await expectLater(
           find.byType(MaterialApp),

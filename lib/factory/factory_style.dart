@@ -19,7 +19,9 @@ extension TrainTestStateColor on TrainTestState {
   Color get color => switch (this) {
     TrainTestState.waiting => EColors.textMuted.withValues(alpha: 0.3),
     TrainTestState.running => EColors.warning,
+    TrainTestState.rerunning => EColors.warning,
     TrainTestState.passed => EColors.success,
+    TrainTestState.flaky => const Color(0xFFB5C95A),
     TrainTestState.failed => EColors.danger,
   };
 }

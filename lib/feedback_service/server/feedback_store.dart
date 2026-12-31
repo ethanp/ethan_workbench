@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as path;
 
+import '../../feedback/feedback_status.dart';
 import '../session_contract.dart';
 import '../random_id.dart';
 import 'conversation.dart';
@@ -32,6 +33,22 @@ class const PictureForReview({
 
 /// PNGs of a fix, shown before and after.
 class const FixScreenshots({final Uint8List? before, final Uint8List? after});
+
+/// A flaky test as the release train sends it, to be listed by [heading].
+class const ListedFlakyTest({
+  required final String heading,
+  required final String app,
+
+  /// What failed, ending in a line that says where all of it is kept.
+  required final String details,
+});
+
+/// The flaky tests item that took the tests, null when an open item listed
+/// every one of them, and the headings added to it.
+class const FlakyFiling({
+  final String? id,
+  final List<String> added = const [],
+});
 
 /// The unresolved items of [all] that are worked as one under [id].
 extension JoinedFeedback on List<StoredFeedback> {
@@ -95,6 +112,83 @@ class FeedbackStore(final String root) {
         ],
       }),
     );
+  }
+
+  /// Lists [tests] in the flaky tests item that no session has started, or in a
+  /// new one, leaving out those an open item already lists. It takes its turn
+  /// among the other changes, so that a session that starts the item has read
+  /// all that is in it.
+  Future<FlakyFiling> addFlakyTests(
+    List<ListedFlakyTest> tests, {
+    required String itemOpening,
+    required String sentAt,
+
+    /// Past this many characters of message, a test is listed by the last line
+    /// of its details alone.
+    required int maxLength,
+  }) {
+    final Future<FlakyFiling> filing = _changes.then((_) async {
+      final DateTime now = DateTime.parse(sentAt);
+      final List<StoredFeedback> open = [
+        for (final feedback in await all())
+          if (feedback.flakyTests.isNotEmpty &&
+              feedback.statusAt(now) != FeedbackStatus.resolved)
+            feedback,
+      ];
+      final Set<String> listed = {
+        for (final feedback in open) ...feedback.flakyTests,
+      };
+      final List<ListedFlakyTest> added = {
+        for (final test in tests)
+          if (!listed.contains(test.heading)) test.heading: test,
+      }.values.toList();
+      if (added.isEmpty) return const FlakyFiling();
+      final StoredFeedback? unstarted = open.firstWhereOrNull(
+        (feedback) => feedback.isUnstartedAt(now),
+      );
+      final String message = added.fold(unstarted?.message ?? itemOpening, (
+        message,
+        test,
+      ) {
+        final String whole = '\n\n## ${test.heading}\n${test.details}';
+        return message.length + whole.length <= maxLength
+            ? '$message$whole'
+            : '$message\n\n## ${test.heading}\n${test.details.split('\n').last}';
+      });
+      final Set<String> apps = {
+        if (unstarted != null) unstarted.app,
+        for (final test in added) test.app,
+      };
+      final Map<String, Object?> changes = {
+        'app': apps.length == 1 ? apps.single : 'workbench',
+        'message': message,
+        'flakyTests': [
+          ...?unstarted?.flakyTests,
+          for (final test in added) test.heading,
+        ],
+      };
+      final StoredFeedback item =
+          unstarted?.patched(changes) ??
+          StoredFeedback({
+            'id': randomId(),
+            'sentAt': sentAt,
+            'platform': 'release train',
+            'hasScreenshot': false,
+            'ownSession': true,
+            'rounds': [
+              {'sessions': <Map<String, dynamic>>[]},
+            ],
+            ...changes,
+          });
+      await Directory(path.join(root, item.id)).create(recursive: true);
+      await _write(item);
+      return FlakyFiling(
+        id: item.id,
+        added: [for (final test in added) test.heading],
+      );
+    });
+    _changes = filing.then((_) {}, onError: (Object _) {});
+    return filing;
   }
 
   /// Oldest first.

@@ -94,6 +94,12 @@ extension FeedbackStanding on StoredFeedback {
     return {'claudeSession': ?picked?['claudeSession']};
   }
 
+  /// No session has begun it, in its first round: it can still be added to.
+  bool isUnstartedAt(DateTime now) =>
+      statusAt(now) == FeedbackStatus.waiting &&
+      rounds.length == 1 &&
+      currentRound.sessions.every((session) => session.end == 'neverBegan');
+
   /// waiting   for a session to start on it
   /// working   a session is on it, or the factory is finishing what one shipped
   /// stopped   its session ended without finishing, or the user stopped it or

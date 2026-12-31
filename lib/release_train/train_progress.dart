@@ -26,7 +26,7 @@ class const _Test({
   required final int runs,
   required final _Range? range,
 }) {
-  bool get isOver => state == 'passed' || state == 'failed';
+  bool get isOver => const {'passed', 'flaky', 'failed'}.contains(state);
 
   Map<String, Object?> toJson() => {
     'name': name,
@@ -175,7 +175,7 @@ class TrainProgressReading({
       return _Test(
         name: file,
         // A file a passed check never named ran all the same.
-        state: state == 'passed'
+        state: state == 'passed' && test?['state'] != 'flaky'
             ? 'passed'
             : test?['state'] as String? ?? 'waiting',
         startedAt: startedAt,

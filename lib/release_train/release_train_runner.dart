@@ -88,17 +88,19 @@ class ReleaseTrainRunner(
   final FeedbackCopies copies, {
 
   /// Null when [check] passes on the code in [folder]; [progressFile] is where
-  /// it says how far its files are.
+  /// it says how far its files are, and [onPassedAlone] hears what failed and
+  /// then passed alone within the one run.
   required final Future<FailedRun?> Function(
     TrainCheck check,
     String folder, {
     String? progressFile,
+    void Function(PassedAloneRun passedAlone)? onPassedAlone,
   })
   runCheck,
 
   /// Puts one app in Workbench's deploy queue and resolves to the job's id.
   required final Future<String?> Function(String appId, String platform) deploy,
-  required final Future<void> Function(FlakyReport report) fileFeedback,
+  required final Future<void> Function(List<FlakyTest> tests) fileFlakyTests,
 
   /// Why no new work may start, or null.
   required final Future<String?> Function() holdReason,
@@ -116,7 +118,7 @@ class ReleaseTrainRunner(
   late final TrainProgressFolder progress = TrainProgressFolder(queue.folder);
   late final FlakyTests flakyTests = FlakyTests(
     queue.folder,
-    fileFeedback: fileFeedback,
+    fileFlakyTests: fileFlakyTests,
     log: _log,
   );
 
@@ -398,12 +400,17 @@ class ReleaseTrainRunner(
     }
     final bool isPassing = await _timed(check.label, () async {
       final String? progressFile = isShown ? progress.start(check) : null;
+      PassedAloneRun? passedAlone;
       final FailedRun? failed = await runCheck(
         check,
         folder,
         progressFile: progressFile,
+        onPassedAlone: (run) => passedAlone = run,
       );
       if (isShown) progress.end(check, passed: failed == null);
+      if (passedAlone case final PassedAloneRun run) {
+        _notePassedAlone(check, run);
+      }
       if (failed == null) {
         if (code != null) flakyTests.notePass(code, check);
         return true;
@@ -416,13 +423,25 @@ class ReleaseTrainRunner(
           code,
           label: check.label,
           failures: failed.failures,
-          report: kept.report,
+          kept: kept,
         );
       }
       return false;
     });
     if (isPassing) _rememberPass(inputs);
     return isPassing;
+  }
+
+  /// Keeps what failed as any failed run is, and queues it as flaky.
+  void _notePassedAlone(TrainCheck check, PassedAloneRun passedAlone) {
+    final KeptFailure kept = failedChecks.keep(
+      check,
+      FailedRun(failures: passedAlone.failures, output: passedAlone.output),
+      _aboard,
+    );
+    failedChecks.notePassedAlone(kept);
+    _log('Passed alone: ${check.label}\n${kept.report}');
+    flakyTests.notePassedAlone(check, passedAlone, kept: kept);
   }
 
   Future<List<TrainCheck>> _withoutRecentPass(

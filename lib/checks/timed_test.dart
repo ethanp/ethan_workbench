@@ -46,6 +46,9 @@ class const _Outcome({
 /// appended there as the run goes, as `node_progress_reporter.mjs` does. With no
 /// other arguments the whole suite runs as bundles ([TestBundler]).
 ///
+/// What failed in a whole suite and then passed alone is written to the file
+/// TEST_PASSED_ALONE_FILE names, as a [PassedAloneRun].
+///
 /// The failing tests, with their errors and stacks, are kept for 7 days in
 /// `~/.claude/test-times/failed/`, or in the file TEST_FAILURES_FILE names. A
 /// test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
@@ -321,6 +324,7 @@ class TimedTest(
   static const _ownVariables = {
     'TEST_FAILURES_FILE',
     'TEST_PROGRESS_FILE',
+    'TEST_PASSED_ALONE_FILE',
     'FEEDBACK_CODE_ROOT',
     'FEEDBACK_WORKBENCH',
   };
@@ -331,6 +335,9 @@ class TimedTest(
     List<String> targets, {
     Map<String, List<String>> bundles = const {},
     bool isOutputHeld = false,
+
+    /// How the progress file names a file's state.
+    String Function({required String file, required String state})? shownAs,
   }) async {
     final HeldTestRun testRun = _testRun = await _processes.hold(
       path.join(_folder, 'running', '$pid'),
@@ -344,12 +351,14 @@ class TimedTest(
       for (final MapEntry(key: file, value: progress) in _flutterReport(
         bundles,
       ).progress.entries) {
-        if (writtenStates[file] == progress.state) continue;
-        writtenStates[file] = progress.state;
+        final String state =
+            shownAs?.call(file: file, state: progress.state) ?? progress.state;
+        if (writtenStates[file] == state) continue;
+        writtenStates[file] = state;
         changed.writeln(
           jsonEncode({
             'file': file,
-            'state': progress.state,
+            'state': state,
             'startedAt':
                 runStartedAt.millisecondsSinceEpoch + progress.startedMs,
             'ms': ?progress.ms,
@@ -428,6 +437,9 @@ class TimedTest(
       bundled.targets,
       bundles: bundled.bundles,
       isOutputHeld: true,
+      // Whatever fails here is rerun alone below.
+      shownAs: ({required file, required state}) =>
+          state == 'failed' ? 'rerunning' : state,
     );
     bundled.remove();
     final List<String> bundledFiles = [
@@ -451,27 +463,81 @@ class TimedTest(
       'Running ${suspects.length + failedAlone.length} test files on their own, '
       'as the bundled run failed.',
     );
-    final _Outcome rerun = await _runFlutterTest([...suspects, ...failedAlone]);
-    final List<String> failedByBundling = [
-      for (final file in suspects)
-        if (!rerun.report!.failedFiles.contains(file)) file,
+    final _Outcome rerun = await _runFlutterTest(
+      [...suspects, ...failedAlone],
+      shownAs: ({required file, required state}) => switch (state) {
+        'running' when failedFiles.contains(file) => 'rerunning',
+        'passed' when failedFiles.contains(file) => 'flaky',
+        _ => state,
+      },
+    );
+    final Set<String> failedAgain = rerun.report!.failedFiles;
+    // A rerun that crashed, in no known file, clears none of them.
+    if (rerun.exitCode != 0 && failedAgain.isEmpty) {
+      return _wholeSuiteOutcome(outcome, rerun);
+    }
+    List<String> passing(List<String> files) => [
+      for (final file in files)
+        if (!failedAgain.contains(file)) file,
     ];
     // After a crash no file is known to be at fault, so none is singled out.
-    if (failedFiles.isNotEmpty && failedByBundling.isNotEmpty) {
+    final List<String> failedByBundling = failedFiles.isEmpty
+        ? const []
+        : passing(suspects);
+    if (failedByBundling.isNotEmpty) {
       _bundler.keepUnbundled(_project, failedByBundling);
       stdout.writeln(
         'Kept out of bundles from now on, as they pass alone:\n  '
         '${failedByBundling.join('\n  ')}',
       );
     }
+    _keepPassedAlone(
+      outcome,
+      bundledFiles: failedByBundling,
+      otherFiles: passing(failedAlone),
+      isPassingAfterCrash: failedFiles.isEmpty && rerun.exitCode == 0,
+    );
+    return _wholeSuiteOutcome(outcome, rerun);
+  }
+
+  _Outcome _wholeSuiteOutcome(_Outcome first, _Outcome rerun) {
     final Map<String, TimedTestFile> files = {
-      for (final file in [...outcome.files, ...rerun.files]) file.file: file,
+      for (final file in [...first.files, ...rerun.files]) file.file: file,
     };
     return _Outcome(
       exitCode: rerun.exitCode,
       files: files.values.toList(),
       report: rerun.report,
       stuckTestId: rerun.stuckTestId,
+    );
+  }
+
+  /// For the release train, which files what is flaky.
+  void _keepPassedAlone(
+    _Outcome failedRun, {
+    required List<String> bundledFiles,
+    required List<String> otherFiles,
+    required bool isPassingAfterCrash,
+  }) {
+    final String? namedFile = environment['TEST_PASSED_ALONE_FILE'];
+    if (namedFile == null) return;
+    if (bundledFiles.isEmpty && otherFiles.isEmpty && !isPassingAfterCrash) {
+      return;
+    }
+    File(namedFile).writeAsStringSync(
+      jsonEncode(
+        PassedAloneRun(
+          bundledFiles: bundledFiles,
+          otherFiles: otherFiles,
+          failures: failedRun.report!.failures(
+            unfinishedIds: [?failedRun.stuckTestId],
+            unfinishedError:
+                'Had not finished after ${_stuckAfter.inSeconds}s, so the run '
+                'was stopped.',
+          ),
+          output: utf8.decode(failedRun.heldOutput, allowMalformed: true),
+        ).toJson(),
+      ),
     );
   }
 

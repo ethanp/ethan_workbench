@@ -50,6 +50,29 @@ class FlutterTestReport(
         ),
   };
 
+  late final Map<int, String> _groupNames = {
+    for (final event in _events)
+      if (event['type'] == 'group')
+        (event['group'] as Map<String, dynamic>)['id'] as int:
+            (event['group'] as Map<String, dynamic>)['name'] as String? ?? '',
+  };
+
+  /// The test files a test may be in, which is one unless a bundle failed as a
+  /// whole, and its name within its file.
+  (List<String>, String) _filesAndName(
+    int suiteId,
+    List<dynamic> groupIds,
+    String name,
+  ) {
+    final String suite = _suiteFiles[suiteId]!;
+    final List<String>? bundled = bundles[suite];
+    if (bundled == null) return ([suite], name);
+    // The outermost group has no name; the one inside it is the file's.
+    final String? file = groupIds.length > 1 ? _groupNames[groupIds[1]] : null;
+    if (file == null) return (bundled, name);
+    return ([file], name.substring(file.length + 1));
+  }
+
   late final _Spans _spans = _Spans.of(this);
 
   /// Each file's time.
@@ -89,9 +112,14 @@ class FlutterTestReport(
     for (final event in _events) {
       if (event['type'] == 'testStart') {
         final test = event['test'] as Map<String, dynamic>;
-        tests[test['id'] as int] = _TestOutput(
-          test['name'] as String,
+        final (List<String> files, String name) = _filesAndName(
           test['suiteID'] as int,
+          test['groupIDs'] as List<dynamic>? ?? const [],
+          test['name'] as String,
+        );
+        tests[test['id'] as int] = _TestOutput(
+          name,
+          files.length == 1 ? files.single : _suiteFiles[test['suiteID']]!,
         );
       }
       final _TestOutput? test = tests[event['testID']];
@@ -110,9 +138,9 @@ class FlutterTestReport(
           CheckFailure(
             // A file that does not compile fails as the test of loading it.
             name: test.name.startsWith('loading ')
-                ? 'loading ${_suiteFiles[test.suiteId]}'
+                ? 'loading ${test.file}'
                 : test.name,
-            file: _suiteFiles[test.suiteId],
+            file: test.file,
             error: test.errors.join('\n'),
             stack: test.stacks.where((stack) => stack.isNotEmpty).join('\n'),
             printed: _keptPrinted(test.printed),
@@ -137,7 +165,7 @@ class FlutterTestReport(
   }
 }
 
-class _TestOutput(final String name, final int suiteId) {
+class _TestOutput(final String name, final String file) {
   final List<String> errors = [];
   final List<String> stacks = [];
   final List<String> printed = [];
@@ -154,7 +182,6 @@ class _Spans._(
   final Map<String, TestFileProgress> progress,
 ) {
   factory of(FlutterTestReport report) {
-    final groupNames = <int, String>{};
     final unfinished = <int, Map<String, dynamic>>{};
     final startTimes = <int, int>{};
     final spans = <String, _FileSpan>{};
@@ -167,23 +194,17 @@ class _Spans._(
     // The unnamed group around each suite.
     final rootGroups = <int>{};
 
-    (List<String>, String) filesAndName(Map<String, dynamic> test) {
-      final String suite = report._suiteFiles[test['suiteID']]!;
-      final name = test['name'] as String;
-      final List<String>? bundled = report.bundles[suite];
-      if (bundled == null) return ([suite], name);
-      // The outermost group has no name; the one inside it is the file's.
-      final groupIds = test['groupIDs'] as List<dynamic>? ?? const [];
-      final String? file = groupIds.length > 1 ? groupNames[groupIds[1]] : null;
-      if (file == null) return (bundled, name);
-      return ([file], name.substring(file.length + 1));
-    }
+    (List<String>, String) filesAndName(Map<String, dynamic> test) =>
+        report._filesAndName(
+          test['suiteID'] as int,
+          test['groupIDs'] as List<dynamic>? ?? const [],
+          test['name'] as String,
+        );
 
     for (final event in report._events) {
       if (event['type'] == 'group') {
         final group = event['group'] as Map<String, dynamic>;
         final name = group['name'] as String? ?? '';
-        groupNames[group['id'] as int] = name;
         final String? suite = report._suiteFiles[group['suiteID']];
         final bool isBundle = report.bundles.containsKey(suite);
         final testCount = group['testCount'] as int?;

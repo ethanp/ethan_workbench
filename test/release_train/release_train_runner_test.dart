@@ -3,9 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
-import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/release_train/affected_checks.dart';
 import 'package:workbench/release_train/check_failure.dart';
@@ -45,7 +42,7 @@ late GitWorkspace workspace;
 late FeedbackCopies copies;
 late List<String> deployed;
 late List<TrainCheckKind> checked;
-late List<FlakyReport> filed;
+late List<FlakyTest> filed;
 late List<String> said;
 
 /// Fails the test check while any file in the app says "broken".
@@ -72,12 +69,16 @@ ReleaseTrainRunner runner({
   Future<FailedRun?> Function(TrainCheck check, String folder)? runCheck,
   Future<void> Function()? beforeEachCheck,
   Future<String?> Function(String appId, String platform)? deploy,
-  Future<void> Function(FlakyReport report)? fileFeedback,
+  Future<void> Function(List<FlakyTest> tests)? fileFlakyTests,
+  PassedAloneRun? Function(TrainCheck check)? passedAlone,
   void Function(String line)? writeLine,
 }) => ReleaseTrainRunner(
   copies,
-  runCheck: (check, folder, {progressFile}) async {
+  runCheck: (check, folder, {progressFile, onPassedAlone}) async {
     await beforeEachCheck?.call();
+    if (passedAlone?.call(check) case final PassedAloneRun run) {
+      onPassedAlone?.call(run);
+    }
     if (runCheck != null) return runCheck(check, folder);
     return readingTheApp(check, folder);
   },
@@ -87,7 +88,7 @@ ReleaseTrainRunner runner({
         deployed.add('$appId $platform');
         return null;
       },
-  fileFeedback: fileFeedback ?? (report) async => filed.add(report),
+  fileFlakyTests: fileFlakyTests ?? (tests) async => filed.addAll(tests),
   holdReason: () async => null,
   writeLine: writeLine ?? said.add,
   retryAfter: const Duration(milliseconds: 20),
@@ -369,7 +370,7 @@ void main() {
       ['test/app_test.dart'],
     ]);
     expect(
-      [for (final report in filed) '${report.app}: ${report.heading}'],
+      [for (final test in filed) '${test.app}: ${test.heading}'],
       ['app: Flaky test: Flutter/app/test/app_test.dart: opens'],
     );
   });
@@ -389,7 +390,7 @@ void main() {
     await commitInCopy(first, 'a.txt', 'first\n');
     bool hasFailed = false;
     final outcome = await runner(
-      fileFeedback: (report) async => throw const SocketException('offline'),
+      fileFlakyTests: (tests) async => throw const SocketException('offline'),
       runCheck: (check, folder) async {
         if (check.kind != TrainCheckKind.test || hasFailed) return null;
         hasFailed = true;
@@ -402,33 +403,44 @@ void main() {
     await commitInCopy(second, 'b.txt', 'second\n');
     expect((await runner().ship(second)).isLanded, isTrue);
     expect(
-      filed.single.message,
-      matches(
-        r'^Flaky check: flutter test in Flutter/app\n[\s\S]*The failure:\nTimed out\nAll of it: ',
-      ),
+      filed.single.details,
+      matches(r'^Failed, then passed [\s\S]*\nTimed out\nAll of it: '),
     );
+    expect(filed.single.heading, 'Flaky check: flutter test in Flutter/app');
   });
 
-  test('a flaky test with feedback still open is not filed again', () async {
-    final sent = <Map<String, dynamic>>[];
-    final service = FeedbackServiceClient(
-      urls: ['http://service'],
-      password: 'password',
-      httpClient: MockClient((request) async {
-        if (request.method == 'PUT') {
-          sent.add(jsonDecode(request.body) as Map<String, dynamic>);
-        }
-        return http.Response(jsonEncode({'feedback': sent}), 200);
-      }),
+  test('a file that failed bundled and passed alone lands its rider and is '
+      'filed with what it said', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final outcome = await runner(
+      passedAlone: (check) => check.kind == TrainCheckKind.test
+          ? const PassedAloneRun(
+              bundledFiles: ['test/app_test.dart'],
+              failures: [
+                CheckFailure(
+                  name: 'opens',
+                  file: 'test/app_test.dart',
+                  error: 'Expected: one widget',
+                  printed: 'mock handler still set',
+                ),
+              ],
+              output: 'whole bundled output',
+            )
+          : null,
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    final FlakyTest test = filed.first;
+    expect(test.heading, 'Bundling flake: Flutter/app/test/app_test.dart');
+    expect(
+      test.details,
+      allOf(
+        contains('opens (test/app_test.dart)'),
+        contains('Expected: one widget'),
+        contains('mock handler still set'),
+      ),
     );
-    const report = FlakyReport(
-      heading: 'Flaky test: a_test.dart',
-      app: 'app',
-      message: 'Flaky test: a_test.dart\n\nfailed',
-    );
-    await MacTrainSteps.fileUnlessOpen(service, report);
-    await MacTrainSteps.fileUnlessOpen(service, report);
-    expect(sent.single['ownSession'], isTrue);
+    final String keptFile = test.details.split('All of it: ').last;
+    expect(File(keptFile).readAsStringSync(), contains('whole bundled output'));
   });
 
   test('the test files to run again are those the failures name, unless one '

@@ -3,6 +3,11 @@
 //
 //   PUT  /feedback/<uuid>              an app, or send_feedback, sends; repeating
 //                                      it is harmless
+//   POST /flaky-tests                  { itemOpening, sentAt, tests: [{ heading,
+//                                      app, details }] } the release train's:
+//                                      lists them in the flaky tests item no
+//                                      session has started, or files one. A
+//                                      heading an open item lists is left out
 //   GET  /feedback?status=open&app=x   list, oldest first; open means
 //                                      not resolved, so it includes started
 //   GET  /feedback/<uuid>              one
@@ -142,6 +147,8 @@ class FeedbackServer({
   static const _maxBodyBytes = 100 * 1024 * 1024;
   static const _maxMessageLength = 10000;
   static const _maxAppNameLength = 100;
+  // The flaky tests item lists many failures.
+  static const _maxFlakyMessageLength = 60000;
 
   // What a phone's list shows whole, in two lines.
   static const _maxChangeSummaryLength = 90;
@@ -408,6 +415,53 @@ class FeedbackServer({
     _arrivals.note();
     log('[$app] feedback $id from $platform');
     return {'ok': true};
+  }
+
+  Future<Map<String, dynamic>> _receiveFlakyTests(HttpRequest request) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? itemOpening = body['itemOpening'];
+    final Object? sentAt = body['sentAt'];
+    final Object? tests = body['tests'];
+    if (!_isText(itemOpening)) {
+      throw const FeedbackRefusal(400, 'itemOpening is required');
+    }
+    if (!_isTime(sentAt)) {
+      throw const FeedbackRefusal(400, 'sentAt must be an ISO 8601 time');
+    }
+    if (tests is! List ||
+        tests.isEmpty ||
+        !tests.every(
+          (test) =>
+              test is Map &&
+              _isText(test['heading']) &&
+              _isText(test['app']) &&
+              _isText(test['details']),
+        )) {
+      throw const FeedbackRefusal(
+        400,
+        'tests must each have a heading, an app and details',
+      );
+    }
+    final FlakyFiling filing = await store.addFlakyTests(
+      [
+        for (final test in tests.cast<Map<String, dynamic>>())
+          ListedFlakyTest(
+            heading: test['heading'] as String,
+            app: test['app'] as String,
+            details: test['details'] as String,
+          ),
+      ],
+      itemOpening: itemOpening as String,
+      sentAt: DateTime.parse(sentAt as String).asServiceTime,
+      maxLength: _maxFlakyMessageLength,
+    );
+    if (filing.id != null) {
+      _arrivals.note();
+      log(
+        '[release train] ${filing.added.length} flaky tests in feedback ${filing.id}',
+      );
+    }
+    return {'id': filing.id, 'added': filing.added};
   }
 
   Future<void> _requireFeedback(String id) async {
@@ -916,6 +970,10 @@ class FeedbackServer({
 
     final Map<String, dynamic>? reply = await _questionReply(request);
     if (reply != null) return _sendJson(request, reply);
+
+    if (method == 'POST' && path == '/flaky-tests') {
+      return _sendJson(request, await _receiveFlakyTests(request));
+    }
 
     if (_followUpPath.firstMatch(path) case final followUp?) {
       final String id = followUp.group(1)!;

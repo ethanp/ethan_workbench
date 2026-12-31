@@ -32,11 +32,14 @@ class CheckRunner(
   Future<void> _generating = Future.value();
 
   /// Runs [check] on the code in [folder]. Null when it passes. A run of tests
-  /// appends how far along each file is to [progressFile], when given one.
+  /// appends how far along each file is to [progressFile], when given one. What
+  /// a whole suite saw fail and then pass alone goes to [onPassedAlone],
+  /// whether or not the run passes.
   Future<FailedRun?> run(
     TrainCheck check,
     String folder, {
     String? progressFile,
+    void Function(PassedAloneRun passedAlone)? onPassedAlone,
   }) async {
     final String workingFolder = path.join(folder, check.folder);
     // Main may not have the package or its tests yet.
@@ -57,6 +60,9 @@ class CheckRunner(
     final String reportFile = path.join(
       reportFolder.path,
       'test_failures.json',
+    );
+    final passedAloneFile = File(
+      path.join(reportFolder.path, 'passed_alone.json'),
     );
     try {
       final String? generationFailure = await _generate(
@@ -83,9 +89,18 @@ class CheckRunner(
             'RELEASE_TRAIN_TEST_RUN': '1',
             'TEST_FAILURES_FILE': reportFile,
             'TEST_PROGRESS_FILE': ?progressFile,
+            'TEST_PASSED_ALONE_FILE': passedAloneFile.path,
           },
         },
       );
+      if (passedAloneFile.existsSync()) {
+        onPassedAlone?.call(
+          PassedAloneRun.fromJson(
+            jsonDecode(passedAloneFile.readAsStringSync())
+                as Map<String, dynamic>,
+          ),
+        );
+      }
       if (exitCode == 0) return null;
       if (exitCode == _refusedToStart) {
         throw CheckNotRun('${check.label} did not start: $output');

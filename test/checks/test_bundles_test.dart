@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/checks/flutter_test_report.dart';
 import 'package:workbench/checks/test_bundles.dart';
 
 const _plain = "void main() { test('adds', () {}); }";
@@ -83,5 +85,35 @@ void main() {
       'test/flutter_test_config.dart': '',
     });
     expect(bundler.write(configured, project: 'configured'), isNull);
+  });
+
+  test('a failure in a bundle is said of the file it is in', () {
+    final List<Map<String, Object?>> events = [
+      {'type': 'suite', 'suite': {'id': 0, 'path': '/app/test/bundle_test.dart'}},
+      {'type': 'group', 'group': {'id': 1, 'suiteID': 0, 'name': ''}},
+      {
+        'type': 'group',
+        'group': {'id': 2, 'suiteID': 0, 'parentID': 1, 'name': 'test/a_test.dart'},
+      },
+      {
+        'type': 'testStart',
+        'test': {
+          'id': 3,
+          'suiteID': 0,
+          'groupIDs': [1, 2],
+          'name': 'test/a_test.dart opens',
+        },
+      },
+      {'type': 'error', 'testID': 3, 'error': 'no widget', 'stackTrace': ''},
+    ];
+    final failure = FlutterTestReport(
+      events.map(jsonEncode).join('\n'),
+      packageFolder: '/app',
+      bundles: {
+        'test/bundle_test.dart': ['test/a_test.dart', 'test/b_test.dart'],
+      },
+    ).failures().single;
+    expect(failure.file, 'test/a_test.dart');
+    expect(failure.name, 'opens');
   });
 }

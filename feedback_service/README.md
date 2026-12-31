@@ -284,10 +284,12 @@ Whichever waiting session holds the train's lock ships everything queued
    train never waits for one.
    A test that fails and then passes on the same committed code is flaky
    (`lib/release_train/flaky_tests.dart`), also when the pass is a later
-   train's. The train files feedback with its failure output, which gets a
-   session of its own, unless an item for that test is still open. The
-   riders do not wait for it. What the service does not take, the next train
-   files.
+   train's, and so is a test file that fails inside a bundle and passes alone.
+   The train sends them all at once to `POST /flaky-tests`, which adds them to
+   the one flaky tests item no session has started yet, or files one, with each
+   failure. A test an open item already lists is left out. That item gets a
+   session of its own. The riders do not wait for it. What the service does not
+   take, the next train files.
 3. It lands and is pushed. If main moved meanwhile, it is stacked again and
    what reads the moved code is checked again.
    Documents and screenshots the app does not bundle, and folders of node

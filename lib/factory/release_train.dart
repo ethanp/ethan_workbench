@@ -41,10 +41,16 @@ class const SecondsRange(final double low, final double high) {
 enum TrainTestState({required final String caption}) {
   waiting(caption: 'not started'),
   running(caption: 'running'),
+
+  /// Failed, and being run alone to see whether it passes so.
+  rerunning(caption: 'rerunning alone'),
   passed(caption: 'passed'),
+
+  /// Failed, then passed alone.
+  flaky(caption: 'flaky, passed alone'),
   failed(caption: 'failed');
 
-  bool get isOver => this == passed || this == failed;
+  bool get isOver => this == passed || this == flaky || this == failed;
 }
 
 /// One test file of a check, or the whole of a check that runs no test files.

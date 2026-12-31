@@ -127,6 +127,8 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
 
   Widget _stepHeading(TrainStep step) {
     final int failed = step.testsIn(.failed).length;
+    final int rerunning = step.testsIn(.rerunning).length;
+    final int flaky = step.testsIn(.flaky).length;
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       spacing: ELayout.spaceMd,
@@ -144,6 +146,8 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
             '${step.testsIn(.passed).length} passed',
             '${step.testsIn(.running).length} running',
             '${step.testsIn(.waiting).length} to go',
+            if (rerunning > 0) '$rerunning rerunning',
+            if (flaky > 0) '$flaky flaky',
             if (failed > 0) '$failed failed',
           ].join(' · '),
           style: FactoryText.note,
@@ -210,9 +214,12 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
     );
   }
 
-  /// Failed files, then running ones, longest running first.
+  /// Failed files, then those being rerun alone, then running ones, longest
+  /// running first, then the flaky.
   List<Widget> _underWay(TrainStep step) {
     final List<TrainTest> failed = step.testsIn(.failed);
+    final List<TrainTest> rerunning = step.testsIn(.rerunning);
+    final List<TrainTest> flaky = step.testsIn(.flaky);
     final List<TrainTest> running = step.testsIn(.running)
       ..sort(
         (left, right) => right
@@ -232,6 +239,10 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
             step.state == .running ? 'will rerun alone' : 'failed',
           ),
       ],
+      if (rerunning.isNotEmpty) ...[
+        _listHeading('Failed in the run'),
+        for (final test in rerunning) _testRow(test, 'rerunning alone'),
+      ],
       if (running.isNotEmpty) ...[
         _listHeading('Running now'),
         for (final test in running.take(listed))
@@ -241,6 +252,10 @@ class _ReleaseTrainViewState() extends State<ReleaseTrainView> {
             'and ${running.length - listed} more running',
             style: FactoryText.note,
           ),
+      ],
+      if (flaky.isNotEmpty) ...[
+        _listHeading('Flaky'),
+        for (final test in flaky) _testRow(test, 'passed alone'),
       ],
     ];
   }

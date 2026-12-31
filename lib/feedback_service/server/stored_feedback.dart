@@ -67,7 +67,12 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   String get id => json.text('id')!;
   String get sentAt => json.text('sentAt')!;
   String? get summary => json.text('summary');
+  String get app => json.text('app')!;
   String get message => json.text('message')!;
+
+  /// The headings it lists, when it is a flaky tests item.
+  List<String> get flakyTests =>
+      (json['flakyTests'] as List<dynamic>? ?? const []).cast<String>();
   bool get isDesignFirst => json['designFirst'] == true;
 
   Conversation get conversation => Conversation(json.objects('conversation'));

@@ -65,8 +65,8 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     copies,
     runCheck: CheckRunner(codeRoot).run,
     deploy: MacTrainSteps(codeRoot).deploy,
-    fileFeedback: (report) =>
-        MacTrainSteps.fileUnlessOpen(feedbackService, report),
+    fileFlakyTests: (tests) =>
+        MacTrainSteps.fileFlakyTests(feedbackService, tests),
     holdReason: factoryHold.reason,
   );
 

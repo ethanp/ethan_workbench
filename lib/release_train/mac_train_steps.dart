@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:path/path.dart' as path;
 
@@ -40,35 +39,13 @@ class const MacTrainSteps(
     ).firstMatch('${queued.stdout}')?.group(1);
   }
 
-  /// Files [report] unless one so headed is open.
-  static Future<void> fileUnlessOpen(
+  /// Adds [tests] to the flaky tests item no session has started, or files one.
+  static Future<void> fileFlakyTests(
     FeedbackServiceClient feedbackService,
-    FlakyReport report,
-  ) async {
-    final open =
-        (await feedbackService.get('/feedback?status=open'))['feedback']
-            as List<dynamic>;
-    final bool isOpen = open.any(
-      (item) => ((item as Map<String, dynamic>)['message'] as String)
-          .startsWith('${report.heading}\n'),
-    );
-    if (isOpen) return;
-    await feedbackService.put('/feedback/${_randomId()}', {
-      'app': report.app,
-      'message': report.message,
-      'sentAt': DateTime.now().toUtc().toIso8601String(),
-      'platform': 'release train',
-      'ownSession': true,
-    });
-  }
-
-  /// A random UUID, as the service takes for an id.
-  static String _randomId() {
-    final random = Random.secure();
-    String hex(int length) => [
-      for (var digit = 0; digit < length; digit++)
-        random.nextInt(16).toRadixString(16),
-    ].join();
-    return '${hex(8)}-${hex(4)}-4${hex(3)}-${(8 + random.nextInt(4)).toRadixString(16)}${hex(3)}-${hex(12)}';
-  }
+    List<FlakyTest> tests,
+  ) => feedbackService.post('/flaky-tests', {
+    'itemOpening': FlakyTests.itemOpening,
+    'sentAt': DateTime.now().toUtc().toIso8601String(),
+    'tests': [for (final test in tests) test.toJson()],
+  });
 }

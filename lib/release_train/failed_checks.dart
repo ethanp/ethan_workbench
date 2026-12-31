@@ -83,11 +83,14 @@ class FailedChecks(String trainFolder) {
     );
   }
 
-  void notePassedOnRerun(KeptFailure failure) => File(failure.file)
-      .writeAsStringSync(
-        '\nIt then passed on rerun with every item on.\n',
-        mode: FileMode.append,
-      );
+  void notePassedOnRerun(KeptFailure failure) =>
+      _append(failure, 'It then passed on rerun with every item on.');
+
+  void notePassedAlone(KeptFailure failure) =>
+      _append(failure, 'The files then passed when run alone.');
+
+  void _append(KeptFailure failure, String line) =>
+      File(failure.file).writeAsStringSync('\n$line\n', mode: FileMode.append);
 
   void _forgetOld() {
     for (final file in Directory(folder).listSync().whereType<File>()) {

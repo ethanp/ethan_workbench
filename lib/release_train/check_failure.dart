@@ -78,3 +78,35 @@ class const FailedRun({
   final List<CheckFailure> failures = const [],
   final String output = '',
 });
+
+/// What a whole suite run by the timing script saw fail and then pass when the
+/// files were run alone, in the same run. With neither list naming a file, the
+/// run crashed once, in no known file, and passed on the rerun.
+class const PassedAloneRun({
+  /// Failed inside a test bundle, so they leak state or lean on it.
+  final List<String> bundledFiles = const [],
+
+  /// Failed on their own, then passed on their own.
+  final List<String> otherFiles = const [],
+  final List<CheckFailure> failures = const [],
+
+  /// What the failing run printed.
+  final String output = '',
+}) {
+  factory fromJson(Map<String, dynamic> json) => PassedAloneRun(
+    bundledFiles: (json['bundledFiles'] as List<dynamic>).cast<String>(),
+    otherFiles: (json['otherFiles'] as List<dynamic>).cast<String>(),
+    failures: [
+      for (final failure in json['failures'] as List<dynamic>)
+        CheckFailure.fromJson(failure as Map<String, dynamic>),
+    ],
+    output: json['output'] as String,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'bundledFiles': bundledFiles,
+    'otherFiles': otherFiles,
+    'failures': [for (final failure in failures) failure.toJson()],
+    'output': output,
+  };
+}
