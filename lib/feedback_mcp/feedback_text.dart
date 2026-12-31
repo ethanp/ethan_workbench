@@ -1,0 +1,100 @@
+// A served piece of feedback, told to a session.
+import 'package:intl/intl.dart';
+
+import '../feedback_service/session_contract.dart';
+
+/// Such as "12/31/2026, 11:10:50 AM", in this Mac's time.
+String _localTime(Object? served) =>
+    DateFormat('M/d/y, h:mm:ss a')
+        .format(DateTime.parse(served as String).toLocal());
+
+extension ToldFeedback on Map<String, dynamic> {
+  String get _statusLine => switch (this['status']) {
+    'waiting' => 'Waiting for a session',
+    'blocked' =>
+      'Waiting behind ${(this['blockedOn'] as Map<String, dynamic>)['id']}',
+    'working' => 'In progress since ${_localTime(this['startedAt'])}',
+    'stopped' =>
+      this['takenBackAt'] != null
+          ? 'The user took it back before a session read it'
+          : 'Its session stopped without finishing it',
+    'review' => 'Waiting for the user to answer a review',
+    'resolved' =>
+      'Resolved ${_localTime(this['resolvedAt'])}: ${this['resolution']}',
+    final Object? status => '$status',
+  };
+
+  /// Its id, where it came from, what it says and where it stands.
+  String get described {
+    final int? pictureCount = (this['pictures'] as List<dynamic>?)?.length;
+    final message = this['message'] as String? ?? '';
+    return [
+      this['id'],
+      '${this['app']} on ${this['platform']}, sent ${_localTime(this['sentAt'])}'
+          '${this['hasScreenshot'] == true ? ', with a screenshot' : ''}'
+          '${pictureCount == null ? '' : ', with $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}'}',
+      message.isEmpty ? '(no message)' : message,
+      if (this['designFirstStep'] != null && this['status'] != 'resolved')
+        'Design first, at the step: ${this['designFirstStep']}',
+      _statusLine,
+    ].join('\n');
+  }
+
+  /// What was said since it was sent, oldest first, each as who said what and
+  /// when; with the message itself, for its pictures. Null when nothing was.
+  ({String heading, List<(String, Map<String, dynamic>)> messages})?
+  get saidSince {
+    final conversation = (this['conversation'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    if (conversation.isEmpty) return null;
+    final int lastResult = conversation.lastIndexWhere(
+      (message) => message['kind'] == 'result',
+    );
+    final bool wasReopened = this['status'] != 'resolved' && lastResult >= 0;
+    final bool isFollowedUp =
+        conversation.lastIndexWhere(
+          (message) => message['kind'] == 'followUp',
+        ) >
+        lastResult;
+    final String whyReopened = isFollowedUp
+        ? 'the user reopened it with a follow-up: do what that asks.'
+        : 'a question asked about it reopened it: do what the answer says, then resolve it again.';
+    return (
+      heading:
+          'WHAT WAS SAID SINCE, oldest first.'
+          '${wasReopened ? ' It was resolved before, and $whyReopened' : ''}',
+      messages: [
+        for (final message in conversation)
+          (
+            '${message['from'] == 'user'
+                ? 'The user'
+                : message['kind'] == 'result'
+                ? 'Claude, resolving it'
+                : 'Claude'}, ${_localTime(message['at'])}: ${message['text']}',
+            message,
+          ),
+      ],
+    );
+  }
+
+  /// What a session that reads it now has been told of, to mark as read; null
+  /// when it tells a session nothing new.
+  List<Object?>? get newsToMarkRead {
+    final messageIds = [
+      for (final message in unreadFollowUpsIn(this)) message['id'],
+    ];
+    final bool hasUnheardMessage =
+        (this['conversation'] as List<dynamic>? ?? const []).any(
+          (message) => (message as Map)['isAwaitingPickUp'] == true,
+        );
+    final bool hasNews =
+        messageIds.isNotEmpty ||
+        hasUnheardMessage ||
+        this['isNewToSession'] == true ||
+        switch (this['joint']) {
+          {'isUnread': true} => true,
+          _ => false,
+        };
+    return hasNews ? messageIds : null;
+  }
+}

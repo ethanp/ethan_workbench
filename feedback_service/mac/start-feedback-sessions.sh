@@ -18,7 +18,6 @@ export PATH="$HOME/.local/bin:/opt/homebrew/opt/ruby/bin:/opt/homebrew/bin:$PATH
 export FEEDBACK_SESSION_DIR="$ACTIVE_ROOT"
 export FEEDBACK_SESSION_PROMPT="$MAC_SCRIPTS/feedback-session-prompt.md"
 export FEEDBACK_DESIGN_FIRST_PROMPT="$MAC_SCRIPTS/design-first-session-prompt.md"
-export FEEDBACK_COPY_COMMAND="$MAC_SCRIPTS/feedback-copy.sh"
 export FEEDBACK_PROGRESS_HOOK="$MAC_SCRIPTS/feedback-progress-hook.sh"
 export FEEDBACK_SESSION_SETTINGS="$MAC_SCRIPTS/feedback-session-settings.json"
 

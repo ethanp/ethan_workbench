@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:workbench/feedback_service/feedback_service_client.dart';
+import 'package:workbench/release_train/feedback_copies.dart';
+import 'package:workbench/session_hooks/hook_reply.dart';
+import 'package:workbench/session_hooks/progress_hook.dart';
 
 /// The feedback service itself, run by node on a free port over a throwaway
 /// folder. Its clock can be set ahead.
@@ -102,31 +105,27 @@ createInterface({ input: process.stdin }).on('line', (line) => { ahead = Number(
         ...fields,
       });
 
-  /// Runs progress_hook.mjs as Claude Code would in the session started for
+  /// What the progress hook answers [event] with, in the session started for
   /// [id].
   Future<({int exitCode, String stdout, String stderr})> progressHook(
     String id,
     Map<String, Object?> event, {
-    Map<String, String> environment = const {},
+    FeedbackCopies? copies,
   }) async {
-    final Process hook = await Process.start(
-      'node',
-      ['feedback_service/progress_hook.mjs', id],
-      environment: {
-        'FEEDBACK_URLS': url,
-        'FEEDBACK_PASSWORD': password,
-        'FEEDBACK_CODE_ROOT': '',
-        // A test run by a feedback session would inherit that session's.
-        'FEEDBACK_COPY_COMMAND': '',
-        ...environment,
-      },
+    final HookReply reply =
+        await ProgressHook(
+          feedbackService: client,
+          copies: copies,
+          startedFor: id,
+          // As Claude Code gives it: decoded, so its maps and lists are untyped.
+        ).hear(
+          jsonDecode(jsonEncode({'transcript_path': '/none', ...event}))
+              as Map<String, dynamic>,
+        );
+    return (
+      exitCode: reply.wakeNotice == null ? 0 : 2,
+      stdout: reply.output == null ? '' : jsonEncode(reply.output),
+      stderr: reply.wakeNotice ?? '',
     );
-    hook.stdin.write(jsonEncode({'transcript_path': '/none', ...event}));
-    await hook.stdin.close();
-    final (String printed, String complained) = await (
-      hook.stdout.transform(utf8.decoder).join(),
-      hook.stderr.transform(utf8.decoder).join(),
-    ).wait;
-    return (exitCode: await hook.exitCode, stdout: printed, stderr: complained);
   }
 }

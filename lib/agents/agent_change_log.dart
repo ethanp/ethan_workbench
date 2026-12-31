@@ -150,7 +150,8 @@ class const AgentNotes({
   }
 }
 
-/// What agent_work/record_change_hook.mjs noted of each session's tool calls.
+/// What the change hook (change_record_hook.dart) noted of each session's tool
+/// calls.
 class AgentChangeLog({
   /// `~/.claude/agent-work`.
   required final String folder,

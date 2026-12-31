@@ -3,19 +3,29 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { feedbackClient } from './feedback_client.mjs';
 import { FeedbackStore } from './feedback_store.mjs';
 import { createFeedbackServer } from './server.mjs';
 
 let server;
 let folder;
-let request;
+let baseUrl;
+
+/** Throws what the service answered when it refused. */
+async function request(method, path, body) {
+  const response = await fetch(baseUrl + path, {
+    method,
+    headers: { Authorization: 'Bearer secret' },
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error((await response.json()).error);
+  return response;
+}
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), 'feedback-shipment-'));
   server = createFeedbackServer({ store: new FeedbackStore(folder), password: 'secret' });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  request = feedbackClient({ urls: `http://127.0.0.1:${server.address().port}`, password: 'secret' });
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
 });
 
 after(async () => {

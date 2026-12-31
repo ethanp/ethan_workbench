@@ -10,7 +10,7 @@ class ChangeHookCheck({
   required final String claudeFolder,
 }) {
   static const _installer = 'agent_work/install-record-change-hook.sh';
-  static const _hookFileName = 'record_change_hook.mjs';
+  static const _hookFileName = 'record-change-hook.sh';
   static const _events = ['PostToolUse', 'PostToolUseFailure'];
 
   /// Trying the hook starts a process, so its result is kept this long.

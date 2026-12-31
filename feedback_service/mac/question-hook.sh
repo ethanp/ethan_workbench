@@ -8,5 +8,5 @@ ACTIVE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 # shellcheck source=feedback-env.sh
 source "$MAC_SCRIPTS/feedback-env.sh"
 
-# exec keeps the session as node's parent, which the hook watches.
-exec /opt/homebrew/bin/node "$MAC_SCRIPTS/../question_hook.mjs"
+# exec all the way keeps the session as the hook's parent, which it watches.
+exec /bin/bash "$MAC_SCRIPTS/feedback-factory.sh" --last-build question-hook

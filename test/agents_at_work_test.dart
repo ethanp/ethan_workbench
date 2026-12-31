@@ -12,6 +12,7 @@ import 'package:workbench/agents/agents_at_work.dart';
 import 'package:workbench/agents/deploy_requests.dart';
 import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
+import 'package:workbench/session_hooks/change_record_hook.dart';
 
 /// Real git repos and the files Claude Code and the hook write, in a temp
 /// folder.
@@ -353,33 +354,36 @@ void main() {
           ],
       },
     };
-    final String working =
-        '/opt/homebrew/bin/node '
-        '${path.absolute('agent_work/record_change_hook.mjs')}';
+    // Stands for the hook: the real one compiles, which its own tests spare.
+    final script = File(path.join(workspace.path, 'record-change-hook.sh'))
+      ..writeAsStringSync(
+        '#!/bin/sh\nmkdir -p "\$HOME/.claude/agent-work" && '
+        'cat > "\$HOME/.claude/agent-work/trial.jsonl"\n',
+      );
+    final String working = '/bin/sh ${script.path}';
 
     expect(await problemWith(null), contains('could not be read'));
     expect(await problemWith({}), contains('is not in'));
     expect(
-      await problemWith(hooksRunning('/gone/record_change_hook.mjs')),
+      await problemWith(hooksRunning('/gone/record-change-hook.sh')),
       contains('fails when it runs'),
     );
     expect(
       await problemWith({...hooksRunning(working), 'disableAllHooks': true}),
       contains('turned off'),
     );
+    expect(await problemWith(hooksRunning(script.path)), contains('fails'));
+    Process.runSync('chmod', ['+x', script.path]);
     expect(await problemWith(hooksRunning(working)), isNull);
-  }, skip: !File('/opt/homebrew/bin/node').existsSync());
+  });
 
-  Future<void> hookHears(Map<String, Object?> event) async {
-    final Process hook = await Process.start(
-      '/opt/homebrew/bin/node',
-      ['agent_work/record_change_hook.mjs'],
-      environment: {'HOME': workspace.path},
-    );
-    hook.stdin.write(jsonEncode({'session_id': 'a', 'cwd': repo, ...event}));
-    await hook.stdin.close();
-    expect(await hook.exitCode, 0);
-  }
+  Future<void> hookHears(Map<String, Object?> event) =>
+      ChangeRecordHook(
+        folder: path.join(workspace.path, '.claude', 'agent-work'),
+      ).note(
+        jsonDecode(jsonEncode({'session_id': 'a', 'cwd': repo, ...event}))
+            as Map<String, dynamic>,
+      );
 
   test('the hook notes edits and commands, and no command text', () async {
     await hookHears({
@@ -406,7 +410,7 @@ void main() {
       File(path.join(logFolder, 'a.jsonl')).readAsStringSync(),
       isNot(contains('secret-word')),
     );
-  }, skip: !File('/opt/homebrew/bin/node').existsSync());
+  });
 
   group('how far a session is', () {
     late AgentChangeLog hookLog;
@@ -524,7 +528,7 @@ void main() {
         '1 of 2 done · Next: Fix it',
       );
     });
-  }, skip: !File('/opt/homebrew/bin/node').existsSync());
+  });
 
   test('an edit after the tests makes them old, also once committed', () async {
     openSession('a', 1);

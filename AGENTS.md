@@ -108,13 +108,14 @@ from old commits: do not decide from file contents.
 ## Unfinished sessions
 
 `lib/agents` decides which open Claude Code session changed which file, and how
-far it is, from what `agent_work/record_change_hook.mjs` notes in every session on
-this Mac. The hook is live as saved, so teach `agent_change_log.dart` a new kind of
+far it is, from what the change hook (`lib/session_hooks/change_record_hook.dart`,
+run by `agent_work/record-change-hook.sh`) notes in every session on this Mac.
+It is live once compiled, so teach `agent_change_log.dart` a new kind of
 note and restart the daemon before the hook writes it. The daemon answers
 `workbench agents`: restart it after changing `lib/agents`.
 
-`agent_work/command_evidence.mjs` alone reads test verdicts, commits and installs
-out of commands. The feedback service's `progress_hook.mjs` uses it too.
+`lib/session_hooks/command_evidence.dart` alone reads test verdicts, commits and
+installs out of commands. The progress hook of feedback sessions uses it too.
 
 ## Feedback service
 
@@ -125,9 +126,10 @@ README covers both. Run its tests by file through
 - Installing Workbench does not update it. After a change to the server's files,
   run `infra/deploy.sh --up` from `Active/`; the container, its volume and the
   backups are defined in `infra`. The scripts in `mac/` are live as saved.
-- The session starter, the release train, timed test runs and `scripts/factory`
-  are Dart (`lib/session_starter`, `lib/release_train`, `lib/checks`,
-  `lib/factory`, `bin/feedback_factory.dart`), compiled by
+- The session starter, the release train, timed test runs, `scripts/factory`,
+  the feedback MCP server and the hooks are Dart (`lib/session_starter`,
+  `lib/release_train`, `lib/checks`, `lib/factory`, `lib/feedback_mcp`,
+  `lib/session_hooks`, `bin/feedback_factory.dart`), compiled by
   `mac/feedback-factory.sh` when their source changes, so they are live too once
   in the checkout. The compiled program cannot import Flutter: keep
   `ethan_utils`, `ethan_ui` and widgets out of everything it reaches, and check

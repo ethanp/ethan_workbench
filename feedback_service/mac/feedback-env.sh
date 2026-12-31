@@ -33,3 +33,13 @@ if [[ -n "${STARTS_ITSELF_OVER:-}" ]] && grep -q 'build_sweep\.mjs' \
   "$ACTIVE_ROOT/Flutter/workbench/factory/mac/install-build-sweep.sh" || true
   "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
 fi
+
+# The change hook registered before it was compiled Dart runs a Node file that
+# now only passes the call on. The starter loop registers the script instead,
+# and restarts the daemon, which checks the registration. Once that has
+# happened on this Mac, this can go.
+if [[ -n "${STARTS_ITSELF_OVER:-}" ]] && grep -q 'record_change_hook\.mjs' \
+  "$HOME/.claude/settings.json" 2>/dev/null; then
+  "$ACTIVE_ROOT/Flutter/workbench/agent_work/install-record-change-hook.sh" &&
+    "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
+fi

@@ -5,6 +5,8 @@ set -euo pipefail
 
 MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 
+/bin/bash "$MAC_SCRIPTS/feedback-factory.sh" --build
+
 /opt/homebrew/bin/node - "$MAC_SCRIPTS/question-hook.sh" "$HOME/.claude/settings.json" <<'NODE'
 const { readFileSync, writeFileSync } = require('node:fs');
 const [command, settingsPath] = process.argv.slice(2);

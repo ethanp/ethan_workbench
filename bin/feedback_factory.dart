@@ -1,6 +1,7 @@
 // The programs of the factory that run outside the Workbench daemon: the session
 // starter, the feedback sessions' copies of the code, the release train, timed
-// test runs and `scripts/factory`. `feedback_service/mac/feedback-factory.sh` compiles and runs
+// test runs, `scripts/factory`, and what Claude Code runs for a session: the
+// feedback MCP server and the hooks. `feedback_service/mac/feedback-factory.sh` compiles and runs
 // it, with FEEDBACK_CODE_ROOT set to `Active/` and FEEDBACK_WORKBENCH to the
 // package the script is of.
 import 'dart:convert';
@@ -14,16 +15,22 @@ import 'package:workbench/factory/build_sweep.dart';
 import 'package:workbench/factory/factory_control.dart';
 import 'package:workbench/factory/factory_hold.dart';
 import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/feedback_mcp/feedback_mcp_server.dart';
 import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/release_train/check_runner.dart';
 import 'package:workbench/release_train/feedback_copies.dart';
 import 'package:workbench/release_train/mac_train_steps.dart';
 import 'package:workbench/release_train/release_train_runner.dart';
+import 'package:workbench/session_hooks/change_record_hook.dart';
+import 'package:workbench/session_hooks/hook_reply.dart';
+import 'package:workbench/session_hooks/progress_hook.dart';
+import 'package:workbench/session_hooks/question_hook.dart';
 import 'package:workbench/session_starter/mac_starter_steps.dart';
 import 'package:workbench/session_starter/session_pass.dart';
 import 'package:workbench/session_starter/session_starter.dart';
 import 'package:workbench/session_starter/unreported_starts.dart';
+import 'package:workbench/tooling/this_process.dart';
 
 const _usage = '''Usage: feedback_factory <command>
   start-sessions               one pass of the session starter
@@ -37,12 +44,14 @@ const _usage = '''Usage: feedback_factory <command>
   factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume
   build-sweep [--dry-run]      removes build output unused for days
   timed-test [<flutter test arguments> | <node test files>]
-  test-times [--hours <count>] what testing cost each session''';
+  test-times [--hours <count>] what testing cost each session
+  feedback-mcp                 the feedback MCP server, over stdio
+  question-hook                Claude Code hooks, each given its event on stdin:
+  progress-hook <id> | record-change-hook''';
 
 class _Factory(final String codeRoot, final http.Client httpClient) {
   late final FeedbackCopies copies = FeedbackCopies(codeRoot);
-  late final String workbenchRoot =
-      Platform.environment['FEEDBACK_WORKBENCH']!;
+  late final String workbenchRoot = Platform.environment['FEEDBACK_WORKBENCH']!;
   late final FactoryHold factoryHold = FactoryHold.onThisMac();
   late final FactoryControl factoryControl = FactoryControl(
     workbenchRoot,
@@ -126,11 +135,11 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
         );
       case ['pause']:
         await factoryControl.pause();
-        stdout.writeln(
-          'Paused. Work under way finishes; nothing new starts.',
-        );
+        stdout.writeln('Paused. Work under way finishes; nothing new starts.');
       case ['stop'] || ['stop', _]:
-        final survivors = await factoryControl.stop(arguments.elementAtOrNull(1));
+        final survivors = await factoryControl.stop(
+          arguments.elementAtOrNull(1),
+        );
         if (survivors.isEmpty) {
           stdout.writeln('Stopped.');
         } else {
@@ -149,8 +158,53 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     }
   }
 
+  Future<Map<String, dynamic>> _hookEvent() async =>
+      jsonDecode(await utf8.decodeStream(stdin)) as Map<String, dynamic>;
+
+  void _giveBack(HookReply reply) {
+    if (reply.output case final output?) stdout.writeln(jsonEncode(output));
+    if (reply.wakeNotice case final notice?) {
+      stderr.write(notice);
+      exitCode = 2;
+    }
+  }
+
   Future<void> run(String command, List<String> arguments) async {
     switch ((command, arguments)) {
+      case ('feedback-mcp', []):
+        await FeedbackMcpServer(
+          feedbackService: feedbackService,
+          copies: copies,
+        ).serveStdio();
+      case ('question-hook', []):
+        final String? pollMs = Platform.environment['QUESTION_POLL_MS'];
+        _giveBack(
+          await QuestionHook(
+            feedbackService: feedbackService,
+            homeFolder: Platform.environment['HOME']!,
+            claudeProcessId: parentProcessId(),
+            isProcessAlive: isProcessAlive,
+            pollEvery: pollMs == null
+                ? const Duration(seconds: 5)
+                : Duration(milliseconds: int.parse(pollMs)),
+          ).hear(await _hookEvent()),
+        );
+      case ('progress-hook', [final startedFor]):
+        _giveBack(
+          await ProgressHook(
+            feedbackService: feedbackService,
+            copies: copies,
+            startedFor: startedFor,
+          ).hear(await _hookEvent()),
+        );
+      case ('record-change-hook', []):
+        await ChangeRecordHook(
+          folder: path.join(
+            Platform.environment['HOME']!,
+            '.claude',
+            'agent-work',
+          ),
+        ).note(await _hookEvent());
       case ('factory', _):
         await _runFactory(arguments);
       case ('build-sweep', [] || ['--dry-run']):
@@ -174,11 +228,7 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
         stdout.writeln(
           TestTimeReport(
             Directory(
-              path.join(
-                Platform.environment['HOME']!,
-                '.claude',
-                'test-times',
-              ),
+              path.join(Platform.environment['HOME']!, '.claude', 'test-times'),
             ),
           ).describe(hours: double.parse(arguments.elementAtOrNull(1) ?? '24')),
         );

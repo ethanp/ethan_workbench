@@ -1,10 +1,9 @@
-import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import '../build/build_requester.dart';
+import '../mcp/stdio_mcp_server.dart';
 import 'agent_commands.dart';
 import 'build_lock_commands.dart';
 import 'daemon_launch_agent.dart';
@@ -14,46 +13,15 @@ import 'local_run_commands.dart';
 import 'workbench_daemon_client.dart';
 import 'workbench_package.dart';
 
-/// One tool the server offers; [run] returns the text shown to the model and
-/// throws [CommandFailure] to report an error.
-class McpTool({
-  required final String name,
-  required final String description,
-  required final Map<String, Object?> properties,
-  required final List<String> required,
-
-  /// Changes nothing, so a client may call it without asking the user.
-  final bool isReadOnly = false,
-  required final Future<void> Function(
-    Map<String, dynamic> arguments,
-    void Function(String line) writeLine,
-  )
-  run,
-}) {
-  Map<String, Object?> get descriptor => {
-    'name': name,
-    'description': description,
-    'inputSchema': {
-      'type': 'object',
-      'properties': properties,
-      'required': required,
-      'additionalProperties': false,
-    },
-    'annotations': {'readOnlyHint': isReadOnly},
-  };
-}
-
 /// An MCP server (JSON-RPC over stdio) for the workbench daemon: the same
 /// commands as the CLI, as typed tools.
-class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
-  /// Newest first; the same list as ethan_sync's stdio_mcp.mjs.
-  static const _protocolVersions = [
-    '2025-11-25',
-    '2025-06-18',
-    '2025-03-26',
-    '2024-11-05',
-  ];
-  static const _instructions =
+class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient)
+    extends StdioMcpServer {
+  @override
+  String get serverName => 'workbench';
+
+  @override
+  String get instructions =>
       'Runs, reloads and deploys the apps under Flutter/ through the '
       'Workbench daemon. Check run_status before starting or rebuilding. '
       'Deploy to the iPhone (platform ios, the default) only when the user '
@@ -82,6 +50,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     );
   }
 
+  @override
   late final List<McpTool> tools = [
     _tool('runs', 'List every local run and its status.', (
       arguments,
@@ -101,7 +70,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         ).listBuildLocks();
       },
     ),
-    McpTool(
+    _commandTool(
       name: 'agents',
       description:
           'Every open Claude Code session: whether it is working, waiting for '
@@ -147,7 +116,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     _runTool('run_log', 'The local run\'s log (`flutter run` output).', [
       'log',
     ], isReadOnly: true),
-    McpTool(
+    _commandTool(
       name: 'run_info_logs',
       description:
           'Turn streaming of the app\'s info-level ELogger lines into the run '
@@ -165,7 +134,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         arguments['enabled'] == true ? 'on' : 'off',
       ]),
     ),
-    McpTool(
+    _commandTool(
       name: 'run_eval',
       description:
           'Evaluate a Dart expression in a running app and return its '
@@ -199,7 +168,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     ) async {
       await _deployCommands(writeLine).listProjects();
     }),
-    McpTool(
+    _commandTool(
       name: 'deploy',
       description:
           'Queue deploys, one per project. Returns immediately unless wait is '
@@ -241,7 +210,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         if (arguments['anyway'] == true) '--anyway',
       ]),
     ),
-    McpTool(
+    _commandTool(
       name: 'job',
       description:
           'Status of a deploy job; the active job when jobId is omitted.',
@@ -253,7 +222,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
       run: (arguments, writeLine) =>
           _deployCommands(writeLine).showJob(arguments['jobId'] as String?),
     ),
-    McpTool(
+    _commandTool(
       name: 'deploy_history',
       description:
           'Deploys that ran, newest first, with how each ended. Jobs removed '
@@ -269,7 +238,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
         limit: arguments['limit'] as int? ?? 10,
       ),
     ),
-    McpTool(
+    _commandTool(
       name: 'deploy_cancel',
       description:
           'Stop the active deploy, or remove a waiting job from the queue '
@@ -289,6 +258,41 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     }),
   ];
 
+  /// A tool that shows the model what a command of the CLI writes, and is an
+  /// error when the command fails.
+  McpTool _commandTool({
+    required String name,
+    required String description,
+    required Map<String, Object?> properties,
+    required List<String> required,
+    bool isReadOnly = false,
+    required Future<void> Function(
+      Map<String, dynamic> arguments,
+      void Function(String line) writeLine,
+    )
+    run,
+  }) => McpTool(
+    name: name,
+    description: description,
+    properties: properties,
+    required: required,
+    isReadOnly: isReadOnly,
+    run: (arguments) async {
+      final output = <String>[];
+      var failed = false;
+      try {
+        await run(arguments, output.add);
+      } on CommandFailure catch (failure) {
+        failed = true;
+        output.add(failure.message);
+      } catch (problem) {
+        failed = true;
+        output.add('$problem');
+      }
+      return McpToolResult.text(output.join('\n'), isError: failed);
+    },
+  );
+
   /// A read-only tool that takes no arguments.
   McpTool _tool(
     String name,
@@ -299,7 +303,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     )
     run,
   ) {
-    return McpTool(
+    return _commandTool(
       name: name,
       description: description,
       properties: {},
@@ -316,7 +320,7 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
     List<String> subcommand, {
     bool isReadOnly = false,
   }) {
-    return McpTool(
+    return _commandTool(
       name: name,
       description: description,
       properties: {'project': _projectProperty, 'device': _deviceProperty},
@@ -350,108 +354,4 @@ class WorkbenchMcpServer(final WorkbenchDaemonClient daemonClient) {
           homeDirectory: Platform.environment['HOME'] ?? '',
         ),
       );
-
-  /// Serves newline-delimited JSON-RPC from stdin until it closes.
-  Future<void> serveStdio() => serve(
-    stdin.transform(utf8.decoder).transform(const LineSplitter()),
-    stdout.writeln,
-  );
-
-  /// Answers each request of [lines] as it finishes, not in the order asked, so
-  /// a tool that waits (a deploy) does not hold up the others.
-  Future<void> serve(
-    Stream<String> lines,
-    void Function(String reply) writeReply,
-  ) async {
-    final answering = <Future<void>>[];
-    await for (final line in lines) {
-      if (line.trim().isEmpty) continue;
-      final Object? message;
-      try {
-        message = jsonDecode(line);
-      } on FormatException {
-        writeReply(jsonEncode(_error(null, -32700, 'Parse error')));
-        continue;
-      }
-      if (message is! Map<String, dynamic>) {
-        writeReply(jsonEncode(_error(null, -32600, 'Invalid request')));
-        continue;
-      }
-      answering.add(
-        handle(message).then((reply) {
-          if (reply != null) writeReply(jsonEncode(reply));
-        }),
-      );
-    }
-    await Future.wait(answering);
-  }
-
-  /// The JSON-RPC reply to [message], or null for a notification.
-  Future<Map<String, dynamic>?> handle(Map<String, dynamic> message) async {
-    final id = message['id'];
-    if (id == null) return null;
-    try {
-      return {'jsonrpc': '2.0', 'id': id, 'result': await _resultFor(message)};
-    } on FormatException catch (problem) {
-      return _error(id, -32601, problem.message);
-    }
-  }
-
-  Future<Map<String, Object?>> _resultFor(Map<String, dynamic> message) async {
-    final params = message['params'] as Map<String, dynamic>? ?? const {};
-    switch (message['method']) {
-      case 'initialize':
-        return {
-          'protocolVersion':
-              _protocolVersions.contains(params['protocolVersion'])
-              ? params['protocolVersion']
-              : _protocolVersions.first,
-          'capabilities': {'tools': <String, Object?>{}},
-          'serverInfo': {'name': 'workbench', 'version': '1.0.0'},
-          'instructions': _instructions,
-        };
-      case 'ping':
-        return {};
-      case 'tools/list':
-        return {'tools': tools.map((tool) => tool.descriptor).toList()};
-      case 'tools/call':
-        return _callTool(
-          params['name'] as String,
-          params['arguments'] as Map<String, dynamic>? ?? const {},
-        );
-    }
-    throw FormatException('Unknown method: ${message['method']}');
-  }
-
-  Future<Map<String, Object?>> _callTool(
-    String name,
-    Map<String, dynamic> arguments,
-  ) async {
-    final tool = tools.where((candidate) => candidate.name == name).firstOrNull;
-    if (tool == null) throw FormatException('Unknown tool: $name');
-    final output = <String>[];
-    var failed = false;
-    try {
-      await tool.run(arguments, output.add);
-    } on CommandFailure catch (failure) {
-      failed = true;
-      output.add(failure.message);
-    } catch (problem) {
-      // Uncaught, it would end the server and every call it is answering.
-      failed = true;
-      output.add('$problem');
-    }
-    return {
-      'content': [
-        {'type': 'text', 'text': output.join('\n')},
-      ],
-      'isError': failed,
-    };
-  }
-
-  Map<String, dynamic> _error(Object? id, int code, String message) => {
-    'jsonrpc': '2.0',
-    'id': id,
-    'error': {'code': code, 'message': message},
-  };
 }

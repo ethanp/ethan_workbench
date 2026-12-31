@@ -20,7 +20,7 @@ class const OpenAgentSession({
 
 /// The Claude Code sessions open on this Mac, as Claude Code itself lists them
 /// in `sessions/<pid>.json`. A session that waits on an answer has a file in
-/// `open-questions/`, kept by feedback_service/question_hook.mjs.
+/// `open-questions/`, kept by the question hook (question_hook.dart).
 class OpenAgentSessions({
   /// `~/.claude`.
   required final String claudeFolder,

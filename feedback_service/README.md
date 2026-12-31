@@ -5,20 +5,21 @@ Workbench's Feedback tab shows it.
 
 - `server.mjs` receives a message, a screenshot, or both from each app and keeps
   them on disk.
-- `feedback_mcp.mjs` is an MCP server that gives Claude Code the queue: file
+- An MCP server (`lib/feedback_mcp`) gives Claude Code the queue: file
   an item, list it, look at a screenshot, mark an item in progress, resolve it with a sentence on
   what was done, a shorter one for the app's list, and, when the fix shows on screen, screenshots from before and
   after it.
 
 - `mac/` runs all of that on this Mac; see [On this Mac](#on-this-mac).
 
-The session starter, the sessions' copies of the code and the release train are
-Dart, in `lib/session_starter` and `lib/release_train` of Workbench, so that they
-and the Factory share one definition of a change and its session. They run as one
-compiled program, `bin/feedback_factory.dart`.
+Everything that runs on the Mac is Dart: the MCP server and the hooks
+(`lib/feedback_mcp`, `lib/session_hooks`), the session starter, the sessions'
+copies of the code and the release train (`lib/session_starter`,
+`lib/release_train`), so that they and the Factory share one definition of a
+change and its session. They run as one compiled program,
+`bin/feedback_factory.dart`.
 
-Node 20 or later, no npm dependencies. `feedback_mcp.mjs` takes the MCP protocol
-from `ethan_sync`, which sits beside `workbench`.
+The service itself takes Node 20 or later, no npm dependencies.
 
 The home server's container, deploy and backups are in `infra`
 (`docker-compose.yml`, `deploy.sh`, `backup/`). Installing Workbench does not
@@ -52,8 +53,11 @@ proxy. An app you give to other people would give them the password too.
 claude mcp add feedback \
   --env FEEDBACK_URLS="http://localhost:3005" \
   --env FEEDBACK_PASSWORD="$FEEDBACK_PASSWORD" \
-  -- node /path/to/feedback_service/feedback_mcp.mjs
+  -- /path/to/feedback_service/mac/feedback-mcp.sh
 ```
+
+That script takes both settings from `ethan_sync/home_server.env`, so on a Mac
+set up as this one, `claude mcp add feedback -- <script>` is enough.
 
 `FEEDBACK_URLS` can hold several addresses separated by spaces. The first that
 answers is used, so a laptop can move between a LAN and a VPN.
@@ -136,7 +140,7 @@ own session. It holds nothing else up meanwhile.
 
 The item then works in that session's copy of the code. The service serves it with
 `sharedSession`: `{ id, isUnread, reason }`, the other item that session is on and
-why the item went there. `progress_hook.mjs` tells
+why the item went there. The progress hook tells
 the session at its next tool call, or wakes it as it stops, until it has read the
 item with `get_feedback`. It can return an item that does not fit with
 `hand_back_feedback`. One it has not read goes to a new session: after 30 seconds if
@@ -179,12 +183,13 @@ to read.
 
 Without more, sessions share one checkout, so only one works at a time, and a
 build that waits for your review holds up everything else: other work would mix
-with it. Set `FEEDBACK_COPY_COMMAND` to a program that gives each item its own
-copy, and items no longer wait on each other. At most 4 feedback sessions then
+with it. So each item gets its own copy, made by `mac/feedback-copy.sh`, and
+items no longer wait on each other. At most 4 feedback sessions then
 work at once, and none starts while the factory is paused or short of disk
 (`lib/factory/factory_hold.dart`). The limit is on taking up new work: a session keeps
 its place while it waits for the release train or a deploy, one that waits for
-you gives it up, and what you answer goes on at once, even past 4. It is called as
+you gives it up, and what you answer goes on at once, even past 4.
+`feedback-copy.sh` takes
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
   The session is told that folder. An item that later gets a session of its own,
@@ -204,7 +209,6 @@ you gives it up, and what you answer goes on at once, even past 4. It is called 
 | `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The id of each item is added |
 | `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
-| `FEEDBACK_COPY_COMMAND` | Optional program that gives each item its own copy of the code. Set it for the MCP server too |
 | `CLAUDE_BIN` | The `claude` command, signed in. Default `claude` |
 
 Run `claude` in that folder once first, to sign in and accept the folder; a
@@ -229,7 +233,7 @@ the password come from `Flutter/ethan_sync/home_server.env`.
 |---|---|
 | `install-feedback-sessions.sh` | Installs the LaunchAgent that keeps `start-feedback-sessions.sh` running, which starts sessions as feedback arrives. Run it again if this folder moves |
 | `install-question-hook.sh` | Registers `question-hook.sh` in `~/.claude/settings.json`. Run it again if this folder moves |
-| `feedback-factory.sh` | Runs the compiled session starter and release train, building it first when its source changed |
+| `feedback-factory.sh` | Runs the compiled program, building it first when its source changed. The hooks run the last build, which the session starter keeps current |
 | `feedback-mcp.sh` | Starts the MCP server; `Active/.mcp.json` names it |
 | `feedback-copy.sh` | Makes, ships, diffs and removes the copy of the code each item gets, in `Active/.feedback_copies/`. Generated Dart is rebuilt in a new copy where the checkout has Dart edits under way. Shipping deletes the copy's build output |
 | `feedback-session-prompt.md`, `design-first-session-prompt.md` | What a session is told |
@@ -389,7 +393,7 @@ earlier rounds, and sends the diff with the resolution. It is kept as
 only its counts. Should making it fail, the item resolves without it and the
 tool says so.
 
-While a session is at work, `progress_hook.mjs` keeps the same file current after
+While a session is at work, the progress hook keeps the same file current after
 each change to its copy, with what has not landed included, and sends it to
 `POST /feedback/<id>/changes`. The server ignores it once the item is resolved.
 
@@ -399,7 +403,7 @@ as read. While one is unread, the item can be neither resolved nor handed over
 for review. What it does depends on where the item stands:
 
 - Waiting: the session that starts on it reads it.
-- In progress: `progress_hook.mjs` tells the session at its next tool call, or
+- In progress: the progress hook tells the session at its next tool call, or
   wakes it when it stops. It can be [interrupted](#interrupt-a-session-for-a-follow-up)
   to read it at once. If the session has ended, a new one starts.
 - In review: it is the answer.
@@ -426,7 +430,8 @@ looks can hide a follow-up from the session at work.
 Each session starts with Remote Control on, so it is listed in the Claude app on
 your other devices.
 
-`progress_hook.mjs` reports what a feedback session is doing to
+The progress hook (`lib/session_hooks/progress_hook.dart`) reports what a
+feedback session is doing to
 `POST /feedback/<id>/progress`, which Workbench shows while you wait. It also
 reports what is said in the session and passes on follow-ups.
 The session starter registers it with `--settings` on the sessions it starts
@@ -444,7 +449,7 @@ Nothing guesses how far along a session is. `session_progress.mjs` keeps:
   shell script counts), and the landing on main, read from what the release
   train recorded in the copy at whichever report comes next.
 - **Diary**: what it said, each sentence with its time.
-- **Tokens**: counted by `token_usage.mjs` from the session's transcripts and its
+- **Tokens**: counted by `lib/session_hooks/token_usage.dart` from the session's transcripts and its
   subagents'. Each report carries the total so far.
 - **Time**: how long went on reading, changing, testing, running, shipping, and waiting
   on a dialog it had open.
@@ -461,7 +466,8 @@ Workbench shows as the item's work record. The session whose progress is served
 with the item is left out. The list of feedback carries only their count, since
 it is polled and the diaries would swell it.
 
-`question_hook.mjs` is a Claude Code hook. While a session waits on an
+The question hook (`lib/session_hooks/question_hook.dart`) is a Claude Code
+hook. While a session waits on an
 `AskUserQuestion` dialog, or ends a reply with a question, the question is also
 listed at `GET /questions`, and an answer posted there reaches the session. The
 dialog and prompt in the session keep working.

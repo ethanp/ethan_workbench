@@ -3,6 +3,10 @@
 # has changed since the last build. A build that fails leaves the last good one
 # in use, so that a broken edit does not stop sessions or ships. What the build
 # says goes to stderr: the callers read stdout.
+#
+# --build only compiles. --last-build runs the last build without compiling
+# newer source first, for the hooks of a session, which every tool call waits
+# for; the session starter's next pass compiles it.
 set -euo pipefail
 
 MAC_SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
@@ -33,6 +37,8 @@ build() {
   touch "$OUTPUT/starting"
   echo "Compiling the feedback factory" >&2
   if (cd "$WORKBENCH" && "$DART" build cli --target bin/feedback_factory.dart -o "$OUTPUT/$next") >&2; then
+    # Says to --last-build that this one knows the session's commands.
+    touch "$OUTPUT/$next/has_session_commands"
     ln -sfn "$next" "$OUTPUT/next"
     mv -fh "$OUTPUT/next" "$OUTPUT/current"
     mv -f "$OUTPUT/starting" "$OUTPUT/built"
@@ -46,13 +52,26 @@ build() {
   fi
 }
 
-if [[ "${1:-}" == --build ]]; then
-  build
-  exit
-fi
-if is_stale; then
+build_when_stale() {
+  is_stale || return 0
   mkdir -p "$OUTPUT"
   # One build at a time; the others find it done.
-  /usr/bin/lockf -k "$OUTPUT/lock" /bin/bash "$0" --build
-fi
+  /usr/bin/lockf -k "$OUTPUT/lock" /bin/bash "$0" --build-holding-the-lock
+}
+
+case "${1:-}" in
+  --build-holding-the-lock)
+    build
+    exit
+    ;;
+  --build)
+    build_when_stale
+    exit
+    ;;
+  --last-build)
+    shift
+    [[ -e "$OUTPUT/current/has_session_commands" ]] || build_when_stale
+    ;;
+  *) build_when_stale ;;
+esac
 exec "$OUTPUT/current/bundle/bin/feedback_factory" "$@"

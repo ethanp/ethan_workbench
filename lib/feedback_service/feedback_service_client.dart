@@ -55,15 +55,28 @@ class FeedbackServiceClient({
     );
   }
 
-  Future<Map<String, dynamic>> get(String path) => _send('GET', path);
+  Future<Map<String, dynamic>> get(String path) => _json('GET', path);
 
-  Future<Map<String, dynamic>> post(String path, Map<String, Object?> body) =>
-      _send('POST', path, body);
+  Future<Map<String, dynamic>> post(
+    String path, [
+    Map<String, Object?>? body,
+  ]) => _json('POST', path, body);
 
   Future<Map<String, dynamic>> put(String path, Map<String, Object?> body) =>
-      _send('PUT', path, body);
+      _json('PUT', path, body);
 
-  Future<Map<String, dynamic>> _send(
+  Future<Map<String, dynamic>> delete(String path) => _json('DELETE', path);
+
+  Future<Map<String, dynamic>> _json(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async =>
+      jsonDecode((await send(method, path, body)).body) as Map<String, dynamic>;
+
+  /// The answer as sent, for one that is not JSON, such as a picture. Throws
+  /// what the service answered when it refused.
+  Future<http.Response> send(
     String method,
     String path, [
     Map<String, Object?>? body,
@@ -76,11 +89,12 @@ class FeedbackServiceClient({
     final response = await http.Response.fromStream(
       await httpClient.send(request).timeout(_requestTimeout),
     );
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
     if (response.statusCode >= 400) {
-      throw FeedbackServiceFailure('${payload['error']}');
+      throw FeedbackServiceFailure(
+        '${(jsonDecode(response.body) as Map<String, dynamic>)['error']}',
+      );
     }
-    return payload;
+    return response;
   }
 
   /// The service's count of arrivals (feedback and follow-ups) once it is not

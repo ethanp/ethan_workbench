@@ -8,6 +8,4 @@ ACTIVE_ROOT="$(cd "$MAC_SCRIPTS/../../../.." && pwd)"
 # shellcheck source=feedback-env.sh
 source "$MAC_SCRIPTS/feedback-env.sh"
 
-export FEEDBACK_COPY_COMMAND="$MAC_SCRIPTS/feedback-copy.sh"
-
-exec node "$MAC_SCRIPTS/../feedback_mcp.mjs"
+exec /bin/bash "$MAC_SCRIPTS/feedback-factory.sh" feedback-mcp
