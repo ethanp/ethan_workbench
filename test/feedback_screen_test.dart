@@ -481,7 +481,7 @@ void main() {
       screen: EScreenFixture.ethansIphone,
       service: sampleFeedbackService(received: [stuck]),
     );
-    expect(find.text('Needs you · 1'.toUpperCase()), findsOneWidget);
+    expect(find.text('Needs you 1'), findsOneWidget);
     expect(find.text('Factory stuck'), findsOneWidget);
     await updateScreenshot(tester, 'stuck-shipment-list');
 

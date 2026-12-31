@@ -160,13 +160,23 @@ class const FeedbackDetail({
     );
   }
 
-  Widget _stuckShipmentCard(StuckShipment stuck) => EErrorCard(
-    title: 'The factory cannot finish this',
-    body: Text(
-      'It has been failing since ${stuck.since.toLocal().clockTime()} '
-      '(${stuck.since.relativeTimeAgo()}), not because of the change. It '
-      'keeps trying.\n\n${stuck.reason}',
-      style: EText.body.medium,
+  Widget _stuckShipmentCard(StuckShipment stuck) => InboxPanel(
+    padding: const EdgeInsets.all(ELayout.spaceMd),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'The factory cannot finish this',
+          style: InboxText.message.copyWith(color: EColors.danger),
+        ),
+        ELayout.vSpace.sm,
+        Text(
+          'It has been failing since ${stuck.since.toLocal().clockTime()} '
+          '(${stuck.since.relativeTimeAgo()}), not because of the change. It '
+          'keeps trying.\n\n${stuck.reason}',
+          style: InboxText.detail,
+        ),
+      ],
     ),
   );
 

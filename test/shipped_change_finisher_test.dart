@@ -190,7 +190,11 @@ void main() {
       const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
       interruptedStep: 'wait',
     );
-    expect(await _finished(steps), ['note landed', 'stall: wait cut off']);
+    expect(await _finished(steps), [
+      'note landed',
+      'daemon',
+      'stall: wait cut off',
+    ]);
   });
 
   test('a deploy the train could not queue is queued, not sent back', () async {
@@ -205,6 +209,7 @@ void main() {
       'note landed',
       'deploy books macos',
       'refresh',
+      'daemon',
       'resolve: Fixed.',
     ]);
   });
@@ -214,7 +219,12 @@ void main() {
       const TrainOutcome(isLanded: true, message: 'On main', jobIds: ['job']),
       supersededStep: 'note landed',
     );
-    expect(await _finished(steps), ['wait', 'refresh', 'resolve: Fixed.']);
+    expect(await _finished(steps), [
+      'wait',
+      'refresh',
+      'daemon',
+      'resolve: Fixed.',
+    ]);
   });
 
   test('changes of one copy land once and are each resolved', () async {
