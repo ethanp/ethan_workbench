@@ -40,8 +40,12 @@ abstract final class DeployMirror() {
   /// Clear live log and write the starting status for a new deploy.
   static Future<void> beginJob(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
-    await WorkbenchStateFolder.write(logFileName, '');
-    await writeStatus(job, projectPath: projectPath);
+    // Both are asked for before either is awaited, as in every method here:
+    // a write asked for later goes where the state folder is by then.
+    await Future.wait([
+      WorkbenchStateFolder.write(logFileName, ''),
+      writeStatus(job, projectPath: projectPath),
+    ]);
   }
 
   static Future<void> appendLog(String chunk) async {
@@ -86,8 +90,10 @@ abstract final class DeployMirror() {
   /// Rewrite the live log from an in-memory job (e.g. after reclaim).
   static Future<void> seedJob(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
-    await WorkbenchStateFolder.write(logFileName, job.log);
-    await writeStatus(job, projectPath: projectPath);
+    await Future.wait([
+      WorkbenchStateFolder.write(logFileName, job.log),
+      writeStatus(job, projectPath: projectPath),
+    ]);
   }
 
   /// Flush status and, on failure, write the job's full in-memory log to the
@@ -95,19 +101,24 @@ abstract final class DeployMirror() {
   /// authoritative; the live log file is not reused for this.
   static Future<void> finalize(DeployJob job, {String? projectPath}) async {
     _beginStatusGeneration();
-    await writeStatus(job, projectPath: projectPath);
-    await _writeInstallRetryLog(job);
-    if (job.status != DeployJobStatus.failed) return;
-
-    final failedStatus = const JsonEncoder.withIndent('  ').convert(
-      _statusPayload(
-        job,
-        projectPath: projectPath,
-        logFileOverride: lastFailedLogFileName,
-      ),
-    );
-    await WorkbenchStateFolder.write(lastFailedLogFileName, job.log);
-    await WorkbenchStateFolder.write(lastFailedStatusFileName, failedStatus);
+    final List<Future<void>> writes = [
+      writeStatus(job, projectPath: projectPath),
+      _writeInstallRetryLog(job),
+    ];
+    if (job.status == DeployJobStatus.failed) {
+      final failedStatus = const JsonEncoder.withIndent('  ').convert(
+        _statusPayload(
+          job,
+          projectPath: projectPath,
+          logFileOverride: lastFailedLogFileName,
+        ),
+      );
+      writes.addAll([
+        WorkbenchStateFolder.write(lastFailedLogFileName, job.log),
+        WorkbenchStateFolder.write(lastFailedStatusFileName, failedStatus),
+      ]);
+    }
+    await Future.wait(writes);
   }
 
   static Future<void> _writeInstallRetryLog(DeployJob job) async {

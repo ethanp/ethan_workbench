@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/feedback_service/random_id.dart';
 
@@ -80,13 +81,17 @@ void main() {
     'pictures too large to send in one reply are saved to files it names',
     () async {
       final names = ['One', 'Two', 'Three', 'Four'];
+      // Typed bytes, filled and compared whole: as plain lists these 16 MB
+      // were most of the test's time, and on a loaded Mac it ran out.
+      const zeroCount = 4 * 1024 * 1024;
       final picturePaths = [
         for (final name in names)
-          session.file('$name.png', [
-            ...pictureBytes(''),
-            ...List.filled(4 * 1024 * 1024, 0),
-            ...name.codeUnits,
-          ]),
+          session.file(
+            '$name.png',
+            Uint8List(zeroCount + name.length)
+              ..setAll(0, pictureBytes(''))
+              ..setAll(zeroCount, name.codeUnits),
+          ),
       ];
       await session.tool('send_feedback', {
         'app': 'books',
@@ -108,10 +113,15 @@ void main() {
           match[1]!,
       ];
       expect(saved, hasLength(2));
+      addTearDown(() => File(saved.first).parent.deleteSync(recursive: true));
       for (final (index, file) in saved.indexed) {
         expect(
-          File(file).readAsBytesSync(),
-          File(picturePaths[index]).readAsBytesSync(),
+          listEquals(
+            File(file).readAsBytesSync(),
+            File(picturePaths[index]).readAsBytesSync(),
+          ),
+          isTrue,
+          reason: file,
         );
       }
     },

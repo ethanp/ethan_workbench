@@ -53,4 +53,15 @@ void main() {
 
     expect(await stateFile('deploy.log').readAsString(), isEmpty);
   });
+
+  test('a write still waiting its turn lands in the folder it was asked in, '
+      'though the working directory has moved', () async {
+    final earlierWrite = WorkbenchStateFolder.write('deploy.log', 'first\n');
+    final queuedWrite = WorkbenchStateFolder.write('status.json', '{}');
+    Directory.current = originalWorkingDirectory;
+    WorkbenchStateFolder.resetForTest();
+    await Future.wait([earlierWrite, queuedWrite]);
+
+    expect(await stateFile('status.json').readAsString(), '{}');
+  });
 }
