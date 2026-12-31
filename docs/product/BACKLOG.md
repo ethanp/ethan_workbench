@@ -21,6 +21,12 @@ This page describes behavior we still want to implement.
   - The staged install and two-build settings have only run against fake builds. Neither is on, and no timing target is verified.
   - Feedback does not show **Queued** or **Building**.
   - A build is not reused across jobs.
+- Quick changes pass a long release train (wanted later, not built). When the running [train](PIPELINE.md) has much work left and changes that need no app build are waiting, it pauses once between two checks:
+  - All waiting quick items are checked and landed together, then the long train restacks and goes on. Still one train runs at a time, and a train is passed only once.
+  - An item waits if the long train's commits would no longer apply cleanly on top of it. Sharing files alone does not hold it.
+  - The long train rechecks what the quick items changed, and passes for untouched packages still count. If it then fails, its send-back names the items that went ahead.
+  - "Much work left" was proposed as over 10 minutes. On December 30 and 31, 2026, 16 trains took longer than that, the worst 62 minutes with 18 items leaving on the next. The 8 trains in the hour after app builds became native-change-only took 2 to 5 minutes, too few to show whether long trains are over.
+  - Open: how a pause works with the train lock, the progress Factory shows and its estimates.
 - Delete the Mac database left in `~/Documents` by the move to Application Support (December 31, 2026): `workbench_powersync.db` and `workbench_powersync.db.owner`. Nothing reads them now. A session's shell is refused when it opens the database, so whether it held changes not yet uploaded is not checked.
 - Delete the two Node files kept for sessions opened before the port to Dart, each once no such session is open:
   - `agent_work/timed_test_run.mjs`, which forwards to `scripts/timed_test` (port landed December 31, 2026). Its match in the command evidence goes with it.
