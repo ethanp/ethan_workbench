@@ -11,6 +11,7 @@ import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -445,6 +446,18 @@ void main() {
               '/jobs/history': {'runs': <Object>[]},
               '/runs': {'runs': <Object>[]},
               '/backups': const BackupReport(apps: []).toJson(),
+              '/agents': const OpenAgents(agents: []).toJson(),
+              '/factory': {
+                'isPaused': false,
+                'warnings': <String>[],
+                'load': 1,
+                'freeDiskGB': 100,
+                'gpu': {'devicePercent': 0, 'apps': <Object>[]},
+                'owners': <Object>[],
+                'simulators': <Object>[],
+                'releaseTrain': {'riders': <Object>[]},
+                'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
+              },
             }[request.url.path];
             return answer == null
                 ? http.Response('{}', 404)
@@ -481,9 +494,11 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byType(ETabBar),
-          matching: find.text('Deploys'),
+          matching: find.text('Factory'),
         ),
       );
+      await settleFrames();
+      await tester.tap(find.text('Deploys ›'));
       await settleFrames();
       await tester.tap(find.text(job.projectName).first);
       await settleFrames();
