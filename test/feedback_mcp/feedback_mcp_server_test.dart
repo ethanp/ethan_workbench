@@ -333,6 +333,31 @@ void main() {
     },
   );
 
+  test('a session blocks an item on two others and takes one back', () async {
+    for (final message in ['Waits', 'First', 'Second']) {
+      await session.tool('send_feedback', {'app': 'books', 'message': message});
+    }
+    final [waiting, first, second] = [
+      for (final item in await session.service.listed()) item['id'] as String,
+    ];
+    Future<String> told() async =>
+        (await session.tool('get_feedback', {'id': waiting})).text;
+    for (final blocker in [first, second]) {
+      await session.tool('block_feedback', {
+        'id': waiting,
+        'onId': blocker,
+        'reason': 'Needs it',
+      });
+    }
+
+    expect(
+      await told(),
+      contains('- $first (open): Needs it\n- $second (open): Needs it'),
+    );
+    await session.tool('unblock_feedback', {'id': waiting, 'onId': first});
+    expect(await told(), contains('Blocked on $second until it is resolved'));
+  });
+
   test('ordinary feedback asks for no review', () async {
     final id = randomId();
     await session.service.send(id);

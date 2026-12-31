@@ -155,15 +155,21 @@ it is no longer at work, after 10 minutes in any case.
 
 `POST /feedback/:id/block` `{ onId, reason }` (the `block_feedback` tool, or
 **Block on another** in the app) records that the item cannot be done until
-`onId` is resolved. It reads **blocked**, with `onId` and the reason in
-`blockedOn`, its session is over, it holds no bay and none is started for it.
-Resolving or dropping `onId` takes the block away, and it waits for a session
-again; reopening `onId` later does not bring the block back.
-`POST /feedback/:id/unblock` (`unblock_feedback`, or **Unblock**) does so by hand.
+`onId` is resolved. Blocking it again on another item adds that one; on the same
+item, replaces the reason. It reads **blocked**, its session is over, it holds no
+bay and none is started for it. `blockedOn` has the `id` and `reason` of the
+first item still open, and `blockers`, every one recorded as `{ id, reason,
+isOpen }`.
 
-Refused: an unknown or resolved `onId`, one that waits on this item itself, an
-item that is joint work, shipped or in review, and, from the app, one a session
-is at work on. A blocked item cannot be started, joined, shipped or reviewed.
+Resolving or dropping one of them closes its entry. Once none is open the block
+goes and the item waits for a session again; reopening one later does not bring
+it back. `POST /feedback/:id/unblock` `{ onId? }` (`unblock_feedback`, or
+**Unblock**) takes one away, or all of them without `onId`.
+
+Refused: an unknown or resolved `onId`, one that waits on this item itself,
+directly or through others, an item that is joint work, shipped or in review,
+and, from the app, one a session is at work on. A blocked item cannot be
+started, joined, shipped or reviewed.
 
 ### One item's work moving to another
 

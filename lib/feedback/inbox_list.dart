@@ -142,7 +142,8 @@ class const InboxEntry({
         : feedback.joint != null && feedback.status != FeedbackStatus.resolved
         ? 'Joined at ${DateFormat.jm().format(feedback.joint!.at.toLocal())}'
         : feedback.block != null
-        ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}: '
+        ? 'Blocked on${feedback.block!.isAwaitingReview ? ' your review of' : ''}'
+              '${feedback.block!.openRecordedIds.length > 1 ? ' ${feedback.block!.openRecordedIds.length} items' : ''}: '
               '${blocker?.headline ?? 'other feedback'}'
         : feedback.stoppedByUserAt != null
         ? 'You stopped it'

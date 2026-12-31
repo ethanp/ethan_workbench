@@ -71,7 +71,7 @@ extension FeedbackReading on FeedbackService {
     body: jsonEncode({'byUser': true}),
   );
 
-  /// Has [feedbackId] wait until [onId] is resolved. Refused while a session is
+  /// Has [feedbackId] wait until [onId] is resolved too. Refused while a session is
   /// at work on it, or when it would wait on itself.
   Future<void> blockFeedback(
     String feedbackId, {
@@ -83,9 +83,13 @@ extension FeedbackReading on FeedbackService {
     body: jsonEncode({'onId': onId, 'reason': reason, 'byUser': true}),
   );
 
-  /// Has [feedbackId] wait for a session again.
-  Future<void> unblockFeedback(String feedbackId) =>
-      request('POST', '/feedback/$feedbackId/unblock');
+  /// Has [feedbackId] stop waiting for [onId], or for every item it is blocked
+  /// on when that is null.
+  Future<void> unblockFeedback(String feedbackId, {String? onId}) => request(
+    'POST',
+    '/feedback/$feedbackId/unblock',
+    body: onId == null ? null : jsonEncode({'onId': onId}),
+  );
 
   /// Asks for what the session on it runs to be cut off, so that it reads the
   /// unread follow-up now. Refused when that cannot be done.

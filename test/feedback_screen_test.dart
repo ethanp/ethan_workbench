@@ -1455,7 +1455,13 @@ void main() {
                 blockerId: 'dart-port',
                 isAwaitingReview: false,
                 aheadCount: 0,
-                reason: 'The new server has to be on main first.',
+                recorded: [
+                  RecordedBlocker(
+                    feedbackId: 'dart-port',
+                    reason: 'The new server has to be on main first.',
+                    isOpen: true,
+                  ),
+                ],
               ),
             ),
           ],
@@ -1473,6 +1479,104 @@ void main() {
       await tester.tap(find.text('Unblock'));
       await tester.pumpAndSettle();
       expect(posted.last, '/feedback/node-cleanup/unblock');
+    });
+
+    testWidgets('an item blocked on several says which are still open and '
+        'drops one ($name)', (tester) async {
+      ReceivedFeedback other(
+        String id,
+        String message,
+        FeedbackStatus status,
+      ) => ReceivedFeedback(
+        id: id,
+        app: 'workbench',
+        message: message,
+        sentAt: ago(const Duration(minutes: 40)),
+        platform: 'macOS 1440x900',
+        status: status,
+        hasScreenshot: false,
+      );
+      final port = other(
+        'dart-port',
+        'Port the feedback service to Dart.',
+        FeedbackStatus.resolved,
+      );
+      final estimates = other(
+        'estimates',
+        'Estimates should follow what the factory will do.',
+        FeedbackStatus.waiting,
+      );
+      final load = other(
+        'load-times',
+        'Train times should count the load on the Mac.',
+        FeedbackStatus.waiting,
+      );
+      final bays = other(
+        'bay-count',
+        'Show how many bays are held.',
+        FeedbackStatus.waiting,
+      );
+      final blocked = ReceivedFeedback(
+        id: 'node-cleanup',
+        app: 'workbench',
+        message: 'Delete the two old Node files.',
+        sentAt: ago(const Duration(minutes: 35)),
+        platform: 'macOS 1440x900',
+        status: FeedbackStatus.blocked,
+        hasScreenshot: false,
+        block: const FeedbackBlock(
+          blockerId: 'estimates',
+          isAwaitingReview: false,
+          aheadCount: 0,
+          recorded: [
+            RecordedBlocker(
+              feedbackId: 'dart-port',
+              reason: 'The new server has to be on main first.',
+              isOpen: false,
+            ),
+            RecordedBlocker(
+              feedbackId: 'estimates',
+              reason: 'It changes the same estimates.',
+              isOpen: true,
+            ),
+            RecordedBlocker(
+              feedbackId: 'load-times',
+              reason: 'It needs the load-aware times.',
+              isOpen: true,
+            ),
+          ],
+        ),
+      );
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [port, estimates, load, bays, blocked],
+          onBlockPosted: (request) =>
+              posted.add('${request.url.path} ${request.body}'),
+        ),
+      );
+      expect(
+        find.text('Blocked on 2 items: ${estimates.message}'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text(blocked.message).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Blocked on 2 of 3 items'), findsOneWidget);
+      expect(find.text('Resolved'), findsWidgets);
+      expect(find.text('It needs the load-aware times.'), findsOneWidget);
+      expect(find.text('Block on another'), findsOneWidget);
+      expect(find.text('Unblock all'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-blocked-on-several-$name');
+
+      await tester.tap(find.byTooltip('Stop waiting for this one').last);
+      await tester.pumpAndSettle();
+      expect(
+        posted.single,
+        '/feedback/node-cleanup/unblock {"onId":"load-times"}',
+      );
     });
 
     testWidgets('an item of unsure place asks which session takes it, and one '

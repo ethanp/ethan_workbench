@@ -75,10 +75,10 @@ Each item still has to be right by itself:
 
 ## An item that has to wait for another
 
-When an item cannot be done until another one is resolved, record it with
-`block_feedback` rather than asking me or stopping. Commit nothing of it, take
-its changes out of the copy, and end your turn once you have no other item. It
-gets a session again by itself once the other is resolved.
+When an item cannot be done until others are resolved, record it with
+`block_feedback`, once for each, rather than asking me or stopping. Commit
+nothing of it, take its changes out of the copy, and end your turn once you have
+no other item. It gets a session again by itself once all of them are resolved.
 
 ## One item's work moving to another
 

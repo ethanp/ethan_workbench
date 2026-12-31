@@ -6,8 +6,6 @@ import 'feedback_review.dart';
 import 'feedback_status.dart';
 import 'session_progress.dart';
 
-/// Why no session has started on feedback that is ready for one: another item
-/// holds the queue.
 /// What was shipped and the factory keeps failing to finish, for a reason of
 /// its own rather than of the change's.
 class const StuckShipment({
@@ -21,8 +19,27 @@ class const StuckShipment({
   );
 }
 
+/// An item someone recorded that another waits for.
+class const RecordedBlocker({
+  required final String feedbackId,
+
+  /// Why it has to wait for that one.
+  required final String reason,
+
+  /// Whether that item is still to be resolved.
+  required final bool isOpen,
+}) {
+  factory fromJson(Map<String, dynamic> json) => RecordedBlocker(
+    feedbackId: json['id'] as String,
+    reason: json['reason'] as String,
+    isOpen: json['isOpen'] as bool,
+  );
+}
+
+/// Why no session has started on feedback that is ready for one: it waits for
+/// other items to be resolved, or one holds the queue.
 class const FeedbackBlock({
-  /// The item holding the queue.
+  /// The item holding the queue, or the first recorded one still open.
   required final String blockerId,
 
   /// Whether that item waits for the user's review, so nothing moves until
@@ -32,16 +49,24 @@ class const FeedbackBlock({
   /// How many other blocked items get a session first.
   required final int aheadCount,
 
-  /// Why, when someone recorded that it waits for that item to be resolved;
-  /// null when only the queue holds it up.
-  final String? reason,
+  /// What someone recorded that it waits for, resolved ones included; empty
+  /// when only the queue holds it up.
+  final List<RecordedBlocker> recorded = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => FeedbackBlock(
     blockerId: json['id'] as String,
     isAwaitingReview: json['isAwaitingReview'] as bool,
     aheadCount: json['aheadCount'] as int,
-    reason: json['reason'] as String?,
+    recorded: [
+      for (final blocker in json['blockers'] as List<dynamic>? ?? const [])
+        RecordedBlocker.fromJson(blocker as Map<String, dynamic>),
+    ],
   );
+
+  List<String> get openRecordedIds => [
+    for (final blocker in recorded)
+      if (blocker.isOpen) blocker.feedbackId,
+  ];
 }
 
 /// That an item is worked on as one with [withId], whose session does its work.

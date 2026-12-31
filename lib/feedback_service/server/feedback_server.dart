@@ -44,9 +44,11 @@
 //                                      on as one with that item, by its session
 //   POST /feedback/<uuid>/split        { byUser? } back to a session of its own
 //   POST /feedback/<uuid>/block        { onId, reason, byUser? } it waits until
-//                                      the item onId is resolved: its session is
+//                                      the item onId is resolved, and any it
+//                                      was blocked on before: its session is
 //                                      over, and it takes no other until then
-//   POST /feedback/<uuid>/unblock      it waits for a session again
+//   POST /feedback/<uuid>/unblock      { onId? } it stops waiting for that item,
+//                                      or for all of them
 //   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress_record.dart
@@ -680,7 +682,7 @@ class FeedbackServer({
     if (joining.isResolved || other.isResolved) {
       refuse('Both items must be unresolved');
     }
-    if (other.currentRound.block != null) {
+    if (other.currentRound.blockers.isNotEmpty) {
       refuse('${other.id} is blocked, so nobody would do the work: unblock it');
     }
     final Map<String, dynamic>? otherJoint = other.currentRound.joint;
@@ -1174,12 +1176,12 @@ class FeedbackServer({
     }
     final StoredFeedback? feedback = await store.find(id);
     if (feedback == null) throw FeedbackRefusal(404, 'No feedback $id');
-    final String? blockerId = feedback.currentRound.block?['onId'] as String?;
-    if (blockerId != null &&
+    final List<String> openBlockerIds = feedback.currentRound.openBlockerIds;
+    if (openBlockerIds.isNotEmpty &&
         const ['start', 'join', 'review', 'ship'].contains(action)) {
       throw FeedbackRefusal(
         409,
-        'It is blocked on $blockerId: unblock it first',
+        'It is blocked on ${openBlockerIds.join(', ')}: unblock it first',
       );
     }
     switch (action) {
@@ -1205,10 +1207,14 @@ class FeedbackServer({
       case 'block':
         await _block(request, feedback);
       case 'unblock':
-        if (blockerId == null) {
+        final Object? onId = (await _readJson(request))['onId'];
+        if (openBlockerIds.isEmpty) {
           throw const FeedbackRefusal(409, 'It is not blocked');
         }
-        await store.unblock(id);
+        if (onId != null && !openBlockerIds.contains(onId)) {
+          throw FeedbackRefusal(409, 'It is not blocked on $onId');
+        }
+        await store.unblock(id, onId: onId as String?);
         _arrivals.note();
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));

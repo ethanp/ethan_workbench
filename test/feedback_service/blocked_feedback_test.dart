@@ -82,6 +82,9 @@ void main() {
         'reason': 'Needs that first',
         'isAwaitingReview': false,
         'aheadCount': 0,
+        'blockers': [
+          {'id': _blocker, 'reason': 'Needs that first', 'isOpen': true},
+        ],
       });
       expect(blocked['holdsBay'], isNull);
       expect(blocked['claudeSession'], isNull);
@@ -119,6 +122,74 @@ void main() {
       },
     );
   }
+
+  test('an item blocked on two waits until both are resolved', () async {
+    await block(_waiting, _blocker);
+    await post(_waiting, 'block', {'onId': _third, 'reason': 'And that'});
+
+    await resolve(_blocker);
+
+    expect(await statusOf(_waiting), 'blocked');
+    expect((await service.item(_waiting))['blockedOn'], {
+      'id': _third,
+      'reason': 'And that',
+      'isAwaitingReview': false,
+      'aheadCount': 0,
+      'blockers': [
+        {'id': _blocker, 'reason': 'Needs that first', 'isOpen': false},
+        {'id': _third, 'reason': 'And that', 'isOpen': true},
+      ],
+    });
+    // Reopened, the resolved one does not hold it again.
+    await service.call('PUT', '/feedback/$_blocker/follow-ups/$_third', {
+      'text': 'Once more',
+      'sentAt': '2026-12-25T10:00:00Z',
+    });
+    expect(await refusal(_waiting, 'start'), contains('blocked on $_third'));
+
+    await resolve(_third, isDropped: true);
+
+    expect(await statusOf(_waiting), 'waiting');
+    expect((await service.item(_waiting))['blockedOn'], isNull);
+  });
+
+  test('one blocker can be taken away, or all of them', () async {
+    Future<Object?> blockerIds() async => [
+      for (final blocker
+          in ((await service.item(_waiting))['blockedOn'] as Map)['blockers']
+              as List)
+        (blocker as Map)['id'],
+    ];
+    await block(_waiting, _blocker);
+    await block(_waiting, _third);
+    await block(_waiting, _blocker);
+    expect(await blockerIds(), [_third, _blocker]);
+
+    await post(_waiting, 'unblock', {'onId': _third});
+    expect(await blockerIds(), [_blocker]);
+    expect(
+      await refusal(_waiting, 'unblock', {'onId': _third}),
+      contains('not blocked on'),
+    );
+    await block(_waiting, _third);
+    await post(_waiting, 'unblock');
+
+    expect(await statusOf(_waiting), 'waiting');
+    expect(await refusal(_waiting, 'unblock'), contains('not blocked'));
+  });
+
+  test('a cycle through a later blocker is refused', () async {
+    const fourth = '44444444-4444-4444-8444-444444444444';
+    await service.send(fourth, {'sentAt': '2026-12-24T21:00:00Z'});
+    await block(_waiting, _blocker);
+    await block(_waiting, _third);
+    await block(_third, fourth);
+
+    expect(
+      await refusal(fourth, 'block', {'onId': _waiting, 'reason': 'x'}),
+      contains('itself'),
+    );
+  });
 
   test('one the user had stopped goes on by itself once unblocked', () async {
     await post(_waiting, 'start', {'claudeSession': 's-1111'});

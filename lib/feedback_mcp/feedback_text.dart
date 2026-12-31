@@ -12,8 +12,14 @@ extension ToldFeedback on Map<String, dynamic> {
   String get _statusLine => switch (this['status']) {
     'waiting' => 'Waiting for a session',
     'blocked' => switch (this['blockedOn'] as Map<String, dynamic>) {
-      {'id': final Object id, 'reason': final Object reason} =>
+      {'blockers': [{'id': final Object id, 'reason': final Object reason}]} =>
         'Blocked on $id until it is resolved: $reason',
+      {'blockers': final List<dynamic> blockers} => [
+        'Blocked until all of these are resolved:',
+        for (final blocker in blockers.cast<Map<String, dynamic>>())
+          '- ${blocker['id']} (${blocker['isOpen'] == true ? 'open' : 'resolved'}): '
+              '${blocker['reason']}',
+      ].join('\n'),
       final block => 'Waiting behind ${block['id']}',
     },
     'working' => 'In progress since ${_localTime(this['startedAt'])}',

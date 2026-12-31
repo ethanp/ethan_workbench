@@ -7,8 +7,8 @@ import 'feedback_status_appearance.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
 
-/// Records that [feedback] waits for another item to be resolved, which the user
-/// picks and says why.
+/// Records that [feedback] waits for one more item to be resolved, which the
+/// user picks and says why.
 class const BlockFeedbackButton({
   super.key,
   required final ReceivedFeedback feedback,
@@ -31,11 +31,14 @@ class const BlockFeedbackButton({
   );
 }
 
-/// Lets a blocked item go to a session without waiting any longer.
+/// Has a blocked item stop waiting: for [blockerId] alone, as an icon beside
+/// it, or for everything, as a button saying [label].
 class const UnblockFeedbackButton({
   super.key,
   required final ReceivedFeedback feedback,
   required final FeedbackService service,
+  final String? blockerId,
+  final String label = 'Unblock',
 }) extends StatefulWidget {
   @override
   State<UnblockFeedbackButton> createState() => _UnblockFeedbackButtonState();
@@ -52,7 +55,10 @@ class _UnblockFeedbackButtonState() extends State<UnblockFeedbackButton> {
       _failure = null;
     });
     try {
-      await widget.service.unblockFeedback(widget.feedback.id);
+      await widget.service.unblockFeedback(
+        widget.feedback.id,
+        onId: widget.blockerId,
+      );
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -69,12 +75,25 @@ class _UnblockFeedbackButtonState() extends State<UnblockFeedbackButton> {
     crossAxisAlignment: CrossAxisAlignment.end,
     mainAxisSize: MainAxisSize.min,
     children: [
-      TextButton.icon(
-        style: inboxButtonStyle(),
-        onPressed: _isRequested ? null : _unblock,
-        icon: Icon(Icons.link_off_rounded, size: ELayout.typeSize(16)),
-        label: Text(_isRequested ? 'Unblocking' : 'Unblock'),
-      ),
+      if (widget.blockerId == null)
+        TextButton.icon(
+          style: inboxButtonStyle(),
+          onPressed: _isRequested ? null : _unblock,
+          icon: Icon(Icons.link_off_rounded, size: ELayout.typeSize(16)),
+          label: Text(_isRequested ? 'Unblocking' : widget.label),
+        )
+      else
+        IconButton(
+          tooltip: 'Stop waiting for this one',
+          style: const ButtonStyle(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+          color: EColors.textMuted,
+          onPressed: _isRequested ? null : _unblock,
+          icon: Icon(Icons.link_off_rounded, size: ELayout.typeSize(16)),
+        ),
       if (_failure != null) Text(_failure!, style: InboxText.error),
     ],
   );

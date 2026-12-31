@@ -272,8 +272,9 @@ class FeedbackStore(final String root) {
   Future<void> split(String id) =>
       _update(id, (feedback) => feedback.withCurrentRound({'joint': null}));
 
-  /// It waits until [onId] is resolved, and its session, if it has one, is over.
-  /// One the user had stopped or taken back goes on by itself then, too.
+  /// It waits until [onId] is resolved too, and its session, if it has one, is
+  /// over. One the user had stopped or taken back goes on by itself then. A
+  /// second block on the same item replaces its reason.
   Future<void> block(
     String id, {
     required String onId,
@@ -282,12 +283,11 @@ class FeedbackStore(final String root) {
     final List<Map<String, dynamic>> sessions = feedback.sessionsEnded(
       'blocked',
     );
-    return feedback.withCurrentRound({
-      'block': {
-        'onId': onId,
-        'at': DateTime.now().asServiceTime,
-        'reason': reason,
-      },
+    return _withBlockers(feedback, [
+      for (final blocker in feedback.currentRound.blockers)
+        if (blocker.onId != onId) blocker.json,
+      {'onId': onId, 'at': DateTime.now().asServiceTime, 'reason': reason},
+    ]).withCurrentRound({
       'routing': null,
       'sessions': [
         for (final (index, session) in sessions.indexed)
@@ -299,8 +299,26 @@ class FeedbackStore(final String root) {
     });
   });
 
-  Future<void> unblock(String id) =>
-      _update(id, (feedback) => feedback.withCurrentRound({'block': null}));
+  /// Stops it waiting for [onId], or for anything when that is null.
+  Future<void> unblock(String id, {String? onId}) => _update(
+    id,
+    (feedback) => _withBlockers(feedback, [
+      if (onId != null)
+        for (final blocker in feedback.currentRound.blockers)
+          if (blocker.onId != onId) blocker.json,
+    ]),
+  );
+
+  /// [blockers] stay only while one of them is still to be resolved.
+  StoredFeedback _withBlockers(
+    StoredFeedback feedback,
+    List<Map<String, dynamic>> blockers,
+  ) => feedback.withCurrentRound({
+    'block': null,
+    'blocks': (blockers as List<StoredBlocker>).any((blocker) => blocker.isOpen)
+        ? blockers
+        : null,
+  });
 
   /// Asks the user which session takes it: see [StoredFeedback].
   Future<void> askRouting(
@@ -1072,6 +1090,7 @@ class FeedbackStore(final String root) {
             'earlierResult': null,
             'shipment': null,
             'block': null,
+            'blocks': null,
             'result': resolved,
           })
           .withFinishedPlansTicked
@@ -1081,7 +1100,18 @@ class FeedbackStore(final String root) {
           });
     });
     for (final other in await all()) {
-      if (other.currentRound.block?['onId'] == id) await unblock(other.id);
+      if (!other.currentRound.openBlockerIds.contains(id)) continue;
+      await _update(
+        other.id,
+        (feedback) => _withBlockers(feedback, [
+          for (final blocker in feedback.currentRound.blockers)
+            blocker.onId == id
+                ? blocker.json.patched({
+                    'resolvedAt': DateTime.now().asServiceTime,
+                  })
+                : blocker.json,
+        ]),
+      );
     }
   }
 

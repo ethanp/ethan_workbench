@@ -55,9 +55,22 @@ class FeedbackQueue({
     return block == null ? null : find(block.blockerId);
   }
 
+  /// What [feedback] was recorded to wait for, by id; one gone from the service
+  /// is left out.
+  Map<String, ReceivedFeedback> recordedBlockersOf(ReceivedFeedback feedback) =>
+      {
+        for (final blocker in feedback.block?.recorded ?? const [])
+          blocker.feedbackId: ?find(blocker.feedbackId),
+      };
+
   /// The items [feedback] could be blocked on.
-  List<ReceivedFeedback> blockCandidatesFor(ReceivedFeedback feedback) =>
-      open.whereL((other) => other.id != feedback.id);
+  List<ReceivedFeedback> blockCandidatesFor(ReceivedFeedback feedback) {
+    final List<String> blockedOnIds =
+        feedback.block?.openRecordedIds ?? const [];
+    return open.whereL(
+      (other) => other.id != feedback.id && !blockedOnIds.contains(other.id),
+    );
+  }
 
   /// The other item of the session that has [feedback], when it was already at
   /// work when given it.

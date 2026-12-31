@@ -30,6 +30,9 @@ class const FeedbackProgressPanel({
   /// The item blocking this one, when one does.
   final ReceivedFeedback? blocker,
 
+  /// The items [feedback] was recorded to wait for that the app has, by id.
+  final Map<String, ReceivedFeedback> recordedBlockers = const {},
+
   /// The unresolved items this one could be blocked on.
   final List<ReceivedFeedback> blockCandidates = const [],
 
@@ -136,28 +139,29 @@ class const FeedbackProgressPanel({
                 ],
               ],
             ),
-            if (_canBlock) ...[ELayout.vSpace.xs, _blockButton()],
+            if (_canBlock) ...[
+              ELayout.vSpace.xs,
+              Align(alignment: Alignment.centerRight, child: _blockButton()),
+            ],
           ],
   );
 
   /// Only what no session is on: one at work would go on, unaware.
   bool get _canBlock =>
-      const [
-        FeedbackStatus.waiting,
-        FeedbackStatus.stopped,
-      ].contains(feedback.status) &&
+      (const [
+            FeedbackStatus.waiting,
+            FeedbackStatus.stopped,
+          ].contains(feedback.status) ||
+          (feedback.block?.recorded.isNotEmpty ?? false)) &&
       feedback.joint == null &&
       jointWork == null &&
       blockCandidates.isNotEmpty;
 
-  Widget _blockButton() => Align(
-    alignment: Alignment.centerRight,
-    child: BlockFeedbackButton(
-      key: ValueKey(('block', feedback.id)),
-      feedback: feedback,
-      candidates: blockCandidates,
-      service: service,
-    ),
+  Widget _blockButton() => BlockFeedbackButton(
+    key: ValueKey(('block', feedback.id)),
+    feedback: feedback,
+    candidates: blockCandidates,
+    service: service,
   );
 
   Widget _currentAction() {
@@ -231,28 +235,13 @@ class const FeedbackProgressPanel({
     style: InboxText.meta,
   );
 
-  List<Widget> _blocked(FeedbackBlock block) => [
-    Text(
-      block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
-      style: InboxText.rowTitle.copyWith(color: EColors.warning),
-    ),
-    _feedbackLink(block.blockerId, blocker),
-    if (block.reason case final reason?) ...[
-      Text(reason, style: InboxText.detail),
-      Text(
-        'This one starts by itself once that is resolved.',
-        style: InboxText.meta,
+  List<Widget> _blocked(FeedbackBlock block) {
+    if (block.recorded.isNotEmpty) return _blockedOnRecorded(block);
+    return [
+      _blockedHeading(
+        block.isAwaitingReview ? 'Blocked on your review of' : 'Blocked on',
       ),
-      ELayout.vSpace.sm,
-      Align(
-        alignment: Alignment.centerRight,
-        child: UnblockFeedbackButton(
-          key: ValueKey(('unblock', feedback.id)),
-          feedback: feedback,
-          service: service,
-        ),
-      ),
-    ] else
+      _feedbackLink(block.blockerId, blocker),
       Text(
         [
           block.isAwaitingReview
@@ -263,25 +252,107 @@ class const FeedbackProgressPanel({
         ].join(' '),
         style: InboxText.meta,
       ),
-  ];
+    ];
+  }
+
+  Widget _blockedHeading(String heading) =>
+      Text(heading, style: InboxText.rowTitle.copyWith(color: EColors.warning));
+
+  List<Widget> _blockedOnRecorded(FeedbackBlock block) {
+    final int openCount = block.openRecordedIds.length;
+    return [
+      _blockedHeading(
+        openCount == block.recorded.length
+            ? openCount == 1
+                  ? 'Blocked on'
+                  : 'Blocked on $openCount items'
+            : 'Blocked on $openCount of ${block.recorded.length} items',
+      ),
+      for (final recorded in block.recorded)
+        _recordedBlocker(recorded, canRemove: openCount > 1),
+      ELayout.vSpace.xs,
+      Text(
+        openCount > 1
+            ? 'This one starts by itself once all of them are resolved.'
+            : 'This one starts by itself once that is resolved.',
+        style: InboxText.meta,
+      ),
+      ELayout.vSpace.sm,
+      Wrap(
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: ELayout.spaceSm,
+        children: [
+          if (_canBlock) _blockButton(),
+          UnblockFeedbackButton(
+            key: ValueKey(('unblock', feedback.id)),
+            feedback: feedback,
+            service: service,
+            label: openCount > 1 ? 'Unblock all' : 'Unblock',
+          ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _recordedBlocker(
+    RecordedBlocker recorded, {
+    required bool canRemove,
+  }) => Padding(
+    padding: const EdgeInsets.only(top: ELayout.spaceSm),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _feedbackLink(
+                recorded.feedbackId,
+                recordedBlockers[recorded.feedbackId],
+                isSettled: !recorded.isOpen,
+              ),
+              Text(
+                recorded.isOpen ? recorded.reason : 'Resolved',
+                style: recorded.isOpen ? InboxText.detail : InboxText.meta,
+              ),
+            ],
+          ),
+        ),
+        if (recorded.isOpen && canRemove)
+          UnblockFeedbackButton(
+            key: ValueKey(('unblock', feedback.id, recorded.feedbackId)),
+            feedback: feedback,
+            service: service,
+            blockerId: recorded.feedbackId,
+          ),
+      ],
+    ),
+  );
 
   /// [linked] is null when the app has not got that item.
-  Widget _feedbackLink(String feedbackId, ReceivedFeedback? linked) => Align(
+  Widget _feedbackLink(
+    String feedbackId,
+    ReceivedFeedback? linked, {
+    bool isSettled = false,
+  }) => Align(
     alignment: Alignment.centerLeft,
     child: TextButton(
       onPressed: () => onFeedbackSelected(feedbackId),
       style: TextButton.styleFrom(
         padding: EdgeInsets.zero,
         alignment: Alignment.centerLeft,
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       child: Text(
         linked?.headline ?? 'Other feedback',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: InboxText.detail.copyWith(
-          color: EColors.accentGlow,
+          color: isSettled ? EColors.textMuted : EColors.accentGlow,
           decoration: TextDecoration.underline,
-          decorationColor: EColors.accentGlow,
+          decorationColor: isSettled ? EColors.textMuted : EColors.accentGlow,
         ),
       ),
     ),

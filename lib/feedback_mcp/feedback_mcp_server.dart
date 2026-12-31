@@ -506,9 +506,10 @@ class FeedbackMcpServer({
     _tool(
       'block_feedback',
       'Record that an item cannot be done until another one is resolved, when '
-          'you find that out or the user says so. It reads as blocked, takes no '
-          'session and holds no bay, and waits for a session again by itself '
-          'once the other is resolved or dropped. Its session is over: commit '
+          'you find that out or the user says so. Call it once for each item it '
+          'waits for: they add up. It reads as blocked, takes no session and '
+          'holds no bay, and waits for a session again by itself once all of '
+          'them are resolved or dropped. Its session is over: commit '
           'nothing of it, take its changes out of a copy that other items ship '
           'from, and do nothing more for it.',
       properties: {
@@ -537,11 +538,27 @@ class FeedbackMcpServer({
     ),
     _tool(
       'unblock_feedback',
-      'Take back the block on an item, so it waits for a session again. Only '
-          'when the user says to, or the block was recorded by mistake.',
+      'Take back a block on an item. With no onId all its blocks go, and it '
+          'waits for a session again. Only when the user says to, or the block '
+          'was recorded by mistake.',
+      properties: {
+        'id': _idProperty,
+        'onId': {
+          'type': 'string',
+          'description': 'Id of the one item to stop waiting for.',
+        },
+      },
+      required: ['id'],
       run: (arguments) async {
-        await feedbackService.post('${_pathOf(arguments['id'])}/unblock', {});
-        return McpToolResult.text('Unblocked. It waits for a session.');
+        final Object? onId = arguments['onId'];
+        await feedbackService.post('${_pathOf(arguments['id'])}/unblock', {
+          'onId': ?onId,
+        });
+        return McpToolResult.text(
+          onId == null
+              ? 'Unblocked. It waits for a session.'
+              : 'It no longer waits for $onId.',
+        );
       },
     ),
     _tool(

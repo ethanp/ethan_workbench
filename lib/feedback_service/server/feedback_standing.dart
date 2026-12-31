@@ -72,7 +72,7 @@ extension FeedbackStanding on StoredFeedback {
         routing != null &&
         routing['answeredAt'] == null &&
         !isResolved &&
-        currentRound.block == null &&
+        currentRound.blockers.isEmpty &&
         currentRound.sessions.isEmpty &&
         !isFollowedUp &&
         now.difference(DateTime.parse(routing.text('askedAt')!)) <
@@ -102,7 +102,7 @@ extension FeedbackStanding on StoredFeedback {
       currentRound.sessions.every((session) => session.end == 'neverBegan');
 
   /// waiting   for a session to start on it
-  /// blocked   on another item, until that one is resolved. Items held up only
+  /// blocked   on other items, until all are resolved. Items held up only
   ///           by the queue are served as blocked too, but stand here as waiting
   /// working   a session is on it, or the factory is finishing what one shipped
   /// stopped   its session ended without finishing, or the user stopped it or
@@ -112,7 +112,7 @@ extension FeedbackStanding on StoredFeedback {
   FeedbackStatus statusAt(DateTime now) {
     final List<FeedbackSession> sessions = currentRound.sessions;
     if (isResolved) return FeedbackStatus.resolved;
-    if (currentRound.block != null) return FeedbackStatus.blocked;
+    if (currentRound.blockers.isNotEmpty) return FeedbackStatus.blocked;
     if (openReview != null) return FeedbackStatus.review;
     // Also with an unread follow-up: the factory sends it back when it gets
     // there.
@@ -341,25 +341,38 @@ extension FeedbackStanding on StoredFeedback {
 
   /// Whether it is blocked on [otherId], directly or through what it is blocked
   /// on.
-  bool waitsOn(String otherId, List<StoredFeedback> all) {
-    final String? blockerId = currentRound.block?['onId'] as String?;
-    if (blockerId == null) return false;
-    if (blockerId == otherId) return true;
-    return all
-            .firstWhereOrNull((feedback) => feedback.id == blockerId)
-            ?.waitsOn(otherId, all) ??
-        false;
-  }
+  bool waitsOn(String otherId, List<StoredFeedback> all) =>
+      currentRound.openBlockerIds.any(
+        (blockerId) =>
+            blockerId == otherId ||
+            (all
+                    .firstWhereOrNull((feedback) => feedback.id == blockerId)
+                    ?.waitsOn(otherId, all) ??
+                false),
+      );
 
-  /// The block someone recorded on it, as it is served, or null.
+  /// The blocks someone recorded on it, as they are served, or null. `id` and
+  /// `reason` are those of the first still open, which is all that an app
+  /// installed before there could be several reads.
   Map<String, dynamic>? get _servedRecordedBlock {
-    final Map<String, dynamic>? block = currentRound.block;
-    if (block == null) return null;
+    final List<StoredBlocker> blockers = currentRound.blockers;
+    final StoredBlocker? firstOpen = blockers.firstWhereOrNull(
+      (blocker) => blocker.isOpen,
+    );
+    if (firstOpen == null) return null;
     return {
-      'id': block['onId'],
-      'reason': block['reason'],
+      'id': firstOpen.onId,
+      'reason': firstOpen.reason,
       'isAwaitingReview': false,
       'aheadCount': 0,
+      'blockers': [
+        for (final blocker in blockers)
+          {
+            'id': blocker.onId,
+            'reason': blocker.reason,
+            'isOpen': blocker.isOpen,
+          },
+      ],
     };
   }
 

@@ -7,14 +7,16 @@ import 'stored_json.dart';
 /// Feedback is worked on in rounds. The first begins when it is sent, and each
 /// follow-up on a resolved item begins another. A round is what happened in it:
 ///
-///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, block?,
+///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, blocks?,
 ///       result?, earlierResult? }
 ///
 /// `sentBack` is what the factory last gave back: `{ at, cause, reason }`.
 ///
-/// `block` says the item waits for another to be resolved, `{ onId, at, reason
-/// }`. It has no session meanwhile. Resolving that other item, or itself, takes
-/// the block away, so one is there only while it holds.
+/// `blocks` lists what the item waits for, each `{ onId, at, reason,
+/// resolvedAt? }`. It has no session meanwhile. Resolving one of those items
+/// marks its entry; once none is left to resolve, or the item itself is, the
+/// list goes, so it is there only while something holds. Rounds recorded when
+/// an item could wait for one only have it as `block`.
 ///
 /// `shipment` is what the session that shipped it left for the factory: `{ at,
 /// apps, resolution, changeSummary, preApprovalQuote?, before?, after?,
@@ -163,9 +165,21 @@ extension type const FeedbackRound(Map<String, dynamic> json)
   Map<String, dynamic>? get shipment => json.object('shipment');
   Map<String, dynamic>? get sentBack => json.object('sentBack');
   Map<String, dynamic>? get joint => json.object('joint');
-  Map<String, dynamic>? get block => json.object('block');
+  List<StoredBlocker> get blockers =>
+      [?json.object('block'), ...json.objects('blocks')] as List<StoredBlocker>;
+  List<String> get openBlockerIds => [
+    for (final blocker in blockers)
+      if (blocker.isOpen) blocker.onId,
+  ];
   Map<String, dynamic>? get result => json.object('result');
   Map<String, dynamic>? get earlierResult => json.object('earlierResult');
+}
+
+extension type const StoredBlocker(Map<String, dynamic> json)
+    implements Object {
+  String get onId => json.text('onId')!;
+  String get reason => json.text('reason')!;
+  bool get isOpen => json['resolvedAt'] == null;
 }
 
 extension type const FeedbackSession(Map<String, dynamic> json)

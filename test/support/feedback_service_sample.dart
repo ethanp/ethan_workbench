@@ -143,7 +143,15 @@ FeedbackService sampleFeedbackService({
                           'id': block.blockerId,
                           'isAwaitingReview': block.isAwaitingReview,
                           'aheadCount': block.aheadCount,
-                          'reason': ?block.reason,
+                          if (block.recorded.isNotEmpty)
+                            'blockers': [
+                              for (final blocker in block.recorded)
+                                {
+                                  'id': blocker.feedbackId,
+                                  'reason': blocker.reason,
+                                  'isOpen': blocker.isOpen,
+                                },
+                            ],
                         },
                       'queuePosition': ?feedback.queuePosition,
                       if (feedback.baySession case final baySession?) ...{
