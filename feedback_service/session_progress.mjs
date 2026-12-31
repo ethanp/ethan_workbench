@@ -15,7 +15,7 @@ const maxSpans = 300;
  * tells the two apart.
  */
 export function progressAfter(progress, report, now) {
-  const { step, note, saidAt = now, activity, files, fingerprint, hasLanded, landedInputs, tokens, isTesting } = report;
+  const { step, note, saidAt = now, activity, files, fingerprint, hasLanded, landedInputs, tokens } = report;
   const next = { ...progress, step, updatedAt: now, spans: progress?.spans ?? [], diary: progress?.diary ?? [] };
   // A command reports when it begins and again when it ends, under the same
   // step, so the step's start outlasts the reports about it.
@@ -27,7 +27,6 @@ export function progressAfter(progress, report, now) {
     next.note = note;
     next.diary = [...next.diary, { at: saidAt, text: note }].slice(-maxDiaryEntries);
   }
-  if (isTesting !== undefined) next.isTesting = isTesting;
   if (activity && next.spans.at(-1)?.activity !== activity) {
     next.spans = [...next.spans, { at: now, activity }].slice(-maxSpans);
   }

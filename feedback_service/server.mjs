@@ -171,7 +171,6 @@ function progressReport(body) {
     landedInputs: (value) => value != null && typeof value === 'object' && !Array.isArray(value)
       && Object.entries(value).every(([path, digest]) => path.length > 0 && typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest)),
     hasStopped: (value) => typeof value === 'boolean',
-    isTesting: (value) => typeof value === 'boolean',
     tokens: (value) => ['newInput', 'reread', 'written'].every((kind) => Number.isInteger(value?.[kind]) && value[kind] >= 0),
   };
   const wrong = Object.entries(body).filter(([name, value]) => !kinds[name]?.(value)).map(([name]) => name);

@@ -58,7 +58,6 @@ void main() {
   );
 
   FeedbackProgress progress({
-    bool isTesting = false,
     DateTime? landedAt,
     int done = 2,
     int steps = 5,
@@ -68,7 +67,6 @@ void main() {
     step: step,
     updatedAt: now,
     stepStartedAt: ago(stepMinutesAgo),
-    isTesting: isTesting,
     landedAt: landedAt,
     plan: [
       for (var index = 0; index < steps; index++)
@@ -110,7 +108,6 @@ void main() {
       'FIRE age chart',
       startedMinutesAgo: 31,
       progress: progress(
-        isTesting: true,
         step: 'Running the finances chart tests',
         stepMinutesAgo: 4,
       ),
@@ -150,7 +147,7 @@ void main() {
     ),
   ];
 
-  final report = FactoryReport(
+  FactoryReport reportWith(List<TestRun> testRuns) => FactoryReport(
     isPaused: false,
     holdReason: null,
     warnings: const [],
@@ -187,6 +184,12 @@ void main() {
       ),
       TrainRider(feedbackIds: const ['ship0002'], queuedAt: ago(1)),
     ],
+    testRuns: testRuns,
+  );
+
+  const testingFireChart = TestRun(
+    feedbackIds: ['test0001'],
+    isWaiting: false,
   );
 
   final List<WorkbenchProject> projects = [
@@ -238,6 +241,7 @@ void main() {
     List<DeployRunRecord>? deployHistory,
     DeployQueue? deployQueue,
     ValueChanged<ETabBadge>? onTabBadgeChanged,
+    List<TestRun> testRuns = const [testingFireChart],
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -248,7 +252,7 @@ void main() {
         home: FactoryScreen(
           trigger: sampleDeployTrigger(
             projects,
-            factoryReport: report,
+            factoryReport: reportWith(testRuns),
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
@@ -378,6 +382,42 @@ void main() {
     expect(find.text('your pick of 5 designs'), findsOneWidget);
     expect(find.textContaining('All but what needs you'), findsOneWidget);
     expect(find.text('iPhone · now · ~3m'), findsOneWidget);
+  });
+
+  testWidgets('Testing counts the slots taken, and says which change waits '
+      'for one', (tester) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+      testRuns: const [
+        testingFireChart,
+        // A session you started holds the other slot.
+        TestRun(feedbackIds: [], isWaiting: false),
+        TestRun(feedbackIds: ['work0001'], isWaiting: true),
+      ],
+    );
+
+    expect(find.text('2 of 2 slots · 1 waiting'), findsOneWidget);
+    expect(find.textContaining('waiting for a test slot'), findsOneWidget);
+    expect(find.textContaining('running tests'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Deploy log search')).dx,
+      closeTo(tester.getTopLeft(find.text('Testing')).dx, 12),
+    );
+  });
+
+  testWidgets('the phone says which change waits for a test slot', (
+    tester,
+  ) async {
+    await openFactory(
+      tester,
+      screen: EScreenFixture.ethansIphone,
+      testRuns: const [
+        TestRun(feedbackIds: ['work0001'], isWaiting: true),
+      ],
+    );
+
+    expect(find.text('waits for a slot'), findsOneWidget);
   });
 
   testWidgets('on the phone each change sits under its stage on one line, and '

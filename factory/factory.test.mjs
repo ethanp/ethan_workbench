@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { reasonToHold } from './factory_hold.mjs';
 import { ownersOf } from './factory_inventory.mjs';
-import { takeTestRunSlot } from './test_run_slot.mjs';
+import { takeTestRunSlot, testRunsUnderWay } from './test_run_slot.mjs';
 
 const running = (pid, ppid, command, cpuPercent = 1) => ({ pid, ppid, command, cpuPercent, rssKB: 1024 });
 
@@ -84,4 +85,34 @@ test('the train never waits for a slot, and sessions get one fewer while it test
   await waiting;
   await Promise.all([first.close(), second.close()]);
   await rm(folder, { recursive: true });
+});
+
+test('each test run says whether it holds a slot or waits, and for which items', async () => {
+  const activeRoot = await mkdtemp(join(tmpdir(), 'factory_runs_'));
+  const folder = join(activeRoot, 'factory');
+  const copies = join(activeRoot, '.feedback_copies');
+  await mkdir(join(copies, 'copy_aaaa1111'), { recursive: true });
+  await symlink('copy_aaaa1111', join(copies, 'aaaa1111'));
+  const options = { folder, slots: 1, retryMs: 10, log: () => {} };
+  const inCopy = join(copies, 'copy_aaaa1111/Flutter/workbench');
+  const held = await takeTestRunSlot({ ...options, runFolder: activeRoot });
+  const waiting = takeTestRunSlot({ ...options, runFolder: inCopy });
+  await new Promise((done) => setTimeout(done, 50));
+  const byWaiting = (runs) => runs.toSorted((left, right) => Number(left.isWaiting) - Number(right.isWaiting));
+  assert.deepEqual(byWaiting(await testRunsUnderWay(activeRoot, folder)), [
+    { feedbackIds: [], isWaiting: false },
+    { feedbackIds: ['aaaa1111'], isWaiting: true },
+  ]);
+
+  await held.close();
+  const next = await waiting;
+  assert.deepEqual(await testRunsUnderWay(activeRoot, folder), [{ feedbackIds: ['aaaa1111'], isWaiting: false }]);
+  await next.close();
+  assert.deepEqual(await testRunsUnderWay(activeRoot, folder), []);
+
+  // What a killed run leaves behind.
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  await writeFile(join(folder, 'test-runs', 'left.json'), JSON.stringify({ pid: gone, copy: null, isWaiting: false }));
+  assert.deepEqual(await testRunsUnderWay(activeRoot, folder), []);
+  await rm(activeRoot, { recursive: true });
 });

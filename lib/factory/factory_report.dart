@@ -30,6 +30,15 @@ class const TrainRider({
   final bool isOnTrain = false,
 });
 
+/// A session's test run through the timing script, which either holds one of
+/// the test slots or waits for one.
+class const TestRun({
+  /// The first 8 characters of each of its items' ids; empty for a session you
+  /// started.
+  required final List<String> feedbackIds,
+  required final bool isWaiting,
+});
+
 /// What `factory status --json` reports.
 class const FactoryReport({
   required final bool isPaused,
@@ -44,6 +53,7 @@ class const FactoryReport({
   required final List<FactoryOwner> owners,
   required final List<String> bootedSimulators,
   final List<TrainRider> trainRiders = const [],
+  final List<TestRun> testRuns = const [],
 
   /// When the running release train left; null while none runs.
   final DateTime? trainStartedAt,
@@ -74,6 +84,15 @@ class const FactoryReport({
       trainStartedAt: train['startedAt'] == null
           ? null
           : DateTime.parse(train['startedAt'] as String),
+      testRuns: (json['testRuns'] as List<dynamic>).mapL(
+        (testRun) => TestRun(
+          feedbackIds:
+              ((testRun as Map<String, dynamic>)['feedbackIds']
+                      as List<dynamic>)
+                  .cast<String>(),
+          isWaiting: testRun['isWaiting'] as bool,
+        ),
+      ),
       usualTrain: train['usualSeconds'] == null
           ? null
           : Duration(seconds: train['usualSeconds'] as int),

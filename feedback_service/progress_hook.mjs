@@ -188,7 +188,6 @@ async function reportProgress() {
     // then on, as its time does.
     tokens: tokensOf(modelCalls, feedback.id === startedFor && !isContinued(feedback) ? undefined : Date.parse(feedback.sessionStartedAt)),
     ...(activity ? { activity } : {}),
-    isTesting: !isStop && event.tool_name === 'Bash' && isTestCommand(event.tool_input.command ?? ''),
     hasStopped,
   })).json()));
   if (isStop && reply) await reportMessage({ from: 'claude', text: reply });

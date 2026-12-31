@@ -13,8 +13,8 @@ const orNothing = (reading, nothing) => reading.catch((error) => {
 });
 
 /** The start of each feedback id that works in the copy: it may hold several. */
-async function feedbackIdsIn(copiesFolder, copyName) {
-  const links = await Promise.all((await readdir(copiesFolder, { withFileTypes: true }))
+export async function feedbackIdsIn(copiesFolder, copyName) {
+  const links = await Promise.all((await orNothing(readdir(copiesFolder, { withFileTypes: true }), []))
     .filter((entry) => entry.isSymbolicLink())
     .map(async ({ name }) => [name, await readlink(join(copiesFolder, name))]));
   return links.filter(([, target]) => target === copyName).flatMap(([name]) => name.split('_'));

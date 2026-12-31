@@ -341,16 +341,22 @@ class _PipelineReading({
                 item.designFirstStep != DesignFirstStep.ship)
         ? null
         : _later(firstEstimate ?? shippedNow, shippedNow);
-    final bool isTesting = item.progress?.isTesting ?? false;
+    final TestRun? testRun = _testRunOf(item);
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
     final progress = item.progress;
     return _PlacedItem(
       item: item,
       card: PipelineCard(
-        stage: isTesting ? PipelineStage.testing : PipelineStage.working,
+        stage: testRun == null
+            ? PipelineStage.working
+            : PipelineStage.testing,
         titles: [title],
-        detail: _sessionDetail(item, isTesting: isTesting, isSlow: isSlow),
-        brief: isSlow ? _runningLong : '',
+        detail: _sessionDetail(item, testRun, isSlow: isSlow),
+        brief: testRun?.isWaiting ?? false
+            ? 'waits for a slot'
+            : isSlow
+            ? _runningLong
+            : '',
         claudeAction: progress == null
             ? null
             : _actionSince(
@@ -414,15 +420,28 @@ class _PipelineReading({
     duration: 'for ${FactoryPipeline.lengthCaption(now.difference(startedAt))}',
   );
 
+  /// The item's test run, one that holds a slot before one that waits.
+  TestRun? _testRunOf(ReceivedFeedback item) {
+    final List<TestRun> ofItem = [
+      for (final testRun in report.testRuns)
+        if (testRun.feedbackIds.any((start) => item.id.startsWith(start)))
+          testRun,
+    ];
+    return ofItem.where((testRun) => !testRun.isWaiting).firstOrNull ??
+        ofItem.firstOrNull;
+  }
+
   String _sessionDetail(
-    ReceivedFeedback item, {
-    required bool isTesting,
+    ReceivedFeedback item,
+    TestRun? testRun, {
     required bool isSlow,
   }) {
     final plan = item.progress?.plan ?? const [];
     final int doneCount = plan.where((step) => step.doneAt != null).length;
     return [
-      if (!isTesting && plan.isNotEmpty)
+      if (testRun != null)
+        testRun.isWaiting ? 'waiting for a test slot' : 'running tests',
+      if (testRun == null && plan.isNotEmpty)
         'step ${min(doneCount + 1, plan.length)} of ${plan.length}',
       if (isSlow) _runningLong,
     ].join(' · ');
@@ -650,9 +669,10 @@ class _PipelineReading({
         if (usualItem != null)
           'usual ${FactoryPipeline.lengthCaption(usualItem)}',
       ].join(' · '),
-      PipelineStage.testing:
-          '${cardsByStage[PipelineStage.testing]!.length} · '
-          '${report.testSlotCount} slots',
+      PipelineStage.testing: [
+        '$_takenTestSlotCount of ${report.testSlotCount} slots',
+        if (_waitingTestRunCount > 0) '$_waitingTestRunCount waiting',
+      ].join(' · '),
       // The counts keep a line to themselves in a narrow column.
       PipelineStage.merging: [
         [
@@ -676,6 +696,12 @@ class _PipelineReading({
       .where((card) => card.mergeTrain == train)
       .length;
 
+  int get _takenTestSlotCount =>
+      report.testRuns.where((testRun) => !testRun.isWaiting).length;
+
+  int get _waitingTestRunCount =>
+      report.testRuns.where((testRun) => testRun.isWaiting).length;
+
   /// The stage with the most held up at its limit, the later one on a tie.
   _Chokepoint? _chokepoint(
     Map<PipelineStage, List<PipelineCard>> cardsByStage,
@@ -697,7 +723,9 @@ class _PipelineReading({
               : 'the factory is starting nothing new',
           figure: report.holdReason == null ? 'sessions full' : 'held',
         ),
-      if (testing >= report.testSlotCount)
+      if (testing > 0 &&
+          (_waitingTestRunCount > 0 ||
+              _takenTestSlotCount >= report.testSlotCount))
         _Chokepoint(
           stage: PipelineStage.testing,
           heldUpCount: testing,

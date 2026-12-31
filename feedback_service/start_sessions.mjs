@@ -408,6 +408,10 @@ export async function sessionInstructions(feedback, { promptPath, designFirstPro
   ].join('\n\n');
 }
 
+// A bare `flutter test` takes no test slot; `agent_work/timed_test_run.mjs` does.
+const testsOutsideTheSlots = ['flutter', '/opt/homebrew/bin/flutter', '/opt/homebrew/share/flutter/bin/flutter']
+  .map((flutter) => `Bash(${flutter} test:*)`);
+
 /**
  * Settings for the session of `feedback` alone: it reports its progress and what is
  * said in it, and Remote
@@ -426,7 +430,11 @@ export function feedbackSessionSettings(hookPath, feedback, ownerSettings = {}, 
     remoteControlAtStartup: true,
     permissions: {
       ...ownerSettings.permissions,
-      deny: [...(ownerSettings.permissions?.deny ?? []), ...(feedback.designFirst ? [] : reviewTools)],
+      deny: [
+        ...(ownerSettings.permissions?.deny ?? []),
+        ...(feedback.designFirst ? [] : reviewTools),
+        ...testsOutsideTheSlots,
+      ],
     },
     disabledMcpjsonServers: [...(ownerSettings.disabledMcpjsonServers ?? []), ...leftOutMcpServers],
     hooks: { PreToolUse: report(), UserPromptSubmit: report(), PostToolUse: report(), PostToolUseFailure: report(), Stop: [reply] },

@@ -100,9 +100,6 @@ class const FeedbackProgress({
   /// Oldest first.
   final List<ActivitySpan> spans = const [],
 
-  /// Whether the command it is running now is a test run.
-  final bool isTesting = false,
-
   /// Null when nothing has counted them.
   final TokenCounts? tokens,
   final DateTime? landedAt,
@@ -125,7 +122,6 @@ class const FeedbackProgress({
     final tokens = json['tokens'] as Map<String, dynamic>?;
     return FeedbackProgress(
       step: json['step'] as String,
-      isTesting: json['isTesting'] as bool? ?? false,
       updatedAt: DateTime.parse(json['updatedAt'] as String),
       stepStartedAt: timeOf('stepStartedAt'),
       stoppedAt: timeOf('stoppedAt'),

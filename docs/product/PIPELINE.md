@@ -32,7 +32,7 @@ with everything in it.
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
 | Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 4 sessions already working, factory paused, under 20 GB free, or a question about which session takes it | |
-| Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions; 2 timed test runs |
+| Session | It reads, changes and tests, then commits in its copy | Test slots, a build lock | 4 feedback sessions; 2 timed test runs (feedback sessions cannot run a bare `flutter test`) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you, then a place among the 4 sessions | |
 | Release train | The waiting session that holds the lock takes all that is queued | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one | A hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
@@ -62,8 +62,8 @@ An ETA or a chokepoint can only rest on what is recorded.
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
 | Waiting for a session | When the item was sent and when work on it began | Which limit it waited on |
-| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting), whether it is running tests now, its current action and when that began, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
-| Test runs | What each file and whole run took, for runs through the timing script, and each failing test's error and stack, for 7 days; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting), its current action and when that began, its test runs; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Test runs | Which session holds each test slot or waits for one; what each file and whole run took, for runs through the timing script, and each failing test's error and stack, for 7 days; [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs |
 | Release train | Who is queued, what each step and whole train took, and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which items a finished step was for |
 | Deploy | Each stage of each deploy; [time left](RULES.md#time-left) is the median of past runs | |
 
@@ -76,6 +76,6 @@ An ETA or a chokepoint can only rest on what is recorded.
 | --- | --- |
 | Waiting | Feedback no session has begun |
 | Working | A session at work, or one that waits for you. Sessions you opened yourself in Claude too, until their turn ends |
-| Testing | A feedback session whose current command is a test run |
+| Testing | A feedback session with a run through the timing script that holds a test slot or waits for one. The header counts every slot taken, sessions you opened yourself included |
 | Merging | Feedback queued on the release train, told apart as **on the train** (the running one carries it) or **next train** (it waits) |
 | Deploying | One card per app: what landed on main, and its deploys in the queue |

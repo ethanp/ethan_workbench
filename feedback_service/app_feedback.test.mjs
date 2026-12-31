@@ -1169,12 +1169,14 @@ test('only a session for design-first feedback is told of design reviews and can
   assert.equal(await told({ id: 'x' }), 'Fix it.\n\nFeedback id: x');
   assert.equal(await told({ id: 'x', designFirst: true }), 'Fix it.\n\nDraw designs.\n\nFeedback id: x');
 
+  // Bare, a test run would take no test slot.
+  const bareTestRuns = ['Bash(flutter test:*)', 'Bash(/opt/homebrew/bin/flutter test:*)', 'Bash(/opt/homebrew/share/flutter/bin/flutter test:*)'];
   const permissions = (feedback) =>
     JSON.parse(feedbackSessionSettings('/hook.sh', feedback, { permissions: { allow: ['Bash(git push)'], deny: ['WebFetch'] } })).permissions;
   assert.deepEqual(permissions({ id: 'x' }), {
-    allow: ['Bash(git push)'], deny: ['WebFetch', 'mcp__feedback__review_designs', 'mcp__feedback__review_build'],
+    allow: ['Bash(git push)'], deny: ['WebFetch', 'mcp__feedback__review_designs', 'mcp__feedback__review_build', ...bareTestRuns],
   });
-  assert.deepEqual(permissions({ id: 'x', designFirst: true }).deny, ['WebFetch']);
+  assert.deepEqual(permissions({ id: 'x', designFirst: true }).deny, ['WebFetch', ...bareTestRuns]);
   assert.match(await sessionInstructions({ id: 'x' }, { promptPath, copyFolder: '/copies/x' }), /Your copy of the code: \/copies\/x\n\nFeedback id: x$/);
 });
 
