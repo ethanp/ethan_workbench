@@ -13,9 +13,12 @@ import '../tooling/this_process.dart';
 class const TestBundler(final File unbundledList) {
   static const _bundlesAtMost = 8;
 
-  /// Widget tests apart from the rest: their binding answers real HTTP with 400.
+  /// Widget tests apart from the rest: their binding answers real HTTP with 400,
+  /// for every test in a bundle from the moment one file declares a widget test.
+  /// Any `testWidgets…` name counts, wrappers such as
+  /// `testWidgetsAtScreenshotMoment` included.
   static final _usesWidgetBinding = RegExp(
-    r'\btestWidgets\b|TestWidgetsFlutterBinding',
+    r'\btestWidgets|TestWidgetsFlutterBinding',
   );
 
   /// A library annotation applies to a whole file, and a group cannot wait.

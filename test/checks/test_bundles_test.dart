@@ -59,6 +59,22 @@ void main() {
     bundled.remove();
   });
 
+  test('a widget test declared through a wrapper is kept from plain tests', () {
+    final String folder = packageWith('wrapped', {
+      ..._many(12, _plain),
+      'test/dated_test.dart':
+          "void main() { testWidgetsAtScreenshotMoment('shows', (tester) async {}); }",
+    });
+    final TestBundles bundled = bundler.write(folder, project: 'wrapped')!;
+    expect(
+      bundled.bundles.values.singleWhere(
+        (files) => files.contains('test/dated_test.dart'),
+      ),
+      ['test/dated_test.dart'],
+    );
+    bundled.remove();
+  });
+
   test('files that cannot share a bundle run on their own', () {
     final String folder = packageWith('alone', {
       ..._many(10, _plain),
