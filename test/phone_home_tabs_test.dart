@@ -80,6 +80,7 @@ void main() {
         'owners': <Object>[],
         'simulators': <Object>[],
         'releaseTrain': {'riders': <Object>[]},
+        'testRuns': <Object>[],
         'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
       },
       '/backups': backupReport.toJson(),
