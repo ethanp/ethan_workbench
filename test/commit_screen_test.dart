@@ -85,14 +85,12 @@ void main() {
     await _submitMessage(tester, buttonLabel: 'Commit');
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
 
-    // 100 ms of clock time in all, so the commit finishes while the exit
-    // animation is still running.
-    for (var attempt = 0; attempt < 100; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
-      );
-      await tester.pump(const Duration(milliseconds: 1));
-    }
+    // The commit has to finish while the exit animation is still running.
+    await _pumpUntil(
+      tester,
+      () => find.textContaining('Committed ').evaluate().isNotEmpty,
+      clockStep: const Duration(milliseconds: 1),
+    );
     expect(await _headSubject(tester, repo), 'Add class B');
     expect(find.byType(CommitScreen), findsOneWidget);
 
@@ -147,16 +145,26 @@ bool _isEnabled(WidgetTester tester, String buttonLabel) => tester
     .widget<FilledButton>(find.widgetWithText(FilledButton, buttonLabel))
     .enabled;
 
-/// Lets real git processes finish between frames; fails after about 10 seconds.
-Future<void> _pumpUntil(WidgetTester tester, bool Function() isReached) async {
-  for (var attempt = 0; attempt < 500; attempt++) {
-    if (isReached()) return;
+/// Lets real git processes finish between frames; fails after 10 seconds.
+///
+/// Each frame moves the clock by [clockStep] and stops after paint:
+/// rasterizing the panel shaders in software costs more than git does, and no
+/// test reads pixels.
+Future<void> _pumpUntil(
+  WidgetTester tester,
+  bool Function() isReached, {
+  Duration clockStep = const Duration(milliseconds: 20),
+}) async {
+  final waited = Stopwatch()..start();
+  while (!isReached()) {
+    if (waited.elapsed > const Duration(seconds: 10)) {
+      fail('The expected commit screen state was never reached.');
+    }
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      () => Future<void>.delayed(const Duration(milliseconds: 2)),
     );
-    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(clockStep, EnginePhase.paint);
   }
-  fail('The expected commit screen state was never reached.');
 }
 
 Future<Directory> _repoWithUncommittedEdit(WidgetTester tester) async {
