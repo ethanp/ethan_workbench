@@ -26,21 +26,15 @@ void main() {
       expect(plist, contains('<key>KeepAlive</key>\n  <true/>'));
     });
 
-    // Without staging, two iPhone deploys never overlap.
-    test('has the daemon build two apps at once, installing from copies', () {
+    // Both are experiments to be measured before they are switched on.
+    test('leaves staged installs and a second build worker off', () {
       final plist = DaemonLaunchAgent(
         workbenchPackage: workbenchPackage,
         homeDirectory: '/home',
       ).plistContents;
 
-      expect(
-        plist,
-        contains('<key>WORKBENCH_STAGED_DEPLOYS</key>\n    <string>1</string>'),
-      );
-      expect(
-        plist,
-        contains('<key>WORKBENCH_DEPLOY_WORKERS</key>\n    <string>2</string>'),
-      );
+      expect(plist, isNot(contains('WORKBENCH_STAGED_DEPLOYS')));
+      expect(plist, isNot(contains('WORKBENCH_DEPLOY_WORKERS')));
     });
 
     test('runs the script that compiles the daemon and becomes it', () {
