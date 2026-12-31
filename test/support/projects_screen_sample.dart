@@ -174,7 +174,10 @@ class SampleCheckouts(final Directory flutterRoot) {
 
   /// The app's real launcher icon, for apps that have one in
   /// `test/support/app_icons/`; the rest show the placeholder tile.
-  final Map<String, Uint8List> _iconPngBytesByFolder = {
+  ///
+  /// Read once per test file: a name's tint is sampled once for the bytes it
+  /// came from, and sampling afresh took most of each test's setup.
+  static final Map<String, Uint8List> _iconPngBytesByFolder = {
     for (final SampleApp app in apps)
       if (File(_iconPath(app.folder)).existsSync())
         app.folder: File(_iconPath(app.folder)).readAsBytesSync(),
@@ -253,7 +256,7 @@ class SampleCheckouts(final Directory flutterRoot) {
       checkouts.projects.map((project) => project.path),
     );
     await Future.wait(
-      checkouts._iconPngBytesByFolder.values.map(ProjectAppIconTile.titleColor),
+      _iconPngBytesByFolder.values.map(ProjectAppIconTile.titleColor),
     );
     return checkouts;
   }
