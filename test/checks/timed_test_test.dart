@@ -221,6 +221,59 @@ void main() {
     // Two real Flutter runs, each compiling.
   }, timeout: const Timeout(Duration(seconds: 80)));
 
+  test('on an overloaded Mac a run that passes in the end keeps what failed '
+      'first, and records the memory pressure', () async {
+    write(
+      'pubspec.yaml',
+      'name: app\n'
+          'environment:\n  sdk: ^3.9.0\n'
+          'dev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
+    );
+    Directory(path.join(copyPackage, 'test')).createSync();
+    String testFile(String body) =>
+        "import 'dart:io';\n"
+        "import 'package:flutter_test/flutter_test.dart';\n"
+        "void main() {\n  test('case', () {\n$body\n  });\n}\n";
+    // Fails the first time only, so that it passes on its own.
+    write(
+      'test/a0_test.dart',
+      testFile(
+        "if (File('failed').existsSync()) return;\n"
+        "File('failed').createSync();\n"
+        "fail('only the first time');",
+      ),
+    );
+    write('test/a1_test.dart', testFile(''));
+    final Map<String, String> pubCache = {
+      'PUB_CACHE': path.join(Platform.environment['HOME']!, '.pub-cache'),
+    };
+    final ProcessResult pubGet = await Process.run(
+      '/opt/homebrew/bin/flutter',
+      ['pub', 'get', '--offline'],
+      workingDirectory: copyPackage,
+      environment: pubCache,
+    );
+    expect(pubGet.exitCode, 0, reason: '${pubGet.stderr}');
+
+    final String beforeRerun = path.join(root.path, 'before_rerun.json');
+    final run = await start(
+      ['--whole-suite'],
+      added: {
+        ...pubCache,
+        'TEST_MAC_LOAD': '2,2',
+        'TEST_FAILED_BEFORE_RERUN_FILE': beforeRerun,
+      },
+    );
+    expect(await run.ended, 0, reason: '${run.printed}');
+    final kept = jsonDecode(
+      File(beforeRerun).readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(kept['bundledFiles'], isEmpty);
+    expect('${kept['failures']}', contains('only the first time'));
+    expect(keptRuns().single['memoryPressure'], 2);
+    // Two real Flutter runs, each compiling.
+  }, timeout: const Timeout(Duration(seconds: 80)));
+
   /// A test that says which processes are its, then never ends.
   String idling(String pidsFile) =>
       "import { test } from 'node:test';\n"

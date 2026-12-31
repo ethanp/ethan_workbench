@@ -334,6 +334,8 @@ Whichever waiting session holds the train's lock ships everything queued
    take, the next train files.
    None of that holds for what an
    [overloaded Mac](../docs/product/RULES.md#an-overloaded-mac) may have caused.
+   Every failed run is kept for 7 days in the train's `failed_checks`, also
+   one that passed once it, or files of it, ran again.
 3. It lands and is pushed. If main moved meanwhile, it is stacked again and
    what reads the moved code is checked again.
    Documents and screenshots the app does not bundle, and folders of node

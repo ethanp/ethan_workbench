@@ -27,7 +27,10 @@ class const _Outcome({
   required final List<TimedTestFile> files,
   final FlutterTestReport? report,
   final int? stuckTestId,
-  final List<int> heldOutput = const [],
+  final bool isOutputHeld = false,
+
+  /// What it printed, shown as it ran unless it was held.
+  final List<int> output = const [],
 
   /// Whether the Mac was overloaded as the run began or ended.
   final bool isOnOverloadedMac = false,
@@ -50,8 +53,9 @@ class const _Outcome({
 /// appended there as the run goes, as `node_progress_reporter.mjs` does. With no
 /// other arguments the whole suite runs as bundles ([TestBundler]).
 ///
-/// What failed in a whole suite and then passed alone is written to the file
-/// TEST_PASSED_ALONE_FILE names, as a [PassedAloneRun].
+/// What a run failed with is kept before another run's verdict replaces its
+/// own, in the file TEST_FAILED_BEFORE_RERUN_FILE names as a
+/// [FailedBeforeRerun], which also says what to report as flaky.
 ///
 /// On an overloaded Mac ([MacLoad]) a file that passes alone is not taken as
 /// leaking state, unless its error says so, and files that still fail run once
@@ -105,6 +109,19 @@ class TimedTest(
   DateTime? _waitStartedAt;
   DateTime? _startedAt;
   double _loadAtStart = 0;
+  int _memoryPressureAtStart = 1;
+  final List<CheckFailure> _failuresBeforeRerun = [];
+  final List<int> _outputBeforeRerun = [];
+  List<String> _flakyBundledFiles = const [];
+  List<String> _flakyOtherFiles = const [];
+  bool _isCrashPassedOnRerun = false;
+  late final File _failuresBeforeRerunFile = File(
+    path.join(
+      _folder,
+      'failed',
+      '${DateTime.now().millisecondsSinceEpoch}-$pid-before-rerun.json',
+    ),
+  );
   HeldTestRun? _testRun;
   Future<int>? _stopping;
 
@@ -146,6 +163,7 @@ class TimedTest(
       return 64;
     }
     _loadAtStart = await _load();
+    _memoryPressureAtStart = _macLoad.memoryPressure;
     _endWhenStopped();
     final int abandonedCount = await _processes.endAbandoned();
     if (abandonedCount > 0) {
@@ -172,18 +190,14 @@ class TimedTest(
     Directory(path.join(_folder, 'running')).createSync(recursive: true);
     _startedAt = DateTime.now();
     _loadAtStart = await _load();
+    _memoryPressureAtStart = _macLoad.memoryPressure;
     final _Outcome outcome = isNodeRun
         ? await _runNodeTest()
         : await _runFlutterSuite();
     final DateTime endedAt = DateTime.now();
 
     if (outcome.exitCode != 0 && !isNodeRun) {
-      final List<CheckFailure> failures = outcome.report!.failures(
-        unfinishedIds: [?outcome.stuckTestId],
-        unfinishedError:
-            'Had not finished after ${_stuckAfter.inSeconds}s, so the run was '
-            'stopped.',
-      );
+      final List<CheckFailure> failures = _failuresOf(outcome);
       _keepFailures(failures);
       final String? rerun = _rerunCommand(failures);
       if (rerun != null) stdout.writeln('Rerun only what failed:\n  $rerun');
@@ -276,22 +290,67 @@ class TimedTest(
     }
   }
 
-  void _keepFailures(List<CheckFailure> failures) {
+  List<CheckFailure> _failuresOf(_Outcome run) => run.report!.failures(
+    unfinishedIds: [?run.stuckTestId],
+    unfinishedError:
+        'Had not finished after ${_stuckAfter.inSeconds}s, so the run was '
+        'stopped.',
+  );
+
+  /// Writes [failures] to [file], by default the one TEST_FAILURES_FILE names,
+  /// or a new one in the folder of kept failures.
+  void _keepFailures(List<CheckFailure> failures, {File? file}) {
     if (failures.isEmpty) return;
     final String? namedFile = environment['TEST_FAILURES_FILE'];
     final String failedFolder = path.join(_folder, 'failed');
-    final String file =
-        namedFile ??
-        path.join(
-          failedFolder,
-          '${DateTime.now().millisecondsSinceEpoch}-$pid.json',
+    final File keptIn =
+        file ??
+        File(
+          namedFile ??
+              path.join(
+                failedFolder,
+                '${DateTime.now().millisecondsSinceEpoch}-$pid.json',
+              ),
         );
-    File(file).parent.createSync(recursive: true);
-    File(file).writeAsStringSync(
+    keptIn.parent.createSync(recursive: true);
+    keptIn.writeAsStringSync(
       jsonEncode([for (final failure in failures) failure.toJson()]),
     );
-    stdout.writeln('Failing tests kept in $file');
-    if (namedFile == null) _forgetOldRuns(failedFolder);
+    stdout.writeln('Failing tests kept in ${keptIn.path}');
+    if (keptIn.parent.path == failedFolder) _forgetOldRuns(failedFolder);
+  }
+
+  /// Keeps what [run] failed with, before another run's verdict replaces its
+  /// own: that run may pass, and nothing else would then say what failed.
+  void _keepBeforeRerun(_Outcome run) {
+    final List<CheckFailure> failures = _failuresOf(run);
+    _failuresBeforeRerun.addAll(failures);
+    _outputBeforeRerun.addAll(run.output);
+    if (environment['TEST_FAILED_BEFORE_RERUN_FILE'] != null) {
+      _writeForTrain();
+      return;
+    }
+    // A crash names no test, so what it printed is all there is to say.
+    if (failures.isEmpty && run.isOutputHeld) stdout.add(run.output);
+    _keepFailures(_failuresBeforeRerun, file: _failuresBeforeRerunFile);
+  }
+
+  /// For the release train, which keeps the failed runs and files what is
+  /// flaky.
+  void _writeForTrain() {
+    final String? namedFile = environment['TEST_FAILED_BEFORE_RERUN_FILE'];
+    if (namedFile == null) return;
+    File(namedFile).writeAsStringSync(
+      jsonEncode(
+        FailedBeforeRerun(
+          bundledFiles: _flakyBundledFiles,
+          otherFiles: _flakyOtherFiles,
+          isCrashPassedOnRerun: _isCrashPassedOnRerun,
+          failures: _failuresBeforeRerun,
+          output: utf8.decode(_outputBeforeRerun, allowMalformed: true),
+        ).toJson(),
+      ),
+    );
   }
 
   Future<void> _keepRunRecord(String outcome, List<TimedTestFile> files) async {
@@ -305,6 +364,7 @@ class TimedTest(
       endedAt: endedAt,
       // The busier of the two, as the one-minute load lags behind what starts.
       load: max(_loadAtStart, await _load()),
+      memoryPressure: max(_memoryPressureAtStart, _macLoad.memoryPressure),
       waited: _waitStartedAt == null
           ? Duration.zero
           : startedAt.difference(_waitStartedAt!),
@@ -337,14 +397,15 @@ class TimedTest(
   static const _ownVariables = {
     'TEST_FAILURES_FILE',
     'TEST_PROGRESS_FILE',
-    'TEST_PASSED_ALONE_FILE',
+    'TEST_FAILED_BEFORE_RERUN_FILE',
     'FEEDBACK_CODE_ROOT',
     'FEEDBACK_WORKBENCH',
     'TEST_MAC_LOAD',
   };
 
-  /// One `flutter test` of [targets]. With [isOutputHeld] what it prints comes
-  /// back instead of showing, as a run that may be repeated has no verdict yet.
+  /// One `flutter test` of [targets]. With [isOutputHeld] what it prints only
+  /// comes back instead of also showing, as a run that may be repeated has no
+  /// verdict yet.
   Future<_Outcome> _runFlutterTest(
     List<String> targets, {
     Map<String, List<String>> bundles = const {},
@@ -402,17 +463,18 @@ class TimedTest(
       ],
       environment: _childEnvironment(testRun),
       includeParentEnvironment: false,
-      mode: isOutputHeld
-          ? ProcessStartMode.normal
-          : ProcessStartMode.inheritStdio,
     );
     final output = <int>[];
-    final Future<List<void>> read = isOutputHeld
-        ? Future.wait([
-            flutterTest.stdout.forEach(output.addAll),
-            flutterTest.stderr.forEach(output.addAll),
-          ])
-        : Future.value(const []);
+    final Future<List<void>> read = Future.wait([
+      for (final (printed, shownOn) in [
+        (flutterTest.stdout, stdout),
+        (flutterTest.stderr, stderr),
+      ])
+        printed.forEach((bytes) {
+          output.addAll(bytes);
+          if (!isOutputHeld) shownOn.add(bytes);
+        }),
+    ]);
     // Flutter may exit cleanly when asked to stop, which says nothing of the
     // tests.
     int? stuckTestId;
@@ -442,7 +504,8 @@ class TimedTest(
       files: report.files,
       report: report,
       stuckTestId: stuckTestId,
-      heldOutput: output,
+      output: output,
+      isOutputHeld: isOutputHeld,
       isOnOverloadedMac: isOnOverloadedMac,
     );
   }
@@ -480,7 +543,7 @@ class TimedTest(
         ? bundledFiles
         : bundledFiles.where(failedFiles.contains).toList();
     if (suspects.isEmpty && unfinishedFiles.isEmpty) {
-      stdout.add(outcome.heldOutput);
+      stdout.add(outcome.output);
       return _rerunOneAtATime(outcome);
     }
     final List<String> failedAlone = [
@@ -496,6 +559,7 @@ class TimedTest(
       'Running ${rerunFiles.length} test files on their own, as the bundled run '
       'failed.',
     );
+    _keepBeforeRerun(outcome);
     final _Outcome rerun = await _runFlutterTest(
       [...rerunFiles],
       shownAs: ({required file, required state}) => switch (state) {
@@ -546,15 +610,13 @@ class TimedTest(
         '${failedByBundling.join('\n  ')}',
       );
     }
-    _keepPassedAlone(
-      outcome,
-      bundledFiles: failedByBundling,
-      otherFiles: believed(passing(failedAlone)),
-      isPassingAfterCrash:
-          !outcome.isOnOverloadedMac &&
-          failedFiles.isEmpty &&
-          rerun.exitCode == 0,
-    );
+    _flakyBundledFiles = failedByBundling;
+    _flakyOtherFiles = believed(passing(failedAlone));
+    _isCrashPassedOnRerun =
+        !outcome.isOnOverloadedMac &&
+        failedFiles.isEmpty &&
+        rerun.exitCode == 0;
+    _writeForTrain();
     return _rerunOneAtATime(_wholeSuiteOutcome(outcome, rerun));
   }
 
@@ -579,6 +641,7 @@ class TimedTest(
       'The Mac is overloaded, so ${files.length} failed test files run again '
       'one at a time.',
     );
+    _keepBeforeRerun(failed);
     return _wholeSuiteOutcome(
       failed,
       await _runFlutterTest([...files], filesAtOnce: 1),
@@ -593,37 +656,10 @@ class TimedTest(
       exitCode: rerun.exitCode,
       files: files.values.toList(),
       report: rerun.report,
+      output: rerun.output,
+      isOutputHeld: rerun.isOutputHeld,
       stuckTestId: rerun.stuckTestId,
       isOnOverloadedMac: first.isOnOverloadedMac || rerun.isOnOverloadedMac,
-    );
-  }
-
-  /// For the release train, which files what is flaky.
-  void _keepPassedAlone(
-    _Outcome failedRun, {
-    required List<String> bundledFiles,
-    required List<String> otherFiles,
-    required bool isPassingAfterCrash,
-  }) {
-    final String? namedFile = environment['TEST_PASSED_ALONE_FILE'];
-    if (namedFile == null) return;
-    if (bundledFiles.isEmpty && otherFiles.isEmpty && !isPassingAfterCrash) {
-      return;
-    }
-    File(namedFile).writeAsStringSync(
-      jsonEncode(
-        PassedAloneRun(
-          bundledFiles: bundledFiles,
-          otherFiles: otherFiles,
-          failures: failedRun.report!.failures(
-            unfinishedIds: [?failedRun.stuckTestId],
-            unfinishedError:
-                'Had not finished after ${_stuckAfter.inSeconds}s, so the run '
-                'was stopped.',
-          ),
-          output: utf8.decode(failedRun.heldOutput, allowMalformed: true),
-        ).toJson(),
-      ),
     );
   }
 

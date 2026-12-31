@@ -286,6 +286,7 @@ Every session that was on a piece of feedback adds to its work record, if it wro
 `scripts/timed_test` keeps a file for each run in `~/.claude/test-times/`, for 7 days:
 
 - how long it waited for a test slot, and how long it then ran;
+- the Mac's load and memory pressure level (1 normal, 2 warning, 4 critical) while it ran;
 - the Claude session it ran in, the feedback items of its copy, and whether it was the release train's;
 - what each test file took, and whether the run passed, failed or was stopped. A run stopped while waiting or running keeps its wait and length, and no files. One killed outright leaves nothing.
 
@@ -365,6 +366,9 @@ The Mac is **short of memory** while macOS reports memory pressure, and **overlo
 - While memory is short, one session's test run works at once, each `flutter test` runs 2 test files side by side, and the release train checks one package at a time.
 - A test file that fails bundled and passes alone stays bundled and is not reported as flaky, unless its error shows that something else had already set up what it sets up.
 - Test files that still fail run once more, one at a time, and that decides.
+- What failed before any rerun is kept with its errors and output, even when the run then passes. Overload decides only what stays bundled and what is reported as flaky.
+
+The train's `timings.jsonl` notes load and memory pressure beside each step's time, as test runs do.
 - A train check whose failures are all timeouts waits up to 15 minutes for the Mac to ease and runs again. If it times out again, nothing is judged and what is queued stays for the next train. After 2 such trains in a day it is judged as any failure. A whole suite owed after landing that times out the same way stays owed.
 
 ## Utilization

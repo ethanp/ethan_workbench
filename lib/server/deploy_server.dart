@@ -62,7 +62,9 @@ class DeployServer({
         agentsAtWork: _agentsAtWork,
         fetchFeedback: () async => [
           for (final feedback
-              in (await _feedbackService.get('/feedback?status=all'))['feedback']
+              in (await _feedbackService.get(
+                    '/feedback?status=all',
+                  ))['feedback']
                   as List<dynamic>)
             ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
         ],

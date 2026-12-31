@@ -104,23 +104,28 @@ class const FailedRun({
       failures.every((failure) => failure.isOutOfTime);
 }
 
-/// What a whole suite run by the timing script saw fail and then pass when the
-/// files were run alone, in the same run. With neither list naming a file, the
-/// run crashed once, in no known file, and passed on the rerun.
-class const PassedAloneRun({
-  /// Failed inside a test bundle, so they leak state or lean on it.
+/// What a whole suite run by the timing script failed with before files of it
+/// ran again, and what of that is flaky. An overloaded Mac may leave nothing to
+/// call flaky.
+class const FailedBeforeRerun({
+  /// Failed inside a test bundle and passed alone, so they leak state or lean
+  /// on it.
   final List<String> bundledFiles = const [],
 
   /// Failed on their own, then passed on their own.
   final List<String> otherFiles = const [],
+
+  /// The run crashed, in no known file, and passed on the rerun.
+  final bool isCrashPassedOnRerun = false,
   final List<CheckFailure> failures = const [],
 
-  /// What the failing run printed.
+  /// What the runs that were rerun printed.
   final String output = '',
 }) {
-  factory fromJson(Map<String, dynamic> json) => PassedAloneRun(
+  factory fromJson(Map<String, dynamic> json) => FailedBeforeRerun(
     bundledFiles: (json['bundledFiles'] as List<dynamic>).cast<String>(),
     otherFiles: (json['otherFiles'] as List<dynamic>).cast<String>(),
+    isCrashPassedOnRerun: json['isCrashPassedOnRerun'] as bool,
     failures: [
       for (final failure in json['failures'] as List<dynamic>)
         CheckFailure.fromJson(failure as Map<String, dynamic>),
@@ -131,6 +136,7 @@ class const PassedAloneRun({
   Map<String, dynamic> toJson() => {
     'bundledFiles': bundledFiles,
     'otherFiles': otherFiles,
+    'isCrashPassedOnRerun': isCrashPassedOnRerun,
     'failures': [for (final failure in failures) failure.toJson()],
     'output': output,
   };

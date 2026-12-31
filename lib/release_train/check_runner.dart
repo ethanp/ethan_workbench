@@ -47,13 +47,13 @@ class CheckRunner(
 
   /// Runs [check] on the code in [folder]. Null when it passes. A run of tests
   /// appends how far along each file is to [progressFile], when given one. What
-  /// a whole suite saw fail and then pass alone goes to [onPassedAlone],
-  /// whether or not the run passes.
+  /// a whole suite failed with before running files again goes to
+  /// [onFailedBeforeRerun], whether or not the run passes.
   Future<FailedRun?> run(
     TrainCheck check,
     String folder, {
     String? progressFile,
-    void Function(PassedAloneRun passedAlone)? onPassedAlone,
+    void Function(FailedBeforeRerun earlier)? onFailedBeforeRerun,
   }) async {
     final String workingFolder = path.join(folder, check.folder);
     // Main may not have the package or its tests yet.
@@ -75,8 +75,8 @@ class CheckRunner(
       reportFolder.path,
       'test_failures.json',
     );
-    final passedAloneFile = File(
-      path.join(reportFolder.path, 'passed_alone.json'),
+    final beforeRerunFile = File(
+      path.join(reportFolder.path, 'failed_before_rerun.json'),
     );
     try {
       final String? generationFailure = await _generate(
@@ -104,14 +104,14 @@ class CheckRunner(
             'RELEASE_TRAIN_TEST_RUN': '1',
             'TEST_FAILURES_FILE': reportFile,
             'TEST_PROGRESS_FILE': ?progressFile,
-            'TEST_PASSED_ALONE_FILE': passedAloneFile.path,
+            'TEST_FAILED_BEFORE_RERUN_FILE': beforeRerunFile.path,
           },
         },
       );
-      if (passedAloneFile.existsSync()) {
-        onPassedAlone?.call(
-          PassedAloneRun.fromJson(
-            jsonDecode(passedAloneFile.readAsStringSync())
+      if (beforeRerunFile.existsSync()) {
+        onFailedBeforeRerun?.call(
+          FailedBeforeRerun.fromJson(
+            jsonDecode(beforeRerunFile.readAsStringSync())
                 as Map<String, dynamic>,
           ),
         );

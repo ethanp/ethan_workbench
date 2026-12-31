@@ -148,13 +148,13 @@ class ReleaseTrainRunner(
   final FeedbackCopies copies, {
 
   /// Null when [check] passes on the code in [folder]; [progressFile] is where
-  /// it says how far its files are, and [onPassedAlone] hears what failed and
-  /// then passed alone within the one run.
+  /// it says how far its files are, and [onFailedBeforeRerun] hears what the
+  /// one run failed with before it ran files again.
   required final Future<FailedRun?> Function(
     TrainCheck check,
     String folder, {
     String? progressFile,
-    void Function(PassedAloneRun passedAlone)? onPassedAlone,
+    void Function(FailedBeforeRerun earlier)? onFailedBeforeRerun,
   })
   runCheck,
 
@@ -402,6 +402,7 @@ class ReleaseTrainRunner(
     final startedAt = DateTime.now().toUtc();
     // The busier of the two, as the one-minute load lags behind what starts.
     final double loadAtStart = oneMinuteLoad();
+    final int memoryPressureAtStart = macLoad().memoryPressure;
     T? outcome;
     try {
       return outcome = await action();
@@ -418,6 +419,10 @@ class ReleaseTrainRunner(
           // All an estimate can know beforehand: replaying one against `load`
           // would hand it the load the step itself went on to cause.
           'loadAtStart': loadAtStart,
+          'memoryPressure': max(
+            memoryPressureAtStart,
+            macLoad().memoryPressure,
+          ),
           if (outcome case final bool passed) 'passed': passed,
           ...noted,
         },
@@ -499,26 +504,28 @@ class ReleaseTrainRunner(
     }
     final bool isPassing = await _timed(check.label, () async {
       final String? progressFile = isShown ? progress.start(check) : null;
-      PassedAloneRun? passedAlone;
+      final earlierRuns = <FailedBeforeRerun>[];
       Future<FailedRun?> run() => runCheck(
         check,
         folder,
         progressFile: progressFile,
-        onPassedAlone: (run) => passedAlone = run,
+        onFailedBeforeRerun: earlierRuns.add,
       );
       FailedRun? failed = await run();
       if (failed != null && failed.isOnlyOverload) {
+        failedChecks.noteRanAgain(failedChecks.keep(check, failed, _aboard));
         await _untilMacEases(check);
         failed = await run();
       }
       if (isShown) progress.end(check, passed: failed == null);
-      if (passedAlone case final PassedAloneRun run) {
-        _notePassedAlone(check, run);
+      for (final earlier in earlierRuns) {
+        _noteFailedBeforeRerun(check, earlier);
       }
       if (failed == null) {
         if (code != null) flakyTests.notePass(code, check);
         return true;
       }
+      final KeptFailure kept = failedChecks.keep(check, failed, _aboard);
       if (failed.isOnlyOverload &&
           _putOffSoFar(inputs ?? check.label) < _trainsPutOffAtMost) {
         _putOff.append([
@@ -529,7 +536,6 @@ class ReleaseTrainRunner(
         ]);
         throw _NoVerdict(check);
       }
-      final KeptFailure kept = failedChecks.keep(check, failed, _aboard);
       _lastFailure[check.wholeKey] = kept;
       _log('Failed: ${check.label}\n${kept.report}');
       // What may be the overload's doing is no sign of a flaky test.
@@ -571,16 +577,20 @@ class ReleaseTrainRunner(
     }
   }
 
-  /// Keeps what failed as any failed run is, and queues it as flaky.
-  void _notePassedAlone(TrainCheck check, PassedAloneRun passedAlone) {
+  /// Keeps what failed as any failed run is, and queues what of it is flaky.
+  void _noteFailedBeforeRerun(TrainCheck check, FailedBeforeRerun earlier) {
     final KeptFailure kept = failedChecks.keep(
       check,
-      FailedRun(failures: passedAlone.failures, output: passedAlone.output),
+      FailedRun(failures: earlier.failures, output: earlier.output),
       _aboard,
     );
-    failedChecks.notePassedAlone(kept);
-    _log('Passed alone: ${check.label}\n${kept.report}');
-    flakyTests.notePassedAlone(check, passedAlone, kept: kept);
+    if (earlier.bundledFiles.isEmpty && earlier.otherFiles.isEmpty) {
+      failedChecks.noteRanAgain(kept);
+    } else {
+      failedChecks.notePassedAlone(kept);
+    }
+    _log('Failed before a rerun: ${check.label}\n${kept.report}');
+    flakyTests.notePassedAlone(check, earlier, kept: kept);
   }
 
   Future<List<TrainCheck>> _withoutRecentPass(

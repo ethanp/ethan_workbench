@@ -88,16 +88,16 @@ ReleaseTrainRunner runner({
   Future<void> Function()? beforeEachCheck,
   Future<String?> Function(String appId, String platform)? deploy,
   Future<void> Function(List<FlakyTest> tests)? fileFlakyTests,
-  PassedAloneRun? Function(TrainCheck check)? passedAlone,
+  FailedBeforeRerun? Function(TrainCheck check)? passedAlone,
   void Function(String line)? writeLine,
   MacLoad Function()? macLoad,
   Future<bool> Function(String folder)? resolveDependencies,
 }) => ReleaseTrainRunner(
   copies,
-  runCheck: (check, folder, {progressFile, onPassedAlone}) async {
+  runCheck: (check, folder, {progressFile, onFailedBeforeRerun}) async {
     await beforeEachCheck?.call();
-    if (passedAlone?.call(check) case final PassedAloneRun run) {
-      onPassedAlone?.call(run);
+    if (passedAlone?.call(check) case final FailedBeforeRerun run) {
+      onFailedBeforeRerun?.call(run);
     }
     if (runCheck != null) return runCheck(check, folder);
     return readingTheApp(check, folder);
@@ -430,6 +430,15 @@ void main() {
     expect(outcome.isLanded, isTrue);
     expect(filed, isEmpty);
     expect(said, anyElement(contains('once the Mac eases')));
+    // It passed in the end, and what it failed with can still be read.
+    expect(
+      Directory(workspace.at('$train/failed_checks'))
+          .listSync()
+          .whereType<File>()
+          .single
+          .readAsStringSync(),
+      contains('It then ran again.'),
+    );
   });
 
   test('a rider whose tests run out of time on an overloaded Mac waits for '
@@ -488,7 +497,7 @@ void main() {
     await commitInCopy(first, 'a.txt', 'first\n');
     final outcome = await runner(
       passedAlone: (check) => check.kind == TrainCheckKind.test
-          ? const PassedAloneRun(
+          ? const FailedBeforeRerun(
               bundledFiles: ['test/app_test.dart'],
               failures: [
                 CheckFailure(
@@ -515,6 +524,26 @@ void main() {
     );
     final String keptFile = test.details.split('All of it: ').last;
     expect(File(keptFile).readAsStringSync(), contains('whole bundled output'));
+  });
+
+  test('what failed before a rerun is kept when none of it is called flaky, as '
+      'on an overloaded Mac', () async {
+    await commitInCopy(first, 'a.txt', 'first\n');
+    final outcome = await runner(
+      passedAlone: (check) => check.kind == TrainCheckKind.test
+          ? const FailedBeforeRerun(output: 'whole bundled output')
+          : null,
+    ).ship(first);
+    expect(outcome.isLanded, isTrue);
+    expect(filed, isEmpty);
+    expect(
+      Directory(workspace.at('$train/failed_checks'))
+          .listSync()
+          .whereType<File>()
+          .single
+          .readAsStringSync(),
+      contains('whole bundled output'),
+    );
   });
 
   test('the test files to run again are those the failures name, unless one '
@@ -1013,7 +1042,7 @@ void main() {
       suiteRuns.clear();
       final refusing = ReleaseTrainRunner(
         copies,
-        runCheck: (check, folder, {progressFile, onPassedAlone}) async {
+        runCheck: (check, folder, {progressFile, onFailedBeforeRerun}) async {
           suiteRuns.add(check.files);
           return failingAppTest;
         },
@@ -1089,6 +1118,7 @@ void main() {
     // The train's own line follows its steps'.
     for (final step in records.take(records.length - 1)) {
       expect(step['loadAtStart'], lessThanOrEqualTo(step['load'] as num));
+      expect(step['memoryPressure'], 1);
     }
     final steps = [for (final record in records) record['step']];
     expect(

@@ -36,6 +36,10 @@ class const TimedTestRun({
   /// The Mac's load while it ran; null for a run timed before it was noted.
   required final double? load,
 
+  /// macOS's memory pressure level, the higher of as it began and ended: 1
+  /// normal, 2 warning, 4 critical. Null for a run timed before it was noted.
+  required final int? memoryPressure,
+
   /// What it waited for a test slot, before [startedAt].
   final Duration waited = Duration.zero,
 
@@ -54,6 +58,7 @@ class const TimedTestRun({
     endedAt: DateTime.fromMillisecondsSinceEpoch(json['endedAt'] as int),
     isWholeSuite: json['isWholeSuite'] as bool,
     load: (json['load'] as num?)?.toDouble(),
+    memoryPressure: json['memoryPressure'] as int?,
     files: [
       for (final file in json['files'] as List<dynamic>)
         TimedTestFile.fromJson(file as Map<String, dynamic>),
@@ -71,6 +76,7 @@ class const TimedTestRun({
     'startedAt': startedAt.millisecondsSinceEpoch,
     'endedAt': endedAt.millisecondsSinceEpoch,
     'load': load,
+    'memoryPressure': memoryPressure,
     'waitedMs': waited.inMilliseconds,
     'outcome': outcome,
     'session': session,

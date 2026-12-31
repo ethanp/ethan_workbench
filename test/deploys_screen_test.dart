@@ -379,7 +379,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Feedback 1a2b3c4d'), findsNothing);
-    expect(find.textContaining('and their empty states  1 file'), findsOneWidget);
+    expect(
+      find.textContaining('and their empty states  1 file'),
+      findsOneWidget,
+    );
     expect(find.text('uncommitted edits'), findsOneWidget);
     expect(find.textContaining('No known session  2 files'), findsOneWidget);
     expectNoTextCutOff(tester);

@@ -128,12 +128,16 @@ void main() {
 
       final outcome = await ReleaseTrainRunner(
         FeedbackCopies(workspace.root),
-        runCheck: (check, folder, {progressFile, onPassedAlone}) async => null,
+        runCheck: (check, folder, {progressFile, onFailedBeforeRerun}) async =>
+            null,
         resolveDependencies: (folder) async => true,
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
-        fileFailedSuite:
-            ({required heading, required app, required message}) async {},
+        fileFailedSuite: ({
+          required heading,
+          required app,
+          required message,
+        }) async {},
         holdReason: () async => null,
         writeLine: said.add,
       ).ship(item['id'] as String);

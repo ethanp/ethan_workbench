@@ -89,6 +89,9 @@ class FailedChecks(String trainFolder) {
   void notePassedAlone(KeptFailure failure) =>
       _append(failure, 'The files then passed when run alone.');
 
+  void noteRanAgain(KeptFailure failure) =>
+      _append(failure, 'It then ran again.');
+
   void _append(KeptFailure failure, String line) =>
       File(failure.file).writeAsStringSync('\n$line\n', mode: FileMode.append);
 

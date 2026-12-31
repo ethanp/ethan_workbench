@@ -141,11 +141,11 @@ class FlakyTests(
     _queue(check, flaky);
   }
 
-  /// What one run of [check] saw fail and then pass alone, [kept] being the
+  /// What of one run of [check] failed and then passed alone, [kept] being the
   /// failing run.
   void notePassedAlone(
     TrainCheck check,
-    PassedAloneRun passedAlone, {
+    FailedBeforeRerun passedAlone, {
     required KeptFailure kept,
   }) {
     final Set<String> files = {
@@ -176,7 +176,7 @@ class FlakyTests(
           _testHeading(check, file, failure.name):
               'Failed, then passed on the same committed code $ranOn.\n'
               '${_listed([failure], kept)}',
-      if (files.isEmpty)
+      if (passedAlone.isCrashPassedOnRerun)
         'Flaky check: ${check.label}':
             'Crashed in no known file, then passed on rerun $ranOn.\n'
             '${_listed(passedAlone.failures, kept)}',

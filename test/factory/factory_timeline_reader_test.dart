@@ -36,6 +36,7 @@ void main() {
                 isWholeSuite: false,
                 files: const [],
                 load: 1,
+                memoryPressure: 1,
                 session: session,
                 isForTrain: isForTrain,
               ).toJson(),
