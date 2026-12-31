@@ -363,7 +363,7 @@ The Mac is **short of memory** while macOS reports memory pressure, and **overlo
 - While memory is short, one session's test run works at once, each `flutter test` runs 2 test files side by side, and the release train checks one package at a time.
 - A test file that fails bundled and passes alone stays bundled and is not reported as flaky, unless its error shows that something else had already set up what it sets up.
 - Test files that still fail run once more, one at a time, and that decides.
-- A train check whose failures are all timeouts waits up to 15 minutes for the Mac to ease and runs again. If it times out again, nothing is judged and what is queued stays for the next train. After 2 such trains in a day it is judged as any failure.
+- A train check whose failures are all timeouts waits up to 15 minutes for the Mac to ease and runs again. If it times out again, nothing is judged and what is queued stays for the next train. After 2 such trains in a day it is judged as any failure. A whole suite owed after landing that times out the same way stays owed.
 
 ## Utilization
 
