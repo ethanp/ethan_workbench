@@ -189,6 +189,88 @@ class PhoneNotReachable < StandardError
   end
 end
 
+# Ends the deploy when a step that is not a build hangs, so the deploys waiting
+# behind it go on. It lives here, not in Workbench, so that it outlasts a
+# restart of the daemon.
+class DeployStepLimit
+  # The longest each step took in the deploy ledger, in seconds, over the 300
+  # runs per platform recorded up to 2026-12-31. An iPhone install is the one
+  # that varies, with the Wi-Fi and a second attempt. Builds have no limit.
+  LONGEST_RECORDED = {
+    "ios" => { "checking" => 1.3, "resolving" => 6.7, "installing" => 169, "recording" => 0.3 },
+    "macos" => { "checking" => 1.4, "resolving" => 12.9, "installing" => 4.9, "recording" => 1.3 }
+  }.freeze
+  # Room over the longest, so a slow but healthy step is not cut off.
+  HEADROOM = 4
+  # A step that usually takes no time still has to wait out a busy Mac.
+  SHORTEST_LIMIT = 120
+
+  STEP_NAMES = {
+    "checking" => "Ensure app has changed",
+    "resolving" => "Resolve dependencies",
+    "installing" => "Install",
+    "recording" => "Save deploy hash"
+  }.freeze
+
+  def initialize(platform)
+    @platform = platform
+  end
+
+  # Times [step] from now, in place of the step before it.
+  def enter(step)
+    longest = LONGEST_RECORDED.fetch(@platform)[step]
+    @ongoing = longest && [step, seconds_awake, limit_for(longest)]
+    @watcher ||= Thread.new { watch }
+  end
+
+  private
+
+  def limit_for(longest) = [longest * HEADROOM, SHORTEST_LIMIT].max
+
+  # Time asleep does not count: a Mac that sleeps mid-install has not hung.
+  def seconds_awake = Process.clock_gettime(Process::CLOCK_UPTIME_RAW)
+
+  def watch
+    loop do
+      sleep 0.2
+      step, started_at, limit = @ongoing
+      next unless step
+
+      ran = seconds_awake - started_at
+      stop_deploy(step, ran, limit) if ran > limit
+    end
+  end
+
+  # Kills what the step started and leaves at once, before the main thread can
+  # take the killed command for a failure and try it again.
+  def stop_deploy(step, ran, limit)
+    $stdout.puts "\n✗ #{STEP_NAMES.fetch(step)} failed: hung for #{duration(ran)}, over its #{duration(limit)} limit"
+    $stdout.flush
+    descendants.each do |pid|
+      Process.kill(:KILL, pid)
+    rescue Errno::ESRCH
+      next
+    end
+    exit!(1)
+  end
+
+  def descendants
+    children = Hash.new { |by_parent, parent| by_parent[parent] = [] }
+    IO.popen(["/bin/ps", "-A", "-o", "pid=,ppid="], &:read).each_line do |line|
+      pid, parent = line.split.map(&:to_i)
+      children[parent] << pid
+    end
+    found = children[Process.pid].dup
+    found.each { |pid| found.concat(children[pid]) }
+    found
+  end
+
+  def duration(seconds)
+    minutes, rest = seconds.round.divmod(60)
+    minutes.zero? ? "#{rest}s" : "#{minutes}m #{rest}s"
+  end
+end
+
 class Deployer
   def initialize(force:, from_install: false, stage_build: nil, install_artifact: nil)
     @force = force
@@ -268,6 +350,8 @@ class Deployer
   end
 
   def phase(id)
+    @step_limit ||= DeployStepLimit.new(platform_name)
+    @step_limit.enter(id)
     record_install_attempt if id == "installing"
     puts "DEPLOY_PHASE:#{id}"
     $stdout.flush

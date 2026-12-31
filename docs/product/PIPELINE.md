@@ -91,6 +91,14 @@ included. Code that does not compile keeps the old daemon running: the restart
 is dropped, `daemon.stdout.log` says why, and the next such landing asks again.
 A refusal known by the time the item resolves is said in its resolution.
 
+## A hung deploy step
+
+A step that is not a build, such as finding the iPhone or installing on it,
+has a time limit: four times the longest it has taken in the deploy ledger, and
+at least 2 minutes, not counting time the Mac was asleep. Over it, the deploy
+fails, naming the step and how long it ran, and the queue goes on. The limits
+are `DeployStepLimit` in `deploy.rb`.
+
 ## Work you start in Claude
 
 A session you open yourself works on main, not in a copy. There is no release
