@@ -16,10 +16,12 @@ import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
+import 'package:workbench/projects/projects_screen.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -169,6 +171,21 @@ void main() {
         matchesGoldenFile('../screenshots/phone-tabs-deploys.png'),
       );
     }
+    await closePhoneHome(tester);
+  });
+
+  testWidgets('only the selected tab animates', (tester) async {
+    await openPhoneHome(tester);
+    bool animates(Type screen) => TickerMode.valuesOf(
+      tester.element(find.byType(screen, skipOffstage: false)),
+    ).enabled;
+    expect(animates(ProjectsScreen), isTrue);
+    expect(animates(FeedbackScreen), isFalse);
+
+    await tester.tap(inTabBar(find.text('Feedback')));
+    await tester.pump();
+    expect(animates(ProjectsScreen), isFalse);
+    expect(animates(FeedbackScreen), isTrue);
     await closePhoneHome(tester);
   });
 

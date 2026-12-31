@@ -177,7 +177,7 @@ void main() {
     final reply = Completer<void>();
     final books = _repo('books', replyAfter: reply.future);
     await _openDialog(tester, [books]);
-    expect(find.byType(CircularProgressIndicator), findsWidgets);
+    expect(find.byIcon(Icons.hourglass_empty_rounded), findsWidgets);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     reply.complete();

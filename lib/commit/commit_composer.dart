@@ -94,11 +94,7 @@ class const CommitComposer({
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        const Icon(Icons.hourglass_empty_rounded, size: 16),
         ELayout.hSpace.sm,
         Text(actionLabel),
       ],

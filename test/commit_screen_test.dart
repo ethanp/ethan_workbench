@@ -16,7 +16,7 @@ void main() {
     await _openCommitScreen(tester, repo);
     await _submitMessage(tester, buttonLabel: 'Commit');
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(Icons.hourglass_empty_rounded), findsOneWidget);
     repo.succeed();
     await tester.pumpAndSettle();
 

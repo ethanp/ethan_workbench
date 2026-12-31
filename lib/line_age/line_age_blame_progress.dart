@@ -189,13 +189,10 @@ class const _LineAgeBlameStarting() extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator(
-            strokeWidth: 3,
-            color: WorkbenchActionAccents.lineAge.withValues(alpha: 0.85),
-          ),
+        Icon(
+          Icons.hourglass_empty_rounded,
+          size: 28,
+          color: WorkbenchActionAccents.lineAge.withValues(alpha: 0.85),
         ),
         const SizedBox(height: 20),
         Text(

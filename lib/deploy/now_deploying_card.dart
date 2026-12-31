@@ -157,6 +157,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
       return ClipRRect(
         borderRadius: ELayout.borderRadiusPill,
         child: LinearProgressIndicator(
+          value: 0,
           minHeight: 5,
           color: widget.job.platform.accent,
           backgroundColor: EColors.surfaceRaised,

@@ -223,33 +223,41 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       backgroundColor: EColors.background,
       body: IndexedStack(
         index: _tabIndex,
+        // IndexedStack leaves hidden tabs animating, and every one of those
+        // frames redraws the whole window.
         children: [
-          ProjectsScreen(
-            trigger: _deployTrigger,
-            localRunRegistry: _localRunRegistry,
-            onBackupProblemCountChanged: (problems) =>
-                setState(() => _backupProblems = problems),
-            staysOnListWhenStarted: true,
-          ),
-          AgentsScreen(
-            trigger: _deployTrigger,
-            feedbackService: widget.feedbackService,
-            onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
-            onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
-          ),
-          FeedbackScreen(
-            feed: _receivedFeedback,
-            trigger: _deployTrigger,
-            onReopenSelected: InstalledMacApp.running?.reopen,
-            onOpenCountChanged: (openCount) =>
-                setState(() => _openFeedback = openCount),
-          ),
-          FactoryScreen(
-            trigger: _deployTrigger,
-            feed: _receivedFeedback,
-            onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
-          ),
-          _serverTab(),
+          for (final (int tabIndex, Widget tab) in <Widget>[
+            ProjectsScreen(
+              trigger: _deployTrigger,
+              localRunRegistry: _localRunRegistry,
+              onBackupProblemCountChanged: (problems) =>
+                  setState(() => _backupProblems = problems),
+              staysOnListWhenStarted: true,
+            ),
+            AgentsScreen(
+              trigger: _deployTrigger,
+              feedbackService: widget.feedbackService,
+              onTabBadgeChanged: (badge) =>
+                  setState(() => _agentsBadge = badge),
+              onFeedbackSelected: () =>
+                  setState(() => _tabIndex = _feedbackTab),
+            ),
+            FeedbackScreen(
+              feed: _receivedFeedback,
+              trigger: _deployTrigger,
+              onReopenSelected: InstalledMacApp.running?.reopen,
+              onOpenCountChanged: (openCount) =>
+                  setState(() => _openFeedback = openCount),
+            ),
+            FactoryScreen(
+              trigger: _deployTrigger,
+              feed: _receivedFeedback,
+              onTabBadgeChanged: (badge) =>
+                  setState(() => _factoryBadge = badge),
+            ),
+            _serverTab(),
+          ].indexed)
+            TickerMode(enabled: tabIndex == _tabIndex, child: tab),
         ],
       ),
       bottomNavigationBar: EFrostedBottomBar(

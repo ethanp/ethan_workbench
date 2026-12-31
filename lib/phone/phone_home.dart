@@ -88,30 +88,38 @@ class _PhoneHomeState() extends State<PhoneHome> {
       backgroundColor: EColors.background,
       body: IndexedStack(
         index: _tabIndex,
+        // IndexedStack leaves hidden tabs animating, and every one of those
+        // frames redraws the whole window.
         children: [
-          ProjectsScreen(
-            trigger: trigger,
-            localRunRegistry: _session.localRunRegistry,
-            onBackupProblemCountChanged: (problems) =>
-                setState(() => _backupProblems = problems),
-          ),
-          AgentsScreen(
-            trigger: trigger,
-            feedbackService: widget.feedbackService,
-            onTabBadgeChanged: (badge) => setState(() => _agentsBadge = badge),
-            onFeedbackSelected: () => setState(() => _tabIndex = _feedbackTab),
-          ),
-          FeedbackScreen(
-            feed: _receivedFeedback,
-            trigger: trigger,
-            onOpenCountChanged: (openCount) =>
-                setState(() => _openFeedback = openCount),
-          ),
-          FactoryScreen(
-            trigger: trigger,
-            feed: _receivedFeedback,
-            onTabBadgeChanged: (badge) => setState(() => _factoryBadge = badge),
-          ),
+          for (final (int tabIndex, Widget tab) in <Widget>[
+            ProjectsScreen(
+              trigger: trigger,
+              localRunRegistry: _session.localRunRegistry,
+              onBackupProblemCountChanged: (problems) =>
+                  setState(() => _backupProblems = problems),
+            ),
+            AgentsScreen(
+              trigger: trigger,
+              feedbackService: widget.feedbackService,
+              onTabBadgeChanged: (badge) =>
+                  setState(() => _agentsBadge = badge),
+              onFeedbackSelected: () =>
+                  setState(() => _tabIndex = _feedbackTab),
+            ),
+            FeedbackScreen(
+              feed: _receivedFeedback,
+              trigger: trigger,
+              onOpenCountChanged: (openCount) =>
+                  setState(() => _openFeedback = openCount),
+            ),
+            FactoryScreen(
+              trigger: trigger,
+              feed: _receivedFeedback,
+              onTabBadgeChanged: (badge) =>
+                  setState(() => _factoryBadge = badge),
+            ),
+          ].indexed)
+            TickerMode(enabled: tabIndex == _tabIndex, child: tab),
         ],
       ),
       bottomNavigationBar: ETabBar(

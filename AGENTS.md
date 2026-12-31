@@ -91,6 +91,13 @@ Cell padding, text measurement, and controls belong to `WorkbenchRowCell`.
 Keep the column-specific labels and their measurement in the corresponding
 DEPLOY, RUN, SOURCE or BACKUPS column.
 
+## Nothing animates on its own
+
+Every frame redraws the whole window, which on a full 4K screen is real GPU
+work. So nothing that lasts may animate: no indeterminate progress indicator
+(give it a `value`, or show a still hourglass), and a hidden tab runs no
+tickers. The brief spinner of a page's first load is the exception.
+
 ## Line age
 
 `UserCode` alone decides which files count and what domain each has, from the

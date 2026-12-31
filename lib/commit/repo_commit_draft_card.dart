@@ -132,9 +132,10 @@ class const RepoCommitDraftCard({required final RepoCommitDraft draft})
   );
 
   Widget _rewriteOrProgress() => switch (draft.phase) {
-    RepoCommitPhase.writingMessage || RepoCommitPhase.running => const Padding(
-      padding: EdgeInsets.all(5),
-      child: CircularProgressIndicator(strokeWidth: 2),
+    RepoCommitPhase.writingMessage || RepoCommitPhase.running => const Icon(
+      Icons.hourglass_empty_rounded,
+      size: 18,
+      color: EColors.textMuted,
     ),
     RepoCommitPhase.finished => const Icon(
       Icons.check_rounded,

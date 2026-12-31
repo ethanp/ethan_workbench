@@ -45,7 +45,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   Timer? _pollTimer;
   StreamSubscription<DeployJob>? _jobUpdatesSubscription;
   String? _errorMessage;
-  final _logScrollController = ScrollController();
   var _streamEventCount = 0;
   var _reportedTerminal = false;
   var _retrying = false;
@@ -107,7 +106,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     );
     _pollTimer?.cancel();
     unawaited(_jobUpdatesSubscription?.cancel());
-    _logScrollController.dispose();
     super.dispose();
   }
 
@@ -131,7 +129,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
         '${logGrew ? ' (log delta)' : ''}',
       );
     }
-    _showJobAndStickLogToBottom(job);
+    _showJob(job);
     if (job.status.isTerminal) {
       unawaited(_jobUpdatesSubscription?.cancel());
       _jobUpdatesSubscription = null;
@@ -147,7 +145,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       if (job.status != _job.status || job.log.length != _job.log.length) {
         _log.log('poll refresh ${job.debugSummary}');
       }
-      _showJobAndStickLogToBottom(job);
+      _showJob(job);
       if (job.status.isTerminal) {
         _pollTimer?.cancel();
       }
@@ -195,11 +193,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     _jobUpdatesSubscription = null;
   }
 
-  void _showJobAndStickLogToBottom(DeployJob job) {
-    final shouldStickToBottom =
-        !_logScrollController.hasClients ||
-        _logScrollController.position.pixels >=
-            _logScrollController.position.maxScrollExtent - 40;
+  void _showJob(DeployJob job) {
     setState(() {
       _job = job;
       _errorMessage = null;
@@ -208,13 +202,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       _reportedTerminal = true;
       widget.onBecameTerminal?.call();
     }
-    if (!shouldStickToBottom) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_logScrollController.hasClients) return;
-      final position = _logScrollController.position;
-      if (!position.hasContentDimensions) return;
-      _logScrollController.jumpTo(position.maxScrollExtent);
-    });
   }
 
   Future<void> _retryDeploy(Deploy deploy) async {
@@ -406,7 +393,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             Expanded(
               child: LogConsole(
                 log: _job.log,
-                controller: _logScrollController,
                 emptyMessage: '(waiting for logs…)',
               ),
             ),
@@ -545,11 +531,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       subtitle: subtitle,
       onActivated: _retrying ? null : () => unawaited(_retryDeploy(deploy)),
       trailing: thisButtonBusy
-          ? SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2, color: accent),
-            )
+          ? Icon(Icons.hourglass_empty_rounded, size: 14, color: accent)
           : null,
     );
   }

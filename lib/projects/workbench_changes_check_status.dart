@@ -35,11 +35,14 @@ class const WorkbenchChangesCheckStatus({
           'click to check now',
         ].join(' · '),
         onActivated: busy ? null : onCheckNow,
+        // Never indeterminate: this check runs on its own all day, and a
+        // spinning ring would redraw the whole window at the display's rate.
         progressRing: checkingShown
             ? CircularProgressIndicator(
                 strokeWidth: 1.5,
-                value: progress?.fraction,
+                value: progress?.fraction ?? 0,
                 color: EColors.pending,
+                backgroundColor: EColors.border,
               )
             : null,
         captionsLongestFirst: _captionsLongestFirst(progress),
