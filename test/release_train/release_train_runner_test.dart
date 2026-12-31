@@ -793,6 +793,7 @@ void main() {
       await commitInCopy(first, 'a.txt', 'second\n');
       await train.ship(first);
       train.owedLandings.settle('copy_0a1b2c3d');
+      expect(train.owedLandings.isMigrated('copy_0a1b2c3d', migration), isTrue);
       deployed = [];
       expect((await train.ship(first)).files, isEmpty);
       expect(deployed, isEmpty);

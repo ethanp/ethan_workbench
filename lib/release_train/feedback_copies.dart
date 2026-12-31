@@ -861,7 +861,7 @@ class FeedbackCopies(
       if (sharersOf(name).isNotEmpty) continue;
       await _saveUnlanded(path.join(root, name), name);
       await _remove(path.join(root, name));
-      OwedLandings(TrainQueue(root).folder).settle(name);
+      OwedLandings(TrainQueue(root).folder).forget(name);
       removed.add(name);
     }
     return removed;

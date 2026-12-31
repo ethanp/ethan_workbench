@@ -85,8 +85,18 @@ class const OwedLandings(
     return latest?['migrated'] != null;
   }
 
-  /// Nothing is left to do for what the copy landed.
+  /// Nothing is left to do for what the copy landed. What migrated stays noted:
+  /// an item of the copy still to be finished may name the same migration.
   void settle(String copyName) {
+    if (!_file(copyName).existsSync()) return;
+    _write(copyName, [
+      for (final landing in _read(copyName))
+        if (landing['migrated'] != null) landing,
+    ]);
+  }
+
+  /// Drops all that is noted for a copy that is being removed.
+  void forget(String copyName) {
     if (_file(copyName).existsSync()) _file(copyName).deleteSync();
   }
 }
