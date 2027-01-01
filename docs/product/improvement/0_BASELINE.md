@@ -18,6 +18,8 @@ Workbench journeys you can run again at any time, each with a recorded first res
 
 A journey is a file in `journeys/`: id, task in your words, what a user would already know, the sample world it runs in, the facts a right answer must contain, and the code paths that affect it.
 
+Each journey names the intended outcome in the app's guide that it tests. The findings also list where the app and its guide disagree.
+
 First set: the [eleven in the overview](../IMPROVEMENT_ITERATION.md#2-usability-evaluation), each with at least one sample world. Keep two further tasks unpublished to implementers, in `journeys/holdout/`, and run them only when evaluating.
 
 ## How the evaluator acts

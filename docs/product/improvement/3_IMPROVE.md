@@ -13,7 +13,7 @@ Your choice, January 1, 2027: **everything reversible**, visible changes include
 | Change | What happens |
 | --- | --- |
 | Fix, speed, tooling, tests, reversible visible change | Ships, then is shown with before and after |
-| Consequential design choice (information architecture, navigation, a feature removed) | Filed **Design first**: you pick and approve |
+| Consequential design choice (information architecture, navigation, a feature removed, a change to what the app is for) | Filed **Design first**, with the guide change beside each design: you pick and approve |
 | Irreversible, security-sensitive, personal data, anything visible outside your devices | Asks you a question first, however small |
 
 A change is reversible when reverting its commits restores the behavior and the data. The choosing step records which row applies and why; a migration or server change is never in the first row.
@@ -24,6 +24,8 @@ A change is reversible when reverting its commits restores the behavior and the 
 2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects and one held-out task.
 3. Worse or unchanged: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
 
+Every `change` item updates the guide's pages in the same change ([what needs approval](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)).
+
 Items can be filed already blocked: `PUT /feedback/<id>` takes `blockedOn`, so a step cannot start in the gap between filing and blocking.
 
 ## Limits the factory checks
@@ -33,6 +35,7 @@ Items can be filed already blocked: `PUT /feedback/<id>` takes `blockedOn`, so a
 | Only a campaign that is `running` files items | Service |
 | Only repos in scope | Release train, from the change itself |
 | A design-first item without an approved build does not land | Release train |
+| **What this app is for** does not change without an approved build | Release train |
 | A campaign step cannot create a campaign or change a budget or scope | Service |
 | At most 3 open items per campaign | Service |
 | Not a repeat of an open item or a dismissed or failed opportunity | Service, on the opportunity's fingerprint; the choosing step also reads them |
@@ -53,5 +56,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 
 - A campaign scoped to Workbench cannot land a change to `finances`.
 - A dismissed opportunity is not filed again by a later campaign.
+- A change that edits **What this app is for** without approval does not land.
+- After a change ships, the guide describes the new behavior.
 - An evaluation never starts before its change is installed.
 - With the budget spent, nothing new is filed and the account says so.

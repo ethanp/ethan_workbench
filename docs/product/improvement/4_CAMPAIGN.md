@@ -26,7 +26,7 @@ Budgets and rounds are raised only by you, on the campaign's page.
 
 ## Design choices
 
-A consequential one is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each scored on the affected journeys, with a recommendation. They arrive in **Needs you** as design reviews do now.
+This is where a campaign spends most of its thought. A consequential choice is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each scored on the affected journeys and argued from [the gestalt](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt), with the guide text it would change and a recommendation. Choices that touch one part of the gestalt are put to you as one question, so that you do not settle them piecemeal. They arrive in **Needs you** as design reviews do now.
 
 ## The account
 
@@ -35,6 +35,7 @@ Deploy recovery: met. 2 rounds, 3 changes, 1.9M tokens, 5 h.
 Measured   journey 1: 9 actions -> 3, right answer both runs
 Judged     failure reason easier to find (plausible)
 Dismissed  6, as not worth their cost
+Guide      Factory now described as where you look first (you approved)
 Open       1 design waits for you
 ```
 

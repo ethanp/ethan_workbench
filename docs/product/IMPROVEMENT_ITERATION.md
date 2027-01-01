@@ -8,6 +8,8 @@ I spend five minutes describing a product objective, leave for several hours, an
 
 The measure is the expected long-term value of improvements per minute of my attention. Recurring benefits that compound count most. Value includes time saved in daily use, frustrations removed, new abilities, reliability, discoverability, visual and interaction quality, maintainability, development speed and less supervision, against compute, token, storage and upkeep costs.
 
+The focus is **consequential design choices**: what an app is, how its parts hang together, and what should go. Small fixes go ahead alongside, without taking the campaign over. Minutes saved do not capture whether an app still makes sense as one thing, so design choices are also judged by [its gestalt](#design-choices-and-the-gestalt).
+
 Commits, lines, closed items and added features are not the measure. A good campaign may remove features, merge workflows or conclude that nothing is worth changing.
 
 I keep product direction, taste, meaningful tradeoffs and consequential decisions. The factory takes increasing responsibility for the rest. These apps serve one person, so generality, configurability, onboarding, multi-user support and enterprise convention are all fair to give up.
@@ -25,13 +27,25 @@ I keep product direction, taste, meaningful tradeoffs and consequential decision
 
 What stays: design first, the release train, deploy holds, build locks, intake, Emergency stop, and that only a session can allow its own permission prompt.
 
+## Design choices and the gestalt
+
+An app's gestalt is what it is for and how it hangs together. Its product guide holds it: `docs/product/PRODUCT.md` gives the purpose, intended outcomes and design principles, and the other pages give the words, screens and behavior. A campaign reads the guide before it looks at the app, and keeps it true.
+
+- **Design questions lead.** Each investigation looks for them first: a screen or feature that no longer fits the purpose, two ways of doing one thing, principles that pull against each other, an intended outcome the app serves badly. Its list shows them above small fixes, and says so when it found none worth asking.
+- **Each one is argued from the gestalt.** What it serves, what it strains, what it would remove, and the guide text that would read differently. Five alternatives differ in substance, each with its own answer to that.
+- **I decide.** Picking a design approves the guide change shown with it.
+- **Current behavior is maintained without asking.** What ships updates the guide's pages in the same change.
+- **Purpose, outcomes and principles change only with my approval.** They sit in one section of `PRODUCT.md`, **What this app is for**. A campaign proposes a change to it, and never rewrites it to fit what it built.
+- **Drift is a finding.** Where the app and that section disagree, the campaign asks which should change.
+- **No guide, no redesign.** For an app without one, the first step drafts it from the app (the `product-spec` skill) and I confirm what the app is for. Finances, Workbench and Workouts have guides today.
+
 ### Acceptance example
 
 I type "Make diagnosing and recovering from a failed deployment effortless", pick Workbench, the Campaign level and a budget.
 
 1. An evaluator that knows only the task attempts it against a sample failed deploy. Its steps, time and conclusion are recorded.
 2. The campaign lists a few opportunities, each with evidence, expected benefit and cost, and marks what it will not do and why.
-3. The chosen one becomes a feedback item and ships the usual way. A consequential design choice comes to me as a few pictured alternatives with a recommendation.
+3. A design question comes to me as five pictured alternatives with a recommendation, each saying how it changes what the app is. Small fixes become feedback items and ship the usual way.
 4. The evaluator repeats the task, and a related one it has not seen.
 5. I read that the task now takes fewer steps, with both runs to compare, what it cost, and why the campaign stopped.
 
@@ -122,7 +136,7 @@ Research happens when it would materially improve a result. Likely starting poin
 
 For each pattern worth keeping: the problem it solves, how it works, why it might be better, its tradeoffs and whether they apply to me, how to adapt it, and how we would know it worked.
 
-Alternatives must differ in substance: information architecture, navigation, interaction, disclosure, density, automation, defaults, removed steps, presentation. Radical simplification is one of them where it fits. Cheap reversible choices proceed alone. Consequential taste choices reach me as a few pictured options with tradeoffs and a recommendation, readable without a report.
+Alternatives must differ in substance: information architecture, navigation, interaction, disclosure, density, automation, defaults, removed steps, presentation. Radical simplification is one of them where it fits. Cheap reversible choices proceed alone. [Consequential ones](#design-choices-and-the-gestalt) reach me as five pictured options with tradeoffs and a recommendation, readable without a report.
 
 ### 4. The factory improving itself
 

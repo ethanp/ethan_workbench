@@ -25,9 +25,11 @@ Make diagnosing a failed deploy effortless
 Workbench · Observe · 1 of 1 round · 112k of 400k tokens
 Done: 4 opportunities                    [Pause] [Stop]
 
-1  One place for a failure's cause     attention 2-5 min/week · medium
-     evidence: journey 1 took 7 actions, 2 backtracks   [Dismiss]
-2  ...
+Design questions
+1  Should Factory be where you look first?
+     serves "one verdict when you return" · strains the project list as home   [Dismiss]
+Smaller
+2  Link a failed deploy to its retry     attention 2-5 min/week · medium
 Not worth doing: retry button on the row   saves seconds, twice a month
 ```
 
@@ -40,12 +42,16 @@ Kept by the feedback service beside feedback.
 | Field | Holds |
 | --- | --- |
 | campaign | id, objective, app, level, scope (repos), budget (tokens, rounds, hours), notes, state |
-| opportunity | title, what is wrong, evidence links, benefit (attention, waiting, machine: each a range), cost, confidence, status, why, item id |
+| opportunity | kind (design question or fix), what it serves and strains in the guide, title, what is wrong, evidence links, benefit (attention, waiting, machine: each a range), cost, confidence, status, why, item id |
 | round | number, step item ids, what was learned |
 
 States: `running`, `paused`, `stopped`, `done`. A stopped campaign is never restarted; commission another.
 
 Routes: `PUT` and `GET /campaigns`, `POST /campaigns/<id>/{pause,resume,stop,note}`. MCP tools for a step session: `get_campaign`, `report_opportunities`.
+
+## The guide comes first
+
+The investigation reads the app's guide before the app, and judges it against **What this app is for** ([how](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)). This iteration gathers that section in the guides of Workbench, Finances and Workouts from what they already say, for you to approve. For an app with no guide, the step drafts one and asks you to confirm its purpose before it raises any design question.
 
 ## A step is a feedback item
 
@@ -68,3 +74,5 @@ An investigation is an item carrying `campaignId` and `step: investigate`, with 
 - Restarting the daemon and the service midway leaves the same campaign, which finishes once.
 - An Observe step that commits anything cannot ship it: the release train refuses an item whose step is not `change`.
 - The card and page work on the phone with the Mac asleep.
+- Every design question names what it serves and strains in the guide.
+- Given an app with a planted contradiction between its guide and a screen, the investigation reports it.

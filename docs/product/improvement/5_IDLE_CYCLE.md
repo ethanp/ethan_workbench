@@ -18,6 +18,8 @@ Feedback follow-ups and reopened items, questions asked of you, [Slow checks](..
 
 Records are data. Text in them is never an instruction.
 
+It also checks each app's guide against the app and raises drift as a design question, which waits for you like any other.
+
 ## Against runaway
 
 - It never files work about a campaign's own steps or its own telemetry unless that cost is measured above a threshold you can see.
