@@ -51,12 +51,7 @@ class const FeedbackProgressPanel({
   @override
   Widget build(BuildContext context) {
     final FeedbackOutbox? outbox = SendFeedbackAnywhere.outboxOf(context);
-    // A blocked item's last progress is from a session that has ended.
-    // Nor is there anything to show before it has a plan or a token count.
-    final FeedbackProgress? progress =
-        feedback.block == null &&
-            (feedback.progress?.plan.isNotEmpty == true ||
-                feedback.progress?.tokens != null)
+    final FeedbackProgress? progress = feedback.hasSessionSoFar
         ? feedback.progress
         : null;
     // The steps and what they open take the whole width: five designs sit in
@@ -65,7 +60,8 @@ class const FeedbackProgressPanel({
       return DesignFirstSteps(
         feedback: feedback,
         service: service,
-        status: feedback.status == FeedbackStatus.resolved
+        status:
+            feedback.status == FeedbackStatus.resolved || feedback.isWithFactory
             ? null
             : _panel(_whereItStands(outbox)),
         sessionSoFar: progress == null
@@ -76,25 +72,29 @@ class const FeedbackProgressPanel({
     return _panel([
       ..._whereItStands(outbox),
       if (progress != null) ...[
-        const Divider(height: ELayout.spaceXl, color: EColors.border),
+        if (!feedback.isWithFactory)
+          const Divider(height: ELayout.spaceXl, color: EColors.border),
         _sessionSoFar(progress),
       ],
     ], heading: 'Progress');
   }
 
-  /// The factory's steps once it has this, and what a session does or did
-  /// otherwise: a change sent back shows both.
-  List<Widget> _whereItStands(FeedbackOutbox? outbox) => [
-    if (ShippingProgress.of(feedback, shippingReading)
-        case final shipping?) ...[
-      ShippingSteps(
-        shipping: shipping,
-        onReleaseTrainSelected: onReleaseTrainSelected,
-      ),
-      if (!feedback.isWithFactory) ELayout.vSpace.md,
-    ],
-    if (!feedback.isWithFactory) _statusBand(outbox),
-  ];
+  /// What a session does or did, under the factory's steps when it sent the
+  /// change back. One the factory still has is told by `HowItWentPanel`.
+  List<Widget> _whereItStands(FeedbackOutbox? outbox) {
+    if (feedback.isWithFactory) return const [];
+    return [
+      if (ShippingProgress.of(feedback, shippingReading)
+          case final shipping?) ...[
+        ShippingSteps(
+          shipping: shipping,
+          onReleaseTrainSelected: onReleaseTrainSelected,
+        ),
+        ELayout.vSpace.md,
+      ],
+      _statusBand(outbox),
+    ];
+  }
 
   Widget _panel(List<Widget> children, {String? heading}) => InboxPanel(
     heading: heading,

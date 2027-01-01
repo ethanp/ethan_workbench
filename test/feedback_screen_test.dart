@@ -18,7 +18,8 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/feedback/inbox_list.dart';
 import 'package:workbench/feedback/feedback_status_chip.dart';
 import 'package:workbench/feedback/changed_lines_button.dart';
-import 'package:workbench/feedback/diary_lanes.dart';
+import 'package:workbench/feedback/time_strip.dart';
+import 'package:workbench/feedback/live_train.dart';
 import 'package:workbench/feedback/feedback_before_after.dart';
 import 'package:workbench/feedback/feedback_conversation_panel.dart';
 import 'package:workbench/feedback/feedback_message.dart';
@@ -625,7 +626,7 @@ void main() {
         ),
         isNotNull,
       );
-      expect(find.text('Reading 4m'), findsOneWidget);
+      expect(find.text('Reading'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'progress-iphone');
 
@@ -1049,137 +1050,128 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1500)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment(
-      'a resolved item keeps its work record above the '
-      'conversation ($name)',
-      (tester) async {
-        PastSession past(
-          Duration began,
-          List<String> steps,
-          String said, {
-          required TokenCounts? tokens,
-        }) {
-          final DateTime startedAt = ago(began);
-          DateTime after(int minutes) =>
-              startedAt.add(Duration(minutes: minutes));
-          return PastSession(
-            startedAt: startedAt,
-            progress: FeedbackProgress(
-              step: 'Done',
-              updatedAt: after(12),
-              plan: [
-                for (final (index, step) in steps.indexed)
-                  PlanStep(
-                    title: step,
-                    doneAt: index < steps.length - 1
-                        ? after(4 * index + 4)
-                        : null,
-                  ),
-              ],
-              diary: [SessionSentence(at: after(11), text: said)],
-              spans: [
-                ActivitySpan(
-                  activity: SessionActivity.reading,
-                  startedAt: startedAt,
+    testWidgetsAtScreenshotMoment('a resolved item says how it went above the '
+        'conversation ($name)', (tester) async {
+      PastSession past(
+        Duration began,
+        List<String> steps,
+        String said, {
+        required TokenCounts? tokens,
+      }) {
+        final DateTime startedAt = resolvedThisWeek.sentAt.add(began);
+        DateTime after(int minutes) =>
+            startedAt.add(Duration(minutes: minutes));
+        return PastSession(
+          startedAt: startedAt,
+          progress: FeedbackProgress(
+            step: 'Done',
+            updatedAt: after(12),
+            plan: [
+              for (final (index, step) in steps.indexed)
+                PlanStep(
+                  title: step,
+                  doneAt: index < steps.length - 1
+                      ? after(4 * index + 4)
+                      : null,
                 ),
-                ActivitySpan(
-                  activity: SessionActivity.changing,
-                  startedAt: after(5),
-                ),
-                ActivitySpan(
-                  activity: SessionActivity.running,
-                  startedAt: after(9),
-                ),
-              ],
-              tokens: tokens,
-              landedAt: after(11),
-            ),
-          );
-        }
-
-        await openFeedback(
-          tester,
-          screen: screen,
-          service: sampleFeedbackService(
-            received: [resolvedThisWeek],
-            workRecords: {
-              resolvedThisWeek.id: [
-                past(
-                  const Duration(hours: 8),
-                  [
-                    'Find where time is cut',
-                    'Draw the sheet',
-                    'Ask which design',
-                  ],
-                  'Three ways to cut are ready for you.',
-                  tokens: null,
-                ),
-                past(
-                  const Duration(hours: 7, minutes: 30),
-                  ['Build the sheet', 'Test it', 'Ship it'],
-                  'The sheet is built and tested.',
-                  tokens: const TokenCounts(
-                    newInput: 90400,
-                    reread: 1108000,
-                    written: 12300,
-                  ),
-                ),
-              ],
-            },
+            ],
+            diary: [SessionSentence(at: after(11), text: said)],
+            spans: [
+              ActivitySpan(
+                activity: SessionActivity.reading,
+                startedAt: startedAt,
+              ),
+              ActivitySpan(
+                activity: SessionActivity.changing,
+                startedAt: after(5),
+              ),
+              ActivitySpan(
+                activity: SessionActivity.running,
+                startedAt: after(9),
+              ),
+            ],
+            tokens: tokens,
+            landedAt: after(11),
           ),
         );
-        await tester.tap(
-          find.text(
-            resolvedThisWeek.changeSummary ??
-                resolvedThisWeek.summary ??
-                resolvedThisWeek.message,
-          ),
-        );
-        await tester.pumpAndSettle();
-        await tester.pump(const Duration(milliseconds: 50));
-        await tester.loadImages();
+      }
 
-        expect(
-          find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
-          findsOneWidget,
-        );
-        expect(find.text("Claude's plan  ·  2 of 3 done"), findsNWidgets(2));
-        expect(
-          find.textContaining('Three ways to cut are ready for you.'),
-          findsOneWidget,
-        );
-        expect(find.text('Tokens not counted'), findsOneWidget);
-        expect(
-          find.text('1.21M tokens: 1.11M reread, 90.4K new, 12.3K written'),
-          findsOneWidget,
-        );
-        // Nothing in a past session still reads as going on.
-        expect(find.text('now'), findsNothing);
-        expect(
-          tester.getTopLeft(find.text('Work record')).dy,
-          greaterThan(tester.getTopLeft(find.text('Result')).dy),
-        );
-        expect(
-          tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
-          greaterThan(tester.getTopLeft(find.text('Work record')).dy),
-        );
-        expect(tester.takeException(), isNull);
-        await updateScreenshot(tester, 'feedback-work-record-$name');
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [resolvedThisWeek],
+          workRecords: {
+            resolvedThisWeek.id: [
+              past(
+                const Duration(minutes: 3),
+                [
+                  'Find where time is cut',
+                  'Draw the sheet',
+                  'Ask which design',
+                ],
+                'Three ways to cut are ready for you.',
+                tokens: null,
+              ),
+              past(
+                const Duration(minutes: 30),
+                ['Build the sheet', 'Test it', 'Ship it'],
+                'The sheet is built and tested.',
+                tokens: const TokenCounts(
+                  newInput: 90400,
+                  reread: 1108000,
+                  written: 12300,
+                ),
+              ),
+            ],
+          },
+        ),
+      );
+      await tester.tap(
+        find.text(
+          resolvedThisWeek.changeSummary ??
+              resolvedThisWeek.summary ??
+              resolvedThisWeek.message,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
 
-        await tester.tap(find.text('Work record'));
-        await tester.pumpAndSettle();
-        expect(find.text('Tokens not counted'), findsNothing);
-        // The diary is not part of the record.
-        expect(
-          find.textContaining('Three ways to cut are ready for you.'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
-          findsOneWidget,
-        );
-      },
-    );
+      // Both sessions in one card: work, tokens and what was said last,
+      // with no plan of a session that is over.
+      expect(find.text('24 min of work'), findsOneWidget);
+      expect(find.text('1.21M tokens in 1 of 2 sessions'), findsOneWidget);
+      expect(find.textContaining("Claude's plan"), findsNothing);
+      expect(
+        find.textContaining('The sheet is built and tested.'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Three ways to cut are ready for you.'),
+        findsNothing,
+      );
+      expect(
+        tester.getTopLeft(find.text('How it went')).dy,
+        greaterThan(tester.getTopLeft(find.text('Result')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
+        greaterThan(tester.getTopLeft(find.text('How it went')).dy),
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-how-it-went-$name');
+
+      // A stretch says how long it was and what had been said by then. The
+      // first is the wait for a session.
+      await tester.ensureVisible(find.byType(TimeStrip));
+      await tester.pumpAndSettle();
+      await tester.tapAt(
+        tester.getBottomLeft(find.byType(TimeStrip)) + const Offset(2, -4),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('· Waiting for a session ·'), findsOneWidget);
+    });
   }
 
   for (final (name, screen) in [
@@ -1187,7 +1179,7 @@ void main() {
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1700)),
   ].drawnThisRun) {
     testWidgetsAtScreenshotMoment(
-      'the diary shows when each message was picked up ($name)',
+      'the strip says when each message was picked up ($name)',
       (tester) async {
         final DateTime began = ago(const Duration(minutes: 45));
         DateTime after(int minutes) => began.add(Duration(minutes: minutes));
@@ -1320,63 +1312,45 @@ void main() {
         await tester.pumpAndSettle();
         await tester.pump(const Duration(milliseconds: 50));
         await tester.loadImages();
-        await tester.ensureVisible(find.byType(DiaryLanes));
+        await tester.ensureVisible(find.byType(TimeStrip));
         await tester.pumpAndSettle();
 
-        final lanes = find.byType(DiaryLanes);
-        Finder inDiary(String text) =>
-            find.descendant(of: lanes, matching: find.text(text));
-        expect(inDiary('5 designs'), findsOneWidget);
         String toTheSecond(int minute) =>
             after(minute).clockTime(withSeconds: true);
-        expect(inDiary('1 picked up ${toTheSecond(13)}'), findsOneWidget);
-        expect(inDiary('2 picked up ${toTheSecond(27)}'), findsOneWidget);
-        expect(inDiary('3 picked up ${toTheSecond(36)}'), findsOneWidget);
-        expect(find.textContaining('4 is still waiting'), findsOneWidget);
-        expect(
-          find.textContaining('picked up ${after(27).clockTime()}'),
-          findsOneWidget,
-          reason: 'the conversation says it too, to the minute',
-        );
+        expect(find.text('4 is still waiting'), findsOneWidget);
         // Waits on the review and on the dialog are told as one.
-        expect(find.text('Waiting for you 12m'), findsOneWidget);
-        // Every summary is there with its time, and what has none for the owner
-        // is not.
-        Finder said(int minute, String line) =>
-            inDiary('${toTheSecond(minute)}  $line');
-        expect(
-          said(16, 'Docking the timer above the set list.'),
-          findsOneWidget,
-        );
-        expect(
-          said(20, 'The dock keeps its height while the list scrolls.'),
-          findsOneWidget,
-        );
+        expect(find.text('12 min waiting for you'), findsOneWidget);
+        final detail = find.byKey(const ValueKey('how it went detail'));
+        Finder inDetail(String text) =>
+            find.descendant(of: detail, matching: find.textContaining(text));
+        // What was said last, and nothing that holds nothing for the owner.
+        expect(inDetail('Using the Watch digit style'), findsOneWidget);
         expect(find.textContaining('Reading the timer widget'), findsNothing);
-        expect(find.textContaining('Show'), findsNothing);
 
-        // Nothing on either side of the lanes runs into what stands above it.
-        final List<Rect> entries = [
-          for (final entry in tester.widgetList<DiaryEntry>(
-            find.descendant(of: lanes, matching: find.byType(DiaryEntry)),
-          ))
-            tester.getRect(find.byKey(entry.key!)),
-        ];
-        for (final (index, entry) in entries.indexed) {
+        for (final (number, sent, pickUp) in [
+          (1, 12, 'picked up ${toTheSecond(13)}'),
+          (2, 17, 'picked up ${toTheSecond(27)}'),
+          (4, 42, 'still waiting'),
+        ]) {
+          await tester.tap(find.byKey(ValueKey(('pin', number))));
+          await tester.pumpAndSettle();
           expect(
-            tester.getRect(lanes).expandToInclude(entry),
-            tester.getRect(lanes),
+            inDetail('Message $number · sent ${toTheSecond(sent)} · $pickUp'),
+            findsOneWidget,
           );
-          for (final other in entries.skip(index + 1)) {
-            expect(
-              entry.overlaps(other),
-              isFalse,
-              reason: '$entry over $other',
-            );
+        }
+        // Pins sent close together do not cover each other.
+        final List<Rect> pins = [
+          for (final number in [1, 2, 3, 4])
+            tester.getRect(find.byKey(ValueKey(('pin', number)))),
+        ];
+        for (final (index, pin) in pins.indexed) {
+          for (final other in pins.skip(index + 1)) {
+            expect(pin.overlaps(other), isFalse, reason: '$pin over $other');
           }
         }
         expect(tester.takeException(), isNull);
-        await updateScreenshot(tester, 'feedback-diary-$name');
+        await updateScreenshot(tester, 'feedback-how-it-went-messages-$name');
       },
     );
   }
@@ -2490,8 +2464,7 @@ void main() {
         await updateScreenshot(tester, 'feedback-stages-$device');
         await tester.tap(find.text(merging.summary!).first);
         await tester.pumpAndSettle();
-        expect(find.text('Handed to the factory'), findsOneWidget);
-        expect(find.text('Release train checks'), findsOneWidget);
+        expect(find.byType(LiveTrain), findsOneWidget);
         expect(
           find.text('A session has it, and has not reported a step.'),
           findsNothing,

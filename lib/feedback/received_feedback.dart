@@ -266,7 +266,7 @@ class const ReceivedFeedback({
   final List<FeedbackMessage> conversation = const [],
 }) {
   /// The number each message of the user's is known by, in the conversation and
-  /// in the diary, by message id.
+  /// on the time strip, by message id.
   Map<String, int> get messageNumbers => {
     for (final (index, message)
         in conversation.where((message) => message.isFromUser).indexed)
@@ -299,6 +299,16 @@ class const ReceivedFeedback({
   /// Nothing more happens until the user does something: a review, a stopped
   /// session, or a shipment the factory keeps failing at.
   bool get waitsOnUser => status.needsUser || stuckShipment != null;
+
+  /// Whether its session has a plan or a token count to show. A blocked item's
+  /// last progress is from a session that has ended.
+  bool get hasSessionSoFar =>
+      block == null &&
+      (progress?.plan.isNotEmpty == true || progress?.tokens != null);
+
+  /// Whether the progress panel has anything in it: where a change the factory
+  /// has stands is told elsewhere.
+  bool get hasProgressToShow => !isWithFactory || hasSessionSoFar;
 
   bool get isWithFactory =>
       shippedAt != null && status != FeedbackStatus.resolved;

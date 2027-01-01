@@ -11,6 +11,7 @@ import 'package:workbench/feedback/feedback_detail.dart';
 import 'package:workbench/feedback/feedback_page_opener.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
+import 'package:workbench/feedback/live_train.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/finishing/shipped_change.dart';
@@ -38,7 +39,9 @@ void main() {
     status: status,
     hasScreenshot: false,
     startedAt: now.subtract(const Duration(minutes: 40)),
-    shippedAt: sentBack == null ? now : null,
+    shippedAt: sentBack == null
+        ? now.subtract(const Duration(minutes: 6))
+        : null,
     landed: landed,
     sentBack: sentBack,
   );
@@ -241,12 +244,22 @@ void main() {
             find.text('1 of 2 checks passed · lands in 1m–3m'),
             findsOneWidget,
           );
+          expect(find.byType(LiveTrain), findsOneWidget);
+          expect(find.textContaining('on the train'), findsOneWidget);
           await rendered.capture('shipping_item_checks_$name');
           await tester.tap(find.text('Release train ›'));
           await rendered.settle();
           expect(find.text('Release train'), findsOneWidget);
           await tester.pageBack();
           await rendered.settle();
+          if (name == 'phone') {
+            await tester.pageBack();
+            await rendered.settle();
+          }
+          await tester.tap(find.text('Port the rest from Node to Dart').first);
+          await rendered.settle();
+          expect(find.text('6 min waiting for the train'), findsOneWidget);
+          await rendered.capture('shipping_item_waiting_$name');
         },
       );
       await tester.pumpWidget(const SizedBox());

@@ -80,17 +80,17 @@ You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** wo
 
 You send follow-ups as you think of them. Later you look at what was built and cannot tell whether your words came before or after it.
 
-- The item's **Diary** shows your messages and Claude's work side by side in time, with an arrow from each message to the moment Claude picked it up. One not picked up yet says so. [How to read it](RULES.md#the-diary)
+- **How it went**, on the item, pins your messages by number on one bar of the item's time, where you sent them. A hollow number is one no session has yet, and the line above the bar says so, such as **4 is still waiting**. Press a number for when it was sent and picked up. [How to read it](RULES.md#how-it-went)
 - The conversation numbers your messages the same way and says when each was picked up.
-- Missing: a message read before this was kept has no time, and feedback is the only work with a diary.
+- Missing: a message read before this was kept has no time, and feedback is the only work with this record.
 
 ### A piece of feedback took too long, or cost too much
 
 A small fix took half an hour, or used far more tokens than it should have. You want to see where the time went, so that the feedback agent can be made faster and cheaper.
 
-- Its item keeps a **Work record** after it is resolved: for each session that was on it, the plan with how long each step took, and the time spent reading, changing, testing, running and shipping. The **Diary** shows all of them on one line of time, and how long it waited for you.
-- Each session says the tokens it used: context reread, new input and what Claude wrote. The record's heading adds them up. [What it holds](RULES.md#the-work-record)
-- Missing: no price in money, and nothing says which plan step used the tokens.
+- **How it went** answers it in one card, during the work and after. The line on top totals the work, each wait that took time (for you, for a session, for the release train) and the tokens. The bar shows when each happened, across every session. [What it holds](RULES.md#how-it-went)
+- Best use: read the top line first. Much **waiting for you** means answer reviews and questions sooner, or ask for less review. Much **waiting for a session** means more bays or making it urgent. Much **waiting for the train** or **on the train** means look at **Release train** and **Slow checks**. Much work is the session itself: press the longest stretches for what Claude said then.
+- Missing: no price in money. The time of each plan step and of each session is not shown once they are over.
 - **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
 - Missing: tests run without the timing script are not counted, nor are Node tests.
 
@@ -104,6 +104,13 @@ An item was resolved days ago. You want to read what the agent put on main, unde
 ### A plan is spread over several sessions
 
 **Agents**, then **Plans**, shows each assignment of a recorded plan: who has it, what it waits for, the tests reported and verified, and what each linked deploy installed. A coordinating session records this with `workbench plans`. Nothing is taken from a session's silence. [Following a plan](WORKFLOWS.md#follow-a-plan)
+
+### It is with the factory and you want to know what it waits for
+
+You shipped, or a session did, and the item is not resolved yet.
+
+- **How it went** moves up under your message and shows the change live: waiting for the next train, on it with the check under way and the time left, or installing. **Release train** opens the whole train. The same time counts on the bar as **Waiting for the train** or **On the train**.
+- Missing: once a change has landed, the bar says **With the factory** for the whole stretch, since when its train left is not kept.
 
 ### What holds in all of them
 

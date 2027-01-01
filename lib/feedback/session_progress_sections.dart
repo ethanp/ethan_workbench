@@ -1,23 +1,17 @@
-import 'dart:math';
-
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inbox_style.dart';
 import 'joint_work.dart';
-import 'session_activity_color.dart';
 import 'session_progress.dart';
 
-/// A session's plan and what it used, one above the other.
+/// A session's plan and what it has used, one above the other.
 class const SessionSections({
   super.key,
   required final FeedbackProgress progress,
 
   /// When it ended its turn without finishing.
   final bool isStopped = false,
-
-  /// A past session: nothing in it is still to happen.
-  final bool isOver = false,
 
   /// Set when the plan is of several items worked as one.
   final JointWork? jointWork,
@@ -33,12 +27,11 @@ class const SessionSections({
             plan: progress.plan,
             beganAt: progress.spans.firstOrNull?.startedAt,
             isStopped: isStopped,
-            isOver: isOver,
             jointWork: jointWork,
           ),
-        if (isOver || progress.tokens != null) ...[
+        if (progress.tokens case final tokens?) ...[
           if (progress.plan.isNotEmpty) divider,
-          SessionSpendSection(progress: progress, isOver: isOver),
+          SessionSpendSection(tokens: tokens),
         ],
       ],
     );
@@ -53,7 +46,6 @@ class const SessionPlanSection({
   /// When work on the first step began, if known.
   required final DateTime? beganAt,
   required final bool isStopped,
-  required final bool isOver,
   final JointWork? jointWork,
 }) extends StatelessWidget {
   @override
@@ -83,7 +75,7 @@ class const SessionPlanSection({
                   ? null
                   : _minutesBetween(stepBegan, stepBegan = doneAt),
             )
-          else if (planStep == currentStep && !isOver)
+          else if (planStep == currentStep)
             _CheckRow(
               mark: _CheckMark.current,
               label: planStep.title,
@@ -109,114 +101,19 @@ class const SessionPlanSection({
   }
 }
 
-/// The tokens a session used and, once it is over, how its time went. What it
-/// said is in the diary.
-class const SessionSpendSection({
-  super.key,
-  required final FeedbackProgress progress,
-
-  /// A past session says when its tokens were not counted: they never will be.
-  required final bool isOver,
-}) extends StatelessWidget {
+/// The tokens a session has used so far. Where its time went is in
+/// `HowItWentPanel`.
+class const SessionSpendSection({super.key, required final TokenCounts tokens})
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        isOver ? 'Time and tokens' : 'Tokens',
-        style: InboxText.sectionLabel,
-      ),
-      if (isOver && progress.spans.isNotEmpty) ..._timeRibbon(),
+      Text('Tokens', style: InboxText.sectionLabel),
       ELayout.vSpace.xs,
-      Text(
-        progress.tokens?.caption ?? 'Tokens not counted',
-        style: InboxText.meta,
-      ),
+      Text(tokens.caption, style: InboxText.meta),
     ],
   );
-
-  List<Widget> _timeRibbon() {
-    final List<ActivitySpan> spans = progress.spans;
-    final List<({SessionActivity activity, Duration length})> stretches = [
-      for (final (index, span) in spans.indexed)
-        (
-          activity: span.activity.timedAs,
-          length:
-              (index + 1 < spans.length
-                      ? spans[index + 1].startedAt
-                      : progress.updatedAt)
-                  .difference(span.startedAt),
-        ),
-    ];
-    return [
-      ELayout.vSpace.sm,
-      SizedBox(
-        height: ELayout.typeSize(30),
-        child: ClipRRect(
-          borderRadius: const BorderRadius.all(Radius.circular(5)),
-          child: CustomPaint(painter: _TimeRibbonPainter(stretches)),
-        ),
-      ),
-      ELayout.vSpace.xs,
-      Wrap(
-        spacing: ELayout.spaceMd,
-        children: [
-          for (final activity in SessionActivity.values)
-            if (stretches.any((stretch) => stretch.activity == activity))
-              _legendEntry(
-                activity,
-                stretches
-                    .where((stretch) => stretch.activity == activity)
-                    .fold(
-                      Duration.zero,
-                      (sum, stretch) => sum + stretch.length,
-                    ),
-              ),
-        ],
-      ),
-    ];
-  }
-
-  Widget _legendEntry(SessionActivity activity, Duration total) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Container(width: 8, height: 8, color: activity.color),
-      ELayout.hSpace.xs,
-      Text(
-        '${activity.legendLabel} '
-        '${total.inMinutes < 1 ? '${total.inSeconds}s' : '${total.inMinutes}m'}',
-        style: InboxText.meta,
-      ),
-    ],
-  );
-}
-
-class const _TimeRibbonPainter(
-  final List<({SessionActivity activity, Duration length})> stretches,
-) extends CustomPainter {
-  static const _gap = 2.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final int totalMs = stretches.fold(
-      0,
-      (sum, stretch) => sum + stretch.length.inMilliseconds,
-    );
-    if (totalMs <= 0) return;
-    double left = 0;
-    for (final stretch in stretches) {
-      final double width = size.width * stretch.length.inMilliseconds / totalMs;
-      // A sliver narrower than the gap still shows, as itself.
-      canvas.drawRect(
-        Rect.fromLTWH(left, 0, max(width - _gap, min(width, 1)), size.height),
-        Paint()..color = stretch.activity.color,
-      );
-      left += width;
-    }
-  }
-
-  @override
-  bool shouldRepaint(_TimeRibbonPainter oldDelegate) => true;
 }
 
 enum _CheckMark({required final IconData icon, required final Color color}) {

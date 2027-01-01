@@ -68,10 +68,11 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
 | Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, then a build to approve |
 | File feedback through Claude | Ask a Claude Code session to file one or more items | Each is listed as sent from **MCP** and gets a session of its own |
-| Follow feedback | Open an item | Plan, proofs and diary refresh every 5 seconds. [Install status](RULES.md#what-feedback-says-about-an-install) per device |
+| Follow feedback | Open an item | Plan, proofs and **How it went** refresh every 5 seconds. [Install status](RULES.md#what-feedback-says-about-an-install) per device |
 | Follow a plan | **Agents**, then **Plans** | [Readiness, handoffs and installs](WORKFLOWS.md#follow-a-plan), refreshed every 8 seconds |
-| See whether a follow-up was taken in | Open the item and read **Diary** | Each numbered message has an arrow to when Claude picked it up, or says it is still waiting |
-| Review how feedback was worked on | Open an item and read **Work record** | Each earlier session's plan, proofs, time and tokens. It stays after the item is resolved |
+| See whether a follow-up was taken in | Open the item and press a number in **How it went** | When it was sent and picked up; one no session has is hollow and named above the bar |
+| See where feedback's time went | Open an item and read **How it went** | Totals of work, waits and tokens over one bar of its time; press a stretch for what Claude said then. It stays after the item is resolved |
+| See where a shipped change is | Open the item while the factory has it | Waiting for the train, on it or installing, live in **How it went** |
 | Stop a session | **Stop** on an item in progress | Its work is kept, and the item reads Stopped until a follow-up |
 | Take an item back | **Take back** on an item its session has not read | That session goes on without it, and the item waits until you press **Start** |
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |

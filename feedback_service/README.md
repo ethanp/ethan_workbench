@@ -554,7 +554,7 @@ neither.
 
 All of it stays on the session's record after the session ends.
 `GET /feedback/<id>/work` serves the finished sessions of every round, which
-Workbench shows as the item's work record. The session whose progress is served
+Workbench shows as the item's work record, in **How it went**. The session whose progress is served
 with the item is left out. The list of feedback carries only their count, since
 it is polled and the diaries would swell it.
 

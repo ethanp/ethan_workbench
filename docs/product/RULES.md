@@ -290,17 +290,15 @@ Nothing here is a guess. What a session has not shown is left out.
 
 ## The work record
 
-Every session that was on a piece of feedback adds to its work record, if it wrote a plan, said something or did something. That covers the design and build sessions of design-first work, and the sessions from before a follow-up reopened the item. Sessions already on record when this shipped are included.
+Every session that was on a piece of feedback adds to its work record, which **How it went** is drawn from, if it wrote a plan, said something or did something. That covers the design and build sessions of design-first work, and the sessions from before a follow-up reopened the item. Sessions already on record when this shipped are included.
 
 - A session still shown as at work, or as stopped, is not repeated in the record.
-- A session's time runs from its start to its last report, so a wait for you inside it counts. A session that never reported anything is left out.
-- The total is the sum of the sessions, not the time between **Sent** and **Resolved**.
-- A step that was not reported done stays unticked, even on a resolved item.
+- A session's time runs from its start to its last report, or to when it handed its change to the factory. A session that never reported anything is left out.
 - A session handed several items reports to the item it was started for, so the others may have less on record.
 - Tokens are those the session's transcripts record, its subagents' included: input read for the first time (written to the cache or not), context reread from the cache, and what Claude wrote. They are not turned into money, and the three do not cost the same.
 - They are counted up to the session's last report, so what it says after resolving is left out.
 - A session on several items counts its tokens on each: all of them on the one it was started for, and on one given to it later, those used from then on. Adding items together counts some twice.
-- A session with no count says **Tokens not counted**, as all from before they were counted do. The heading then says how many sessions its total is from.
+- A session with no count, as all from before they were counted, adds nothing. The total then says how many sessions it is from.
 
 ## What a test run records
 
@@ -335,15 +333,20 @@ A run made while the Mac was overloaded, with a load above twice its number of c
 - **Whole suites run side by side** is listed once whole-suite runs spent a minute or more in all beside another one.
 - Rows go by week figure. The line on top is the latest whole run of the project whose whole runs took the most time.
 
-## The diary
+## How it went
 
-One diary covers every session of a piece of feedback, on two lanes: yours and Claude's. Time runs down, only roughly to scale: a long wait is kept short enough to scroll, and words never overlap.
+One card covers every session of a piece of feedback and its time with the factory. It takes the place of the diary and the work record cards.
 
-- Claude's lane is colored by what it was at. A command that runs tests is **Testing**, not **Running**. Pink on your lane is time it waited for you: on designs or a build, on a question it had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
-- A message of yours is numbered, and the conversation gives it the same number. Its arrow ends when a session picked it up. A follow-up or an answer to a review is picked up when a session first reads it; what you type or answer in the session itself, at once.
-- **still waiting** with a hollow number is a message no session has yet. **Pick-up time not recorded** is one read before the time was kept.
-- Every entry has its time to the second, such as 7:51:03 PM.
-- What Claude said is shown as a summary written for you, in two lines at most. What holds nothing for you, such as that it is reading a file, is left out. Until a summary is written, or if writing it failed, the sentence itself shows, cut to two lines.
+- The bar's stretches are as long as their share of the time: **Reading**, **Changing**, **Running**, **Shipping**, **Waiting for you**, **Waiting for a session**, **Waiting for the train**, **On the train** and **With the factory**. A command that runs tests is **Running**. No moment counts twice: a wait for you covers what a session seemed to do during it.
+- **Waiting for you** is time on designs or a build, on a question a session had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
+- **Waiting for a session** is from **Sent** to the first session's start. Other time with nothing on it, such as between sessions, is left off the bar and the totals.
+- The train is told apart only while the change rides: **Waiting for the train** from the hand-over until its train leaves, then **On the train**. Landed or resolved, it is **With the factory**.
+- The totals name a wait for a session only from one minute.
+- A message of yours is numbered, and the conversation gives it the same number. A follow-up or an answer to a review is picked up when a session first reads it; what you type or answer in the session itself, at once.
+- Press a number for when it was sent and picked up, to the second, and its words. **still waiting** with a hollow number is a message no session has yet. **pick-up time not recorded** is one read before the time was kept.
+- Press or drag along the bar for a stretch: when it began, what it was, how long, and what Claude had last said by then. With nothing pressed, what was said last shows, except while the factory has the item.
+- What Claude said is shown as a summary written for you, in three lines at most. What holds nothing for you, such as that it is reading a file, is left out. Until a summary is written, or if writing it failed, the sentence itself shows.
+
 ## How code is colored
 
 Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.

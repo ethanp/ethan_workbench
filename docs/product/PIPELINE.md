@@ -90,8 +90,9 @@ waits only if its app already depends on an owed step.
 ### Where a shipped item says it is
 
 **Feedback** shows an item the factory has as one line with a bar in the list,
-and as its steps on the item: handed to the factory, release train checks,
-install, resolved. The check under way, the checks passed and **Release train**
+and on the item as the same line and bar in **How it went**, whose time strip
+counts the wait for the train and the ride. An item sent back shows its steps:
+handed to the factory, release train checks, install, resolved. The check under way, the checks passed and **Release train**
 come from the Mac's train; the platforms installed or building from its deploy
 queue and history. An item sent back says what failed until a session takes it.
 While the Mac does not answer, only what the feedback service knows is said.
@@ -142,7 +143,7 @@ An ETA or a holdup can only rest on what is recorded.
 | Stage | Recorded | Not recorded |
 | --- | --- | --- |
 | Waiting for a session | When the item was sent and when work on it began, and its turn in the queue; [when it should be resolved](RULES.md#resolved-by) counts the bays and everything ahead of it, and [what its change calls for](RULES.md#what-a-change-is-charged-for) once its copy holds one | Which limit it waited on |
-| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) and [diary](RULES.md#the-diary) | A plan for a session that writes none |
+| Session | Its plan with a time for each finished step, its activity (reading, changing, testing, running, shipping, waiting) and when each began, its current action and when that began, which Claude session it was; [work record](RULES.md#the-work-record) shown as [How it went](RULES.md#how-it-went) | A plan for a session that writes none |
 | Test runs | Which session holds each test slot or waits for one. For runs through the timing script, Node ones included: what each waited for a slot and ran, what each file took, which session and items it was, and each failing test's error and stack, for 7 days; [what is kept](RULES.md#what-a-test-run-records), [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs, such as the release train's Node checks |
 | Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took and which items each train carried ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which of a train's items a step was for |
 | Deploy | Each stage of each deploy, and what it [waited on in the queue](RULES.md#which-deploy-goes-next); [time left](RULES.md#time-left) is the median of past runs | |

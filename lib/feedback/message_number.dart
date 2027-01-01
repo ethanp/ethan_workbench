@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'inbox_style.dart';
 
 /// The number a message of the user's goes by, on its bubble in the
-/// conversation and in the diary. Hollow while no session has the message.
+/// conversation and on the time strip. Hollow while no session has the message.
 class const MessageNumber({
   super.key,
   required final int number,

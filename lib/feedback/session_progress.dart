@@ -1,6 +1,6 @@
 import 'package:intl/intl.dart';
 
-/// What a session spends its time on, in the order the diary's legend lists it.
+/// What a session spends its time on.
 enum SessionActivity() {
   reading,
   changing,

@@ -280,7 +280,6 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
         plan: session.agent.progress.plan,
         beganAt: session.agent.progress.planBeganAt,
         isStopped: !session.agent.state.isUnfinished,
-        isOver: false,
       ),
     );
   }

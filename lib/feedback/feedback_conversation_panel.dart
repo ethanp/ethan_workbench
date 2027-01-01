@@ -134,7 +134,7 @@ class const _FeedbackMessageBubble({
   super.key,
   required final FeedbackMessage message,
 
-  /// What the diary calls it; null for Claude's.
+  /// What the time strip calls it; null for Claude's.
   required final int? number,
   required final List<QuestionPictureShown> pictures,
   required final ReceivedFeedback feedback,

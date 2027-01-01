@@ -121,8 +121,7 @@ class const FeedbackDetail({
             onItemSelected: onFeedbackSelected,
           ),
           ELayout.vSpace.md,
-          _progress(),
-          ELayout.vSpace.md,
+          if (_worked.hasProgressToShow) ...[_progress(), ELayout.vSpace.md],
           SplitJointWork(
             key: ValueKey(('split', jointWork.lead.id)),
             jointWork: jointWork,
@@ -155,11 +154,15 @@ class const FeedbackDetail({
           ),
           ELayout.vSpace.md,
         ],
+        // Above the session's plan while the factory has it: where it is now is
+        // what is being waited for.
+        if (feedback.isWithFactory) ...[_record(), ELayout.vSpace.md],
         // Where design-first work stands, and what was decided, stays after
         // it is resolved.
         if (jointWork == null &&
             (feedback.designFirstStep != null ||
-                feedback.status != FeedbackStatus.resolved)) ...[
+                (feedback.status != FeedbackStatus.resolved &&
+                    feedback.hasProgressToShow))) ...[
           _progress(),
           ELayout.vSpace.md,
         ],
@@ -167,12 +170,7 @@ class const FeedbackDetail({
           FeedbackResultPanel(feedback: feedback),
           ELayout.vSpace.md,
         ],
-        FeedbackSessionRecord(
-          key: ValueKey(('record', feedback.id)),
-          feedback: feedback,
-          service: service,
-        ),
-        ELayout.vSpace.md,
+        if (!feedback.isWithFactory) ...[_record(), ELayout.vSpace.md],
         FeedbackConversationPanel(
           key: ValueKey(('conversation', feedback.id)),
           feedback: feedback,
@@ -204,6 +202,14 @@ class const FeedbackDetail({
 
   String _deployCaption(FeedbackDeployEvidence item) =>
       '${item.projectName} · ${item.stage.label} on ${item.platform.deployTargetLabel}';
+
+  Widget _record() => FeedbackSessionRecord(
+    key: ValueKey(('record', feedback.id)),
+    feedback: feedback,
+    service: service,
+    shippingReading: shippingReading,
+    onReleaseTrainSelected: onReleaseTrainSelected,
+  );
 
   Widget _progress() => FeedbackProgressPanel(
     key: ValueKey(('progress', _worked.id)),
