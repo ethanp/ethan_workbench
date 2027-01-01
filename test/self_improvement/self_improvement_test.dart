@@ -101,6 +101,7 @@ void main() {
     await passes.tick(_start.add(const Duration(days: 3)));
     expect(filed.single.app, 'books');
     expect(filed.single.message, contains('files over 600 lines is 1.0'));
+    expect(filed.single.message, contains('Ask me before shipping'));
     expect(passes.status.holdingBack, 'A pass is under way.');
     expect(improvement().status.passes.single.feedbackId, filed.single.id);
   });

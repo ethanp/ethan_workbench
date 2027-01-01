@@ -226,7 +226,7 @@ Plain code picks the area picked longest ago, and in it the worst figure, of ano
 | Test value | Minutes of timed test runs a day, over 7 days | Most |
 | UI cleanliness | Lines in `lib` with a literal size, color or padding. Never Viant or Tagger | Most |
 
-The item carries the figure, its evidence, the limits on the change and what was tried before. It waits behind everything you sent. Once resolved, the Dashboard shows what changed, the figure before and after, and the tokens used. Two passes in a row that ship nothing make it every other day; four turn it off and say so.
+The item carries the figure, its evidence, the limits on the change and what was tried before. It waits behind everything you sent. Its session builds and checks the change, then asks you before shipping it; on a no, nothing ships. Once resolved, the Dashboard shows what changed, the figure before and after, and the tokens used. Two passes in a row that ship nothing make it every other day; four turn it off and say so.
 
 ## Machine vitals
 

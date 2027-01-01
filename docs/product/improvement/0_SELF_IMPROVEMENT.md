@@ -9,7 +9,7 @@ The apps and the factory improve themselves without being asked: one small chang
 ## A pass
 
 1. Plain code picks **one area in one app** (the factory counts as one): where the figures are worst against their limit or have slipped. It rotates, so none is starved.
-2. The factory files one feedback item saying the app, area, figures and evidence. Its session finds the change, makes it, measures again and ships.
+2. The factory files one feedback item saying the app, area, figures and evidence. Its session finds the change, makes it, measures again, asks you, and ships on a yes.
 3. The result shows on the [Dashboard](0_DASHBOARD.md): what changed, before, after and tokens used.
 
 A session that finds nothing worth changing says so and changes nothing.
@@ -21,7 +21,7 @@ A session that finds nothing worth changing says so and changes nothing.
 | When | No item of yours waits or can take the bay, the factory is not paused, on mains power, cool, memory not short |
 | How much | One pass at a time, at most one a day, and only while [Claude's own limits](../IMPROVEMENT_ITERATION.md#token-budget) have room |
 | Priority | Your feedback goes first |
-| What ships alone | Reversible changes, refactoring included. A consequential design choice [asks you](../IMPROVEMENT_ITERATION.md#ask-me-freely) |
+| What ships alone | Nothing: every change [asks you](../IMPROVEMENT_ITERATION.md#ask-me-freely) before it ships (your answer, January 1, 2027) |
 | Proof | The target figure improves and no other gets worse. Behavior is unchanged unless the item says how |
 | Never | It cannot change its switch, budget or limits, and never touches Viant or Tagger screenshots |
 
@@ -34,7 +34,7 @@ A session that finds nothing worth changing says so and changes nothing.
 
 The daemon reads those limits from `claude -p /usage`, which the CLI answers itself at no token cost. It is text meant for people: if Claude rewords it, the limits read as unknown and no pass starts. [What was built](../RULES.md#improve-itself).
 
-Turning it on is your standing go-ahead for the items it files. The workspace rule against filing without a go-ahead needs that exception first.
+Turning it on is your standing go-ahead for the items it files and for building them, not for shipping them. The workspace rule against filing without a go-ahead states that exception.
 
 ## Until the later iterations
 

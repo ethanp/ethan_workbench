@@ -349,6 +349,10 @@ class SelfImprovement({
           'that improves this figure, or resolve it saying there is nothing '
           'worth changing.',
       '',
+      'Ask me before shipping it: a dialog saying what changed and the figure '
+          'before and after, with pictures when it shows on screen. If I say '
+          'no, ship nothing and resolve it saying so.',
+      '',
       'Figure: ${figure.measure} is ${figure.value.toStringAsFixed(1)}$unit.',
       for (final line in figure.evidence) '- $line',
       if (triedBefore.isNotEmpty) ...[

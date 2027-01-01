@@ -67,8 +67,8 @@ class const SelfImprovementCard({
   String get _stateCaption {
     if (status.holdingBack case final reason?) return reason;
     if (status.isOn) return 'Ready for the next pass.';
-    return 'Turning it on lets it file one small improvement at a time '
-        'without asking.';
+    return 'Turning it on lets it file one small improvement at a time. '
+        'Each asks you before it ships.';
   }
 
   Widget _pass(ImprovementPass pass) {
