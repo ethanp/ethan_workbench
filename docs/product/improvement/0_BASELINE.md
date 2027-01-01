@@ -14,6 +14,10 @@ Workbench journeys you can run again at any time, each with a recorded first res
 | Knowing if a change helped | Tests and your own use | The same journey, before and after |
 | Safety while trying | | Runs on sample data; it cannot deploy, commit or answer anything |
 
+## Fixing what it finds
+
+The item fixes reversible problems its journeys find, and asks you before a consequential design choice.
+
 ## Journeys
 
 A journey is a file in `journeys/`: id, task in your words, what a user would already know, the sample world it runs in, the facts a right answer must contain, and the code paths that affect it.
@@ -61,4 +65,4 @@ Measure here: median and 90th percentile tokens per resolved feedback item. Camp
 
 ## Not in this iteration
 
-Campaigns, product changes other than the [Dashboard](0_DASHBOARD.md), and journeys for other apps.
+Campaigns and journeys for other apps.

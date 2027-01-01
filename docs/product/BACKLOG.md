@@ -15,7 +15,7 @@ This page describes behavior we still want to implement.
 ## Requested
 
 - [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is that real tasks in your apps get done quickly and easily, with the factory finding, designing, building and checking that work with little supervision. Six items, each after the one before, none started:
-  - [0. Baseline and evaluator](improvement/0_BASELINE.md), with the [Dashboard tab](improvement/0_DASHBOARD.md): nothing shows whether a change made a task easier, and health is spread over several screens. Aim: journeys a fresh agent can try again, and one tab for alerts and metrics.
+  - [0. Baseline and evaluator](improvement/0_BASELINE.md), with the [Dashboard tab](improvement/0_DASHBOARD.md): nothing shows whether a change made a task easier, and health is spread over several screens. Aim: journeys a fresh agent can try again, one tab for alerts and metrics, and [red alerts on the phone](improvement/0_PHONE_ALERTS.md).
   - [1. Since you looked](improvement/1_FIRST_IMPROVEMENTS.md): what needs you, what failed and what improved take several screens, and a repaired failure disappears. Aim: a section on the Dashboard.
   - [2. Observe](improvement/2_OBSERVE.md): only you find problems. Aim: commission an objective and read ranked opportunities.
   - [3. Improve](improvement/3_IMPROVE.md): chosen work still needs you to file it. Aim: it ships within limits and is re-evaluated.

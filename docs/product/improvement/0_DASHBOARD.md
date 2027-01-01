@@ -38,7 +38,7 @@ Each opens into the next finer one, and every figure opens its evidence.
 | Factory | Stage, change, job | Message to installed, queue waits, test and train time, deploy failures, bays | Test, train and deploy records |
 | Mac and home server | Tile, process | The machine tiles, backups, server health | Machine vitals, backup report |
 
-A chart covers only what is kept. Where a Week or Month view needs history that is not kept today, it says from when it has data and this iteration starts keeping it, as one daily figure per measure.
+**History is recorded from the start.** This item keeps one daily figure per measure, app memory and startup included, for a year, so that Week and Month fill in. A chart says from when it has data. Days before that are backfilled only from records that hold them.
 
 ## Alerts
 
@@ -53,7 +53,7 @@ A chart covers only what is kept. Where a Week or Month view needs history that 
 
 - One cause is one alert. It clears itself when the condition ends.
 - The tab badge counts red alerts. With none, nothing is red.
-- Alerts show in the app only. I found no push notifications in Workbench; adding them is not designed here.
+- Red alerts also [reach the phone](0_PHONE_ALERTS.md) with the app closed, as an item after this one.
 
 ## What moves
 
