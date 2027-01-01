@@ -672,7 +672,11 @@ class FeedbackStore(final String root) {
     if (question != null && question.isNotEmpty) {
       return feedback.patched({
         'conversation': conversation
-            .withExchange(question: question, answer: text)
+            .withExchange(
+              question: question,
+              answer: text,
+              isAskedBySession: true,
+            )
             .messages,
       });
     }

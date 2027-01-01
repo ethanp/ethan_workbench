@@ -6,7 +6,11 @@ import 'stored_json.dart';
 /// What the user and Claude said about a piece of feedback after it was sent,
 /// kept with it, oldest first:
 ///
-///     { id, at, from: 'user' | 'claude', text, kind?, isRead?, pickedUpAt?, pictures? }
+///     { id, at, from: 'user' | 'claude', text, question?, kind?, isRead?,
+///       pickedUpAt?, pictures? }
+///
+/// `question` is on an answer of the user's to what a session asked: a question,
+/// or a permission or plan prompt. Answers to a review or a routing have none.
 ///
 /// `kind` is `followUp` for what the user sent from Workbench, which a session
 /// has to be told of and which has `isRead` once one was; and `result` for what
@@ -32,6 +36,7 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
     required String text,
     String? id,
     String? at,
+    String? question,
     String? kind,
     bool? isRead,
     List<Map<String, dynamic>>? pictures,
@@ -43,6 +48,7 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
         'at': at ?? DateTime.now().asServiceTime,
         'text': _withoutPictureLinks(text),
         'from': from,
+        'question': ?question,
         'kind': ?kind,
         'isRead': ?isRead,
         'pictures': ?pictures,
@@ -57,7 +63,8 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
   }
 
   /// Leaves out a question Claude's last message already asked, and an exchange
-  /// told twice.
+  /// told twice. [isAskedBySession] keeps the question on the answer, also on one
+  /// already told without it.
   Conversation withExchange({
     required String question,
     required String answer,
@@ -65,26 +72,40 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
     List<Map<String, dynamic>>? pictures,
     String? at,
     bool? isRead,
+    bool isAskedBySession = false,
   }) {
     final String answeredAt = at ?? DateTime.now().asServiceTime;
     final String asked = _withoutPictureLinks(question);
-    final bool isKept = messages.indexed.any((entry) {
+    final Map<String, dynamic>? kept = messages.indexed.firstWhereOrNull((
+      entry,
+    ) {
       final (int index, Map<String, dynamic> message) = entry;
-      return message['from'] == 'user' &&
-          message['text'] == answer.trim() &&
+      if (message['from'] != 'user' ||
+          message['text'] != answer.trim() ||
           DateTime.parse(answeredAt)
                   .difference(DateTime.parse(message.text('at')!))
-                  .abs() <
-              _sameAnswerWithin &&
-          messages
-              .take(index)
-              .any(
-                (earlier) =>
-                    earlier['from'] == 'claude' &&
-                    earlier.text('text')!.contains(asked),
-              );
-    });
-    if (isKept) return this;
+                  .abs() >=
+              _sameAnswerWithin) {
+        return false;
+      }
+      // Two questions can get the same answer, such as "Yes".
+      final String? answeredQuestion = message.text('question');
+      if (answeredQuestion != null) return answeredQuestion == asked;
+      return messages
+          .take(index)
+          .any(
+            (earlier) =>
+                earlier['from'] == 'claude' &&
+                earlier.text('text')!.contains(asked),
+          );
+    })?.$2;
+    if (kept != null) {
+      if (!isAskedBySession) return this;
+      return Conversation([
+        for (final message in messages)
+          identical(message, kept) ? {...message, 'question': asked} : message,
+      ]);
+    }
     final Map<String, dynamic>? last = messages.lastOrNull;
     final bool isAsked =
         last?['from'] == 'claude' && last!.text('text')!.endsWith(asked);
@@ -100,6 +121,7 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
           from: 'user',
           text: answer,
           at: answeredAt,
+          question: isAskedBySession ? asked : null,
           isRead: isRead,
         );
   }

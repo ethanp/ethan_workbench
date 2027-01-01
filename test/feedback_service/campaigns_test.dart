@@ -268,19 +268,85 @@ void main() {
       expect(later.opportunities.single.filedItemId, isNull);
     });
 
-    test('lands one to ask about only once I have answered', () async {
-      final Campaign started = await investigated([
-        {...fix(1), 'approval': 'question', 'approvalReason': 'It migrates.'},
-      ]);
-      final String itemId = started.opportunities.single.filedItemId!;
+    group('one to ask about', () {
+      const session = '44444444-4444-4444-8444-444444444444';
+      const question = 'It migrates.\n\nShould it ship?';
+      late String itemId;
 
-      final shipped = await service.call('POST', '/feedback/$itemId/ship', {
-        'apps': ['workbench'],
-        'resolution': 'Did it.',
-        'changeSummary': 'Did it.',
+      setUp(() async {
+        final Campaign started = await investigated([
+          {...fix(1), 'approval': 'question', 'approvalReason': 'It migrates.'},
+        ]);
+        itemId = started.opportunities.single.filedItemId!;
+        await post('/feedback/$itemId/start', {'claudeSession': session});
       });
-      expect(shipped.statusCode, 409);
-      expect(shipped.body, contains('ask'));
+
+      Future<int> ship() async =>
+          (await service.call('POST', '/feedback/$itemId/ship', {
+            'apps': ['workbench'],
+            'resolution': 'Did it.',
+            'changeSummary': 'Did it.',
+          })).statusCode;
+
+      /// As the session's progress hook reports an answered dialog.
+      Future<void> reportAnswer(String asked, String answer) => post(
+        '/feedback/$itemId/conversation',
+        {'from': 'user', 'question': asked, 'text': answer},
+      );
+
+      Future<void> answerInWorkbench(
+        String header,
+        String asked,
+        String answer,
+      ) async {
+        await post('/questions/$session', {
+          'id': header,
+          'title': 'Feedback ${itemId.substring(0, 8)}',
+          'questions': [
+            {'header': header, 'question': asked},
+          ],
+        }, 'PUT');
+        await post('/questions/$session/answer', {
+          'id': header,
+          'answers': {asked: answer},
+        });
+      }
+
+      Future<List<dynamic>> conversation() async =>
+          (await service.item(itemId))['conversation'] as List? ?? const [];
+
+      test('ships only once I have answered', () async {
+        expect(await ship(), 409);
+
+        await reportAnswer(question, 'Ship it');
+
+        expect((await service.item(itemId))['hasAnsweredQuestion'], isTrue);
+        expect(await ship(), 200);
+      });
+
+      test('ships on an answer told by Workbench and its session', () async {
+        await answerInWorkbench('Question', question, 'Ship it');
+        await reportAnswer(question, 'Ship it');
+
+        expect(await conversation(), hasLength(2));
+        expect(await ship(), 200);
+      });
+
+      test('does not ship on words I typed or a prompt I answered', () async {
+        await post('/feedback/$itemId/conversation', {
+          'from': 'user',
+          'text': 'Ship it',
+        });
+        for (final header in ['Permission', 'Plan']) {
+          await answerInWorkbench(header, 'Turn it down\n\nrm build', 'Yes');
+        }
+        expect(await conversation(), hasLength(5));
+        expect(await ship(), 409);
+
+        // The same answer, to a question this time.
+        await reportAnswer('rm build', 'Yes');
+        expect(await ship(), 200);
+      });
     });
 
     test('none may be about my private apps, at any level', () async {
