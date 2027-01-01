@@ -1,0 +1,57 @@
+# Iteration 3: Improve
+
+[Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 2](2_OBSERVE.md).
+
+## You get
+
+The campaign files the work it chose, it ships, and you read what changed with a before and after.
+
+## What ships without you
+
+Your choice, January 1, 2027: **everything reversible**, visible changes included.
+
+| Change | What happens |
+| --- | --- |
+| Fix, speed, tooling, tests, reversible visible change | Ships, then is shown with before and after |
+| Consequential design choice (information architecture, navigation, a feature removed) | Filed **Design first**: you pick and approve |
+| Irreversible, security-sensitive, personal data, anything visible outside your devices | Asks you a question first, however small |
+
+A change is reversible when reverting its commits restores the behavior and the data. The choosing step records which row applies and why; a migration or server change is never in the first row.
+
+## Flow
+
+1. A `choose` step takes the highest opportunities that fit the remaining budget and files each as a `change` item with the opportunity's evidence in its message.
+2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects and one held-out task.
+3. Worse or unchanged: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
+
+Items can be filed already blocked: `PUT /feedback/<id>` takes `blockedOn`, so a step cannot start in the gap between filing and blocking.
+
+## Limits the factory checks
+
+| Limit | Where |
+| --- | --- |
+| Only a campaign that is `running` files items | Service |
+| Only repos in scope | Release train, from the change itself |
+| A design-first item without an approved build does not land | Release train |
+| A campaign step cannot create a campaign or change a budget or scope | Service |
+| At most 3 open items per campaign | Service |
+| Not a repeat of an open item or a dismissed or failed opportunity | Service, on the opportunity's fingerprint; the choosing step also reads them |
+
+The train checks are new. Today the design review is enforced when a session calls ship, not by the train, and session settings let a session run the train's ship command itself.
+
+These stop mistakes. A session set on evading them still could, having the service password.
+
+## Rule change
+
+[Design here, then file feedback](../IMPROVEMENT_ITERATION.md#decided) gains one exception: a campaign you started may file items within its scope and budget. It is an `agent-rules` edit, which a feedback session cannot reach, so it is made in a session once you say.
+
+## Dismiss and undo
+
+**Dismiss** on an opportunity stops its item and is remembered with your reason. **Revert** on a shipped one files an item that reverts those commits.
+
+## Acceptance
+
+- A campaign scoped to Workbench cannot land a change to `finances`.
+- A dismissed opportunity is not filed again by a later campaign.
+- An evaluation never starts before its change is installed.
+- With the budget spent, nothing new is filed and the account says so.

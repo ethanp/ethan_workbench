@@ -14,7 +14,13 @@ This page describes behavior we still want to implement.
 
 ## Requested
 
-- [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is to commission an outcome and have the factory find, build and check the work with little supervision. Proposed, not started.
+- [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is to commission an outcome and have the factory find, build and check the work with little supervision. Six items, each after the one before, none started:
+  - [0. Baseline and evaluator](improvement/0_BASELINE.md): nothing shows whether a change made a task easier. Aim: journeys a fresh agent can try again.
+  - [1. Since you looked](improvement/1_FIRST_IMPROVEMENTS.md): what needs you, what failed and what improved take several screens, and a repaired failure disappears. Aim: one card atop Factory.
+  - [2. Observe](improvement/2_OBSERVE.md): only you find problems. Aim: commission an objective and read ranked opportunities.
+  - [3. Improve](improvement/3_IMPROVE.md): chosen work still needs you to file it. Aim: it ships within limits and is re-evaluated.
+  - [4. Campaign](improvement/4_CAMPAIGN.md): an outcome takes many rounds you steer. Aim: several rounds and a short account.
+  - [5. Idle cycle](improvement/5_IDLE_CYCLE.md): the factory's own waste waits to be noticed. Aim: it finds and fixes it within a budget.
 - Measure what uses the Mac's memory (Claude sessions, deploy builds, test runs, train lanes) before limiting sessions or builds. Seen December 31, 2026: processes matching "claude" held about 4.6 GB, the largest group counted, by a rough name match only. The [overloaded Mac](RULES.md#an-overloaded-mac) rules limit test runs and train lanes, not sessions or deploy builds.
 - After a few days of memory pressure records, say whether short of memory should mean critical (4) instead of warning (2) or more, and change `mac_load.dart` only once you say. If the Mac sits at warning most of the day, flaky reporting is effectively off and tests always run at the reduced rate. The level is in `~/.claude/test-times/*.json` and the train's `timings.jsonl`, recorded since December 31, 2026. Seen that day about 14:30: level 2 at load 17, swap 11.3 of 12 GB.
 - Factory pipeline gaps: a session you opened yourself has no stage past Working and no estimate, and past time in a stage is not shown. [What is known](PIPELINE.md#what-the-factory-knows-about-time)

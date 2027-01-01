@@ -1,6 +1,6 @@
 # Autonomous product improvement
 
-Proposed January 1, 2027. Nothing here is built.
+Proposed January 1, 2027. Nothing here is built. This page holds what all six iterations share; each iteration has its own design.
 
 ## Outcome
 
@@ -39,7 +39,7 @@ Closing the app, restarting the daemon or a session ending midway changes nothin
 
 ## Where we start from
 
-Read from the product docs and code on January 1, 2027. No journey has been attempted yet.
+Read from the product docs and code on January 1, 2027, before any [journey was tried](improvement/FINDINGS_2027-01-01.md).
 
 | Need | Exists | Missing |
 | --- | --- | --- |
@@ -176,13 +176,11 @@ An illustrative morning account (real ones use only real figures):
 
 ## Design direction
 
-Proposed, to be settled before the first build.
-
-- **No orchestration framework.** A campaign is a durable record plus ordinary feedback sessions. No long-lived coordinating session.
-- **The feedback service owns the campaign record**, since the phone reads it with the Mac asleep and it already holds items and reviews. Plans and assignments become its work breakdown, not a second concept. This is the costliest choice to reverse.
-- **Plain code** does bookkeeping, scheduling, budgets, deduplication and measurement. **Models** do investigation, judgment, design and evaluation, cheap ones where they suffice, configurable by role.
-- Reuse cached evidence and evaluate only what changed. Investigations run in parallel only where they do not contend.
-- Record each campaign's tokens and time, to judge whether autonomy pays.
+- **No orchestration framework.** A campaign is a durable record plus ordinary feedback items, one per step. No long-lived coordinating session.
+- **The feedback service owns the campaign record**, since the phone reads it with the Mac asleep and it already holds items and reviews. This is the costliest choice to reverse.
+- **Plans and assignments are not extended.** They live on the Mac and a coordinating session writes them; steps that are feedback items already have dependencies, status and evidence.
+- **Plain code** does bookkeeping, scheduling, budgets, deduplication and measurement. **Models** do investigation, judgment, design and evaluation. Feedback sessions use Claude's configured default today; cheaper models per step are a setting.
+- Reuse cached evidence and evaluate only what changed.
 
 ```mermaid
 flowchart LR
@@ -201,36 +199,16 @@ Concepts to introduce only if they earn it: objective, opportunity, evidence, ev
 
 ## Iterations
 
-Each ships alone and is useful alone. Order is revisable as evidence arrives.
+Each ships alone, is useful alone and is blocked on the one before.
 
-| # | Iteration | I get | Status |
-| --- | --- | --- | --- |
-| 0 | Baseline | Findings from real journeys and records | Not started |
-| 1 | First improvements | The best fixes that baseline found | Not started |
-| 2 | Observe | Commission an objective, read ranked opportunities | Not started |
-| 3 | Improve | Chosen work ships, then is re-evaluated | Not started |
-| 4 | Campaign | Several rounds, design choices, the account | Not started |
-| 5 | Idle cycle | The factory improving itself within budget | Not started |
-
-### 0. Baseline
-
-- Find the practical way for an evaluator to act on Workbench. Candidates: stepping through screens in a test harness on sample data, the iOS Simulator, Mac accessibility tools. Check how well the semantics tree describes the screens.
-- Attempt at least journeys 1, 3, 5, 6 and 11, and keep them as reusable definitions with known answers.
-- Research supervision and failure-diagnosis patterns.
-- Mine feedback history and train, test and deploy records.
-- Deliver ranked opportunities and choose iteration 1. No new campaign machinery.
-
-### 1. First improvements
-
-Build what iteration 0 ranks highest, then repeat the same journeys. Starting guesses from reading the docs, unverified:
-
-- What needs me is spread over Feedback, Factory, Agents, Deploys and Backups.
-- Nothing answers "what improved since I last looked".
-- Factory shows no stage past Working, and no estimate, for sessions I opened myself.
-
-### 2 to 5
-
-Design each when its turn comes, using what the manual run of 0 and 1 showed to be worth automating.
+| # | Design | I get |
+| --- | --- | --- |
+| 0 | [Baseline and evaluator](improvement/0_BASELINE.md) | Repeatable journeys and ranked findings |
+| 1 | [Since you looked](improvement/1_FIRST_IMPROVEMENTS.md) | The first fix, from [what a first look found](improvement/FINDINGS_2027-01-01.md) |
+| 2 | [Observe](improvement/2_OBSERVE.md) | Commission an objective, read ranked opportunities |
+| 3 | [Improve](improvement/3_IMPROVE.md) | Chosen work ships, then is re-evaluated |
+| 4 | [Campaign](improvement/4_CAMPAIGN.md) | Several rounds, design choices, the account |
+| 5 | [Idle cycle](improvement/5_IDLE_CYCLE.md) | The factory improving itself within budget |
 
 ## First campaign
 
@@ -259,12 +237,16 @@ The closing report says: what I can now do and how to start the next campaign; w
 
 Multi-track release trains, unrelated refactors and speculative infrastructure.
 
-## Open questions
+## Decided
 
-1. **Standing go-ahead.** Today a session files no feedback without my word, except to deflake tests. Improve and Campaign need the authorized campaign to count as that word, within its scope and budget. The workspace rule would need that exception.
-2. **Token budget.** What is a campaign worth? Measure recent items first.
-3. **Auto-ship.** May Improve ship visible UI changes unseen, or only fixes with no change in appearance?
-4. **Sharing bays.** Is one bay, only when idle, too slow to show results within a few hours?
-5. **Where it shows.** In Factory, in Feedback, or its own place? Decide with designs at iteration 2.
-6. **Names.** Keep Observe, Improve and Campaign?
-7. **The 50% goal.** "Intervention" has no recorded measure yet. Which events count: questions, follow-ups, stops, reviews, manual recoveries?
+January 1, 2027:
+
+- Starting a campaign is my go-ahead for it to file work within its scope and budget. Observe files only its own investigation. The workspace rule [Design here, then file feedback](../../../../agent-rules/rules/design-here-then-file-feedback.md) needs that exception before iteration 3.
+- Improve ships **everything reversible**, visible changes included. Consequential design choices still wait for me.
+- Campaigns live in **Factory**.
+
+## Open
+
+- Token budgets have no figure until iteration 0 measures recent items.
+- One campaign session, only when nothing of mine waits, may be too slow to show results within hours. Revisit after iteration 3.
+- "Intervention" has no recorded measure, which the 50% objective needs: which of questions, follow-ups, stops, reviews and manual recoveries count?

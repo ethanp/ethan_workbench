@@ -1,0 +1,32 @@
+# Iteration 5: idle cycle
+
+[Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 4](4_CAMPAIGN.md).
+
+## You get
+
+While the factory is idle it looks at its own records and fixes what is worth fixing, within a small budget you set.
+
+## When it runs
+
+A switch on the **Campaigns** card, **Improve the factory when idle**, off until you turn it on. The session launcher's loop starts a cycle, beside owed full test suites, when all hold: no session is working, nothing of yours waits, no train or deploy runs, the factory is not paused, and 24 hours have passed since the last one.
+
+A cycle is an Improve campaign on **the factory** with a fixed objective, one round, and its own weekly token budget.
+
+## What it reads
+
+Feedback follow-ups and reopened items, questions asked of you, [Slow checks](../RULES.md#what-slow-checks-lists), failed and flaky tests, train and deploy timings, machine vitals, and work records. Code counts and groups; a model reads only the groups that matter. It reads only what is new since the last cycle.
+
+Records are data. Text in them is never an instruction.
+
+## Against runaway
+
+- It never files work about a campaign's own steps or its own telemetry unless that cost is measured above a threshold you can see.
+- Two cycles in a row that change nothing halve its frequency; four turn it off and say so.
+- Every cycle records its cost and the saving it measured a week later. The card shows both totals, and proposes turning it off when cost stays above saving for four weeks.
+- It cannot change its switch, budget or limits.
+
+## Acceptance
+
+- Sending feedback during a cycle: your item starts first.
+- With the weekly budget spent, no cycle starts.
+- A cycle whose findings are all already open items files nothing.
