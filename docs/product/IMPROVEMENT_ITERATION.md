@@ -67,7 +67,7 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 | Home server | Processor, memory, storage, requests |
 | Tokens and models | Tokens by kind and step, model used, rate limits |
 | Factory capacity | Session bays, test slots, build locks, test and train time, queue waits |
-| Yours and the code's | Questions and reviews asked of you, code and moving parts to maintain |
+| Yours and the code's | Chores, interventions and repeated questions ([asking your preference](#ask-me-freely) is welcome), code and moving parts to maintain |
 
 - Each is measured before and after, on the same data. One that cannot be measured is reported as unknown, not as unchanged.
 - Each app has limits, set from its baseline. **A change over a limit does not land.** A rise within the limits but beyond normal variation ships only with my approval, with the figure and what it buys.
@@ -75,6 +75,15 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 - Work that plain code can do uses no model. A model is the cheapest that does the job.
 
 **The evaluator is the main risk.** The partial hand-run of four tasks on January 1, 2027 used about 160,000 tokens. At 20–30 journeys an app, having an agent rediscover each every time is not affordable. So an agent explores a journey once and the path it took is recorded; later runs replay that path with plain code, which counts actions, times the app and renders screens at no token cost. An agent looks again only when the path breaks, the screens change, or the task is held out. A reviewer sees only renders that differ.
+
+## Ask me freely
+
+**Improver agents ping me for a preference, an opinion or a go/no-go without hesitation.** Guessing at my taste costs more than asking. This goes for every iteration and every item building one.
+
+- Ask as soon as the question comes up, as a dialog that says what is needed to answer it, with pictures when the choice is visual, and a recommendation.
+- Carry on with whatever does not depend on the answer.
+- Do not ask what the guide, an earlier answer or the code already says. Record each answer so that it is asked once.
+- What must be asked (consequential, irreversible) stays a must. This adds the right to ask about anything else.
 
 ## Testing
 
