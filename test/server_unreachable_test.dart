@@ -524,7 +524,10 @@ void main() {
           ),
         );
         await settleFrames();
-        await tester.tap(find.text('Deploys ›'));
+        final Finder deployQueueLink = find.textContaining('Deploy queue');
+        await tester.ensureVisible(deployQueueLink);
+        await settleFrames();
+        await tester.tap(deployQueueLink);
         await settleFrames();
         await tester.tap(find.text(job.projectName).first);
         await settleFrames();
