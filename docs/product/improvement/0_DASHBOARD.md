@@ -85,6 +85,10 @@ The baseline builds the first version. After that the Dashboard is part of the o
 - A metric or alert that has never informed a decision is proposed for removal, so the tab does not grow without end.
 - A problem you find that it did not show is a gap in it, and is fixed along with the problem.
 
+## Lanes on the front
+
+Your choice, January 1, 2027: the session bay, release train and install lanes show on the Dashboard itself, below the alerts and cards, not behind the Factory card. Alerts and cards do not wait for them to load.
+
 ## Rules
 
 - Bottom bar: Actions, Agents, Feedback, Factory, Dashboard, and Server on the Mac.
