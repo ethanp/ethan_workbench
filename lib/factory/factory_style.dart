@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'factory_pipeline.dart';
 import 'factory_report.dart';
+import 'factory_step.dart';
 import 'release_train.dart';
 
 extension PipelineStageColor on PipelineStage {
@@ -13,6 +14,15 @@ extension PipelineStageColor on PipelineStage {
     PipelineStage.testing => const Color(0xFF4DC4DD),
     PipelineStage.merging => EColors.warning,
     PipelineStage.deploying => EColors.success,
+  };
+}
+
+extension ChangePhaseColor on ChangePhase {
+  Color get color => switch (this) {
+    ChangePhase.design => const Color(0xFFE88BB8),
+    ChangePhase.implement => PipelineStage.working.color,
+    ChangePhase.test => PipelineStage.testing.color,
+    ChangePhase.ship => PipelineStage.merging.color,
   };
 }
 

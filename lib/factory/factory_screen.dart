@@ -57,9 +57,8 @@ class const FactoryScreen({
 }
 
 class _FactoryScreenState() extends State<FactoryScreen> {
-  /// Narrower than this, the bays and the belt side by side are too narrow for
-  /// a change's name, and they stack as rows.
-  static const _narrowestForTiles = 920.0;
+  /// Narrower than this, the screen is laid out as the phone is.
+  static const _narrowestWide = 920.0;
 
   /// Each report costs the Mac a couple of seconds of work.
   static const _timeBetweenLoads = Duration(seconds: 30);
@@ -343,7 +342,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bool isCompact = constraints.maxWidth < _narrowestForTiles;
+        final bool isCompact = constraints.maxWidth < _narrowestWide;
         return EScaffoldShell(
           contentMaxWidth: 1200,
           appBar: EAppHeader(
@@ -450,7 +449,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               children: [
                 for (final holdup in pipeline.holdups)
                   Text(
-                    '${holdup.stage.title}: ${holdup.caption}',
+                    '${holdup.title}: ${holdup.caption}',
                     style: detailStyle,
                   ),
                 ..._problems(report, style: detailStyle),

@@ -70,7 +70,7 @@ Map<String, Object?> releaseTrainState(
       nextChecks,
       packagesAtOnce: nextPackagesAtOnce,
     ),
-    // A train started before its checks were recorded has no lanes to draw.
+    // A train still stacking its riders has no checks to draw yet.
     'progress': train?.checks == null
         ? null
         : TrainProgressReading(

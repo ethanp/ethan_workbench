@@ -1,69 +1,66 @@
-import 'dart:math';
-
-import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'bay_hold.dart';
 import 'factory_change_cards.dart';
 import 'factory_pipeline.dart';
 import 'factory_report.dart';
+import 'factory_step.dart';
 import 'factory_style.dart';
 
-/// The pipeline as bays up front: what waits for the user, a tile per session
-/// bay with what Claude is doing in it, and under them the short belt of what
-/// the factory lands and installs without a session.
+/// Every step on one line, each change hanging under the one it is at, so that
+/// a queue shows as a stack. Under it: the limits that fill the line, your own
+/// sessions, and what waits for a session.
 class const FactoryFloor({
   super.key,
   required final FactoryPipeline pipeline,
   required final FactoryReport report,
 
-  /// A narrow screen: the bays and the belt stack as rows down it.
+  /// A narrow screen: the line runs down it.
   required final bool isCompact,
   required final VoidCallback onDeploysSelected,
 
   /// Called with the item whose page a press asks for.
   required final ValueChanged<String> onFeedbackSelected,
 }) extends StatelessWidget {
-  static const _gap = 10.0;
-  static const _narrowestTile = 210.0;
+  static const _gap = 6.0;
+
+  /// Below this, ten stations side by side leave no room for a title.
+  static const _narrowestAcross = 880.0;
+
+  /// A station with changes under it is this much wider than an empty one,
+  /// which only needs room for its name.
+  static const _occupiedFlex = 3;
+  static const _emptyFlex = 2;
 
   @override
   Widget build(BuildContext context) {
     final List<PipelineCard> ownSessions = [
-      for (final stage in [
-        PipelineStage.working,
-        PipelineStage.waitingToTest,
-        PipelineStage.testing,
-      ])
-        ...pipeline.cardsAt(stage).where((card) => card.bay == null),
+      for (final card in pipeline.cards)
+        if (card.step == null && card.stage != PipelineStage.waiting) card,
     ];
-    final PipelineCard? nextInLine = _nextInLine;
-    final List<PipelineCard> restOfLine = [
-      ...pipeline
-          .cardsAt(PipelineStage.waiting)
-          .where((card) => !identical(card, nextInLine)),
+    final List<PipelineCard> inLine = [
+      ...pipeline.cardsAt(PipelineStage.waiting),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: _gap,
+      spacing: ELayout.spaceMd,
       children: [
-        for (final card in pipeline.yourCards) _open(card, NeedsYouBanner.new),
-        _sessionsHeading(),
-        if (isCompact) ..._bayRows(nextInLine) else _bayTiles(nextInLine),
-        if (ownSessions.isNotEmpty) ...[
-          Text('Your sessions', style: FactoryText.sectionTitle),
-          for (final card in ownSessions) _open(card, BeltRow.new),
-        ],
-        if (restOfLine.isNotEmpty) ...[
-          Text('In line', style: FactoryText.sectionTitle),
-          for (final card in restOfLine) _open(card, BeltRow.new),
-        ],
-        _factoryHeading(),
-        if (isCompact) ..._beltRows() else _belt(),
+        LayoutBuilder(
+          builder: (context, constraints) =>
+              isCompact || constraints.maxWidth < _narrowestAcross
+              ? _lineDown()
+              : _lineAcross(),
+        ),
+        _limits(),
+        if (ownSessions.isNotEmpty) _offLine('Your sessions', ownSessions),
+        if (inLine.isNotEmpty) _offLine('In line', inLine),
       ],
     );
   }
+
+  List<PipelineCard> _cardsAt(FactoryStep step) => [
+    ...pipeline.cards.where((card) => card.step == step),
+  ];
 
   /// A card of [build] that opens the page of its leading item, and of each
   /// other item from its title. With no feedback behind it, a deploy opens the
@@ -92,283 +89,231 @@ class const FactoryFloor({
     return card.stage == PipelineStage.deploying ? onDeploysSelected : null;
   }
 
-  /// What a free bay takes next; null while nothing can start.
-  PipelineCard? get _nextInLine {
-    if (report.isPaused || report.holdReason != null) return null;
-    if (pipeline.bayCount >=
-        report.feedbackSessionLimit - pipeline.bayHolds.length) {
-      return null;
-    }
-    return pipeline
-        .cardsAt(PipelineStage.waiting)
-        .where((card) => card.queuePosition >= 0)
-        .firstOrNull;
-  }
+  int _flexOf(FactoryStep step) =>
+      _cardsAt(step).isEmpty ? _emptyFlex : _occupiedFlex;
 
-  Widget _sessionsHeading() {
-    final int waitingRuns = report.testRuns
-        .where((testRun) => testRun.isWaiting)
-        .length;
-    return Tooltip(
-      message:
-          'A session holds a bay until it ships, asks you something or stops. '
-          'New work starts while fewer than ${report.feedbackSessionLimit} '
-          'are in use; a running release train and a busy deploy queue each '
-          'count as one. What you answer and urgent items go on at once. '
-          'One session can hold several changes.',
-      child: Text(
-        [
-          'Sessions · ${pipeline.bayCount} of ${report.feedbackSessionLimit} '
-              'bays',
-          '${report.takenTestSlotCount} of ${report.testSlotCount} test slots',
-          if (waitingRuns > 0) '$waitingRuns waiting',
-        ].join(' · '),
-        style: FactoryText.sectionTitle.copyWith(
-          color: PipelineStage.working.color,
-        ),
-      ),
-    );
-  }
-
-  /// A session can go on past the limit once you answer it.
-  int get _shownBayCount => max(report.feedbackSessionLimit, pipeline.bayCount);
-
-  PipelineCard? _cardInBay(int bay) =>
-      pipeline.cards.where((card) => card.bay == bay).firstOrNull;
-
-  /// What keeps the free [bay] from new work, or null. The last bays are held,
-  /// so that the first free one still shows what it takes next.
-  BayHold? _holdOn(int bay) =>
-      pipeline.bayHolds.elementAtOrNull(report.feedbackSessionLimit - bay);
-
-  Widget _bayTiles(PipelineCard? nextInLine) {
-    final int firstFreeBay = pipeline.bayCount + 1;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final int perRow = min(
-          _shownBayCount,
-          max(1, (constraints.maxWidth + _gap) ~/ (_narrowestTile + _gap)),
-        );
-        return Column(
-          spacing: _gap,
-          children: [
-            for (var first = 1; first <= _shownBayCount; first += perRow)
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: _gap,
-                  children: [
-                    for (var bay = first; bay < first + perRow; bay++)
-                      Expanded(
-                        child: bay > _shownBayCount
-                            ? const SizedBox()
-                            : switch (_cardInBay(bay)) {
-                                final PipelineCard card => _open(
-                                  card,
-                                  BayTile.new,
-                                ),
-                                null => _freeBayTile(
-                                  bay,
-                                  bay == firstFreeBay ? nextInLine : null,
-                                ),
-                              },
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _freeBayTile(int bay, PipelineCard? nextInLine) {
-    return FactoryGhost(
-      minHeight: BayTile.minHeight,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: ELayout.spaceSm,
-        children: [
-          Text(
-            'Bay $bay · ${_holdOn(bay)?.caption ?? 'free'}',
-            textAlign: TextAlign.center,
-            style: FactoryText.sectionTitle,
-          ),
-          if (nextInLine != null) ...[
-            Text('Takes the next in line', style: FactoryText.note),
-            _open(nextInLine, ChangeCard.new),
-          ],
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _bayRows(PipelineCard? nextInLine) {
-    final List<int> freeBays = [
-      for (var bay = 1; bay <= _shownBayCount; bay++)
-        if (_cardInBay(bay) == null) bay,
-    ];
-    final List<int> openBays = [
-      for (final bay in freeBays)
-        if (_holdOn(bay) == null) bay,
-    ];
-    return [
-      for (var bay = 1; bay <= _shownBayCount; bay++)
-        if (_cardInBay(bay) case final PipelineCard card)
-          _open(card, BayRow.new),
-      if (freeBays.isNotEmpty)
-        FactoryGhost(
-          onActivated: nextInLine == null ? null : _activationOf(nextInLine),
-          child: Text(
-            [
-              if (openBays.isNotEmpty)
-                [
-                  openBays.length == 1
-                      ? 'Bay ${openBays.single} free'
-                      : '${openBays.length} bays free',
-                  if (nextInLine != null)
-                    'takes “${nextInLine.titles.first}” next',
-                ].join(' · '),
-              for (final bay in freeBays)
-                if (_holdOn(bay) case final BayHold hold)
-                  'Bay $bay ${hold.caption}',
-            ].join('\n'),
-            textAlign: TextAlign.center,
-            style: FactoryText.note,
-          ),
-        ),
-    ];
-  }
-
-  Widget _factoryHeading() {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            isCompact
-                ? 'Factory · no session'
-                : 'Factory · lands and installs, no session',
-            style: FactoryText.sectionTitle.copyWith(
-              color: PipelineStage.deploying.color,
-            ),
-          ),
-        ),
-        if (isCompact) _deploysLink('Deploys ›'),
-      ],
-    );
-  }
-
-  Widget _deploysLink(String label) {
-    return TextButton(
-      style: TextButton.styleFrom(
-        textStyle: FactoryText.control,
-        padding: EdgeInsets.zero,
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
-      onPressed: onDeploysSelected,
-      child: Text(label),
-    );
-  }
-
-  List<PipelineCard> _mergingOn(MergeTrain train) => [
-    ...pipeline
-        .cardsAt(PipelineStage.merging)
-        .where((card) => card.mergeTrain == train),
-  ];
-
-  String get _runningTrainHeading {
-    final Duration? length = pipeline.runningTrainLength;
-    final Duration? usual = pipeline.usualTrainLength;
-    if (length == null) return MergeTrain.running.heading;
-    return [
-      '${MergeTrain.running.heading} · '
-          '${FactoryPipeline.lengthCaption(length)}',
-      if (usual != null) 'usual ${FactoryPipeline.lengthCaption(usual)}',
-    ].join(', ');
-  }
-
-  /// The belt in the order a change travels it, left to right.
-  Widget _belt() {
-    final List<PipelineCard> running = _mergingOn(MergeTrain.running);
-    final bool isTrainSlow = running.any((card) => card.isSlow);
-    final Widget arrow = const Padding(
-      padding: EdgeInsets.only(top: 40),
-      child: Icon(Icons.arrow_forward, size: 16, color: EColors.textMuted),
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _lineAcross() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: ELayout.spaceSm,
       children: [
-        _beltStop(
-          pipeline.runningTrainLength == null
-              ? MergeTrain.next.heading
-              : '${MergeTrain.next.heading} · waits for this one',
-          EColors.textMuted,
-          _mergingOn(MergeTrain.next),
+        Row(
+          spacing: _gap,
+          children: [
+            for (final phase in ChangePhase.values)
+              Expanded(
+                flex: FactoryStep.values
+                    .where((step) => step.phase == phase)
+                    .fold(0, (total, step) => total + _flexOf(step)),
+                child: _phaseHeading(phase),
+              ),
+          ],
         ),
-        arrow,
-        _beltStop(
-          _runningTrainHeading,
-          isTrainSlow ? EColors.danger : PipelineStage.merging.color,
-          running,
-        ),
-        arrow,
-        _beltStop(
-          PipelineStage.deploying.title,
-          PipelineStage.deploying.color,
-          [...pipeline.cardsAt(PipelineStage.deploying)],
-          link: _deploysLink('Deploy queue ›'),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: _gap,
+          children: [
+            for (final step in FactoryStep.values)
+              Expanded(flex: _flexOf(step), child: _station(step)),
+          ],
         ),
       ],
     );
   }
 
-  Widget _beltStop(
-    String heading,
-    Color color,
-    List<PipelineCard> cards, {
-    Widget? link,
-  }) {
-    return Expanded(
-      child: Column(
+  Widget _phaseHeading(ChangePhase phase) {
+    return Column(
+      spacing: 3,
+      children: [
+        Text(
+          phase.title,
+          style: FactoryText.sectionTitle.copyWith(color: phase.color),
+        ),
+        Container(height: 3, color: phase.color),
+      ],
+    );
+  }
+
+  Widget _station(FactoryStep step) {
+    final List<PipelineCard> cards = _cardsAt(step);
+    return Column(
+      key: ValueKey(step),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ELayout.spaceSm,
+      children: [
+        Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(height: 3, color: EColors.borderStrong),
+            _stationDot(step, isOccupied: cards.isNotEmpty),
+          ],
+        ),
+        Text(
+          step.title,
+          textAlign: TextAlign.center,
+          style: cards.isEmpty ? FactoryText.note : FactoryText.changeTitle,
+        ),
+        for (final card in cards) _open(card, StationToken.new),
+      ],
+    );
+  }
+
+  Widget _stationDot(FactoryStep step, {required bool isOccupied}) {
+    return Container(
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isOccupied ? step.phase.color : EColors.background,
+        border: Border.all(color: step.phase.color, width: 2),
+      ),
+    );
+  }
+
+  Widget _lineDown() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [for (final step in FactoryStep.values) _stop(step)],
+    );
+  }
+
+  /// One station of the line that runs down.
+  Widget _stop(FactoryStep step) {
+    final List<PipelineCard> cards = _cardsAt(step);
+    return IntrinsicHeight(
+      key: ValueKey(step),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: ELayout.spaceSm,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            spacing: ELayout.spaceSm,
-            children: [
-              Text(heading, style: FactoryText.control.copyWith(color: color)),
-              ?link,
-            ],
+          SizedBox(
+            width: 14,
+            child: Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                Container(
+                  width: 3,
+                  color: step.phase.color.withValues(alpha: 0.5),
+                ),
+                _stationDot(step, isOccupied: cards.isNotEmpty),
+              ],
+            ),
           ),
-          for (final card in cards) _open(card, ChangeCard.new),
-          if (cards.isEmpty)
-            FactoryGhost(child: Text('nothing', style: FactoryText.note)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    step.title,
+                    style: cards.isEmpty
+                        ? FactoryText.note
+                        : FactoryText.control.copyWith(color: step.phase.color),
+                  ),
+                  for (final card in cards) _open(card, StationRow.new),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  List<Widget> _beltRows() {
-    final List<PipelineCard> running = _mergingOn(MergeTrain.running);
+  /// `Train: 1 aboard, 1 waiting · 5m, usual 6m`.
+  String get _trainCaption {
+    final int aboard = pipeline.titlesOn(.running).length;
+    final int waiting = pipeline.titlesOn(.next).length;
+    final Duration? length = pipeline.runningTrainLength;
+    final Duration? usual = pipeline.usualTrainLength;
     return [
-      for (final card in _mergingOn(MergeTrain.next)) _open(card, BeltRow.new),
-      if (running.isNotEmpty)
-        Text(
-          _runningTrainHeading,
-          style: FactoryText.note.copyWith(
-            color: running.any((card) => card.isSlow)
-                ? EColors.danger
-                : PipelineStage.merging.color,
+      'Train: $aboard aboard, $waiting waiting',
+      if (length != null)
+        [
+          FactoryPipeline.lengthCaption(length),
+          if (usual != null) 'usual ${FactoryPipeline.lengthCaption(usual)}',
+        ].join(', '),
+    ].join(' · ');
+  }
+
+  Widget _limits() {
+    final int waitingRuns = report.testRuns
+        .where((testRun) => testRun.isWaiting)
+        .length;
+    final bool isTrainSlow = pipeline.cards.any(
+      (card) => card.mergeTrain == MergeTrain.running && card.isSlow,
+    );
+    return ESurface(
+      kind: ESurfaceKind.row,
+      borderRadius: ELayout.borderRadius(ELayout.radiusXl),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Wrap(
+        spacing: ELayout.spaceLg,
+        runSpacing: ELayout.spaceXs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Tooltip(
+            message:
+                'A session holds a bay until it ships, asks you something or '
+                'stops. New work starts while fewer than '
+                '${report.feedbackSessionLimit} are in use; a running release '
+                'train and a busy deploy queue each count as one. What you '
+                'answer and urgent items go on at once. One session can hold '
+                'several changes.',
+            child: Text(
+              'Bays ${pipeline.bayCount} of ${report.feedbackSessionLimit}',
+              style: FactoryText.control,
+            ),
           ),
-        ),
-      for (final card in [
-        ...running,
-        ...pipeline.cardsAt(PipelineStage.deploying),
-      ])
-        _open(card, BeltRow.new),
-    ];
+          // The last bays are the held ones; one a session is in says nothing.
+          for (final (index, hold) in pipeline.bayHolds.indexed)
+            if (report.feedbackSessionLimit - index > pipeline.bayCount)
+              Text(
+                'Bay ${report.feedbackSessionLimit - index} ${hold.caption}',
+                style: FactoryText.control.copyWith(color: EColors.textMuted),
+              ),
+          Text(
+            [
+              'Test slots ${report.takenTestSlotCount} of '
+                  '${report.testSlotCount}',
+              if (waitingRuns > 0) '$waitingRuns waiting',
+            ].join(' · '),
+            style: FactoryText.control.copyWith(color: ChangePhase.test.color),
+          ),
+          Text(
+            _trainCaption,
+            style: FactoryText.control.copyWith(
+              color: isTrainSlow ? EColors.danger : ChangePhase.ship.color,
+            ),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+              textStyle: FactoryText.control,
+              padding: EdgeInsets.zero,
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: onDeploysSelected,
+            child: Text(
+              pipeline.deployCount == 0
+                  ? 'Deploy queue ›'
+                  : 'Deploy queue ${pipeline.deployCount} ›',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _offLine(String heading, List<PipelineCard> cards) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ELayout.spaceSm,
+      children: [
+        Text(heading, style: FactoryText.sectionTitle),
+        for (final card in cards) _open(card, OffLineRow.new),
+      ],
+    );
   }
 }

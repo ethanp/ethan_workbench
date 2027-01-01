@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
@@ -21,6 +20,7 @@ import '../projects/workbench_project.dart';
 import 'bay_hold.dart';
 import 'change_forecast.dart';
 import 'factory_report.dart';
+import 'factory_step.dart';
 import 'feedback_stages.dart';
 import 'release_train.dart';
 import 'factory_timeline.dart';
@@ -45,9 +45,9 @@ enum PipelineStage({final String? _title}) {
 }
 
 /// Which release train a change being merged goes on.
-enum MergeTrain({required final String heading}) {
-  running(heading: 'On the train'),
-  next(heading: 'Next train'),
+enum MergeTrain() {
+  running,
+  next,
 }
 
 /// What Claude is doing on a change, and for how long it has been.
@@ -65,6 +65,9 @@ class const ClaudeAction({
 /// Changes that cannot move on from a [stage] until a limit frees up.
 class const PipelineHoldup({
   required final PipelineStage stage,
+
+  /// The step they stand at, or the stage where they are at none.
+  required final String title,
   required final int count,
 
   /// The limit that stops them, such as `2 of 2 test slots taken`.
@@ -73,9 +76,12 @@ class const PipelineHoldup({
   String get caption => '$count stopped · $reason';
 }
 
-/// One change, or one app's deploy, as it stands in a [stage].
+/// One change, or one app's deploy, as it stands in a [stage] and at a [step].
 class const PipelineCard({
   required final PipelineStage stage,
+
+  /// Null off the station line: waiting for a session, or your own session.
+  final FactoryStep? step,
   required final String app,
   required final Uint8List? iconPngBytes,
 
@@ -90,24 +96,12 @@ class const PipelineCard({
   /// When the leading item was sent.
   final DateTime? sentAt,
 
-  /// The plan its session wrote; empty where it wrote none.
-  final List<PlanStep> plan = const [],
-
-  /// The lines its items change, by the diff kept of them so far.
-  final int linesAdded = 0,
-  final int linesRemoved = 0,
-
-  /// How far through its usual time the running train or the ongoing deploy is,
-  /// from 0 to 1; null where neither carries it or no usual time is known.
-  final double? elapsedShare,
-
   /// Its [titles] are of items worked as one, the first leading.
   final bool isJointWork = false,
   required final String detail,
 
-  /// [detail] in the few words the one-line pipeline has room for; empty when
-  /// there is nothing to add to the stage itself.
-  required final String brief,
+  /// What a row off the station line says at its end; empty on the line.
+  final String brief = '',
 
   /// Null where no session is at work on it.
   final ClaudeAction? claudeAction,
@@ -161,6 +155,9 @@ class const FactoryPipeline({
 
   /// The bays kept from new work while the factory ships.
   required final List<BayHold> bayHolds,
+
+  /// Deploys running or waiting in the deploy queue.
+  required final int deployCount,
 
   /// How long the running release train has been going; null while none runs.
   required final Duration? runningTrainLength,
@@ -333,6 +330,7 @@ class _PipelineReading({
       ),
       bayCount: _bays.length,
       bayHolds: _bayHolds,
+      deployCount: _deploys.length,
       runningTrainLength: _trainLength,
       usualTrainLength: _usualShownTrain,
       releaseTrain: report.releaseTrain,
@@ -473,17 +471,6 @@ class _PipelineReading({
         other,
   ];
 
-  static int _linesAdded(Iterable<ReceivedFeedback> items) =>
-      items.fold(0, (total, item) => total + (item.changeCounts?.added ?? 0));
-
-  static int _linesRemoved(Iterable<ReceivedFeedback> items) =>
-      items.fold(0, (total, item) => total + (item.changeCounts?.removed ?? 0));
-
-  double? _shareElapsed(DateTime? startedAt, Duration? usual) =>
-      startedAt == null || usual == null || usual == Duration.zero
-      ? null
-      : min(1, now.difference(startedAt).inSeconds / usual.inSeconds);
-
   TrainRider? _riderOf(ReceivedFeedback item) => report.releaseTrain.riders
       .where(
         (rider) => rider.feedbackIds.any((start) => item.id.startsWith(start)),
@@ -513,8 +500,6 @@ class _PipelineReading({
         titles: titles,
         feedbackIds: feedbackIds,
         sentAt: item.sentAt,
-        linesAdded: _linesAdded(asOne),
-        linesRemoved: _linesRemoved(asOne),
         isJointWork: isJointWork,
         isStopped:
             _reasonNoSessionStarts != null ||
@@ -538,22 +523,23 @@ class _PipelineReading({
       iconPngBytes: _iconOf(item.app),
       // Answered, it goes to the head of this stage.
       stage: PipelineStage.waiting,
+      step: switch (item.designFirstStep) {
+        DesignFirstStep.design || DesignFirstStep.pick => FactoryStep.design,
+        // Built and tested: your OK is what stands before shipping it.
+        DesignFirstStep.review => FactoryStep.test,
+        DesignFirstStep.build ||
+        DesignFirstStep.ship ||
+        null => FactoryStep.implement,
+      },
       titles: titles,
       feedbackIds: feedbackIds,
       sentAt: item.sentAt,
-      linesAdded: _linesAdded(asOne),
-      linesRemoved: _linesRemoved(asOne),
       isJointWork: isJointWork,
       detail: item.status == FeedbackStatus.stopped
           ? 'stopped: needs you'
           : item.designFirstStep == DesignFirstStep.pick
           ? 'your pick of 5 designs'
           : 'your approval to ship',
-      brief: item.status == FeedbackStatus.stopped
-          ? 'stopped'
-          : item.designFirstStep == DesignFirstStep.pick
-          ? 'your pick'
-          : 'your OK',
       needsUser: true,
     );
   }
@@ -595,24 +581,23 @@ class _PipelineReading({
       resolvedBy: resolvedBy,
       wasDueBy: _slippedFrom(firstEstimate, resolvedBy),
       stage: stage,
+      // Designing goes before any test run: drawing the designs takes some.
+      step: item.designFirstStep == DesignFirstStep.design
+          ? FactoryStep.design
+          : switch (stage) {
+              PipelineStage.waitingToTest => FactoryStep.waitToTest,
+              PipelineStage.testing => FactoryStep.test,
+              _ => FactoryStep.implement,
+            },
       titles: ofSession.map(_titleOf).toList(),
       feedbackIds: [for (final shared in ofSession) shared.id],
       sentAt: item.sentAt,
-      plan: progress?.plan ?? const [],
-      linesAdded: _linesAdded(ofSession),
-      linesRemoved: _linesRemoved(ofSession),
       isJointWork: items.any((shared) => _workedAsOne(shared).length > 1),
       bay: bay,
-      detail: isSlow ? _runningLong : '',
-      brief: stage == PipelineStage.waitingToTest
-          ? stage.title
-          : isSlow
-          ? _runningLong
-          : bay != null
-          ? 'bay $bay'
-          : stage == PipelineStage.testing
-          ? stage.title
-          : 'your session',
+      detail: [
+        if (stage == PipelineStage.waitingToTest) _reasonNoTestSlot,
+        if (isSlow) _runningLong,
+      ].join(' · '),
       claudeAction: progress == null ? null : _sessionAction(progress),
       isSlow: isSlow,
       isStopped: stage == PipelineStage.waitingToTest,
@@ -724,39 +709,55 @@ class _PipelineReading({
   PipelineCard _mergingCard(ReceivedFeedback item) {
     final TrainRider? rider = _riderOf(item);
     final bool isOnTrain = rider?.isOnTrain ?? false;
-    final MergeTrain train = isOnTrain ? MergeTrain.running : MergeTrain.next;
     final DateTime merged = rider != null
         ? _mergedBy(rider)
         : now.add(_trainFor(item));
+    final TrainProgress? checks = report.releaseTrain.progress;
+    final FactoryStep step = !isOnTrain
+        ? FactoryStep.waitForTrain
+        : checks == null
+        ? FactoryStep.boardTrain
+        : checks.isLanding
+        ? FactoryStep.landOnMain
+        : FactoryStep.rideTrain;
     final List<ReceivedFeedback> asOne = _workedAsOne(item);
     return PipelineCard(
       app: item.app,
       iconPngBytes: _iconOf(item.app),
       resolvedBy: _installedAfter(item, mergedBy: merged),
       stage: PipelineStage.merging,
-      mergeTrain: train,
+      step: step,
+      mergeTrain: isOnTrain ? MergeTrain.running : MergeTrain.next,
       titles: asOne.map(_titleOf).toList(),
       feedbackIds: [for (final other in asOne) other.id],
       sentAt: item.sentAt,
-      linesAdded: _linesAdded(asOne),
-      linesRemoved: _linesRemoved(asOne),
-      elapsedShare: isOnTrain
-          ? _shareElapsed(report.releaseTrain.startedAt, _usualRunningTrain)
-          : null,
       isJointWork: asOne.length > 1,
-      // The floor heads each train, with how long the running one has been.
-      detail: [
-        if (!isOnTrain && rider != null)
-          'waiting ${FactoryPipeline.lengthCaption(now.difference(rider.queuedAt))}',
-        'resolution written ✓',
-        if (!isOnTrain) 'if a check fails, takes a bay again',
-      ].join('\n'),
-      // The one-line pipeline heads each train instead.
-      brief: '',
+      detail: switch (step) {
+        FactoryStep.boardTrain => 'being stacked on main',
+        FactoryStep.rideTrain => _checkUnderWay(checks!),
+        FactoryStep.landOnMain => 'checks passed',
+        _ => [
+          if (rider == null)
+            'waiting'
+          else
+            'waiting ${FactoryPipeline.lengthCaption(now.difference(rider.queuedAt))}',
+          if (report.releaseTrain.startedAt != null) 'for the train under way',
+        ].join(' '),
+      },
       // With no train under way, the next one leaves at once.
       isStopped: !isOnTrain && report.releaseTrain.startedAt != null,
       isSlow: isOnTrain && _isTrainSlow,
     );
+  }
+
+  /// Such as `app tests 12 of 40`: the check the train has the most left of.
+  String _checkUnderWay(TrainProgress checks) {
+    // A train that is not landing has a check that has not passed.
+    final TrainStep check = checks.currentStep!;
+    final String name = checks.nameOf(check).toLowerCase();
+    return check.tests.length > 1
+        ? '$name ${check.overCount} of ${check.tests.length}'
+        : name;
   }
 
   /// When the train that takes [rider] should land: the running one, or the one
@@ -909,22 +910,16 @@ class _PipelineReading({
         for (final deploy in item.landed?.notQueued ?? const <UnqueuedDeploy>[])
           '${deploy.platform.deployTargetLabel} · not queued',
     }.toList();
-    final List<String> briefJobLines = [
-      for (final deploy in deploys)
-        '${deploy.job.platform.deployTargetLabel}, '
-            '${deploy.isOngoing && deploy.doneBy != null ? left(deploy) : state(deploy)}',
-    ];
     final List<ReceivedFeedback> travelling = landed
         .expand(_workedAsOne)
         .toList();
-    final _QueuedDeploy? ongoing = deploys
-        .where((deploy) => deploy.isOngoing)
-        .firstOrNull;
+    final bool isInstalled = deploys.isEmpty && unqueuedLines.isEmpty;
     return PipelineCard(
       app: app,
       iconPngBytes: _iconOf(app),
       resolvedBy: _deployDoneBy(app),
       stage: PipelineStage.deploying,
+      step: isInstalled ? FactoryStep.resolve : FactoryStep.deployAndInstall,
       isStopped:
           (deploys.isNotEmpty || unqueuedLines.isNotEmpty) &&
           deploys.every(
@@ -938,26 +933,10 @@ class _PipelineReading({
           : travelling.map(_titleOf).toList(),
       feedbackIds: [for (final item in travelling) item.id],
       sentAt: travelling.firstOrNull?.sentAt,
-      linesAdded: _linesAdded(travelling),
-      linesRemoved: _linesRemoved(travelling),
-      elapsedShare: ongoing == null
-          ? null
-          : _shareElapsed(
-              ongoing.job.startedAt,
-              _usualDeploy(ongoing.job.projectId, ongoing.job.platform),
-            ),
       queuePosition: deploys.isEmpty ? -1 : _deploys.indexOf(deploys.first),
-      detail: [
-        if (landed.isNotEmpty) '✓ landed',
-        ...jobLines,
-        ...unqueuedLines,
-        if (landed.isNotEmpty) 'then: refresh, resolve',
-      ].join('\n'),
-      brief: briefJobLines.isNotEmpty
-          ? briefJobLines.join('\n')
-          : unqueuedLines.isEmpty
-          ? 'finishing'
-          : 'install held',
+      detail: isInstalled
+          ? 'refreshing running apps'
+          : [...jobLines, ...unqueuedLines].join('\n'),
     );
   }
 
@@ -1026,6 +1005,14 @@ class _PipelineReading({
       if (cards.any((card) => card.isStopped))
         PipelineHoldup(
           stage: stage,
+          // Your own session is at no step, so one on the line names it.
+          title:
+              cards
+                  .where((card) => card.isStopped)
+                  .map((card) => card.step?.title)
+                  .nonNulls
+                  .firstOrNull ??
+              stage.title,
           count: cards
               .where((card) => card.isStopped)
               .fold(0, (total, card) => total + card.titles.length),
@@ -1033,16 +1020,18 @@ class _PipelineReading({
         ),
   ];
 
+  late final String _reasonNoTestSlot =
+      report.takenTestSlotCount >= report.testSlotCount
+      ? '${report.testSlotCount} of ${report.testSlotCount} test slots taken'
+      : 'the release train is testing';
+
   String _reasonStoppedAt(PipelineStage stage) => switch (stage) {
     PipelineStage.waiting =>
       _reasonNoSessionStarts ??
           (feedback.any((item) => item.block?.isAwaitingReview ?? false)
               ? 'behind a build you have to review'
               : 'behind another item'),
-    PipelineStage.waitingToTest =>
-      report.takenTestSlotCount >= report.testSlotCount
-          ? '${report.testSlotCount} of ${report.testSlotCount} test slots taken'
-          : 'the release train is testing',
+    PipelineStage.waitingToTest => _reasonNoTestSlot,
     PipelineStage.merging => 'one train at a time',
     PipelineStage.deploying =>
       queue.waiting.every((job) => job.hold != null)

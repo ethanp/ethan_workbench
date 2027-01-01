@@ -149,9 +149,9 @@ An ETA or a holdup can only rest on what is recorded.
 | Deploy | Each stage of each deploy, and what it [waited on in the queue](RULES.md#which-deploy-goes-next); [time left](RULES.md#time-left) is the median of past runs | |
 | Installed | What each migration and server deploy the factory ran took, in `.feedback_copies/.release_train/server_steps.jsonl` | Refreshing running apps and restarting the daemon |
 
-**Factory** follows each change from sent to resolved: a tile per session bay over
-the belt the factory works, the
-[stages stopping changes](RULES.md#where-changes-are-stopped) named under the headline,
+**Factory** follows each change from sent to resolved: one line of stations, each
+change hanging under the step it is at, the
+[steps stopping changes](RULES.md#where-changes-are-stopped) named under the headline,
 when each change [should be resolved](RULES.md#resolved-by) and what each
 [session bay and the release train](RULES.md#session-bays) did. Pressing a change opens
 its item's page. **Agents** shows sessions, **Feedback** one item at a time and
@@ -159,12 +159,22 @@ its item's page. **Agents** shows sessions, **Feedback** one item at a time and
 
 Items worked as one share one card, named with each of them.
 
-| Where | What stands there |
+| Step | What stands there |
 | --- | --- |
-| Waits for you | Above the bays, one row per change. Nothing there holds a bay |
-| Session bays | One tile per bay: **Working**, **Waiting to test** while its run through the timing script waits for a test slot, or **Testing** once a run holds one. Your own sessions' rows and the feedback status chips say the same. It has the changes its session holds, what Claude is doing and the plan step. The heading counts every test slot taken, sessions you opened yourself included |
-| A free bay | The first holds the change it takes next. One [held while the factory ships](RULES.md#bays-held-while-the-factory-ships) says for what, and holds none |
-| Your sessions | Sessions you opened yourself in Claude, until their turn ends; they hold no bay |
-| In line | Feedback no session has begun, besides what the free bay holds |
-| Next train, On the train | Shipped changes not yet on main: waiting for a train, or carried by the running one |
-| Deploying | One card per app: what landed on main, and its deploys in the queue |
+| Design | A design-first session drawing designs, whatever it runs meanwhile, and designs waiting for your pick |
+| Implement | A session at work with no test run, and one that asked you something or stopped |
+| Wait to test | Its run through the timing script waits for a test slot |
+| Test | A run of it holds a slot, or its build waits for your approval |
+| Wait for train | Shipped, and no train has taken it |
+| Board train | The running train is stacking it on main, before any check |
+| Ride train | The running train is checking it |
+| Land on main | Every check passed, and the train is moving main |
+| Deploy + install | One card per app: what landed, with its deploys in the queue or not yet queued |
+| Resolve | Landed with no deploy of its app left: running apps are refreshed and it is resolved |
+
+Waiting for a session is not a step: **In line** lists it under the line, after
+**Your sessions**, which are the ones you opened yourself in Claude and hold no
+bay. A change that waits for you stands at the step it waits in, outlined in
+pink. Under the line are the session bays in use, any [held while the factory
+ships](RULES.md#bays-held-while-the-factory-ships), test slots taken (your own
+sessions' included), what the train carries and the deploy queue.

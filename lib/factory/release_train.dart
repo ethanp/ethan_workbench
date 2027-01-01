@@ -208,7 +208,7 @@ class const TrainBoard({
   /// When the running train should land, or why none runs.
   String get caption {
     if (releaseTrain.startedAt == null) return 'none running';
-    return releaseTrain.progress?.landingCaption ?? '';
+    return releaseTrain.progress?.landingCaption ?? 'boarding';
   }
 }
 

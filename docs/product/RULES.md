@@ -393,7 +393,7 @@ So that a release train and deploys do not run on top of a full set of sessions,
 - one while a release train runs;
 - one while the deploy queue has any deploy running or waiting, your own included, until the queue is empty. A deploy [held](#when-a-deploy-is-held) for another session's changes does not count, so it can neither keep a bay for hours nor keep the session it waits for from starting.
 
-With both, new feedback starts only while sessions hold no bay or one does. No session or test run is stopped for it: where all 3 are at work, the next bay to free up stays closed. An urgent item takes a held bay at once, and an answer goes on as ever. The Factory's free bay says what it is held for. A daemon that does not answer holds no bay, so a broken one cannot keep the session that would fix it from starting.
+With both, new feedback starts only while sessions hold no bay or one does. No session or test run is stopped for it: where all 3 are at work, the next bay to free up stays closed. An urgent item takes a held bay at once, and an answer goes on as ever. The Factory says under its line what each free bay is held for. A daemon that does not answer holds no bay, so a broken one cannot keep the session that would fix it from starting.
 
 ## An overloaded Mac
 
@@ -471,14 +471,14 @@ A session on one action for over 15 minutes has that action and its time in ambe
 
 ## Where changes are stopped
 
-Factory names a stage under its headline only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.
+Factory names a step under its headline only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.
 
-| Stage | When | It says |
+| Step | When | It says |
 | --- | --- | --- |
 | Waiting | Every session bay is in use or held while the factory ships, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `the free bay is held for the release train`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
-| Waiting to test | A session's test run, yours included, waits for a slot and none of its runs holds one | `2 of 2 test slots taken` or `the release train is testing` |
-| Merging | A change waits for the next train while one is under way | `one train at a time` |
-| Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
+| Wait to test (**Waiting to test** when only your own session waits) | A session's test run, yours included, waits for a slot and none of its runs holds one | `2 of 2 test slots taken` or `the release train is testing` |
+| Wait for train | A change waits for the next train while one is under way | `one train at a time` |
+| Deploy + install | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
 
 ## What ships together
 

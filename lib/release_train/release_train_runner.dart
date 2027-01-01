@@ -687,6 +687,17 @@ class ReleaseTrainRunner(
     var riders = queued;
     _passedOnRerun.clear();
     for (;;) {
+      // Noted before stacking, so that its riders read as boarding rather than
+      // as still waiting. No checks yet: that is how boarding is told apart.
+      queue.noteRunning(
+        RunningTrain(
+          pid: pid,
+          startedAt: startedAt,
+          riders: [for (final rider in riders) rider.queuing],
+          checks: null,
+          packagesAtOnce: null,
+        ),
+      );
       final _Train train = await _timed('stack', () => _stack(riders));
       riders = [for (final each in train.stacked) each.rider];
       if (riders.isEmpty) return;
