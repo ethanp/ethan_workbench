@@ -14,7 +14,7 @@ It took over the earlier [self-improvement pass](0_SELF_IMPROVEMENT.md), its swi
 | --- | --- | --- | --- |
 | Internal refactoring ships | Every change asks you first | Your answer for the pass holds | You, January 1 |
 | The switch is off until you turn it on | It stayed on, as Improve itself was | You had turned it on for the same kind of work | You, January 1 |
-| An Improve campaign, so Workbench and the factory only | Any app. Its change lands only in that app's repo | You approve each. Only Workbench's get the train's resource and screen checks | You, January 1 |
+| An Improve campaign, so Workbench and the factory only | Any app but Viant and Tagger. Its change lands only in that app's repo | You approve each. Only Workbench's get the train's resource and screen checks | You, January 1 |
 | Total cost and saving, and off when cost stays above saving | Tokens, and how many improved their figure. Off is proposed when fewer than half did over four weeks | Tokens cannot be subtracted from minutes or megabytes | You, January 1 |
 | The session launcher's loop starts it | The daemon does | It holds the figures, the limits and the switch | |
 | The best three changes, each evaluated by a session | At most one, and no evaluation session | The figure is read again a week later by plain code, at no tokens | |

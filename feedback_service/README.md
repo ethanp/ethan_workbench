@@ -619,7 +619,8 @@ cause's records (`unreadCauseStarts`).
 ## Campaigns
 
 `GET /campaigns` lists them, newest first; `PUT /campaigns/<id>` commissions one
-and files its item; `POST /campaigns/<id>/{pause,hold,resume,stop,note,limits,seen}` and
+and files its item, except about Viant or Tagger, which it refuses;
+`POST /campaigns/<id>/{pause,hold,resume,stop,note,limits,seen}` and
 `POST /campaigns/<id>/opportunities/<id>/{dismiss,file,revert}` change it;
 `PUT /campaigns/<id>/opportunities` is the investigation's report, and
 `POST /campaigns/<id>/opportunities/<id>/outcome` an evaluation's. The service

@@ -354,7 +354,7 @@ January 1, 2027:
 - Starting a campaign is my go-ahead for it to file work within its scope and budget. Observe files only its own investigation. The workspace rule [Design here, then file feedback](../../../../agent-rules/rules/design-here-then-file-feedback.md) needs that exception before iteration 3.
 - Improve ships **everything reversible**, visible changes included. Consequential design choices still wait for me.
 - Campaigns live in **Factory**.
-- **Viant and Tagger never improve themselves.** No idle cycle or campaign picks them, in any area or level. Feedback I send about them works as before. Not built yet.
+- **Viant and Tagger never improve themselves.** No idle cycle or campaign picks them, in any area or level. Feedback I send about them works as before. [How it is now](RULES.md#campaigns).
 
 ## Open
 

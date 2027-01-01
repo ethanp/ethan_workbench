@@ -139,10 +139,22 @@ class const JourneyRun({
       '$screens ${screens == 1 ? 'screen' : 'screens'}, about $personSeconds s, ${isRight ? 'right' : 'wrong'}';
 }
 
+/// `viant` or `tagger` as a folder, in a project id such as
+/// `viant/apps/viant_ios`, or with a part's name after it, as in `viant_core`.
+final _privateApp = RegExp(
+  r'(^|/)(viant|tagger)(?![a-z0-9])',
+  caseSensitive: false,
+);
+
+/// Whether [app] is one of the user's private apps, which no campaign may be
+/// about: no idle cycle and none the user starts, at any level. Feedback the
+/// user sends about them is worked on as any other.
+bool neverImprovesItself(String app) => _privateApp.hasMatch(app.trim());
+
 /// The apps a campaign the user starts above [CampaignLevel.observe] may change:
 /// only these have journeys, so only their changes can be measured and their
-/// screens compared. An idle cycle may change any app, as the user approves
-/// each of its changes.
+/// screens compared. An idle cycle may change any app but those that
+/// [neverImprovesItself] names, as the user approves each of its changes.
 bool canImprove({required String app, required bool isFactory}) =>
     isFactory || app.toLowerCase() == 'workbench';
 

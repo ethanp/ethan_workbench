@@ -180,6 +180,24 @@ void main() {
     });
   }
 
+  testWidgets('a new campaign cannot be about my private apps', (tester) async {
+    await open(
+      tester,
+      EScreenFixture.ethansIphone,
+      const Scaffold(
+        body: NewCampaignDialog(apps: ['tagger', 'viant', 'workouts']),
+      ),
+    );
+    expect(find.text('viant'), findsNothing);
+    expect(find.text('tagger'), findsNothing);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'workouts'))
+          .selected,
+      isTrue,
+    );
+  });
+
   testWidgetsAtScreenshotMoment('a new campaign needs an objective', (
     tester,
   ) async {

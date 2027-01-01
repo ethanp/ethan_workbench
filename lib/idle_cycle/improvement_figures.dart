@@ -5,6 +5,7 @@ import 'package:path/path.dart' as path;
 
 import '../checks/timed_test_run_record.dart';
 import '../dashboard/dashboard_report.dart';
+import '../feedback_service/campaign.dart';
 import 'idle_cycles_status.dart';
 
 /// A figure an idle cycle could improve: one area in one app, or in the factory.
@@ -52,9 +53,6 @@ class ImprovementFigures({
     DashboardMeasure.trainTime,
   };
 
-  /// Their windows are never captured, so their looks are never judged.
-  static const _neverCaptured = {'viant', 'tagger'};
-
   static const _testWindow = Duration(days: 7);
   static const _longFile = 600;
 
@@ -79,16 +77,23 @@ class ImprovementFigures({
 
   /// The figures of [area] at [now]. With [since], each is read only from what
   /// happened after it, and left out where that is not yet enough to tell.
+  /// An app that [neverImprovesItself] has none.
   Future<List<ImprovementFigure>> of(
     ImprovementArea area, {
     required DateTime now,
     DateTime? since,
-  }) async => switch (area) {
-    ImprovementArea.performance => await _performance(now, since),
-    ImprovementArea.testValue => await _testTime(now, since),
-    ImprovementArea.domainDesign ||
-    ImprovementArea.uiCleanliness => await _countedInCode(area),
-  };
+  }) async {
+    final List<ImprovementFigure> figures = switch (area) {
+      ImprovementArea.performance => await _performance(now, since),
+      ImprovementArea.testValue => await _testTime(now, since),
+      ImprovementArea.domainDesign ||
+      ImprovementArea.uiCleanliness => await _countedInCode(area),
+    };
+    return [
+      for (final figure in figures)
+        if (figure.app == null || !neverImprovesItself(figure.app!)) figure,
+    ];
+  }
 
   /// Each series against its limit, or else against its own earlier days.
   Future<List<ImprovementFigure>> _performance(
@@ -183,7 +188,6 @@ class ImprovementFigures({
     final bool isLooks = area == ImprovementArea.uiCleanliness;
     final List<ImprovementFigure> figures = [];
     for (final app in await listApps()) {
-      if (isLooks && _neverCaptured.contains(app)) continue;
       final String folder = path.join(flutterRoot, app);
       // Each file with how much of it counts.
       final Map<String, int> found = {};

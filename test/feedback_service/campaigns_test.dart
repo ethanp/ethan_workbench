@@ -283,6 +283,28 @@ void main() {
       expect(shipped.body, contains('ask'));
     });
 
+    test('none may be about my private apps, at any level', () async {
+      for (final app in ['viant', 'Tagger', 'viant/apps/viant_ios']) {
+        for (final level in CampaignLevel.values) {
+          for (final isIdleCycle in [false, true]) {
+            final response = await service.call(
+              'PUT',
+              '/campaigns/$_campaign',
+              {
+                'objective': 'Make it faster',
+                'app': app,
+                'level': level.name,
+                'isIdleCycle': isIdleCycle,
+              },
+            );
+            expect(response.statusCode, 400);
+            expect(response.body, contains('never improve themselves'));
+          }
+        }
+      }
+      expect(await service.listed(), isEmpty);
+    });
+
     test('only Workbench and the factory can be changed', () async {
       final response = await service.call('PUT', '/campaigns/$_campaign', {
         'objective': 'Make spending clearer',

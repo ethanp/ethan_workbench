@@ -250,6 +250,13 @@ class Campaigns({
         '$_maxBriefLength',
       );
     }
+    if (neverImprovesItself(app)) {
+      throw const FeedbackRefusal(
+        400,
+        'Viant and Tagger never improve themselves: no campaign may be about '
+        'them',
+      );
+    }
     if (isIdleCycle && level != CampaignLevel.improve) {
       throw const FeedbackRefusal(400, 'An idle cycle is at level improve');
     }

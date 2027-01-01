@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/checks/timed_test_run_record.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
@@ -180,8 +181,8 @@ void main() {
     expect(campaigns.calls, hasLength(2), reason: 'the user paused this one');
   });
 
-  test('24 hours later it takes another area, and never counts the looks of an '
-      'app that is not captured', () async {
+  test('24 hours later it takes another area, and never one of '
+      'my private apps', () async {
     final cycles = idleCycles()..switchTo(isOn: true, now: _start);
     await cycles.tick(_start);
     endNewest(_start, hasShipped: true);
@@ -192,6 +193,49 @@ void main() {
       'books',
       'workouts',
     ]);
+  });
+
+  test('no area has a figure of Viant or Tagger, however bad', () async {
+    const List<String> apps = ['books', 'tagger', 'viant'];
+    for (final app in apps) {
+      File(path.join(folder.path, app, 'lib/long.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('final gap = SizedBox(height: 8);\n' * 700);
+    }
+    final figures = ImprovementFigures(
+      listApps: () async => apps,
+      flutterRoot: folder.path,
+      readSeries: (_) async => [
+        for (final app in apps)
+          MeasureSeries(
+            measure: DashboardMeasure.appStartup,
+            subject: app,
+            limit: 1,
+            hours: const [],
+            days: [MeasurePoint(_start, 9)],
+          ),
+      ],
+      readTestRuns: (_) async => [
+        for (final app in apps)
+          TimedTestRun(
+            project: 'Flutter/$app',
+            startedAt: _start.subtract(const Duration(hours: 2)),
+            endedAt: _start.subtract(const Duration(hours: 1)),
+            isWholeSuite: true,
+            files: const [],
+            load: null,
+            memoryPressure: null,
+          ),
+      ],
+      listTrackedFiles: (_) async => ['lib/long.dart'],
+    );
+    for (final area in ImprovementArea.values) {
+      expect(
+        [for (final figure in await figures.of(area, now: _start)) figure.app],
+        ['books'],
+        reason: area.name,
+      );
+    }
   });
 
   test('a week after it shipped, its figure is read once and the campaign told '

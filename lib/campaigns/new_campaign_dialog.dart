@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,8 @@ class const NewCampaign({
 class const NewCampaignDialog({
   super.key,
 
-  /// The apps to pick from, by the name feedback has them.
+  /// The apps to pick from, by the name feedback has them. One that
+  /// [neverImprovesItself] is not offered.
   required final List<String> apps,
 }) extends StatefulWidget {
   static Future<NewCampaign?> show(
@@ -34,8 +36,12 @@ class const NewCampaignDialog({
 class _NewCampaignDialogState() extends State<NewCampaignDialog> {
   final TextEditingController _objective = TextEditingController();
 
+  late final List<String> _offeredApps = widget.apps
+      .whereNot(neverImprovesItself)
+      .toList();
+
   /// Null is the factory.
-  late String? _app = widget.apps.firstOrNull;
+  late String? _app = _offeredApps.firstOrNull;
 
   CampaignLevel _chosenLevel = CampaignLevel.observe;
 
@@ -93,7 +99,7 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  for (final app in [...widget.apps, null])
+                  for (final app in [..._offeredApps, null])
                     ChoiceChip(
                       label: Text(app ?? 'the factory'),
                       labelStyle: CampaignText.body,

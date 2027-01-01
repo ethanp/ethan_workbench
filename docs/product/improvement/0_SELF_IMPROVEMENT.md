@@ -23,7 +23,7 @@ A session that finds nothing worth changing says so and changes nothing.
 | Priority | Your feedback goes first |
 | What ships alone | Nothing: every change [asks you](../IMPROVEMENT_ITERATION.md#ask-me-freely) before it ships (your answer, January 1, 2027) |
 | Proof | The target figure improves and no other gets worse. Behavior is unchanged unless the item says how |
-| Never | It cannot change its switch, budget or limits, and never touches Viant or Tagger screenshots |
+| Never | It cannot change its switch, budget or limits, and never picks Viant or Tagger |
 
 - Vetoed or reverted work is not tried again.
 - Two passes in a row that ship nothing halve the frequency. Four turn it off and say so.

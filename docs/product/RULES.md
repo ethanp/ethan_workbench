@@ -226,6 +226,8 @@ The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history
 | Improve | Also files what it found as changes, which are built and shipped, and evaluates each. Workbench and the factory only: other apps have no journeys to check a change with |
 | Campaign | Improves over [several rounds](#a-campaign-of-rounds) and ends with a short account. Workbench and the factory only |
 
+Viant and Tagger never improve themselves: **New** does not offer them, the service refuses a campaign about either at any level, and no [idle cycle](#idle-cycles) picks them. Feedback you send about them, their deploys, backups and Dashboard figures work as for any app.
+
 Starting one is your go-ahead for the items of that campaign.
 
 | Rule | Meaning |
@@ -267,14 +269,14 @@ Only you raise the limits, on its page: one that had run out of them then goes o
 - The factory is not paused, at least 20 GB of disk is free, the Mac is on mains power, memory is not short and it is not hot.
 - Claude's weekly use is below the share of its week gone by, and its 5-hour limit is under half used. Both are read from `claude -p /usage`, which costs no tokens, at most every 15 minutes. Unreadable means wait.
 
-Plain code picks the area picked longest ago, and in it the worst figure, of another app than the area's last where there is one:
+Plain code picks the area picked longest ago, and in it the worst figure, of another app than the area's last where there is one. Viant and Tagger are [never picked](#campaigns), in any area:
 
 | Area | Figure | Worst means |
 |---|---|---|
 | Performance | The [Dashboard's](#dashboard-figures) startup, memory, processor, size, tokens per item, message to installed, wait for a test slot, release train | Furthest over its limit, or else over the median of its earlier days |
 | Domain design | Files in `lib` over 600 lines | Most |
 | Test value | Minutes of timed test runs a day, over 7 days | Most |
-| UI cleanliness | Lines in `lib` with a literal size, color or padding. Never Viant or Tagger | Most |
+| UI cleanliness | Lines in `lib` with a literal size, color or padding | Most |
 
 With it go the app's records since the last cycle, at most 7 days back, counted and grouped by plain code: your follow-ups, what you were asked, failed runs and the slowest test files, failed deploys, and for the factory the slowest train steps.
 
