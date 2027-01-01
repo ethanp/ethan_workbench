@@ -53,7 +53,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
       child: InboxPanel(
         heading: 'Diary',
         padding: const EdgeInsets.all(ELayout.spaceMd),
-        child: SelectionArea(
+        child: ESelectionArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

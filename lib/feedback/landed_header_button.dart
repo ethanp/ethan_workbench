@@ -74,7 +74,7 @@ class const LandedHeaderButton({
       borderRadius: ELayout.borderRadiusSm,
       side: const BorderSide(color: EColors.accentGlow),
     ),
-    child: SelectionArea(
+    child: ESelectionArea(
       child: Padding(
         padding: const EdgeInsets.all(ELayout.spaceMd),
         child: panel,

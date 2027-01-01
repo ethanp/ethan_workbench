@@ -263,7 +263,7 @@ class _LineAgeScreenState() extends State<LineAgeScreen> {
         12,
         0,
       ),
-      child: SelectionArea(
+      child: ESelectionArea(
         child: Text(
           facts.map((fact) => fact.replaceAll(' ', '\u00A0')).join('\u00A0· '),
           style: EText.label.small.copyWith(color: EColors.textMuted),

@@ -325,7 +325,7 @@ class const FactoryGantt({
           isTrain ? 'Release train' : 'Session',
           style: FactoryText.sectionTitle,
         ),
-        content: SelectionArea(
+        content: ESelectionArea(
           child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
