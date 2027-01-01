@@ -10,7 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import '../hand_over/held_checkout.dart';
 import '../hand_over/held_checkout_detail.dart';
 import '../app_identity.dart';
+import '../factory/factory_pipeline.dart';
 import '../factory/factory_report.dart';
+import '../factory/factory_style.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
@@ -775,7 +777,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         )
         .length;
     final List<ReceivedFeedback> needsUser = openBesidesQuestions.whereL(
-      (feedback) => feedback.status.needsUser || feedback.stuckShipment != null,
+      (feedback) => feedback.waitsOnUser,
     );
     final List<ReceivedFeedback> blocked = openBesidesQuestions.whereL(
       (feedback) => feedback.status == FeedbackStatus.blocked,
@@ -822,10 +824,22 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                     ...needsUser.map(groupOf),
                   ],
                 ),
-                InboxSection(
-                  title: 'Claude is on it ${itemsIn(underWay)}',
-                  entries: underWay.mapL(groupOf),
-                ),
+                // Work in progress leads, and what waits for a session follows.
+                for (final stage in const [
+                  PipelineStage.working,
+                  PipelineStage.testing,
+                  PipelineStage.merging,
+                  PipelineStage.deploying,
+                  PipelineStage.waiting,
+                ])
+                  _stageSection(
+                    stage,
+                    underWay.whereL(
+                      (feedback) => queue.stageOf(feedback) == stage,
+                    ),
+                    itemsIn: itemsIn,
+                    groupOf: groupOf,
+                  ),
                 InboxSection(
                   title: 'Blocked ${itemsIn(blocked)}',
                   entries: blocked.mapL(groupOf),
@@ -846,4 +860,15 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       ),
     );
   }
+
+  InboxSection _stageSection(
+    PipelineStage stage,
+    List<ReceivedFeedback> inStage, {
+    required int Function(List<ReceivedFeedback> leads) itemsIn,
+    required InboxEntry Function(ReceivedFeedback lead) groupOf,
+  }) => InboxSection(
+    title: '${stage.title} ${itemsIn(inStage)}',
+    headingColor: stage.color,
+    entries: inStage.mapL(groupOf),
+  );
 }

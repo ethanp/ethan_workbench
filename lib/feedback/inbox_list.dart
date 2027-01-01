@@ -14,6 +14,7 @@ import 'feedback_changes.dart';
 import 'feedback_status.dart';
 import 'feedback_status_appearance.dart';
 import '../factory/factory_pipeline.dart';
+import '../factory/factory_style.dart';
 import 'feedback_deploy_evidence.dart';
 import 'feedback_status_chip.dart';
 import 'inbox_style.dart';
@@ -32,8 +33,13 @@ class const InboxEntry({
   required final DateTime moment,
   required final Uint8List? appIcon,
 
-  /// Where the feedback stands; null on a question and once resolved.
+  /// Why only the user can move the feedback on. Anywhere else the section it is
+  /// listed in says where it stands, and this is null.
   final FeedbackStatusChip? chip,
+  final bool isResolved = false,
+
+  /// Of the stage of the section it is listed in; null outside a stage section.
+  final Color? stageColor,
 
   /// A session waits on the user's answer to it.
   final bool isAwaitingAnswer = false,
@@ -129,13 +135,18 @@ class const InboxEntry({
     moment: feedback.resolvedAt ?? feedback.sentAt,
     appIcon: appIcon,
     isUrgent: feedback.isUrgent,
-    chip: feedback.status == FeedbackStatus.resolved
-        ? null
-        : FeedbackStatusChip(
+    isResolved: feedback.status == FeedbackStatus.resolved,
+    chip: feedback.waitsOnUser
+        ? FeedbackStatusChip(
             status: feedback.status,
             stage: stage,
             isFactoryStuck: feedback.stuckShipment != null,
-          ),
+          )
+        : null,
+    stageColor:
+        feedback.waitsOnUser || feedback.status == FeedbackStatus.blocked
+        ? null
+        : stage?.color,
     // Why it is stuck takes the place of where it is.
     shipping: feedback.stuckShipment == null ? shipping : null,
     currentStep: feedback.stuckShipment != null
@@ -194,6 +205,8 @@ class const InboxEntry({
     appIcon: appIcon,
     isUrgent: isUrgent,
     chip: chip,
+    isResolved: isResolved,
+    stageColor: stageColor,
     isAwaitingAnswer: isAwaitingAnswer,
     isHoldingTrain: isHoldingTrain,
     currentStep: currentStep,
@@ -209,6 +222,9 @@ class const InboxEntry({
 class const InboxSection({
   required final String title,
   required final List<InboxEntry> entries,
+
+  /// Set on the section of a Factory stage, whose heading it marks out.
+  final Color? headingColor,
 });
 
 /// Everything, in the order it is worth acting on.
@@ -234,6 +250,7 @@ class const InboxList({
         if (section.entries.isNotEmpty)
           InboxPanel(
             heading: section.title,
+            headingColor: section.headingColor,
             child: InboxRows(
               rows: [
                 for (final entry in section.entries)
@@ -331,8 +348,9 @@ class const InboxList({
     );
   }
 
-  /// The chip of what is open, a check once it is resolved.
-  Widget _stateMark(InboxEntry entry) {
+  /// Why it waits on the user, or a check once it is resolved. Null where its
+  /// section says how it stands.
+  Widget? _stateMark(InboxEntry entry) {
     if (entry.isAwaitingAnswer) {
       return const InboxStatusChip(
         label: 'Your answer',
@@ -342,14 +360,19 @@ class const InboxList({
     }
     // Its headline says what it is, and the file names need the width.
     if (entry.isHoldingTrain) return const SizedBox.shrink();
-    return entry.chip ??
-        Icon(Icons.check, size: ELayout.typeSize(16), color: EColors.textMuted);
+    if (!entry.isResolved) return entry.chip;
+    return Icon(
+      Icons.check,
+      size: ELayout.typeSize(16),
+      color: EColors.textMuted,
+    );
   }
 
   /// The chip sits beside the headline alone, which leaves the lines under it
   /// the whole width.
   Widget _headlineAndStanding(InboxEntry entry, {required bool isInJointWork}) {
     final String? currentStep = entry.currentStep;
+    final Widget? stateMark = _stateMark(entry);
     final String when = entry.isAwaitingAnswer
         ? 'asked ${entry.moment.relativeTimeAgo()}'
         : entry.moment.relativeTimeAgo();
@@ -376,12 +399,12 @@ class const InboxList({
                 ),
               ),
               // Its header says how a joint work stands.
-              if (!isInJointWork)
+              if (!isInJointWork && stateMark != null)
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxWidth: constraints.maxWidth * 0.4,
                   ),
-                  child: _stateMark(entry),
+                  child: stateMark,
                 ),
             ],
           ),
@@ -425,7 +448,9 @@ class const InboxList({
                   currentStep,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: InboxText.meta.copyWith(color: EColors.accentGlow),
+                  style: InboxText.meta.copyWith(
+                    color: entry.stageColor ?? EColors.accentGlow,
+                  ),
                 ),
               ),
               ?changes,

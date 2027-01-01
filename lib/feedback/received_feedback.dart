@@ -296,6 +296,10 @@ class const ReceivedFeedback({
   bool get isUnreadBySession => sharedSession?.isUnread ?? false;
 
   /// Whether no session has it any more and it is not resolved yet.
+  /// Nothing more happens until the user does something: a review, a stopped
+  /// session, or a shipment the factory keeps failing at.
+  bool get waitsOnUser => status.needsUser || stuckShipment != null;
+
   bool get isWithFactory =>
       shippedAt != null && status != FeedbackStatus.resolved;
 

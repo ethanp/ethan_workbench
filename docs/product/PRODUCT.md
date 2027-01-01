@@ -146,7 +146,7 @@ and ships on a release train of its own. The stopped one goes on where it was.
 
 Sessions that finish while others wait ship together: checked once, deployed once. [What ships together](RULES.md#what-ships-together)
 
-An item's status chip names the Factory stage it is in, so a shipped item reads **Merging** and then **Deploying** until it resolves. **Your review** and **Stopped** are filled in, since only you move those on.
+The list groups items by the Factory stage they are in, and an item's page names it in a chip, so a shipped item reads **Merging** and then **Deploying** until it resolves. **Your review** and **Stopped** are filled-in chips on the row too, since only you move those on.
 
 ## Build your apps faster
 

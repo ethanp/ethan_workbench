@@ -48,6 +48,9 @@ class const InboxPanel({
   super.key,
   required final Widget child,
   final String? heading,
+
+  /// Colors the [heading] and puts a dot of it in front.
+  final Color? headingColor,
   final EdgeInsetsGeometry padding = EdgeInsets.zero,
 }) extends StatelessWidget {
   static const radius = BorderRadius.all(Radius.circular(12));
@@ -69,7 +72,24 @@ class const InboxPanel({
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 6),
-          child: Text(heading!, style: InboxText.sectionLabel),
+          child: headingColor == null
+              ? Text(heading!, style: InboxText.sectionLabel)
+              : Row(
+                  spacing: ELayout.spaceSm,
+                  children: [
+                    Icon(
+                      Icons.circle,
+                      size: ELayout.typeSize(8),
+                      color: headingColor,
+                    ),
+                    Text(
+                      heading!,
+                      style: InboxText.sectionLabel.copyWith(
+                        color: headingColor,
+                      ),
+                    ),
+                  ],
+                ),
         ),
         card,
       ],

@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/hand_over/held_checkout.dart';
 import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/feedback/inbox_list.dart';
 import 'package:workbench/feedback/feedback_status_chip.dart';
 import 'package:workbench/feedback/changed_lines_button.dart';
 import 'package:workbench/feedback/diary_lanes.dart';
@@ -54,6 +55,19 @@ class _InstantOutbox(final FeedbackService _service) implements FeedbackOutbox {
   @override
   Future<void> deliverWaiting() async {}
 }
+
+/// The heading of a Factory stage's section of the inbox.
+final _stageHeading = RegExp(
+  r'^(Waiting|Working|Testing|Merging|Deploying) \d+$',
+);
+
+/// How many items the stage sections on screen say they hold.
+int _itemsUnderWay(WidgetTester tester) => [
+  for (final heading in tester.widgetList<Text>(
+    find.textContaining(_stageHeading),
+  ))
+    int.parse(heading.data!.split(' ').last),
+].fold(0, (total, count) => total + count);
 
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
@@ -522,7 +536,7 @@ void main() {
           ),
         );
         // The feedback being asked about is listed once, as its question.
-        expect(find.text('Claude is on it 1'), findsNothing);
+        expect(find.textContaining(_stageHeading), findsNothing);
         if (isPhone) {
           await tester.tap(find.textContaining('3 pictures'));
           await tester.pumpAndSettle();
@@ -1496,7 +1510,6 @@ void main() {
         screen: screen,
         service: sampleFeedbackService(received: [blocker, blocked]),
       );
-      expect(find.widgetWithText(FeedbackStatusChip, 'Waiting'), findsWidgets);
       expect(find.text('Blocked 1'), findsOneWidget);
       expect(find.text('Needs you 1'), findsOneWidget);
       expect(
@@ -1506,6 +1519,10 @@ void main() {
       await tester.tap(find.text(blocked.message).first);
       await tester.pumpAndSettle();
       expect(find.text('Blocked on your review of'), findsOneWidget);
+      expect(
+        find.widgetWithText(FeedbackStatusChip, 'Waiting'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await updateScreenshot(tester, 'feedback-blocked-$name');
 
@@ -1922,7 +1939,7 @@ void main() {
           ),
         );
         expect(find.text('One piece of work · 2 items'), findsOneWidget);
-        expect(find.text('Claude is on it 2'), findsOneWidget);
+        expect(_itemsUnderWay(tester), 2);
         if (screen == EScreenFixture.ethansIphone) {
           await updateScreenshot(tester, 'feedback-joint-list-$name');
         }
@@ -1989,7 +2006,7 @@ void main() {
           service: sampleFeedbackService(received: [started, stopped]),
         );
         expect(find.text('Needs you 1'), findsOneWidget);
-        expect(find.text('Claude is on it 1'), findsOneWidget);
+        expect(_itemsUnderWay(tester), 1);
         await tester.tap(find.text(stopped.message).first);
         await tester.pumpAndSettle();
         expect(find.text('20m ago.'), findsOneWidget);
@@ -2383,7 +2400,7 @@ void main() {
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
     testWidgetsAtScreenshotMoment(
-      'each chip names the Factory stage on $device',
+      'work is listed under its Factory stage on $device',
       (tester) async {
         ReceivedFeedback atWork(
           String id,
@@ -2432,17 +2449,31 @@ void main() {
             ],
           ),
         );
-        for (final label in [
-          'Working',
-          'Testing',
-          'Merging',
-          'Deploying',
-          'Stopped',
-        ]) {
-          expect(find.widgetWithText(FeedbackStatusChip, label), findsWidgets);
-        }
-        expect(find.text('In progress'), findsNothing);
-        expect(find.text('Claude is on it 4'), findsOneWidget);
+        final List<String> headings = [
+          'Needs you 1',
+          'Working 1',
+          'Testing 1',
+          'Merging 1',
+          'Deploying 1',
+        ];
+        final List<double> headingTops = [
+          for (final heading in headings)
+            tester.getTopLeft(find.text(heading)).dy,
+        ];
+        expect(headingTops, [...headingTops]..sort());
+        // Only what waits on the user says so on its row; a section names the
+        // stage of the rest.
+        expect(
+          find.descendant(
+            of: find.byType(InboxList),
+            matching: find.byType(FeedbackStatusChip),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(FeedbackStatusChip, 'Stopped'),
+          findsWidgets,
+        );
         expect(tester.takeException(), isNull);
         await updateScreenshot(tester, 'feedback-stages-$device');
         await tester.tap(find.text(merging.summary!).first);
@@ -2466,7 +2497,7 @@ void main() {
         screen: EScreenFixture.ethansIphone,
         service: sampleFeedbackService(received: received),
       );
-      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 3);
       expect(openCounts, [3]);
       expect(
         tester.getTopLeft(find.text(started.summary!)).dy,
@@ -2716,7 +2747,7 @@ void main() {
         screen: EScreenFixture.ethansIphone,
         service: sampleFeedbackService(received: [started]),
       );
-      expect(find.text('Claude is on it 1'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 1);
       expect(find.textContaining('Needs you '), findsNothing);
       expectNothingElseCutOff(tester);
     },
@@ -2765,7 +2796,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
 
-      expect(find.text('Claude is on it 1'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 1);
       expect(openCounts, [1]);
     },
   );
@@ -2925,13 +2956,13 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump();
-      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 3);
       expect(find.text('Server not answering'), findsNothing);
 
       isReachable = false;
       await tester.pump(const Duration(minutes: 1));
       await tester.pump();
-      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 3);
       expect(find.text('Server not answering'), findsOneWidget);
       expect(find.text('Reopen Workbench'), findsNothing);
       expectNothingElseCutOff(tester);
@@ -2962,7 +2993,7 @@ void main() {
       await tester.pump();
       expect(find.text("Can't read the server's answer"), findsOneWidget);
       expect(find.text('Server not answering'), findsNothing);
-      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(_itemsUnderWay(tester), 3);
       expect(tester.state(find.byType(Scrollable).first), same(list));
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-older-than-server-mac');

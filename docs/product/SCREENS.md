@@ -120,13 +120,13 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 ![Feedback on the Mac](../../screenshots/feedback-mac.png)
 
-Each section is a card of rows: what is asked or wanted, the app and how long ago, and a chip for how it stands, or a check once resolved. Everything reads in the serif; code, diffs and commands stay monospace.
+Each section is a card of rows: what is asked or wanted, the app and how long ago, and on the right why it waits for you, or a check once resolved. What a session or the factory has or will take is listed in a card per Factory stage (**Working**, **Testing**, **Merging**, **Deploying**, then **Waiting**), each headed with its name, color and count, so its rows carry no chip. A stage with nothing in it is left out. Everything reads in the serif; code, diffs and commands stay monospace.
 
 **Needs you** also lists a checkout [whose uncommitted files hold the release train](RULES.md#when-uncommitted-files-hold-the-train). Its page names each file and who wrote it, warns while that session is still working, and has **Hand over to the train**.
 
 ![Uncommitted files holding the train, on the Mac](../../screenshots/held-train-mac.png)
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows a card with your message and when it was sent, started and resolved, then a card with your screenshot, each mark's note beside its mark and joined to it by a line, then **Progress**. A picture too wide for notes beside it lists them under it by number. Selecting a picture shows it as large as the window. **Waiting** here means no session has started. What a session has shipped stays here: its chip names the Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
+The stage cards put work in progress first, then what is waiting, oldest first. An item's page shows a card with your message and when it was sent, started and resolved, then a card with your screenshot, each mark's note beside its mark and joined to it by a line, then **Progress**. A picture too wide for notes beside it lists them under it by number. Selecting a picture shows it as large as the window. **Waiting** here means no session has started. What a session has shipped stays here: it is listed under its Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 
