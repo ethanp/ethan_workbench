@@ -14,6 +14,7 @@ This page describes behavior we still want to implement.
 
 ## Requested
 
+- [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is to commission an outcome and have the factory find, build and check the work with little supervision. Proposed, not started.
 - Measure what uses the Mac's memory (Claude sessions, deploy builds, test runs, train lanes) before limiting sessions or builds. Seen December 31, 2026: processes matching "claude" held about 4.6 GB, the largest group counted, by a rough name match only. The [overloaded Mac](RULES.md#an-overloaded-mac) rules limit test runs and train lanes, not sessions or deploy builds.
 - After a few days of memory pressure records, say whether short of memory should mean critical (4) instead of warning (2) or more, and change `mac_load.dart` only once you say. If the Mac sits at warning most of the day, flaky reporting is effectively off and tests always run at the reduced rate. The level is in `~/.claude/test-times/*.json` and the train's `timings.jsonl`, recorded since December 31, 2026. Seen that day about 14:30: level 2 at load 17, swap 11.3 of 12 GB.
 - Factory pipeline gaps: a session you opened yourself has no stage past Working and no estimate, and past time in a stage is not shown. [What is known](PIPELINE.md#what-the-factory-knows-about-time)
