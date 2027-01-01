@@ -597,6 +597,9 @@ class DeployServerClient({
   Future<DashboardReport> fetchDashboard() async =>
       DashboardReport.fromJson(await getJson('/dashboard'));
 
+  Future<void> switchSelfImprovement(bool isOn) =>
+      postJson('/dashboard/self-improvement', {'isOn': isOn});
+
   Future<List<HeldCheckout>> fetchHeldCheckouts() async => [
     for (final checkout
         in (await getJson('/factory/held-checkouts'))['checkouts']

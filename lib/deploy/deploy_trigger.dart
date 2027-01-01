@@ -48,6 +48,9 @@ class const DeployTrigger({
   required final Future<FactoryTimelineRecord> Function() fetchFactoryTimeline,
   final Future<DashboardReport> Function()? fetchDashboard,
 
+  /// Turns the **Improve itself** switch on or off.
+  final Future<void> Function(bool isOn)? switchSelfImprovement,
+
   /// The checkouts whose uncommitted files the release train waits on, and
   /// handing one's files over to it. Absent where neither is offered.
   final Future<List<HeldCheckout>> Function()? fetchHeldCheckouts,

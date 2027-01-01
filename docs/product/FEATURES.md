@@ -78,6 +78,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
+| Have the apps improve themselves | **Improve itself** on the **Dashboard** | One small change at a time, [only when nothing of yours waits and Claude's limits have room](RULES.md#improve-itself) |
 | See what the Mac has left | **Dashboard**, **Mac**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
 
 ## Outside the app

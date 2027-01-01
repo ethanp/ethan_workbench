@@ -47,6 +47,9 @@ An [urgent item](../../feedback_service/README.md#urgent-items) cuts the line
 at both ends: it takes a bay at once, stopping the session least far along when
 all are held, and ships on a release train of its own.
 
+What the factory files to [improve itself](RULES.md#improve-itself) goes the
+other way: it waits behind every item you sent.
+
 The unit is one piece of feedback. A session can hold several, each still
 its own item. The release train only carries and lands: what travels on it is
 checked as one stack, and each app it reaches deploys once with everything in

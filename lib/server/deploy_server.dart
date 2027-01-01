@@ -49,6 +49,7 @@ import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/owed_server_steps.dart';
 import '../run/local_run_registry.dart';
+import '../self_improvement/mac_self_improvement.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
 import 'known_repos.dart';
@@ -121,6 +122,7 @@ class DeployServer({
       agentRoutes: _agentRoutes,
       factoryCommand: _factoryCommand,
       dashboardRecorder: _dashboardRecorder,
+      selfImprovement: _selfImprovement,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
@@ -156,6 +158,15 @@ class DeployServer({
     hold: FactoryHold.onThisMac(),
     coreCount: Platform.numberOfProcessors,
   );
+
+  late final _selfImprovement = MacSelfImprovement(
+    flutterRoot: _config.flutterRoots.first,
+    listProjects: listProjects,
+    readSeries: (now) async => (await _dashboardRecorder.report(now)).series,
+    fetchFeedback: _fetchAllFeedback,
+    feedbackService: _feedbackService,
+    readPower: () => _readPower?.call() ?? const MacPowerReading(),
+  ).selfImprovement;
 
   /// `Active/`, two above Workbench.
   String get _codeRoot =>
@@ -231,6 +242,7 @@ class DeployServer({
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,
     fetchDashboard: fetchDashboard,
+    switchSelfImprovement: switchSelfImprovement,
     fetchHeldCheckouts: _factoryCommand.heldCheckouts,
     handOverCheckout: _factoryCommand.handOver,
     pauseFactory: _factoryCommand.pause,
@@ -291,8 +303,12 @@ class DeployServer({
   Future<List<DeployRunRecord>> listDeployHistory({DateTime? startedBefore}) =>
       _deployPipeline.listHistoryPage(startedBefore: startedBefore);
 
-  Future<DashboardReport> fetchDashboard() =>
-      _dashboardRecorder.report(clock.now());
+  Future<DashboardReport> fetchDashboard() async =>
+      (await _dashboardRecorder.report(clock.now()))
+          .withSelfImprovement(_selfImprovement.status);
+
+  Future<void> switchSelfImprovement(bool isOn) async =>
+      _selfImprovement.switchTo(isOn: isOn, now: clock.now());
 
   Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 
@@ -344,6 +360,7 @@ class DeployServer({
 
   Timer? _vitalsSampling;
   Timer? _dashboardRecording;
+  Timer? _selfImproving;
 
   /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
@@ -356,6 +373,19 @@ class DeployServer({
       const Duration(minutes: 5),
       (_) => unawaited(_recordDashboard()),
     );
+    _selfImproving ??= Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => unawaited(_improveItself()),
+    );
+  }
+
+  Future<void> _improveItself() async {
+    try {
+      await _selfImprovement.tick(clock.now());
+      // Errors too, as for the Dashboard's timer.
+    } catch (error, stackTrace) {
+      _log.warn('Could not make a self-improvement pass', error, stackTrace);
+    }
   }
 
   /// Records the day's figures and leaves the home server a copy, which the
@@ -381,6 +411,8 @@ class DeployServer({
     _vitalsSampling = null;
     _dashboardRecording?.cancel();
     _dashboardRecording = null;
+    _selfImproving?.cancel();
+    _selfImproving = null;
     return _httpServer.stop();
   }
 

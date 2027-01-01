@@ -81,6 +81,7 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   String? get summary => json.text('summary');
   String get app => json.text('app')!;
   String get message => json.text('message')!;
+  String? get platform => json.text('platform');
 
   /// The headings it lists, when it is a flaky tests item.
   List<String> get flakyTests =>

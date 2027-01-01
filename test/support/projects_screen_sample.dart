@@ -444,6 +444,7 @@ DeployTrigger sampleDeployTrigger(
 
   /// Called as each read of the timeline is asked for, which it then waits on.
   Future<void> Function()? onTimelineRead,
+  Future<void> Function(bool isOn)? switchSelfImprovement,
   Future<DashboardReport> Function()? fetchDashboard,
   List<HeldCheckout> heldCheckouts = const [],
   Future<void> Function(HeldCheckout checkout)? handOverCheckout,
@@ -538,6 +539,7 @@ DeployTrigger sampleDeployTrigger(
       return factoryTimeline;
     },
     fetchDashboard: fetchDashboard,
+    switchSelfImprovement: switchSelfImprovement,
     fetchHeldCheckouts: () async => heldCheckouts,
     handOverCheckout: handOverCheckout,
     pauseFactory: () async {},

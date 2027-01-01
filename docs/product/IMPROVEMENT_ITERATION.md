@@ -1,6 +1,6 @@
 # Autonomous product improvement
 
-Proposed January 1, 2027. Nothing here is built. This page holds what all six iterations share; each iteration has its own design.
+Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md) and the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) are built. This page holds what all six iterations share; each iteration has its own design.
 
 ## Outcome
 

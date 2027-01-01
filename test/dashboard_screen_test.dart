@@ -18,6 +18,7 @@ import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/projects/workbench_project.dart';
+import 'package:workbench/self_improvement/self_improvement_status.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -60,6 +61,32 @@ void main() {
 
   final report = DashboardReport(
     readAt: screenshotMoment,
+    selfImprovement: SelfImprovementStatus(
+      isOn: true,
+      holdingBack: 'One pass a day at most.',
+      limits: ClaudePlanLimits(
+        sessionUsed: 15,
+        weeklyUsed: 22,
+        weeklyResetsAt: screenshotMoment.add(const Duration(days: 4)),
+        readAt: screenshotMoment.subtract(const Duration(minutes: 5)),
+      ),
+      passes: [
+        ImprovementPass(
+          feedbackId: 'lane0003-0000-0000-0000',
+          area: ImprovementArea.testValue,
+          app: 'workouts',
+          measure: 'test time a day',
+          unit: 'min',
+          before: 12.4,
+          after: 9,
+          filedAt: screenshotMoment.subtract(const Duration(days: 1)),
+          resolvedAt: screenshotMoment.subtract(const Duration(hours: 20)),
+          hasShipped: true,
+          changeSummary: 'Merged two tests that opened the same rest timer.',
+          tokens: 1240000,
+        ),
+      ],
+    ),
     alerts: [
       DashboardAlert(
         cause: 'deploy:books:ios',
@@ -208,13 +235,17 @@ void main() {
   ];
 
   /// A factory with a busy past few hours, read by the Dashboard's lanes.
-  DeployTrigger busyFactory({Future<void> Function()? onTimelineRead}) =>
+  DeployTrigger busyFactory({
+    Future<void> Function()? onTimelineRead,
+    Future<void> Function(bool isOn)? switchSelfImprovement,
+  }) =>
       sampleDeployTrigger(
         projects,
         fetchDashboard: () async => report,
         factoryTimeline: timeline,
         deployHistory: installs,
         onTimelineRead: onTimelineRead,
+        switchSelfImprovement: switchSelfImprovement,
       );
 
   Future<void> showDashboard(
@@ -263,6 +294,34 @@ void main() {
     dashboard.dispose();
     feedback.dispose();
   }
+
+  testWidgetsAtScreenshotMoment('Improve itself shows its last pass and can be '
+      'switched off', (tester) async {
+    final List<bool> switched = [];
+    await showDashboard(
+      tester,
+      trigger: busyFactory(
+        switchSelfImprovement: (isOn) async => switched.add(isOn),
+      ),
+      body: (rendered) async {
+        await tester.ensureVisible(find.text('Improve itself'));
+        await rendered.settle();
+        expect(
+          find.text('Claude: week 22% used, 43% gone · 5-hour 15% used'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'test time a day: 12.4 → 9 min · shipped · 1.2M tokens',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.byType(Switch));
+        await rendered.settle();
+        expect(switched, [false]);
+      },
+    );
+  });
 
   for (final (name, screen) in [
     ('phone', EScreenFixture.ethansIphone),

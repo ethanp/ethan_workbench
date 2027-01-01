@@ -11,6 +11,7 @@ import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../phone/server_unreachable_notice.dart';
+import '../self_improvement/self_improvement_card.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
 import 'dashboard_report.dart';
@@ -113,6 +114,17 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                   feedback: widget.feedback,
                   onFeedbackSelected: widget.onFeedbackSelected,
                 ),
+                if (report.selfImprovement case final status?)
+                  SelfImprovementCard(
+                    status: status,
+                    now: clock.now(),
+                    onSwitched:
+                        macError == null &&
+                            widget.trigger.switchSelfImprovement != null
+                        ? widget.dashboard.switchSelfImprovement
+                        : null,
+                    onFeedbackSelected: widget.onFeedbackSelected,
+                  ),
                 if (isCompact)
                   _grainLines(report)
                 else

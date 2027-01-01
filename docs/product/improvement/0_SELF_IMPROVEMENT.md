@@ -32,7 +32,7 @@ A session that finds nothing worth changing says so and changes nothing.
 
 **Improve itself** on the Dashboard, off until you turn it on, with Claude's weekly and 5-hour use beside it and, when it is holding back, why. There is no budget to set.
 
-How Workbench reads those limits is the first thing to prove. This session's app can report them; that the daemon can is not verified. If it cannot, ask before estimating them from token counts.
+The daemon reads those limits from `claude -p /usage`, which the CLI answers itself at no token cost. It is text meant for people: if Claude rewords it, the limits read as unknown and no pass starts. [What was built](../RULES.md#improve-itself).
 
 Turning it on is your standing go-ahead for the items it files. The workspace rule against filing without a go-ahead needs that exception first.
 

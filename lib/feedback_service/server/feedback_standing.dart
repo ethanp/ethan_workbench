@@ -640,7 +640,8 @@ class const FeedbackQueue._({
           feedback,
     ];
     // Urgent items first. Then work the user has looked at, then work a session
-    // was stopped in the middle of, before anything new.
+    // was stopped in the middle of, before anything new. What the factory filed
+    // to improve itself comes after all of it.
     int rankOf(StoredFeedback feedback) {
       if (feedback.isUrgentWork(all)) return 0;
       if (feedback.currentRound.reviews.any(
@@ -648,7 +649,8 @@ class const FeedbackQueue._({
       )) {
         return 1;
       }
-      return feedback.bumpedSession == null ? 3 : 2;
+      if (feedback.bumpedSession != null) return 2;
+      return feedback.platform == selfImprovementPlatform ? 4 : 3;
     }
 
     final List<StoredFeedback> inOrder = [...waiting];

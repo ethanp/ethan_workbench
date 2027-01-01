@@ -154,6 +154,16 @@ class DashboardFeed({
     if (!_isDisposed) notifyListeners();
   }
 
+  Future<void> switchSelfImprovement(bool isOn) async {
+    try {
+      await trigger.switchSelfImprovement!(isOn);
+    } on Exception catch (error, stackTrace) {
+      _log.warn('Could not switch Improve itself', error, stackTrace);
+      return;
+    }
+    await load();
+  }
+
   set isOnScreen(bool isOnScreen) {
     if (isOnScreen == _isOnScreen && _poll != null) return;
     _isOnScreen = isOnScreen;

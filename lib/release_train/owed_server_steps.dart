@@ -29,6 +29,7 @@ class OwedServerSteps(
     'feedback_service/build-server.sh',
     'lib/backups/backup_problem_labels.dart',
     'lib/dashboard/dashboard_report.dart',
+    'lib/self_improvement/self_improvement_status.dart',
     'lib/feedback/design_first_step.dart',
     'lib/feedback/feedback_review.dart',
     'lib/feedback/feedback_status.dart',
