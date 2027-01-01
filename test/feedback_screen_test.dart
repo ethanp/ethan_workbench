@@ -1111,7 +1111,7 @@ void main() {
         );
         expect(find.text("Claude's plan  ·  2 of 3 done"), findsNWidgets(2));
         expect(
-          find.text('Three ways to cut are ready for you.'),
+          find.textContaining('Three ways to cut are ready for you.'),
           findsOneWidget,
         );
         expect(find.text('Tokens not counted'), findsOneWidget);
@@ -1137,7 +1137,7 @@ void main() {
         expect(find.text('Tokens not counted'), findsNothing);
         // The diary is not part of the record.
         expect(
-          find.text('Three ways to cut are ready for you.'),
+          find.textContaining('Three ways to cut are ready for you.'),
           findsOneWidget,
         );
         expect(
@@ -1160,6 +1160,7 @@ void main() {
         FeedbackProgress session(
           List<(int, SessionActivity)> spans,
           List<(int, String)> said, {
+          Map<int, String> summaries = const {},
           required int until,
         }) => FeedbackProgress(
           step: 'Set the countdown in the Watch digits',
@@ -1170,7 +1171,11 @@ void main() {
           ],
           diary: [
             for (final (minute, text) in said)
-              SessionSentence(at: after(minute), text: text),
+              SessionSentence(
+                at: after(minute),
+                text: text,
+                summary: summaries[minute],
+              ),
           ],
         );
         FeedbackMessage message(
@@ -1247,7 +1252,9 @@ void main() {
               (20, 'The dock keeps its height while the list scrolls.'),
               (28, "Adding the last set's weight under the countdown."),
               (37, 'Using the Watch digit style, at a fixed width.'),
+              (39, 'Reading the timer widget.'),
             ],
+            summaries: {16: 'Docking the timer above the set list.', 39: ''},
             until: 45,
           ),
         );
@@ -1286,22 +1293,33 @@ void main() {
         Finder inDiary(String text) =>
             find.descendant(of: lanes, matching: find.text(text));
         expect(inDiary('5 designs'), findsOneWidget);
-        expect(inDiary('1 picked up ${after(13).clockTime()}'), findsOneWidget);
-        expect(inDiary('2 picked up ${after(27).clockTime()}'), findsOneWidget);
-        expect(inDiary('3 picked up ${after(36).clockTime()}'), findsOneWidget);
+        String toTheSecond(int minute) =>
+            after(minute).clockTime(withSeconds: true);
+        expect(inDiary('1 picked up ${toTheSecond(13)}'), findsOneWidget);
+        expect(inDiary('2 picked up ${toTheSecond(27)}'), findsOneWidget);
+        expect(inDiary('3 picked up ${toTheSecond(36)}'), findsOneWidget);
         expect(find.textContaining('4 is still waiting'), findsOneWidget);
         expect(
           find.textContaining('picked up ${after(27).clockTime()}'),
-          findsNWidgets(2),
-          reason: 'the conversation says it too',
+          findsOneWidget,
+          reason: 'the conversation says it too, to the minute',
         );
         // Waits on the review and on the dialog are told as one.
         expect(find.text('Waiting for you 12m'), findsOneWidget);
-        // What Claude said on the way is folded until asked for.
-        final folded = inDiary(
-          'The dock keeps its height while the list scrolls.',
+        // Every summary is there with its time, and what has none for the owner
+        // is not.
+        Finder said(int minute, String line) =>
+            inDiary('${toTheSecond(minute)}  $line');
+        expect(
+          said(16, 'Docking the timer above the set list.'),
+          findsOneWidget,
         );
-        expect(folded, findsNothing);
+        expect(
+          said(20, 'The dock keeps its height while the list scrolls.'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Reading the timer widget'), findsNothing);
+        expect(find.textContaining('Show'), findsNothing);
 
         // Nothing on either side of the lanes runs into what stands above it.
         final List<Rect> entries = [
@@ -1325,11 +1343,6 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         await updateScreenshot(tester, 'feedback-diary-$name');
-
-        await tester.ensureVisible(find.text('Show 1 more Claude said'));
-        await tester.tap(find.text('Show 1 more Claude said'));
-        await tester.pumpAndSettle();
-        expect(folded, findsOneWidget);
       },
     );
   }

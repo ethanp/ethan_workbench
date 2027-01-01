@@ -159,6 +159,25 @@ extension type const StoredFeedback(Map<String, dynamic> json)
     });
   }
 
+  /// With [changed] made to the progress of every session that reported any,
+  /// those that are over included.
+  StoredFeedback withEachProgress(
+    Map<String, dynamic> Function(Map<String, dynamic> progress) changed,
+  ) => patched({
+    'rounds': [
+      for (final round in json.objects('rounds'))
+        round.patched({
+          'sessions': [
+            for (final session in round.objects('sessions'))
+              if (FeedbackSession(session).progress case final progress?)
+                session.patched({'progress': changed(progress)})
+              else
+                session,
+          ],
+        }),
+    ],
+  });
+
   /// The current round's sessions once the one that has it, if any, is over.
   List<Map<String, dynamic>> sessionsEnded(
     String end, {

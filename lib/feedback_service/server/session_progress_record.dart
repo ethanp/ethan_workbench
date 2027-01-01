@@ -128,6 +128,17 @@ extension type const SessionProgressRecord(Map<String, dynamic> json) {
     return SessionProgressRecord(next);
   }
 
+  /// With [summary] beside what was said at [at], for the diary to show in its
+  /// place; empty hides that sentence. Unchanged when nothing was said then.
+  SessionProgressRecord summarized(String at, String summary) =>
+      SessionProgressRecord({
+        ...json,
+        'diary': [
+          for (final sentence in json.objects('diary'))
+            sentence['at'] == at ? {...sentence, 'summary': summary} : sentence,
+        ],
+      });
+
   /// With the steps Claude wrote, each `{ title, item? }`, of which the first
   /// [done] are done. `item` is the id of the one it serves, of those worked as
   /// one. A step keeps the time it was first done, by its title.

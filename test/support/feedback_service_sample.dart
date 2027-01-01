@@ -325,7 +325,11 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
   ],
   'diary': [
     for (final sentence in progress.diary)
-      {'at': _utc(sentence.at), 'text': sentence.text},
+      {
+        'at': _utc(sentence.at),
+        'text': sentence.text,
+        'summary': ?sentence.summary,
+      },
   ],
   'spans': [
     for (final span in progress.spans)

@@ -36,6 +36,15 @@ class ProgressHook({
 
   /// Where Claude Code keeps its record of each running session.
   required final String homeFolder,
+
+  /// Has what was just said summarized for the diary of [feedbackIds], without
+  /// waiting for it.
+  required final Future<void> Function(
+    String said, {
+    required String at,
+    required List<String> feedbackIds,
+  })
+  summarizeLater,
 }) {
   static const _maxStepLength = 120;
   static const _maxNoteLength = 600;
@@ -145,10 +154,10 @@ class ProgressHook({
       ? said.substring(said.length - _maxNoteLength)
       : said;
 
-  /// The last thing the session said, in its own words, and when.
-  Future<Map<String, Object?>> _latestSaid() async {
+  /// The last thing the session said, in its own words and whole, and when.
+  Future<({String text, String at})?> _latestSaid() async {
     final String? transcript = _event['transcript_path'] as String?;
-    if (transcript == null) return const {};
+    if (transcript == null) return null;
     final entries = await Transcript(transcript)
         .entriesContaining('"type":"text"');
     for (final entry in entries.reversed) {
@@ -159,10 +168,10 @@ class ProgressHook({
                   .lastOrNull?['text']
               as String?;
       if (said != null && said.trim().isNotEmpty) {
-        return {'note': _endOf(said.trim()), 'saidAt': entry['timestamp']};
+        return (text: said.trim(), at: entry['timestamp'] as String);
       }
     }
-    return const {};
+    return null;
   }
 
   /// What the Claude apps know this session by, from Claude Code's record of
@@ -333,9 +342,11 @@ class ProgressHook({
     final bool isStop = _event['hook_event_name'] == 'Stop';
     final String reply =
         (_event['last_assistant_message'] as String?)?.trim() ?? '';
-    final Map<String, Object?> said = !isStop
+    final ({String text, String at})? said = !isStop
         ? await _latestSaid()
-        : {if (reply.isNotEmpty) 'note': _endOf(reply)};
+        : reply.isEmpty
+        ? null
+        : (text: reply, at: DateTime.now().toUtc().toIso8601String());
     // A turn that ends with background work or a wakeup pending is resumed by
     // it, so the session has not stopped and nothing is needed from the user.
     final bool isWaitingOnItsOwnWork =
@@ -367,6 +378,14 @@ class ProgressHook({
       SessionModelCalls.read(_event['transcript_path'] as String?),
       _claudeAppSession(),
     ).wait;
+    final String? note = said == null ? null : _endOf(said.text);
+    // Every later tool call reports the same sentence again.
+    final List<String> newlyTold = [
+      if (note != null)
+        for (final feedback in all.where(_isWorkingOn))
+          if ((feedback['progress'] as Map<String, dynamic>?)?['note'] != note)
+            feedback['id'] as String,
+    ];
     final List<Map<String, dynamic>> reported = await Future.wait([
       for (final feedback in all.where(_isWorkingOn))
         () async {
@@ -378,7 +397,8 @@ class ProgressHook({
                   .contains(feedback['claudeSession']);
           return feedbackService.post('/feedback/${feedback['id']}/progress', {
             'step': step,
-            ...said,
+            'note': ?note,
+            'saidAt': ?said?.at,
             ...appSession,
             ...await _landingOf(feedback),
             'tokens': ?modelCalls.tokensSince(
@@ -391,6 +411,9 @@ class ProgressHook({
           });
         }(),
     ]);
+    if (newlyTold.isNotEmpty) {
+      await summarizeLater(said!.text, at: said.at, feedbackIds: newlyTold);
+    }
     if (isStop && reply.isNotEmpty) {
       await _reportMessage({'from': 'claude', 'text': reply});
     }

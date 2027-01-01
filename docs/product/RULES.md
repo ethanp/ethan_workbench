@@ -331,7 +331,8 @@ One diary covers every session of a piece of feedback, on two lanes: yours and C
 - Claude's lane is colored by what it was at. A command that runs tests is **Testing**, not **Running**. Pink on your lane is time it waited for you: on designs or a build, on a question it had open, or since a session stopped without finishing. A permission prompt and a plan to approve are not counted.
 - A message of yours is numbered, and the conversation gives it the same number. Its arrow ends when a session picked it up. A follow-up or an answer to a review is picked up when a session first reads it; what you type or answer in the session itself, at once.
 - **still waiting** with a hollow number is a message no session has yet. **Pick-up time not recorded** is one read before the time was kept.
-- Of what Claude said, it shows the first words after it began, after each pick-up and after each answer, and the latest. **Show more** shows the rest.
+- Every entry has its time to the second, such as 7:51:03 PM.
+- What Claude said is shown as a summary written for you, in two lines at most. What holds nothing for you, such as that it is reading a file, is left out. Until a summary is written, or if writing it failed, the sentence itself shows, cut to two lines.
 ## How code is colored
 
 Diffs use the colors of the owner's IntelliJ scheme, on its near-black background. Keywords are green, classes blue, abstract classes light blue, interfaces light purple, declared methods orange-yellow, calls yellow, variables pink, fields and constants purple, and punctuation grey or brown. Green and red text are no guide to what changed: the + or - and the line behind it are.

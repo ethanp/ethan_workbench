@@ -31,7 +31,10 @@ class const FeedbackDiaryPanel({
 }
 
 class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
-  bool _showsEverySentence = false;
+  static final _timeStyle = InboxText.meta.copyWith(
+    color: EColors.textSecondary,
+    fontFeatures: const [FontFeature.tabularFigures()],
+  );
 
   /// By the service's name for it, fetched once though the panel rebuilds on
   /// every poll.
@@ -45,8 +48,6 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
       now: clock.now(),
     );
     if (!diary.hasSessionRecord) return const SizedBox.shrink();
-    final List<SessionSentence> turningSentences = diary.turningSentences;
-    final int hiddenCount = diary.sentences.length - turningSentences.length;
     return Padding(
       padding: const EdgeInsets.only(top: ELayout.spaceMd),
       child: InboxPanel(
@@ -64,29 +65,10 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
                   for (final review in diary.reviews) _handedOver(review),
                   for (final entry in diary.messages) _message(entry),
                   ..._pickUps(diary),
-                  for (final sentence
-                      in _showsEverySentence
-                          ? diary.sentences
-                          : turningSentences)
-                    _sentence(sentence),
+                  for (final sentence in diary.sentences) _sentence(sentence),
                   ?_present(diary),
                 ],
               ),
-              if (hiddenCount > 0)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => setState(
-                      () => _showsEverySentence = !_showsEverySentence,
-                    ),
-                    style: inboxButtonStyle(),
-                    child: Text(
-                      _showsEverySentence
-                          ? 'Show less'
-                          : 'Show $hiddenCount more Claude said',
-                    ),
-                  ),
-                ),
             ],
           ),
         ),
@@ -141,6 +123,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
               color: SessionActivity.waiting.color,
             ),
           ),
+          Text(_timeOf(review.askedAt), style: _timeStyle),
           if (pictures.isNotEmpty) ...[
             ELayout.vSpace.xs,
             Wrap(
@@ -196,6 +179,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
                   overflow: TextOverflow.ellipsis,
                   style: InboxText.detail,
                 ),
+                Text(_timeOf(entry.message.at), style: _timeStyle),
                 if (entry.message.pickedUpAt == null &&
                     !entry.message.isAwaitingPickUp)
                   Text('Pick-up time not recorded', style: InboxText.meta),
@@ -225,7 +209,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
           at: pickedUpAt,
           lead: ELayout.typeSize(8),
           child: Text(
-            '${numbers.join(', ')} picked up ${pickedUpAt.clockTime()}',
+            '${numbers.join(', ')} picked up ${_timeOf(pickedUpAt)}',
             style: InboxText.detail,
           ),
         ),
@@ -236,13 +220,22 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
     key: ValueKey(('sentence', sentence.at, sentence.text)),
     lane: DiaryLane.claude,
     at: sentence.at,
-    child: Text(
-      sentence.text,
-      maxLines: _showsEverySentence ? null : 4,
-      overflow: _showsEverySentence ? null : TextOverflow.ellipsis,
+    child: Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(text: '${_timeOf(sentence.at)}  ', style: _timeStyle),
+          // As it was said, until its summary is written.
+          TextSpan(text: sentence.summary ?? sentence.text),
+        ],
+      ),
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
       style: InboxText.meta,
     ),
   );
+
+  /// To the second, so that what happened close together reads in order.
+  String _timeOf(DateTime moment) => moment.clockTime(withSeconds: true);
 
   /// What is still open now, under everything else.
   DiaryEntry? _present(LaneDiary diary) {
@@ -258,7 +251,7 @@ class _FeedbackDiaryPanelState() extends State<FeedbackDiaryPanel> {
       lane: DiaryLane.you,
       at: diary.end,
       child: Text(
-        'now ${diary.end.clockTime()} · $open',
+        'now ${_timeOf(diary.end)} · $open',
         style: InboxText.detail.copyWith(
           color: waiting.isEmpty
               ? SessionActivity.waiting.color

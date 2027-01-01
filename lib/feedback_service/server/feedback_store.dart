@@ -873,6 +873,20 @@ class FeedbackStore(final String root) {
         });
       });
 
+  /// A summary of what a session said at [at]. It is written after the fact,
+  /// so that session may be over.
+  Future<void> summarizeSaid(
+    String id, {
+    required String at,
+    required String summary,
+  }) => _update(
+    id,
+    (feedback) => feedback.withEachProgress(
+      (progress) =>
+          SessionProgressRecord(progress).summarized(at, summary).json,
+    ),
+  );
+
   /// The steps the session on it means to take, and how many of them it has.
   /// One that plans it knows of it. [steps] left out, those it wrote before
   /// stay, and nothing changes unless [done] of them exist: it then returns

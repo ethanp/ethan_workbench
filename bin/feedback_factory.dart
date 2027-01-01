@@ -26,6 +26,7 @@ import 'package:workbench/session_hooks/change_record_hook.dart';
 import 'package:workbench/session_hooks/hook_reply.dart';
 import 'package:workbench/session_hooks/progress_hook.dart';
 import 'package:workbench/session_hooks/question_hook.dart';
+import 'package:workbench/session_hooks/said_summarizer.dart';
 import 'package:workbench/session_hooks/test_runner_hook.dart';
 import 'package:workbench/session_starter/mac_starter_steps.dart';
 import 'package:workbench/session_starter/session_pass.dart';
@@ -49,7 +50,9 @@ const _usage = '''Usage: feedback_factory <command>
   test-times [--hours <count>] what testing cost each session
   feedback-mcp                 the feedback MCP server, over stdio
   question-hook                Claude Code hooks, each given its event on stdin:
-  progress-hook <id> | record-change-hook | test-runner-hook''';
+  progress-hook <id> | record-change-hook | test-runner-hook
+  summarize-said <said> <said at> <id>...
+                               writes the diary's line for what was said''';
 
 class _Factory(final String codeRoot, final http.Client httpClient) {
   late final FeedbackCopies copies = FeedbackCopies(codeRoot);
@@ -207,6 +210,25 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     }
   }
 
+  /// Runs summarize-said in a process of its own, which outlives this one.
+  /// [said] goes as an argument: once a Dart program has read its own stdin to
+  /// the end, as that one would have to, what it starts gets none.
+  Future<void> _summarizeApart(
+    String said, {
+    required String at,
+    required List<String> feedbackIds,
+  }) async {
+    final String script = Platform.script.toFilePath();
+    await Process.start(Platform.resolvedExecutable, [
+      // On the Dart VM the program is its kernel file, not the executable.
+      if (script.endsWith('.dill')) script,
+      'summarize-said',
+      said,
+      at,
+      ...feedbackIds,
+    ], mode: ProcessStartMode.detached);
+  }
+
   Future<void> run(String command, List<String> arguments) async {
     switch ((command, arguments)) {
       case ('feedback-mcp', []):
@@ -234,8 +256,14 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
             copies: copies,
             startedFor: startedFor,
             homeFolder: Platform.environment['HOME']!,
+            summarizeLater: _summarizeApart,
           ).hear(await _hookEvent()),
         );
+      case ('summarize-said', [final said, final at, ...final feedbackIds]):
+        await SaidSummarizer(
+          feedbackService: feedbackService,
+          environment: Platform.environment,
+        ).summarize(said, at: at, feedbackIds: feedbackIds);
       case ('record-change-hook', []):
         await ChangeRecordHook(
           folder: path.join(

@@ -536,7 +536,10 @@ Nothing guesses how far along a session is. `session_progress_record.dart` keeps
 - **Changes**: the files its copy changes (read from git, so an edit made by a
   shell script counts), and the landing on main, read from what the release
   train recorded in the copy at whichever report comes next.
-- **Diary**: what it said, each sentence with its time.
+- **Diary**: what it said, each sentence with its time. The hook then has a
+  small model rewrite each one for the owner, in a process of its own so that
+  the session does not wait (`lib/session_hooks/said_summarizer.dart`), and
+  keeps that with `POST /feedback/<id>/said-summary`.
 - **Tokens**: counted by `lib/session_hooks/token_usage.dart` from the session's transcripts and its
   subagents'. Each report carries the total so far.
 - **Time**: how long went on reading, changing, testing, running, shipping, and waiting

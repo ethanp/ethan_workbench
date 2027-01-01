@@ -1155,6 +1155,7 @@ class FeedbackServer({
       'never-began',
       'hand-back',
       'progress',
+      'said-summary',
       'plan',
       'stop',
       'stopped',
@@ -1247,6 +1248,14 @@ class FeedbackServer({
         await store.resumeBumped(id);
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
+      case 'said-summary':
+        final Map<String, dynamic> body = await _readJson(request);
+        final Object? at = body['at'];
+        final Object? summary = body['summary'];
+        if (at is! String || summary is! String) {
+          throw const FeedbackRefusal(400, 'at and summary are required');
+        }
+        await store.summarizeSaid(id, at: at, summary: summary);
       case 'changes':
         final Map<String, dynamic> body = await _readJson(request);
         final Object? changes = body['changesSoFar'];

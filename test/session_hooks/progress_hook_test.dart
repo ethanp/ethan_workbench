@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/feedback_service/random_id.dart';
 import 'package:workbench/release_train/feedback_copies.dart';
+import 'package:workbench/session_hooks/said_summarizer.dart';
 
 import '../support/feedback_session.dart';
 
@@ -66,6 +67,65 @@ void main() {
       (await session.service.item(id))['progress'];
 
   String entry(Map<String, Object?> fields) => '${jsonEncode(fields)}\n';
+
+  test(
+    'what is said is summarized once, and the summary kept beside it',
+    () async {
+      final id = await startedItem();
+      const said = 'The list rebuilds on every tick, so it jumps.';
+      final transcript = session.file(
+        'transcript.jsonl',
+        utf8.encode(
+          entry({
+            'type': 'assistant',
+            'timestamp': '2026-12-24T18:00:00Z',
+            'message': {
+              'content': [
+                {'type': 'text', 'text': said},
+              ],
+            },
+          }),
+        ),
+      );
+      final asked = <({String said, String at, List<String> ids})>[];
+      for (var call = 0; call < 2; call++) {
+        await session.service.progressHook(
+          id,
+          {...look, 'transcript_path': transcript},
+          onSaidToSummarize: (said, at, ids) {
+            asked.add((said: said, at: at, ids: ids));
+          },
+        );
+      }
+      expect(
+        [asked.single.said, asked.single.at],
+        [said, '2026-12-24T18:00:00Z'],
+      );
+      expect(asked.single.ids, [id]);
+
+      final claude = session.file(
+        'claude',
+        utf8.encode('#!/bin/sh\ncat > /dev/null\necho "Found why it jumps."\n'),
+      );
+      Process.runSync('chmod', ['+x', claude]);
+      // It may be written after its session is over.
+      await session.post('/feedback/$id/resolve', {
+        'resolution': 'Fixed.',
+        'changeSummary': 'Fixed the jump.',
+      });
+      await SaidSummarizer(
+        feedbackService: session.service.client,
+        environment: {'CLAUDE_BIN': claude},
+      ).summarize(said, at: asked.single.at, feedbackIds: asked.single.ids);
+
+      final kept = await session.service.item('$id/work');
+    expect(kept['sessions'].single['progress']['diary'].single, {
+        'at': '2026-12-24T18:00:00Z',
+        'text': said,
+        'summary': 'Found why it jumps.',
+      });
+    },
+  );
 
   test('a tool call of a feedback session is reported with its step, note and what it is doing', () async {
     final id = await startedItem();

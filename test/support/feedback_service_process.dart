@@ -86,6 +86,8 @@ class FeedbackServiceProcess._(final Directory root) {
     Map<String, Object?> event, {
     FeedbackCopies? copies,
     String homeFolder = '/none',
+    void Function(String said, String at, List<String> feedbackIds)?
+    onSaidToSummarize,
   }) async {
     final HookReply reply =
         await ProgressHook(
@@ -93,6 +95,8 @@ class FeedbackServiceProcess._(final Directory root) {
           copies: copies,
           startedFor: id,
           homeFolder: homeFolder,
+          summarizeLater: (said, {required at, required feedbackIds}) async =>
+              onSaidToSummarize?.call(said, at, feedbackIds),
           // As Claude Code gives it: decoded, so its maps and lists are untyped.
         ).hear(
           jsonDecode(jsonEncode({'transcript_path': '/none', ...event}))

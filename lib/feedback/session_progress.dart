@@ -39,6 +39,10 @@ class const ActivitySpan({
 class const SessionSentence({
   required final DateTime at,
   required final String text,
+
+  /// The line for the owner; empty when the sentence holds nothing for them,
+  /// null until it is written.
+  final String? summary,
 });
 
 /// The tokens a session has used, its subagents' included, by what they cost:
@@ -147,6 +151,7 @@ class const FeedbackProgress({
           SessionSentence(
             at: DateTime.parse(sentence['at'] as String),
             text: sentence['text'] as String,
+            summary: sentence['summary'] as String?,
           ),
       ],
       spans: [

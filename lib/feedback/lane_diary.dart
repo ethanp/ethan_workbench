@@ -89,7 +89,6 @@ class LaneDiary {
 
   /// Oldest first.
   final List<SessionSentence> sentences = [];
-  final List<DateTime> _sessionStarts = [];
 
   late final bool isWaitingForUser;
 
@@ -99,25 +98,6 @@ class LaneDiary {
     for (final entry in messages)
       if (entry.message.isAwaitingPickUp) entry,
   ];
-
-  /// The first thing Claude said once it began, got a message or got an answer,
-  /// which says how it took it, and the last thing it said.
-  List<SessionSentence> get turningSentences {
-    final List<DateTime> turns = [
-      ..._sessionStarts,
-      for (final entry in messages) ?entry.message.pickedUpAt,
-      for (final review in reviews) ?review.answeredAt,
-    ];
-    final Set<SessionSentence> turning = {
-      for (final turn in turns)
-        ?sentences.where((sentence) => !sentence.at.isBefore(turn)).firstOrNull,
-      ?sentences.lastOrNull,
-    };
-    return [
-      for (final sentence in sentences)
-        if (turning.contains(sentence)) sentence,
-    ];
-  }
 
   /// Time on each activity, those with none left out. Waiting on a review and
   /// on a dialog count alike.
@@ -137,10 +117,9 @@ class LaneDiary {
   }
 
   void _addSession(FeedbackProgress progress, {required DateTime until}) {
-    sentences.addAll(progress.diary);
+    sentences.addAll(progress.diary.where((said) => said.summary != ''));
     final List<ActivitySpan> spans = progress.spans;
     if (spans.isEmpty) return;
-    _sessionStarts.add(spans.first.startedAt);
     for (final (index, span) in spans.indexed) {
       final DateTime spanEnd = index + 1 < spans.length
           ? spans[index + 1].startedAt
