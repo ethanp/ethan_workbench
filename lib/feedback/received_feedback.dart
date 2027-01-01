@@ -185,6 +185,10 @@ class const ReceivedFeedback({
   /// until a session has said.
   final String? summary,
 
+  /// What it is about in two or three words, for where a sentence has no room.
+  /// Null until a session has said.
+  final String? shortName,
+
   /// What was done about it.
   final String? resolution,
 
@@ -348,6 +352,7 @@ class const ReceivedFeedback({
     startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
     resolvedAt: DateTime.tryParse(json['resolvedAt'] as String? ?? ''),
     summary: json['summary'] as String?,
+    shortName: json['shortName'] as String?,
     resolution: json['resolution'] as String?,
     changeSummary: json['changeSummary'] as String?,
     hasBeforeScreenshot: json['hasBeforeScreenshot'] as bool? ?? false,

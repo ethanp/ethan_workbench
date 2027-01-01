@@ -606,6 +606,13 @@ class FeedbackMcpServer({
               'your words, such as "Waiting items should start within a minute '
               'or show an error." Not what you are doing now.',
         },
+        'shortName': {
+          'type': 'string',
+          'maxLength': 24,
+          'description':
+              'The feedback in two or three words, such as "Rest timer", for '
+              'where the summary has no room. Send it with the summary.',
+        },
         'steps': {
           'type': 'array',
           'minItems': 1,
@@ -641,6 +648,7 @@ class FeedbackMcpServer({
       run: (arguments) async {
         await feedbackService.post('${_pathOf(arguments['id'])}/plan', {
           'summary': ?arguments['summary'],
+          'shortName': ?arguments['shortName'],
           'steps': ?arguments['steps'],
           'done': arguments['done'],
         });

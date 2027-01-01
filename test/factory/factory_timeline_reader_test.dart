@@ -115,6 +115,7 @@ void main() {
             {
               ...step('train of 2', 30, 660),
               'items': ['aaaa1111', 'bbbb2222'],
+              'deploys': ['job-mac'],
             },
           ].map((line) => '${jsonEncode(line)}\n').join(),
         );
@@ -122,6 +123,7 @@ void main() {
       final TrainRun train = (await read([])).trains.single;
 
       expect(train.itemIdStarts, ['aaaa1111', 'bbbb2222']);
+      expect(train.deployJobIds, ['job-mac']);
       expect((train.startedAt, train.endedAt), (ago(30), ago(19)));
       expect(minutesAgo(train.testRuns), [(28, 23)]);
       expect(

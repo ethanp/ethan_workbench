@@ -1,75 +1,188 @@
+import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback/feedback_before_after.dart';
+import '../feedback/feedback_changes_dialog.dart';
+import '../feedback/received_feedback.dart';
 import '../projects/project_app_icon_tile.dart';
+import '../projects/source_repos.dart';
+import '../projects/workbench_project.dart';
+import 'factory_gantt_layout.dart';
+import 'factory_gantt_popovers.dart';
+import 'factory_gantt_threads.dart';
 import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
 
-/// A lane per session bay over the past day, so idle capacity shows as gaps,
-/// and one under them for the release train. Selecting a bar tells its times.
+/// A card with a lane per session bay over the past day, so idle capacity shows
+/// as gaps, one for the release train and one per device installed on. Threads
+/// run from a session to the train that carried it and on to each install.
+/// Everything is colored by its app, and selecting it tells about it.
 class const FactoryGantt({
   super.key,
   required final FactoryTimeline timeline,
   required final int bayLimit,
-}) extends StatelessWidget {
+  required final PipelineStage? Function(String feedbackId) stageOf,
+  required final FeedbackService service,
+  required final SourceRepos sourceRepos,
+  required final Future<List<WorkbenchProject>> Function() listProjects,
+  required final ValueChanged<String> onFeedbackSelected,
+  required final VoidCallback onReleaseTrainSelected,
+  required final VoidCallback onDeploysSelected,
+}) extends StatefulWidget {
+  @override
+  State<FactoryGantt> createState() => _FactoryGanttState();
+}
+
+class _FactoryGanttState() extends State<FactoryGantt> {
   static const _labelWidth = 56.0;
-  static const _laneHeight = 32.0;
-  static const _barHeight = 24.0;
-  static const _axisHeight = 18.0;
+  static const _hourWidth = 260.0;
+  static const _popoverWidth = 340.0;
+  static const _barFill = Color(0xFF232540);
+  static const _onBar = Color(0xFF15162A);
+  static const _trainFill = Color(0xFFD5D8EE);
 
-  /// Narrower than this an hour says too little, and the lanes scroll.
-  static const _narrowestHour = 150.0;
+  late final FeedbackBeforeAfters _beforeAfters = FeedbackBeforeAfters(
+    widget.service,
+  );
 
-  /// A bar shorter than this has no room for any of its name.
-  static const _narrowestLabel = 40.0;
+  /// By app, once sampled from its icon.
+  final Map<String, Color> _tints = {};
+  final Map<String, Uint8List> _sampledIcons = {};
+  final Map<String, EPopoverController> _popovers = {};
+
+  /// The key of the bar or mark whose popover is open.
+  String? _selectedKey;
+
+  FactoryTimeline get _timeline => widget.timeline;
+
+  @override
+  void initState() {
+    super.initState();
+    _sampleTints();
+  }
+
+  @override
+  void didUpdateWidget(FactoryGantt oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sampleTints();
+  }
+
+  void _sampleTints() {
+    for (final (app, icon) in _appIcons) {
+      if (icon == null || identical(_sampledIcons[app], icon)) continue;
+      _sampledIcons[app] = icon;
+      unawaited(_sampleTint(app, icon));
+    }
+  }
+
+  Future<void> _sampleTint(String app, Uint8List icon) async {
+    final Color tint = await ProjectAppIconTile.titleColor(icon);
+    if (mounted) setState(() => _tints[app] = tint);
+  }
+
+  Iterable<(String, Uint8List?)> get _appIcons => [
+    for (final bar in [
+      ..._timeline.bays.expand((bay) => bay),
+      ..._timeline.trains,
+    ])
+      for (final item in bar.items) (item.app, item.iconPngBytes),
+    for (final deploy in _timeline.deploys) (deploy.app, deploy.iconPngBytes),
+  ];
+
+  Color _tintOf(String app) => _tints[app] ?? EColors.textMuted;
+
+  String _sessionKey(TimelineBar session, int bay) =>
+      'session $bay ${session.startedAt.microsecondsSinceEpoch}';
+
+  String _trainKey(TimelineBar train) =>
+      'train ${train.startedAt.microsecondsSinceEpoch}';
+
+  String _deployKey(TimelineDeploy deploy) => 'deploy ${deploy.jobId}';
+
+  /// Puts the popover away first, so that it does not stay over what opens.
+  void _leavePopover(VoidCallback open) {
+    _popovers[_selectedKey]?.hide();
+    setState(() => _selectedKey = null);
+    open();
+  }
+
+  GanttPopoverLinks get _links => GanttPopoverLinks(
+    tintOf: _tintOf,
+    stageOf: widget.stageOf,
+    beforeAfterOf: _beforeAfters.of,
+    onFeedbackSelected: (item) =>
+        _leavePopover(() => widget.onFeedbackSelected(item.id)),
+    onChangesSelected: (item) => _leavePopover(() => _showChanges(item)),
+    onPicturesSelected: (beforeAfter) => _leavePopover(
+      () => unawaited(
+        showFeedbackBeforeAfterDialog(context, beforeAfter: beforeAfter),
+      ),
+    ),
+    onReleaseTrainSelected: () => _leavePopover(widget.onReleaseTrainSelected),
+    onDeploysSelected: () => _leavePopover(widget.onDeploysSelected),
+  );
+
+  void _showChanges(ReceivedFeedback item) {
+    unawaited(
+      showFeedbackChangesDialog(
+        context,
+        feedbackId: item.id,
+        changeCounts: item.changeCounts!,
+        service: widget.service,
+        sourceRepos: widget.sourceRepos,
+        listProjects: widget.listProjects,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: ELayout.spaceSm,
-      children: [
-        _heading(),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _bayLabels(),
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) => SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  // Opens on now, at the right.
-                  reverse: true,
-                  child: _lanes(context, width: _width(constraints.maxWidth)),
-                ),
-              ),
-            ),
-          ],
+    return Container(
+      padding: const EdgeInsets.all(ELayout.spaceLg),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF282A49), Color(0xFF1F2038)],
         ),
-        Text(
-          '${_counted(timeline.sessionCount, 'session')} and '
-          '${_counted(timeline.trains.length, 'release train')} in the past '
-          '24 hours · testing as the test runner timed it · outlined is still '
-          'to come · select a bar for its times',
-          style: FactoryText.note,
-        ),
-      ],
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ELayout.spaceSm,
+        children: [
+          _heading(),
+          LayoutBuilder(
+            builder: (context, constraints) =>
+                _chart(max(0, constraints.maxWidth - _labelWidth)),
+          ),
+          Text(
+            '${_counted(_timeline.sessionCount, 'session')} and '
+            '${_counted(_timeline.trains.length, 'release train')} in the past '
+            '24 hours · threads run from a session to its train and on to each '
+            'install · select any of them',
+            style: FactoryText.note,
+          ),
+        ],
+      ),
     );
   }
 
   static String _counted(int count, String thing) =>
       '$count $thing${count == 1 ? '' : 's'}';
 
-  double _width(double available) => max(
-    available,
-    _narrowestHour * timeline.to.difference(timeline.from).inMinutes / 60,
-  );
-
   Widget _heading() {
+    final List<String> apps = {for (final (app, _) in _appIcons) app}.toList()
+      ..sort();
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -79,21 +192,21 @@ class const FactoryGantt({
         Text('What each session bay did', style: FactoryText.sectionTitle),
         Wrap(
           spacing: ELayout.spaceMd,
+          runSpacing: ELayout.spaceXs,
           children: [
-            for (final (color, label) in [
-              (PipelineStage.working.color, PipelineStage.working.title),
-              (PipelineStage.testing.color, PipelineStage.testing.title),
-              (PipelineStage.merging.color, 'Train run'),
-            ])
+            for (final app in apps)
               Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: ELayout.spaceXs,
                 children: [
-                  ColoredBox(
-                    color: color,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _tintOf(app),
+                      shape: BoxShape.circle,
+                    ),
                     child: const SizedBox.square(dimension: 9),
                   ),
-                  Text(label, style: FactoryText.note),
+                  Text(app.capitalize, style: FactoryText.note),
                 ],
               ),
           ],
@@ -102,275 +215,398 @@ class const FactoryGantt({
     );
   }
 
-  Widget _bayLabels() {
-    return SizedBox(
-      width: _labelWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: _axisHeight),
-          for (var index = 0; index < timeline.bays.length; index++)
-            _laneLabel(
-              index < bayLimit ? 'Bay ${index + 1}' : 'Over $bayLimit',
-            ),
-          if (timeline.trains.isNotEmpty) _laneLabel('Train'),
-        ],
+  Widget _chart(double available) {
+    final layout = FactoryGanttLayout(
+      timeline: _timeline,
+      width: max(
+        available,
+        _hourWidth * _timeline.to.difference(_timeline.from).inMinutes / 60,
       ),
     );
-  }
-
-  Widget _laneLabel(String label) => SizedBox(
-    height: _laneHeight,
-    child: Align(
-      alignment: Alignment.centerLeft,
-      child: Text(label, style: FactoryText.note),
-    ),
-  );
-
-  Widget _lanes(BuildContext context, {required double width}) {
-    final int spanMicroseconds = timeline.to
-        .difference(timeline.from)
-        .inMicroseconds;
-    double x(DateTime time) =>
-        width *
-        time.difference(timeline.from).inMicroseconds /
-        spanMicroseconds;
-    final List<DateTime> hours = [
-      for (
-        DateTime hour = timeline.from;
-        hour.isBefore(timeline.to);
-        hour = hour.add(const Duration(hours: 1))
-      )
-        hour,
-    ];
-    final double nowX = x(timeline.now);
-    return SizedBox(
-      width: width,
-      child: Stack(
-        children: [
-          for (final hour in hours)
-            Positioned(
-              left: x(hour),
-              top: _axisHeight,
-              bottom: 0,
-              width: 1,
-              child: const ColoredBox(color: EColors.border),
-            ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: _axisHeight,
-                child: Stack(
-                  children: [
-                    for (final hour in hours)
-                      // The word for now takes the place of an hour it covers.
-                      if ((x(hour) - nowX).abs() > 46)
-                        Positioned(
-                          left: x(hour) + 3,
-                          child: Text(
-                            DateFormat('h a').format(hour),
-                            style: FactoryText.note,
-                          ),
-                        ),
-                    Positioned(
-                      left: max(0, nowX - 24),
-                      child: Text(
-                        'now',
-                        style: FactoryText.note.copyWith(color: EColors.danger),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _laneLabels(layout),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            // Opens on now, at the right.
+            reverse: true,
+            child: SizedBox(
+              width: layout.width,
+              height: layout.height,
+              child: Stack(
+                children: [
+                  ..._laneTracks(layout),
+                  ..._hours(layout),
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: GanttThreadPainter(
+                        threads: _threads(layout),
+                        isSomethingSelected: _selectedKey != null,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  ..._sessions(layout),
+                  ..._trains(layout),
+                  ..._deploys(layout),
+                ],
               ),
-              for (final bay in timeline.bays)
-                _lane(context, bay, x, color: PipelineStage.working.color),
-              if (timeline.trains.isNotEmpty)
-                _lane(
-                  context,
-                  timeline.trains,
-                  x,
-                  color: PipelineStage.merging.color,
-                ),
-            ],
-          ),
-          Positioned(
-            left: nowX - 0.75,
-            top: _axisHeight,
-            bottom: 0,
-            width: 1.5,
-            child: const IgnorePointer(
-              child: ColoredBox(color: EColors.danger),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _laneLabels(FactoryGanttLayout layout) {
+    Widget label(String name, {required double top, required double height}) =>
+        Positioned(
+          top: top,
+          height: height,
+          left: 0,
+          child: Center(child: Text(name, style: FactoryText.note)),
+        );
+    return SizedBox(
+      width: _labelWidth,
+      height: layout.height,
+      child: Stack(
+        children: [
+          for (var bay = 0; bay < _timeline.bays.length; bay++)
+            label(
+              bay < widget.bayLimit
+                  ? 'Bay ${bay + 1}'
+                  : 'Over ${widget.bayLimit}',
+              top: layout.bayTop(bay),
+              height: FactoryGanttLayout.bayLaneHeight,
+            ),
+          label(
+            'Train',
+            top: layout.trainTop,
+            height: FactoryGanttLayout.trainLaneHeight,
+          ),
+          for (final platform in layout.platforms)
+            label(
+              platform.deployTargetLabel,
+              top: layout.deviceLaneTop(platform),
+              height: layout.deviceLaneHeight(platform),
+            ),
         ],
       ),
     );
   }
 
-  Widget _lane(
-    BuildContext context,
-    List<TimelineBar> bars,
-    double Function(DateTime time) x, {
-    required Color color,
-  }) => SizedBox(
-    height: _laneHeight,
-    child: Stack(
-      children: [
-        for (final bar in bars)
+  List<Widget> _laneTracks(FactoryGanttLayout layout) {
+    Widget track(double top, double height) => Positioned(
+      left: 0,
+      right: 0,
+      top: top,
+      height: height,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.18),
+          borderRadius: BorderRadius.circular(18),
+        ),
+      ),
+    );
+    return [
+      for (var bay = 0; bay < _timeline.bays.length; bay++)
+        track(layout.bayTop(bay) + 2, FactoryGanttLayout.bayLaneHeight - 4),
+      track(layout.trainTop, FactoryGanttLayout.trainLaneHeight),
+      for (final platform in layout.platforms)
+        track(
+          layout.deviceLaneTop(platform),
+          layout.deviceLaneHeight(platform),
+        ),
+    ];
+  }
+
+  List<Widget> _hours(FactoryGanttLayout layout) {
+    final double nowX = layout.x(_timeline.now);
+    return [
+      for (
+        DateTime hour = _timeline.from;
+        hour.isBefore(_timeline.to);
+        hour = hour.add(const Duration(hours: 1))
+      ) ...[
+        Positioned(
+          left: layout.x(hour),
+          top: FactoryGanttLayout.axisHeight,
+          bottom: 0,
+          width: 1,
+          child: const ColoredBox(color: Color(0x14FFFFFF)),
+        ),
+        // The word for now takes the place of an hour it covers.
+        if ((layout.x(hour) - nowX).abs() > 46)
           Positioned(
-            left: x(bar.startedAt),
-            top: ELayout.spaceXs,
-            width: max(3, x(bar.drawnUntil) - x(bar.startedAt) - 1),
-            height: _barHeight,
-            child: _bar(context, bar, x, color: color),
+            left: layout.x(hour) + 3,
+            top: 0,
+            child: Text(
+              DateFormat('h a').format(hour),
+              style: FactoryText.note,
+            ),
           ),
       ],
-    ),
-  );
+      Positioned(
+        left: max(0, nowX - 24),
+        top: 0,
+        child: Text(
+          'now',
+          style: FactoryText.note.copyWith(color: EColors.danger),
+        ),
+      ),
+      Positioned(
+        left: nowX - 0.75,
+        top: FactoryGanttLayout.axisHeight,
+        bottom: 0,
+        width: 1.5,
+        child: const ColoredBox(color: EColors.danger),
+      ),
+    ];
+  }
 
-  Widget _bar(
-    BuildContext context,
-    TimelineBar bar,
-    double Function(DateTime time) x, {
-    required Color color,
-  }) {
-    final double left = x(bar.startedAt);
-    final double solidWidth = x(bar.until) - left;
-    final double wholeWidth = x(bar.drawnUntil) - left;
-    // The name stands on the solid part in dark, or with too little of that,
-    // over what is still to come in light.
-    final bool isNamedOnSolid = solidWidth >= wholeWidth / 2;
-    Widget span(DateTime from, DateTime to, Color color) => Positioned(
-      left: x(from) - left,
-      width: max(0, x(to) - x(from)),
-      top: 0,
-      bottom: 0,
-      child: ColoredBox(color: color),
-    );
-    return Tooltip(
-      message: bar.items.map((item) => '${item.app}: ${item.title}').join('\n'),
-      child: GestureDetector(
-        onTap: () => _showBarTimes(context, bar, color),
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: Stack(
-            children: [
-              span(bar.startedAt, bar.until, color),
-              for (final run in bar.testRuns)
-                span(run.from, run.to, PipelineStage.testing.color),
-              if (bar.drawnUntil.isAfter(bar.until))
-                Positioned(
-                  left: solidWidth,
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.18),
-                      border: Border.all(color: color.withValues(alpha: 0.7)),
-                    ),
-                  ),
+  List<GanttThread> _threads(FactoryGanttLayout layout) {
+    final List<GanttThread> threads = [];
+    for (final train in _timeline.trains) {
+      final Rect trainRect = layout.trainRect(train);
+      final bool isTrainSelected = _selectedKey == _trainKey(train);
+      for (final carried in _timeline.sessionsCarriedBy(train)) {
+        final Rect sessionRect = layout.sessionRect(
+          carried.session,
+          carried.bay,
+        );
+        final String app = carried.session.items.firstWhere(train.carries).app;
+        threads.add(
+          GanttThread(
+            from: Offset(
+              sessionRect.right - min(15, sessionRect.width / 2),
+              sessionRect.bottom,
+            ),
+            to: Offset(
+              trainRect.left + min(14, trainRect.width / 2),
+              trainRect.top,
+            ),
+            color: _tintOf(app),
+            isLit:
+                isTrainSelected ||
+                _selectedKey == _sessionKey(carried.session, carried.bay),
+          ),
+        );
+      }
+      for (final deploy in _timeline.deploysOf(train)) {
+        final Rect mark = layout.deployRects[deploy.jobId]!;
+        threads.add(
+          GanttThread(
+            from: Offset(
+              trainRect.right - min(8, trainRect.width / 2),
+              trainRect.bottom,
+            ),
+            to: mark.topCenter,
+            color: _tintOf(deploy.app),
+            isLit:
+                isTrainSelected ||
+                _selectedKey == _deployKey(deploy) ||
+                _isSelectedSessionAboard(train, app: deploy.app),
+          ),
+        );
+      }
+    }
+    return threads;
+  }
+
+  bool _isSelectedSessionAboard(TimelineBar train, {required String app}) =>
+      _timeline
+          .sessionsCarriedBy(train)
+          .any(
+            (carried) =>
+                _selectedKey == _sessionKey(carried.session, carried.bay) &&
+                carried.session.items.any(
+                  (item) => item.app == app && train.carries(item),
                 ),
-              if (wholeWidth >= _narrowestLabel)
-                Positioned(
-                  left: isNamedOnSolid ? 5 : solidWidth + 5,
-                  right: 4,
-                  top: 0,
-                  bottom: 0,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
+          );
+
+  /// [bar] drawn at [rect], opening [panel] over the chart when selected.
+  Widget _selectable({
+    required String key,
+    required Rect rect,
+    required String tooltip,
+    required Widget panel,
+    required Widget bar,
+  }) {
+    final EPopoverController controller = _popovers[key] ??=
+        EPopoverController();
+    return Positioned.fromRect(
+      key: ValueKey(key),
+      rect: rect,
+      child: EPopover(
+        controller: controller,
+        width: _popoverWidth,
+        triggerPaintsActive: true,
+        panel: panel,
+        onDismissed: () => setState(() => _selectedKey = null),
+        trigger: (open, toggle) => Tooltip(
+          message: open ? '' : tooltip,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                setState(() => _selectedKey = open ? null : key);
+                toggle();
+              },
+              child: bar,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _sessions(FactoryGanttLayout layout) => [
+    for (final (bay, sessions) in _timeline.bays.indexed)
+      for (final session in sessions) ...[
+        if (session.drawnUntil.isAfter(session.until))
+          _stillToCome(layout, session, bay),
+        _selectable(
+          key: _sessionKey(session, bay),
+          rect: layout.sessionRect(session, bay),
+          tooltip: session.items
+              .map((item) => '${item.app.capitalize}: ${item.title}')
+              .join('\n'),
+          panel: SessionPopover(session: session, links: _links),
+          bar: _sessionCapsule(
+            session,
+            isSelected: _selectedKey == _sessionKey(session, bay),
+          ),
+        ),
+      ],
+  ];
+
+  Widget _stillToCome(FactoryGanttLayout layout, TimelineBar session, int bay) {
+    final Rect solid = layout.sessionRect(session, bay);
+    final Color tint = session.items.isEmpty
+        ? EColors.textMuted
+        : _tintOf(session.items.first.app);
+    return Positioned(
+      left: solid.left,
+      top: solid.top,
+      height: solid.height,
+      width: layout.x(session.drawnUntil) - solid.left,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: tint.withValues(alpha: 0.12),
+          border: Border.all(color: tint.withValues(alpha: 0.6)),
+          borderRadius: BorderRadius.circular(solid.height / 2),
+        ),
+      ),
+    );
+  }
+
+  Widget _sessionCapsule(TimelineBar session, {required bool isSelected}) {
+    final TimelineItem? first = session.items.firstOrNull;
+    final Color tint = first == null ? EColors.textMuted : _tintOf(first.app);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.lerp(_barFill, tint, isSelected ? 1 : 0.8),
+        borderRadius: BorderRadius.circular(FactoryGanttLayout.barHeight / 2),
+        border: isSelected
+            ? Border.all(color: Colors.white, width: 2)
+            : session.isOngoing
+            ? Border.all(color: Colors.white70)
+            : null,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 24) return const SizedBox.expand();
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: Row(
+              spacing: 5,
+              children: [
+                ProjectAppIconTile(
+                  iconPngBytes: first?.iconPngBytes,
+                  size: min(20, constraints.maxWidth - 4),
+                ),
+                if (constraints.maxWidth >= 60)
+                  Expanded(
                     child: Text(
-                      bar.title,
+                      session.title,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
                       style: FactoryText.changeTitle.copyWith(
-                        fontSize: 11,
-                        color: isNamedOnSolid
-                            ? EColors.background
-                            : EColors.textPrimary,
+                        fontSize: 11.5,
+                        color: _onBar,
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showBarTimes(
-    BuildContext context,
-    TimelineBar bar,
-    Color color,
-  ) {
-    final bool isTrain = color == PipelineStage.merging.color;
-    final List<String> times = [
-      '${isTrain ? 'Left' : 'Took its bay'} '
-          '${FactoryPipeline.clock(bar.startedAt)}',
-      if (!bar.isOngoing)
-        '${isTrain ? 'Ended' : 'Let it go'} ${FactoryPipeline.clock(bar.until)}',
-      '${isTrain ? 'Running' : 'Working'} '
-          '${FactoryPipeline.lengthCaption(bar.length)}, '
-          '${bar.testRuns.isEmpty ? 'no test run timed' : 'testing ${FactoryPipeline.lengthCaption(bar.tested)} of it'}',
-      if (bar.expectedBy != null)
-        'Should be resolved ~${FactoryPipeline.clock(bar.expectedBy!)}',
-    ];
-    return showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          isTrain ? 'Release train' : 'Session',
-          style: FactoryText.sectionTitle,
-        ),
-        content: ESelectionArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: ELayout.spaceMd,
-              children: [
-                Text(times.join('\n'), style: FactoryText.summary),
-                for (final item in bar.items) _itemTold(item),
               ],
             ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _itemTold(TimelineItem item) => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: ELayout.spaceSm,
-    children: [
-      ProjectAppIconTile(iconPngBytes: item.iconPngBytes, size: 20),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.title, style: FactoryText.changeTitle),
-            Text(
-              [
-                'Sent ${FactoryPipeline.clock(item.sentAt)}',
-                if (item.resolvedAt != null)
-                  'resolved ${FactoryPipeline.clock(item.resolvedAt!)}',
-              ].join(' · '),
-              style: FactoryText.note,
-            ),
-            if (item.resolution != null)
-              Text(item.resolution!, style: FactoryText.summary),
-          ],
+  List<Widget> _trains(FactoryGanttLayout layout) => [
+    for (final train in _timeline.trains)
+      _selectable(
+        key: _trainKey(train),
+        rect: layout.trainRect(train),
+        tooltip: [
+          '${FactoryPipeline.clock(train.startedAt)} train',
+          for (final item in train.items)
+            '${item.app.capitalize}: ${item.title}',
+        ].join('\n'),
+        panel: TrainPopover(
+          train: train,
+          deploys: _timeline.deploysOf(train),
+          links: _links,
+        ),
+        bar: _trainCapsule(train, isSelected: _selectedKey == _trainKey(train)),
+      ),
+  ];
+
+  /// Faint when what it carried is not known.
+  Widget _trainCapsule(TimelineBar train, {required bool isSelected}) =>
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: _trainFill.withValues(alpha: train.items.isEmpty ? 0.35 : 1),
+          borderRadius: BorderRadius.circular(13),
+          border: isSelected
+              ? Border.all(color: Colors.white, width: 2)
+              : train.isOngoing
+              ? Border.all(color: EColors.warning, width: 2)
+              : null,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => constraints.maxWidth < 22
+              ? const SizedBox.expand()
+              : const Center(child: Icon(Icons.train, size: 14, color: _onBar)),
+        ),
+      );
+
+  List<Widget> _deploys(FactoryGanttLayout layout) => [
+    for (final deploy in _timeline.deploys)
+      _selectable(
+        key: _deployKey(deploy),
+        rect: layout.deployRects[deploy.jobId]!,
+        tooltip:
+            '${deploy.app.capitalize} on ${deploy.platform.deployTargetLabel}: '
+            '${deploy.status.pillLabel}',
+        panel: DeployPopover(deploy: deploy, links: _links),
+        bar: Container(
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: _barFill,
+            borderRadius: BorderRadius.circular(9),
+            border: Border.all(color: deploy.status.markColor, width: 2),
+          ),
+          child: ProjectAppIconTile(
+            iconPngBytes: deploy.iconPngBytes,
+            size: 16,
+          ),
         ),
       ),
-    ],
-  );
+  ];
 }

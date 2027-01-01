@@ -228,9 +228,14 @@ void main() {
       'once', () async {
     await commitInCopy(first, 'a.txt', 'first\n');
     await commitInCopy(second, 'b.txt', 'second\n');
+    Future<String?> queueJob(String appId, String platform) async {
+      deployed.add('$appId $platform');
+      return 'job-$appId-$platform';
+    }
+
     final outcomes = await Future.wait([
-      runner().ship(first),
-      runner().ship(second),
+      runner(deploy: queueJob).ship(first),
+      runner(deploy: queueJob).ship(second),
     ]);
     expect(outcomes.map((outcome) => outcome.isLanded), [true, true]);
     expect(workspace.read('Flutter/app/a.txt'), 'first\n');
@@ -243,6 +248,12 @@ void main() {
       lessThanOrEqualTo(2),
     );
     expect(deployed, containsAll(['app macos', 'app ios']));
+    // What the Factory's timeline threads each install to its train by.
+    expect([
+      for (final line
+          in workspace.read('$train/timings.jsonl').trim().split('\n'))
+        ...?(jsonDecode(line) as Map)['deploys'] as List?,
+    ], containsAll(['job-app-macos', 'job-app-ios']));
     expect(
       (await copies.landedChanges(first, since: '2000'))!['commitCount'],
       1,

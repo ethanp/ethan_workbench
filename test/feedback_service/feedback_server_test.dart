@@ -976,7 +976,12 @@ void main() {
             ...body,
           });
       expect(await plan({'summary': 'x' * 141}), 400);
-      await plan({'summary': ' The rest timer covers the set list. '});
+      expect(await plan({'shortName': 'x' * 25}), 400);
+      await plan({
+        'summary': ' The rest timer covers the set list. ',
+        'shortName': ' Rest timer ',
+      });
+      expect((await service.listed()).single['shortName'], 'Rest timer');
       await plan({});
       expect(
         (await service.listed()).single['summary'],

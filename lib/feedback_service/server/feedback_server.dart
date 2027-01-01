@@ -169,6 +169,7 @@ class FeedbackServer({
   // What a phone's list shows whole, in two lines.
   static const _maxChangeSummaryLength = 90;
   static const _maxSummaryLength = 140;
+  static const _maxShortNameLength = 24;
 
   // How many the user can attach to feedback, or to one follow-up.
   static const _maxAttachedPictures = 6;
@@ -1523,6 +1524,16 @@ class FeedbackServer({
     final Map<String, dynamic> body = await _readJson(request);
     final Object? steps = body['steps'];
     final Object? done = body['done'];
+    final Object? shortName = body['shortName'];
+    if (shortName != null &&
+        (shortName is! String ||
+            shortName.trim().isEmpty ||
+            shortName.trim().length > _maxShortNameLength)) {
+      throw const FeedbackRefusal(
+        400,
+        'shortName must be a few words of at most $_maxShortNameLength characters',
+      );
+    }
     final Object? summary = body['summary'];
     if (summary != null &&
         (summary is! String ||
@@ -1578,6 +1589,7 @@ class FeedbackServer({
       steps: (steps as List?)?.map(stepOf).toList(),
       done: done,
       summary: (summary as String?)?.trim(),
+      shortName: (shortName as String?)?.trim(),
     );
     if (!isKept) {
       throw const FeedbackRefusal(

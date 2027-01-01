@@ -897,6 +897,7 @@ class FeedbackStore(final String root) {
     List<Map<String, dynamic>>? steps,
     required int done,
     String? summary,
+    String? shortName,
   }) async {
     bool isShort = false;
     await _update(id, (feedback) {
@@ -919,7 +920,7 @@ class FeedbackStore(final String root) {
             'isUnread': null,
             'progress': progress.planned(planned, done: done, now: now).json,
           })
-          .patched({'summary': ?summary});
+          .patched({'summary': ?summary, 'shortName': ?shortName});
     });
     return !isShort;
   }

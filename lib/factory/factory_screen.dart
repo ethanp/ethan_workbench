@@ -411,6 +411,14 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               FactoryGantt(
                 timeline: pipeline.timeline,
                 bayLimit: report.feedbackSessionLimit,
+                stageOf: pipeline.stageOf,
+                service: widget.feed.service,
+                sourceRepos: widget.trigger.sourceRepos,
+                listProjects: widget.trigger.listProjects,
+                onFeedbackSelected: widget.onFeedbackSelected,
+                onReleaseTrainSelected: () =>
+                    unawaited(_showReleaseTrainScreen()),
+                onDeploysSelected: _showDeploysScreen,
               ),
             ],
           ],

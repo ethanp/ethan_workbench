@@ -166,6 +166,13 @@ class const FactoryPipeline({
   /// The time this was read at.
   required final DateTime readAt,
 }) {
+  /// The stage of the card [feedbackId] is on; null when it is on none, as
+  /// once resolved.
+  PipelineStage? stageOf(String feedbackId) => cards
+      .where((card) => card.feedbackIds.contains(feedbackId))
+      .firstOrNull
+      ?.stage;
+
   factory from({
     required List<ReceivedFeedback> feedback,
     required FactoryReport report,
@@ -317,6 +324,7 @@ class _PipelineReading({
         },
         titleOf: _titleOf,
         iconOf: _iconOf,
+        deploys: _timelineDeploys(),
         now: now,
       ),
       bayCount: _bays.length,
@@ -395,6 +403,32 @@ class _PipelineReading({
   }();
 
   static String _appOf(String projectId) => projectId.split('/').first;
+
+  /// Past deploys and then those under way, which say more of a job both
+  /// have.
+  List<TimelineDeploy> _timelineDeploys() => [
+    for (final run in history)
+      TimelineDeploy(
+        jobId: run.runId,
+        app: _appOf(run.projectId),
+        iconPngBytes: _iconOf(_appOf(run.projectId)),
+        platform: run.platform,
+        status: run.status,
+        startedAt: run.startedAt,
+        until: run.finishedAt ?? now,
+      ),
+    for (final job in queue.active ?? const <DeployJob>[])
+      if (job.startedAt case final startedAt?)
+        TimelineDeploy(
+          jobId: job.jobId,
+          app: _appOf(job.projectId),
+          iconPngBytes: _iconOf(_appOf(job.projectId)),
+          platform: job.platform,
+          status: job.status,
+          startedAt: startedAt,
+          until: job.finishedAt ?? now,
+        ),
+  ];
 
   static String _titleOf(ReceivedFeedback item) {
     final String words = item.summary ?? item.message;

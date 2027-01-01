@@ -219,6 +219,9 @@ class ReleaseTrainRunner(
   /// What failed on this train and then passed on rerun.
   final List<String> _passedOnRerun = [];
 
+  /// The deploy jobs the train under way has queued.
+  final List<String> _queuedJobIds = [];
+
   void _log(String line) => (writeLine ?? stdout.writeln)(line);
 
   File _resultFile(String name) =>
@@ -648,6 +651,8 @@ class ReleaseTrainRunner(
     final List<QueuedRider> riders = await _nextRiders();
     _log('Shipping ${riders.map((rider) => rider.name).join(', ')}');
     final String startedAt = DateTime.now().toUtc().toIso8601String();
+    // Filled as the train queues them, and written once it is over.
+    _queuedJobIds.clear();
     try {
       await _timed(
         'train of ${riders.length}',
@@ -656,6 +661,7 @@ class ReleaseTrainRunner(
           'items': [
             for (final rider in riders) ...copies.sharersOf(rider.name),
           ],
+          'deploys': _queuedJobIds,
         },
       );
     } on _NoVerdict catch (noVerdict) {
@@ -1216,6 +1222,7 @@ class ReleaseTrainRunner(
     final List<_QueuedDeploy> deploys = await _queueEachOnce(
       reached.values.expand((apps) => apps),
     );
+    _queuedJobIds.addAll(_Shipment(deploys).jobIds);
     final String flaky = _passedOnRerun.isEmpty
         ? ''
         : '\nFailed on this train, then passed on rerun:\n${_passedOnRerun.join('\n')}';

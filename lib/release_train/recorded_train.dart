@@ -7,6 +7,10 @@ class const RecordedTrain({
   /// The starts of the ids of the items it carried; empty on a line written
   /// before they were recorded.
   required final List<String> itemIdStarts,
+
+  /// The deploy jobs it queued; empty on a line written before they were
+  /// recorded.
+  required final List<String> deployJobIds,
   required final List<Map<String, dynamic>> steps,
 }) {
   /// The trains that ran to their end, oldest first.
@@ -25,6 +29,8 @@ class const RecordedTrain({
             milliseconds: ((record['seconds'] as num) * 1000).round(),
           ),
           itemIdStarts: (record['items'] as List<dynamic>? ?? const [])
+              .cast<String>(),
+          deployJobIds: (record['deploys'] as List<dynamic>? ?? const [])
               .cast<String>(),
           // A killed train leaves steps and no line of its own.
           steps: _from(steps, record['at'] as String),

@@ -107,6 +107,7 @@ class const FactoryTimelineReader(
             startedAt: train.startedAt,
             endedAt: train.startedAt.add(train.length),
             itemIdStarts: train.itemIdStarts,
+            deployJobIds: train.deployJobIds,
             testRuns: _testRunsOf(train.steps),
           ),
       if (running != null)
@@ -117,6 +118,7 @@ class const FactoryTimelineReader(
             for (final rider in running.riders)
               ...copies.sharersOf(rider.substring(0, rider.indexOf(' '))),
           ],
+          deployJobIds: const [],
           testRuns: _testRunsOf(
             RecordedTrain.stepsUnderWay(records, running.startedAt),
           ),
