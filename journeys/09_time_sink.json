@@ -16,6 +16,7 @@
   "codePaths": [
     "lib/checks/",
     "lib/factory/",
-    "lib/agents/"
+    "lib/agents/",
+    "lib/dashboard/"
   ]
 }

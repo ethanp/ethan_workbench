@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_identity.dart';
 import '../backups/backup_status_screen.dart';
 import '../backups/backup_watch.dart';
+import '../checks/slow_checks_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../feedback/received_feedback_feed.dart';
@@ -15,13 +16,14 @@ import '../self_improvement/self_improvement_card.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
 import 'dashboard_report.dart';
+import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
 import 'factory_lanes.dart';
 import 'measure_chart.dart';
 
 /// Whether everything is running smoothly: the alerts, the factory's lanes
 /// over the past day, then each grain's headline figures, which open into its
-/// charts.
+/// charts, and the way to the slow checks.
 class const DashboardScreen({
   super.key,
   required final DashboardFeed dashboard,
@@ -135,6 +137,13 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                         _grainCard(report, grain),
                     ],
                   ),
+                DashboardScreenLink(
+                  label: 'Slow checks',
+                  screen: () => SlowChecksScreen(
+                    fetchSlowChecks: widget.trigger.fetchSlowChecks,
+                    feedbackService: widget.feedback.service,
+                  ),
+                ),
               ],
             );
           },

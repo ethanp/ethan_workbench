@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/checks/slow_checks.dart';
 import 'package:workbench/dashboard/dashboard_feed.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/dashboard/dashboard_screen.dart';
@@ -245,6 +246,22 @@ void main() {
     deployHistory: installs,
     onTimelineRead: onTimelineRead,
     switchSelfImprovement: switchSelfImprovement,
+    slowChecks: const SlowChecks(
+      ranked: [
+        SlowTestFile(
+          project: 'workbench',
+          file: 'test/feedback_screen_test.dart',
+          typicalRun: Duration(seconds: 92),
+          slowestTest: 'a long conversation keeps its place',
+          slowestTestRun: Duration(seconds: 11),
+          weekTotal: Duration(hours: 5, minutes: 40),
+        ),
+      ],
+      costliestSuite: null,
+      loadAverage: 3,
+      coreCount: 8,
+      testRunsNow: 1,
+    ),
   );
 
   Future<void> showDashboard(
@@ -345,6 +362,17 @@ void main() {
           expect(tester.takeException(), isNull);
           await rendered.captureScrolled('dashboard_$name');
 
+          await tester.ensureVisible(find.text('Slow checks ›'));
+          await rendered.settle();
+          await tester.tap(find.text('Slow checks ›'));
+          await rendered.settle();
+          expect(find.textContaining('feedback_screen_test'), findsOneWidget);
+          await rendered.capture('dashboard_slow_checks_$name');
+          tester.state<NavigatorState>(find.byType(Navigator)).pop();
+          await rendered.settle();
+
+          await tester.ensureVisible(find.byTooltip('Dismiss').first);
+          await rendered.settle();
           await tester.tap(find.byTooltip('Dismiss').first);
           await rendered.settle();
           expect(find.byTooltip('Dismiss'), findsOneWidget);

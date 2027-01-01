@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
@@ -12,6 +10,7 @@ import '../factory/factory_processes_screen.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_report.dart';
 import 'dashboard_screen.dart';
+import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
 import 'mac_vitals.dart';
 import 'measure_chart.dart';
@@ -75,13 +74,16 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
     DashboardGrain.apps => const [],
     DashboardGrain.agents => [_sessions(report)],
     DashboardGrain.factory => [
-      _link('Deploys ›', () => DeploysScreen(trigger: widget.trigger)),
+      DashboardScreenLink(
+        label: 'Deploys',
+        screen: () => DeploysScreen(trigger: widget.trigger),
+      ),
     ],
     DashboardGrain.mac => [
       MacVitals(trigger: widget.trigger),
-      _link(
-        'Processes ›',
-        () => FactoryProcessesScreen(trigger: widget.trigger),
+      DashboardScreenLink(
+        label: 'Processes',
+        screen: () => FactoryProcessesScreen(trigger: widget.trigger),
       ),
     ],
   };
@@ -191,16 +193,4 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
       child: row,
     );
   }
-
-  Widget _link(String label, Widget Function() screen) => Align(
-    alignment: Alignment.centerLeft,
-    child: TextButton(
-      style: TextButton.styleFrom(textStyle: DashboardText.name),
-      onPressed: () => unawaited(
-        Navigator.of(context)
-            .push(MaterialPageRoute<void>(builder: (_) => screen())),
-      ),
-      child: Text(label),
-    ),
-  );
 }

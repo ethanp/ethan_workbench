@@ -1,0 +1,19 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Dashboard\n1",
+    "targetIndex": 0,
+    "x": 1068.0,
+    "y": 861.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Slow checks ›",
+    "targetIndex": 0,
+    "x": 184.0,
+    "y": 593.0
+  }
+]

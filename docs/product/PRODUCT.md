@@ -91,7 +91,7 @@ A small fix took half an hour, or used far more tokens than it should have. You 
 - **How it went** answers it in one card, during the work and after. The line on top totals the work, each wait that took time (for you, for a session, for the release train) and the tokens. The bar shows when each happened, across every session. [What it holds](RULES.md#how-it-went)
 - Best use: read the top line first. Much **waiting for you** means answer reviews and questions sooner, or ask for less review. Much **waiting for a session** means more bays or making it urgent. Much **waiting for the train** or **on the train** means look at **Release train** and **Slow checks**. Much work is the session itself: press the longest stretches for what Claude said then.
 - Missing: no price in money. The time of each plan step and of each session is not shown once they are over.
-- **Agents** > **Slow checks** ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
+- **Agents** > **Slow checks**, also linked from the **Dashboard**, ranks what makes checks slow: test files over 15 s, and whole suites run side by side. **Fix this** asks Claude to make one faster. [What it lists](RULES.md#what-slow-checks-lists)
 - Missing: tests run without the timing script are not counted, nor are Node tests.
 
 ### A fix broke something later, or took the code somewhere new
