@@ -133,7 +133,7 @@ void main() {
       await service().deliver([
         alert('books'),
         alert('item', kind: AlertKind.needsYou),
-        alert('disk', kind: AlertKind.capacity),
+        alert('disk', kind: AlertKind.overLimit),
       ]);
       expect(pushes.single.payload['aps']['alert']['title'], '2 alerts');
 

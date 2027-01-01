@@ -15,6 +15,7 @@
   ],
   "effects": [],
   "codePaths": [
+    "lib/dashboard/",
     "lib/feedback/",
     "lib/factory/",
     "lib/deploy/"

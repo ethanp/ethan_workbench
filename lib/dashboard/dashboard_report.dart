@@ -13,13 +13,13 @@ enum DashboardGrain({required final String title}) {
   mac(title: 'Mac'),
 }
 
-/// What raises an alert. Red kinds are counted on the tab.
+/// What raises an alert, in the order the Dashboard lists them. Red kinds are
+/// counted on the tab.
 enum AlertKind({required final String label, final bool isRed = false}) {
-  failed(label: 'Failed', isRed: true),
   needsYou(label: 'Needs you', isRed: true),
+  failed(label: 'Failed', isRed: true),
   stuck(label: 'Stuck'),
   overLimit(label: 'Over limit'),
-  capacity(label: 'Capacity'),
   blind(label: 'Blind'),
 }
 
@@ -315,6 +315,81 @@ class const DashboardSession({
   };
 }
 
+/// Whether the factory has room for another session, and what that rests on.
+class const DashboardRoom({
+  required final int busyBays,
+  required final int bayLimit,
+
+  /// The one thing holding new work, as it reads after **No room:**; null while
+  /// there is room.
+  final String? holdup,
+
+  /// Null when not read lately.
+  final ClaudePlanLimits? claude,
+  final double? freeDiskGB,
+}) {
+  factory fromJson(Map<String, dynamic> json) => DashboardRoom(
+    busyBays: json['busyBays'] as int,
+    bayLimit: json['bayLimit'] as int,
+    holdup: json['holdup'] as String?,
+    claude: json['claude'] == null
+        ? null
+        : ClaudePlanLimits.fromJson(json['claude'] as Map<String, dynamic>),
+    freeDiskGB: (json['freeDiskGB'] as num?)?.toDouble(),
+  );
+
+  Map<String, Object?> toJson() => {
+    'busyBays': busyBays,
+    'bayLimit': bayLimit,
+    'holdup': holdup,
+    'claude': claude?.toJson(),
+    'freeDiskGB': freeDiskGB,
+  };
+}
+
+/// Something that got better: a failed deploy that then succeeded, or a piece
+/// of feedback that shipped.
+class const DashboardChange({
+  required final String title,
+
+  /// When it was installed or resolved.
+  required final DateTime at,
+
+  /// For a repaired deploy, when it failed and why; null for shipped feedback.
+  final DateTime? failedAt,
+  final String? failure,
+
+  /// The shipped feedback; null for a repaired deploy.
+  final String? feedbackId,
+
+  /// Whether the change has nothing on screen to see.
+  final bool isUnderTheHood = false,
+}) {
+  bool get isRepair => failedAt != null;
+
+  /// Whether this is news to one who last looked at [mark]. A repair is only
+  /// when the failure itself came after.
+  bool isSince(DateTime mark) => (failedAt ?? at).isAfter(mark);
+
+  factory fromJson(Map<String, dynamic> json) => DashboardChange(
+    title: json['title'] as String,
+    at: DateTime.parse(json['at'] as String).toLocal(),
+    failedAt: DateTime.tryParse(json['failedAt'] as String? ?? '')?.toLocal(),
+    failure: json['failure'] as String?,
+    feedbackId: json['feedbackId'] as String?,
+    isUnderTheHood: json['isUnderTheHood'] as bool? ?? false,
+  );
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'at': at.toUtc().toIso8601String(),
+    'failedAt': failedAt?.toUtc().toIso8601String(),
+    'failure': failure,
+    'feedbackId': feedbackId,
+    'isUnderTheHood': isUnderTheHood,
+  };
+}
+
 class const DashboardReport({
   required final DateTime readAt,
 
@@ -322,6 +397,12 @@ class const DashboardReport({
   required final List<DashboardAlert> alerts,
   required final List<MeasureSeries> series,
   required final List<DashboardSession> sessions,
+
+  /// Null when the feedback that holds the bays could not be read.
+  final DashboardRoom? room,
+
+  /// What got better lately, newest first.
+  final List<DashboardChange> changes = const [],
 
   /// How the causes begin whose records could not be read, so that their
   /// missing from [alerts] does not mean they ended.
@@ -336,6 +417,8 @@ class const DashboardReport({
         alerts: alerts,
         series: series,
         sessions: sessions,
+        room: room,
+        changes: changes,
         unreadCauseStarts: unreadCauseStarts,
         selfImprovement: status,
       );
@@ -362,6 +445,13 @@ class const DashboardReport({
       for (final session in json['sessions'] as List<dynamic>)
         DashboardSession.fromJson(session as Map<String, dynamic>),
     ],
+    room: json['room'] == null
+        ? null
+        : DashboardRoom.fromJson(json['room'] as Map<String, dynamic>),
+    changes: [
+      for (final change in json['changes'] as List<dynamic>? ?? const [])
+        DashboardChange.fromJson(change as Map<String, dynamic>),
+    ],
     unreadCauseStarts: [
       ...(json['unreadCauseStarts'] as List<dynamic>? ?? const [])
           .cast<String>(),
@@ -378,6 +468,8 @@ class const DashboardReport({
     'alerts': [for (final alert in alerts) alert.toJson()],
     'series': [for (final each in series) each.toJson()],
     'sessions': [for (final session in sessions) session.toJson()],
+    'room': room?.toJson(),
+    'changes': [for (final change in changes) change.toJson()],
     'unreadCauseStarts': unreadCauseStarts,
     'selfImprovement': ?selfImprovement?.toJson(),
   };

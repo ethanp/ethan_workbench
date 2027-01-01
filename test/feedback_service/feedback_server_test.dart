@@ -766,7 +766,7 @@ void main() {
     () async {
       final Map<String, Object?> alert = const DashboardAlert(
         cause: 'capacity:Disk is short',
-        kind: AlertKind.capacity,
+        kind: AlertKind.overLimit,
         title: 'New work is held',
         detail: 'Disk is short',
         grain: DashboardGrain.mac,

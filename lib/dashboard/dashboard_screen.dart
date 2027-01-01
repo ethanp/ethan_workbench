@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
@@ -15,15 +18,19 @@ import '../phone/server_unreachable_notice.dart';
 import '../self_improvement/self_improvement_card.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
+import 'dashboard_line.dart';
 import 'dashboard_report.dart';
+import 'dashboard_room_line.dart';
 import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
 import 'factory_lanes.dart';
 import 'measure_chart.dart';
+import 'since_you_looked_card.dart';
 
-/// Whether everything is running smoothly: the alerts, the factory's lanes
-/// over the past day, then each grain's headline figures, which open into its
-/// charts, and the way to the slow checks.
+/// Whether everything is running smoothly: whether there is room for more work,
+/// the alerts, the factory's lanes over the past day, what got better since the
+/// last look, then each grain's headline figures, which open into its charts,
+/// and the way to the slow checks.
 class const DashboardScreen({
   super.key,
   required final DashboardFeed dashboard,
@@ -41,6 +48,13 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   /// Narrower than this, a grain is one line and an alert two.
   static const _narrowestWide = 600.0;
 
+  /// On screen this long, the Dashboard counts as looked at.
+  static const _lookTakes = Duration(seconds: 5);
+
+  bool _isOnScreen = false;
+  Timer? _look;
+  late final AppLifecycleListener _appVisibility;
+
   DashboardRange _range = DashboardRange.week;
   bool _showsDismissed = false;
 
@@ -48,10 +62,43 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   final _lanes = GlobalKey<FactoryLanesState>();
 
   @override
+  void initState() {
+    super.initState();
+    _appVisibility = AppLifecycleListener(
+      onHide: () => _look?.cancel(),
+      onShow: () {
+        if (_isOnScreen) _beginVisit();
+      },
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // A hidden tab runs no tickers.
-    widget.dashboard.isOnScreen = TickerMode.valuesOf(context).enabled;
+    final bool isOnScreen = TickerMode.valuesOf(context).enabled;
+    widget.dashboard.isOnScreen = isOnScreen;
+    if (isOnScreen == _isOnScreen) return;
+    _isOnScreen = isOnScreen;
+    isOnScreen ? _beginVisit() : _look?.cancel();
+  }
+
+  void _beginVisit() {
+    _look?.cancel();
+    unawaited(widget.dashboard.readLastLook());
+    _look = Timer(_lookTakes, () {
+      // Off while the window is minimized or hidden.
+      if (SchedulerBinding.instance.framesEnabled) {
+        unawaited(widget.dashboard.readLastLook(isLook: true));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _look?.cancel();
+    _appVisibility.dispose();
+    super.dispose();
   }
 
   @override
@@ -109,11 +156,18 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                       color: EColors.warning,
                     ),
                   ),
-                _alerts(isCompact: isCompact),
+                _roomAndAlerts(report, isCompact: isCompact),
                 FactoryLanes(
                   key: _lanes,
                   trigger: widget.trigger,
                   feedback: widget.feedback,
+                  onFeedbackSelected: widget.onFeedbackSelected,
+                ),
+                SinceYouLookedCard(
+                  changes: report.changes,
+                  mark: widget.dashboard.lastLookMark,
+                  isCompact: isCompact,
+                  onRepairSelected: _showDeploys,
                   onFeedbackSelected: widget.onFeedbackSelected,
                 ),
                 if (report.selfImprovement case final status?)
@@ -152,36 +206,23 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     );
   }
 
-  Widget _alerts({required bool isCompact}) {
+  Widget _roomAndAlerts(DashboardReport report, {required bool isCompact}) {
     final List<DashboardAlert> alerts = widget.dashboard.alerts;
     final List<DashboardAlert> dismissed = widget.dashboard.dismissedAlerts;
-    final int count = alerts.length;
     return ECard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              if (count == 0) ...[
-                const Icon(
-                  Icons.check_circle_rounded,
-                  size: 16,
-                  color: EColors.success,
-                ),
-                ELayout.hSpace.sm,
-              ],
-              Expanded(
-                child: Text(
-                  count == 0
-                      ? 'All running smoothly'
-                      : '$count ${count == 1 ? 'alert' : 'alerts'}',
-                  style: DashboardText.sectionTitle,
-                ),
+          DashboardRoomLine(room: report.room, isCompact: isCompact),
+          if (alerts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Text(
+                'Nothing needs you and nothing is wrong.',
+                style: DashboardText.note,
               ),
-              if (count > 0) Text('all else normal', style: DashboardText.note),
-            ],
-          ),
+            ),
           for (final alert in alerts) _alert(alert, isCompact: isCompact),
           if (dismissed.isNotEmpty) ...[
             _dismissedToggle(dismissed.length),
@@ -267,77 +308,27 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     required bool isCompact,
     bool isDismissed = false,
   }) {
-    final Color kindColor = isDismissed ? EColors.textMuted : alert.kind.color;
-    final TextStyle name = isDismissed
-        ? DashboardText.name.copyWith(color: EColors.textMuted)
-        : DashboardText.name;
-    final TextStyle detail = isDismissed
-        ? DashboardText.detail.copyWith(color: EColors.textMuted)
-        : DashboardText.detail;
-    final Widget kind = Text(
-      alert.kind.label,
-      style: DashboardText.name.copyWith(color: kindColor),
-    );
-    final Widget age = Text(
-      alert.since?.relativeTimeAgo() ?? '',
-      style: DashboardText.note,
-    );
-    final Widget firstLine = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(alert.kind.icon, size: 15, color: kindColor),
-        ELayout.hSpace.sm,
-        SizedBox(width: 72, child: kind),
-        ELayout.hSpace.sm,
-        Expanded(
-          child: isCompact
-              ? Text(alert.title, style: name)
-              : Text('${alert.title}: ${alert.detail}', style: detail),
-        ),
-        ELayout.hSpace.sm,
-        age,
-      ],
-    );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: InkWell(
-            onTap: () => _showEvidence(alert),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 5),
-              // Where room is short the detail takes the whole width under its
-              // line.
-              child: isCompact
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        firstLine,
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            left: 15 + ELayout.spaceSm,
-                            top: 1,
-                          ),
-                          child: Text(alert.detail, style: detail),
-                        ),
-                      ],
-                    )
-                  : firstLine,
+    return DashboardLine(
+      icon: alert.kind.icon,
+      color: isDismissed ? EColors.textMuted : alert.kind.color,
+      label: alert.kind.label,
+      title: alert.title,
+      detail: alert.detail,
+      at: alert.since,
+      isCompact: isCompact,
+      isMuted: isDismissed,
+      onActivated: () => _showEvidence(alert),
+      action: isDismissed
+          ? _alertAction(
+              'Restore',
+              Icons.undo_rounded,
+              () => widget.dashboard.restore(alert),
+            )
+          : _alertAction(
+              'Dismiss',
+              Icons.close_rounded,
+              () => widget.dashboard.dismiss(alert),
             ),
-          ),
-        ),
-        isDismissed
-            ? _alertAction(
-                'Restore',
-                Icons.undo_rounded,
-                () => widget.dashboard.restore(alert),
-              )
-            : _alertAction(
-                'Dismiss',
-                Icons.close_rounded,
-                () => widget.dashboard.dismiss(alert),
-              ),
-      ],
     );
   }
 
@@ -542,16 +533,20 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     );
   }
 
+  void _showDeploys() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => DeploysScreen(trigger: widget.trigger),
+      ),
+    );
+  }
+
   Future<void> _showEvidence(DashboardAlert alert) async {
     switch (alert.evidence) {
       case AlertEvidence.feedback:
         widget.onFeedbackSelected(alert.feedbackId!);
       case AlertEvidence.deploys:
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => DeploysScreen(trigger: widget.trigger),
-          ),
-        );
+        _showDeploys();
       case AlertEvidence.backups:
         final watch = BackupWatch(trigger: widget.trigger)..start();
         await Navigator.of(context).push(

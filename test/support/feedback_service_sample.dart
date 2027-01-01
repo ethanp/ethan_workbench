@@ -30,6 +30,9 @@ FeedbackService sampleFeedbackService({
   /// What is dismissed, changed by what is sent. Pass a growable list to keep
   /// it.
   List<Map<String, dynamic>>? dismissals,
+
+  /// When the Dashboard was last looked at.
+  DateTime? dashboardMark,
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request sent)? onFeedbackSent,
   void Function(http.Request cancel)? onFollowUpUnsent,
@@ -46,7 +49,9 @@ FeedbackService sampleFeedbackService({
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
-    (request) async => request.url.path == '/dashboard-dismissals'
+    (request) async => request.url.path == '/dashboard-look'
+        ? http.Response(jsonEncode({'mark': _utcOrNull(dashboardMark)}), 200)
+        : request.url.path == '/dashboard-dismissals'
         ? _keepDismissals(request, dismissals ?? [])
         : request.url.path == '/phone-alerts'
         ? http.Response('{"muted": []}', 200)

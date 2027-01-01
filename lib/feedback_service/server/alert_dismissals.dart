@@ -17,7 +17,12 @@ class AlertDismissals({required final String folder}) {
     if (await _recordFile.exists())
       for (final dismissal
           in jsonDecode(await _recordFile.readAsString()) as List<dynamic>)
-        AlertDismissal.fromJson(dismissal as Map<String, dynamic>),
+        // A kind no longer raised has nothing left to hide.
+        if (AlertKind.values.asNameMap().containsKey(
+          ((dismissal as Map<String, dynamic>)['alert']
+              as Map<String, dynamic>)['kind'],
+        ))
+          AlertDismissal.fromJson(dismissal),
   ];
 
   Future<void> dismiss(DashboardAlert alert, DateTime at) => _change(

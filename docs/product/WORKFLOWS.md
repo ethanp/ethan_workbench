@@ -64,7 +64,7 @@ Use Full retry if you edited the source since the failure. Installing again inst
 
 On the Mac, the new app is copied beside the installed one and swapped in only when the copy is complete. If the copy fails, the installed app is untouched.
 
-Once a newer deploy of that app and platform exists, the Deploys screen replaces the button with **Deployed again since**.
+Once a newer deploy of that app and platform exists, the Deploys screen replaces the button with **Deployed again since**, and pressing the failure then opens that newer deploy.
 
 Until a later deploy of it succeeds, the app's cell on Actions › Deploy reads **Failed** in red. A cancelled deploy leaves it so.
 

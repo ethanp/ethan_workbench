@@ -38,6 +38,7 @@ import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../deploy/deploy_queue.dart';
+import '../factory/bay_hold.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
@@ -50,6 +51,7 @@ import '../projects/workbench_project.dart';
 import '../release_train/owed_server_steps.dart';
 import '../run/local_run_registry.dart';
 import '../self_improvement/mac_self_improvement.dart';
+import '../self_improvement/self_improvement.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
 import 'known_repos.dart';
@@ -136,7 +138,7 @@ class DeployServer({
     fetchOpenItemApps: _fetchOpenItemApps,
     readPower: readPower,
   );
-  late final _dashboardRecorder = DashboardRecorder(
+  late final DashboardRecorder _dashboardRecorder = DashboardRecorder(
     history: DashboardHistory(
       File(path.join(FactoryHold.onThisMac().folder, 'dashboard-history.json')),
     ),
@@ -156,10 +158,17 @@ class DeployServer({
     ).read,
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
     hold: FactoryHold.onThisMac(),
+    readFreeDiskGB: FactoryHold.freeDiskGB,
+    readClaudeLimits: () => _selfImprovement.status.limits,
+    readBayHolds: () async => BayHold.whileShipping(
+      isTrainRunning:
+          TrainQueue(FeedbackCopies(_codeRoot).root).running() != null,
+      deployQueue: await fetchDeployQueue(),
+    ),
     coreCount: Platform.numberOfProcessors,
   );
 
-  late final _selfImprovement = MacSelfImprovement(
+  late final SelfImprovement _selfImprovement = MacSelfImprovement(
     flutterRoot: _config.flutterRoots.first,
     listProjects: listProjects,
     readSeries: (now) async => (await _dashboardRecorder.report(now)).series,

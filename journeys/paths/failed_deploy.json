@@ -10,24 +10,27 @@
     "y": 902.0
   },
   {
+    "action": "look"
+  },
+  {
     "action": "tap",
-    "targetLabel": "1\nDashboard",
+    "targetLabel": "weather | Deploys of weather",
     "targetIndex": 0,
-    "x": 580.0,
+    "x": 140.0,
+    "y": 902.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 58.0,
+    "y": 68.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "3\nDashboard",
+    "targetIndex": 0,
+    "x": 579.0,
     "y": 1340.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "Failed\nweather iPhone install\n5h ago\n›\nThe iPhone is locked",
-    "targetIndex": 0,
-    "x": 322.0,
-    "y": 212.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "3:40 PM\n2 · 1 retried",
-    "targetIndex": 0,
-    "x": 322.0,
-    "y": 1268.0
   }
 ]

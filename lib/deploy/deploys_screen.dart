@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -271,12 +272,14 @@ class _DeploysScreenState() extends State<DeploysScreen> {
     return false;
   }
 
-  bool _isDeployedAgainSince(DeployRunRecord run) => _history.runs.any(
-    (otherRun) =>
-        otherRun.projectId == run.projectId &&
-        otherRun.platform == run.platform &&
-        otherRun.startedAt.isAfter(run.startedAt),
-  );
+  /// [_history] lists the newest first.
+  DeployRunRecord? _laterDeployOf(DeployRunRecord run) =>
+      _history.runs.firstWhereOrNull(
+        (otherRun) =>
+            otherRun.projectId == run.projectId &&
+            otherRun.platform == run.platform &&
+            otherRun.startedAt.isAfter(run.startedAt),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -486,7 +489,7 @@ class _DeploysScreenState() extends State<DeploysScreen> {
       iconsByProjectId: _iconsByProjectId,
       onRunSelected: (run) => unawaited(_showRunLog(run)),
       onDeployAgainRequested: onDeployAgainRequested,
-      isDeployedAgainSince: _isDeployedAgainSince,
+      laterDeployOf: _laterDeployOf,
       startingAgainRunId: _startingAgainRunId,
     );
   }

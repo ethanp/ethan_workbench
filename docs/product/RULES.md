@@ -184,15 +184,22 @@ As the window narrows, the list first changes shape, from table to card to tall 
 
 One repo sends at most 4,000 lines at first. The files past that open with **Show all**. All of them are committed, however much is shown.
 
+## Room for more work
+
+The Dashboard's first line says **Room for more work**, or **No room:** and the one thing holding it, the first of: intake is closed, disk is under 20 GB, the Mac is hot, memory is short, Claude's week or 5-hour limit is 95% used, all 3 bays are busy, or the free bay is held for a release train or a deploy. Beside it are the bays in use, Claude's use as read within the past hour, and the free disk.
+
+## Since you looked
+
+Under the lanes, what got better since the Dashboard was last looked at: **Fixed**, a deploy that failed since then and has succeeded, then **New**, feedback that shipped, in its one sentence. An item with no picture of the change folds into **under the hood**. **Looked at** is the Dashboard on screen for 5 seconds, one mark on the Mac and iPhone, kept on the home server. A visit within 30 minutes of the last keeps the earlier mark. With no mark it covers 24 hours. It reaches back 14 days at most.
+
 ## Dashboard alerts
 
 | Alert | Raised when | Red |
 |---|---|---|
-| **Failed** | The newest deploy of an app to a platform failed in the past 14 days, the factory cannot ship, or a backup or restore check has a problem | Yes |
 | **Needs you** | An item waits for your review or has stopped, or a session waits for an answer | Yes |
+| **Failed** | The newest deploy of an app to a platform failed in the past 14 days, the factory cannot ship, or a backup or restore check has a problem | Yes |
 | **Stuck** | A feedback session is on one action for over 15 minutes | |
 | **Over limit** | A day's figure is above its limit in `dashboard_limits.json` | |
-| **Capacity** | Intake is closed, disk is under 20 GB, memory is short or the Mac is hot | |
 | **Blind** | The feedback service, deploy history, sessions, backups, change recording or the power reading does not answer | |
 
 One cause is one alert, and it goes when the condition ends.

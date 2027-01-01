@@ -30,7 +30,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | resolved | Installed and its feedback closed: the end of a change's time in the factory |
 | shipment | What a session hands the factory for one item. It owns the apps that item reaches and their deploys, and is installed when those succeed ([shipments](docs/product/DOMAIN.md#shipments)) |
 | utilization | The processor's load as a percentage of its cores |
-| alert | One thing not running smoothly, told on the Dashboard: Failed, Needs you, Stuck, Over limit, Capacity or Blind. A **dismissed** one is hidden until it happens again |
+| alert | One thing not running smoothly, told on the Dashboard: Failed, Needs you, Stuck, Over limit or Blind. A **dismissed** one is hidden until it happens again |
 | grain | A level the Dashboard watches at: Tasks, Apps, Agents, Factory, Mac |
 | pass | One self-improvement: the feedback item **Improve itself** files for one area in one app, and what came of it |
 | machine vitals | What the Mac under the factory has and draws: processor, memory, swap, disk, chip power and heat |

@@ -11,7 +11,6 @@ extension AlertKindAppearance on AlertKind {
     AlertKind.needsYou => Icons.front_hand_rounded,
     AlertKind.stuck => Icons.hourglass_bottom_rounded,
     AlertKind.overLimit => Icons.trending_up_rounded,
-    AlertKind.capacity => Icons.storage_rounded,
     AlertKind.blind => Icons.visibility_off_rounded,
   };
 }

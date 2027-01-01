@@ -17,6 +17,7 @@
   ],
   "effects": [],
   "codePaths": [
+    "lib/dashboard/",
     "lib/projects/",
     "lib/agents/",
     "lib/feedback/",

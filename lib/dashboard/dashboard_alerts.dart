@@ -4,24 +4,35 @@ import '../agents/agent_work.dart';
 import '../backups/backup_problem_labels.dart';
 import '../backups/backup_report.dart';
 import '../deploy/deploy_run_record.dart';
+import '../factory/bay_hold.dart';
+import '../factory/factory_hold.dart';
+import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
+import '../power/mac_power_reading.dart';
+import '../self_improvement/self_improvement_status.dart';
 import 'dashboard_report.dart';
 
-/// Everything the Dashboard's alerts and sessions are decided from, as read at
-/// [now]. This is the one place that decides them.
+/// Everything the Dashboard's room, alerts, sessions and changes are decided
+/// from, as read at [now]. This is the one place that decides them.
 class const DashboardCircumstances({
   required final DateTime now,
 
-  /// Open items.
-  final List<ReceivedFeedback> feedback = const [],
+  /// Open and resolved items; null when they could not be read.
+  final List<ReceivedFeedback>? feedback = const [],
   final List<AgentWork> agents = const [],
 
   /// Newest first.
   final List<DeployRunRecord> deploys = const [],
   final BackupReport? backups,
 
-  /// Why no new work starts, each in a sentence.
-  final List<String> capacityReasons = const [],
+  final bool isIntakeClosed = false,
+  final double? freeDiskGB,
+  final bool isMemoryShort = false,
+  final ThermalPressure? thermalPressure,
+  final ClaudePlanLimits? claudeLimits,
+
+  /// The bays kept from new work while the factory ships.
+  final List<BayHold> bayHolds = const [],
 
   /// Reporters that are silent, by a name for the cause, with what to say.
   final Map<String, String> silentReporters = const {},
@@ -32,6 +43,117 @@ class const DashboardCircumstances({
 }) {
   /// A deploy that failed longer ago than this is history, not news.
   static const _failureStaysNews = Duration(days: 14);
+
+  /// An older reading of Claude's limits says nothing: the 5-hour one moves.
+  static const _claudeReadingHolds = Duration(hours: 1);
+
+  /// From here a Claude limit leaves no room for a session's work.
+  static const _claudeNearlyUsedUp = 95;
+
+  /// How far back [changes] reaches, for one who has not looked in a while.
+  static const _changesKept = Duration(days: 14);
+
+  List<ReceivedFeedback> get _openItems => [
+    for (final item in feedback ?? const <ReceivedFeedback>[])
+      if (item.resolvedAt == null) item,
+  ];
+
+  DashboardRoom? get room {
+    if (feedback == null) return null;
+    final int busyBays = {
+      for (final item in _openItems)
+        if (item.holdsBay) item.baySession,
+    }.length;
+    final ClaudePlanLimits? claude =
+        claudeLimits != null &&
+            now.difference(claudeLimits!.readAt) < _claudeReadingHolds
+        ? claudeLimits
+        : null;
+    return DashboardRoom(
+      busyBays: busyBays,
+      bayLimit: FactoryHold.workingFeedbackSessionLimit,
+      claude: claude,
+      freeDiskGB: freeDiskGB,
+      holdup: _holdupOfNewWork(busyBays: busyBays, claude: claude),
+    );
+  }
+
+  /// The one thing to say holds new work: first what only the user can change,
+  /// then the Mac, then what passes by itself.
+  String? _holdupOfNewWork({
+    required int busyBays,
+    required ClaudePlanLimits? claude,
+  }) {
+    if (isIntakeClosed) return 'intake is closed';
+    if (freeDiskGB case final free? when free < FactoryHold.leastFreeDiskGB) {
+      return 'only ${free.floor()} GB of disk is free';
+    }
+    if (thermalPressure case final pressure?
+        when pressure.index >= ThermalPressure.heavy.index) {
+      return 'the Mac is hot';
+    }
+    if (isMemoryShort) return 'memory is short';
+    if (claude != null) {
+      if (claude.weeklyUsed >= _claudeNearlyUsedUp) {
+        return "Claude's week is ${claude.weeklyUsed.round()}% used";
+      }
+      if (claude.sessionUsed >= _claudeNearlyUsedUp) {
+        return "Claude's 5-hour limit is ${claude.sessionUsed.round()}% used";
+      }
+    }
+    const int limit = FactoryHold.workingFeedbackSessionLimit;
+    if (busyBays >= limit) return 'all $limit bays are busy';
+    if (busyBays >= limit - bayHolds.length) {
+      return 'the free bay is ${bayHolds.first.caption}';
+    }
+    return null;
+  }
+
+  /// Newest first: each deploy that failed and then succeeded, and each piece
+  /// of feedback that shipped.
+  List<DashboardChange> get changes => [
+    ..._repairedDeploys,
+    for (final item in feedback ?? const <ReceivedFeedback>[])
+      if (item.status == FeedbackStatus.resolved && item.shippedAt != null)
+        if (item.resolvedAt case final resolvedAt?
+            when now.difference(resolvedAt) <= _changesKept)
+          DashboardChange(
+            title: item.changeSummary ?? item.listName,
+            at: resolvedAt,
+            feedbackId: item.id,
+            isUnderTheHood: !item.hasAfterScreenshot,
+          ),
+  ].sorted((left, right) => right.at.compareTo(left.at));
+
+  /// The newest repair of each app and platform whose latest deploy did not
+  /// fail: a failure still standing is an alert instead.
+  Iterable<DashboardChange> get _repairedDeploys {
+    final Map<(String, String), DeployRunRecord> unrepaired = {};
+    final Map<(String, String), DashboardChange> repairs = {};
+    for (final deploy in deploys.reversed) {
+      final (String, String) target = (deploy.projectId, deploy.platform.name);
+      if (deploy.outcome == DeployOutcome.failed) {
+        unrepaired[target] = deploy;
+        repairs.remove(target);
+        continue;
+      }
+      if (deploy.outcome != DeployOutcome.succeeded &&
+          deploy.outcome != DeployOutcome.unchanged) {
+        continue;
+      }
+      final DeployRunRecord? failed = unrepaired.remove(target);
+      if (failed == null) continue;
+      final DateTime repairedAt = deploy.finishedAt ?? deploy.startedAt;
+      if (now.difference(repairedAt) > _changesKept) continue;
+      repairs[target] = DashboardChange(
+        title: '${deploy.appName} ${deploy.platform.label} install',
+        at: repairedAt,
+        failedAt: failed.finishedAt ?? failed.startedAt,
+        failure: failed.failure?.reason,
+      );
+    }
+    return repairs.values;
+  }
 
   /// Red first, then newest.
   List<DashboardAlert> get alerts {
@@ -49,14 +171,6 @@ class const DashboardCircumstances({
           kind: AlertKind.failed,
           title: 'Phone alerts',
           detail: phonePushProblem!,
-          grain: DashboardGrain.mac,
-        ),
-      for (final reason in capacityReasons)
-        DashboardAlert(
-          cause: 'capacity:$reason',
-          kind: AlertKind.capacity,
-          title: 'New work is held',
-          detail: reason,
           grain: DashboardGrain.mac,
         ),
       for (final MapEntry(key: reporter, value: said)
@@ -83,7 +197,7 @@ class const DashboardCircumstances({
   List<DashboardSession> get sessions {
     final List<DashboardSession> sessions = [];
     final Set<String> itemsListed = {};
-    for (final item in feedback) {
+    for (final item in _openItems) {
       if (!item.status.isAtWork) continue;
       final AgentWork? agent = _agentOf(item);
       final bool isWaiting = agent?.state == AgentState.waitingForAnswer;
@@ -150,7 +264,7 @@ class const DashboardCircumstances({
   }
 
   Iterable<DashboardAlert> get _stuckShipments sync* {
-    for (final item in feedback) {
+    for (final item in _openItems) {
       final StuckShipment? stuck = item.stuckShipment;
       if (stuck == null) continue;
       final String reason = stuck.reason.split('\n').first;
@@ -186,7 +300,7 @@ class const DashboardCircumstances({
   /// once, as that item.
   Iterable<DashboardAlert> get _waitingOnUser sync* {
     final Set<String> itemIdStarts = {};
-    for (final item in feedback) {
+    for (final item in _openItems) {
       final AgentWork? agent = _agentOf(item);
       final bool isAsking =
           item.status.isAtWork && agent?.state == AgentState.waitingForAnswer;
@@ -227,7 +341,7 @@ class const DashboardCircumstances({
   Iterable<DashboardAlert> get _stuckSessions sync* {
     for (final session in sessions) {
       if (session.state != 'stuck') continue;
-      final ReceivedFeedback item = feedback.firstWhere(
+      final ReceivedFeedback item = _openItems.firstWhere(
         (item) => item.id == session.feedbackId,
       );
       yield DashboardAlert(

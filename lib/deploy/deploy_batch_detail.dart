@@ -23,9 +23,9 @@ class const DeployBatchDetail({
   required final ValueChanged<DeployRunRecord> onRunSelected,
   required final ValueChanged<DeployRunRecord> onDeployAgainRequested,
 
-  /// Whether the run's app has been deployed to its platform again since, so
-  /// doing it again from here would be stale.
-  required final bool Function(DeployRunRecord run) isDeployedAgainSince,
+  /// The newest deploy of the run's app to its platform since the run, so that
+  /// doing it again from here would be stale; null when there is none.
+  required final DeployRunRecord? Function(DeployRunRecord run) laterDeployOf,
 
   /// The failed run being started again right now.
   required final String? startingAgainRunId,
@@ -78,7 +78,7 @@ class const DeployBatchDetail({
   }
 
   Widget _failureCard(DeployRunRecord run) {
-    final bool deployedAgain = isDeployedAgainSince(run);
+    final DeployRunRecord? laterDeploy = laterDeployOf(run);
     return FailureCard(
       icon: ProjectAppIconTile(
         iconPngBytes: iconsByProjectId[run.projectId],
@@ -88,9 +88,9 @@ class const DeployBatchDetail({
       qualifier: run.platform.deployTargetLabel,
       whatFailed: run.failure?.step.failedLabel ?? run.outcome.label,
       why: run.failure?.reason,
-      note: deployedAgain ? 'Deployed again since' : null,
-      action: deployedAgain ? null : _deployAgainButton(run),
-      onSelected: () => onRunSelected(run),
+      note: laterDeploy == null ? null : 'Deployed again since',
+      action: laterDeploy == null ? _deployAgainButton(run) : null,
+      onSelected: () => onRunSelected(laterDeploy ?? run),
     );
   }
 

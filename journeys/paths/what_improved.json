@@ -4,23 +4,39 @@
   },
   {
     "action": "tap",
-    "targetLabel": "2\nFactory",
+    "targetLabel": "3\nDashboard",
     "targetIndex": 0,
-    "x": 564.0,
+    "x": 580.0,
     "y": 1345.0
   },
   {
-    "action": "tap",
-    "targetLabel": "3\nFeedback",
-    "targetIndex": 0,
-    "x": 402.0,
-    "y": 1345.0
+    "action": "scroll",
+    "x": 322.0,
+    "y": 1100.0,
+    "down": 700.0
   },
   {
     "action": "tap",
-    "targetLabel": "Pinned the totals row under the list.\nfinances · 8h ago",
+    "targetLabel": "New\nPinned the totals row under the list.\n8h ago",
     "targetIndex": 0,
-    "x": 300.0,
-    "y": 750.0
+    "x": 335.0,
+    "y": 831.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 60.0,
+    "y": 51.0
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "New\nBooks can now be sorted by date finished.\n10h ago",
+    "targetIndex": 0,
+    "x": 335.0,
+    "y": 903.0
   }
 ]

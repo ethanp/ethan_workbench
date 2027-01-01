@@ -135,6 +135,7 @@ import '../../feedback/feedback_review.dart';
 import '../../feedback/feedback_status.dart';
 import '../session_contract.dart';
 import 'alert_dismissals.dart';
+import 'dashboard_looks.dart';
 import 'apple_push.dart';
 import 'arrivals.dart';
 import 'feedback_refusal.dart';
@@ -211,6 +212,9 @@ class FeedbackServer({
   );
 
   late final AlertDismissals _dismissals = AlertDismissals(folder: store.root);
+  late final DashboardLooks _dashboardLooks = DashboardLooks(
+    folder: store.root,
+  );
 
   /// Pushes what is new of all that is raised, and returns why the phone cannot
   /// be reached, or null.
@@ -1187,6 +1191,12 @@ class FeedbackServer({
       if (method == 'GET') {
         return _sendJson(request, {'report': await _dashboardCopy()});
       }
+    }
+    if (path == '/dashboard-look' && (method == 'GET' || method == 'PUT')) {
+      final DateTime? mark = method == 'PUT'
+          ? await _dashboardLooks.look(now())
+          : await _dashboardLooks.markAt(now());
+      return _sendJson(request, {'mark': mark?.toUtc().toIso8601String()});
     }
     if (path == '/dashboard-dismissals') {
       if (method == 'PUT') await _changeDismissals(await _readJson(request));

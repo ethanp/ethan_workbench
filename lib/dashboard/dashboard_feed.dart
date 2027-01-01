@@ -115,6 +115,35 @@ class DashboardFeed({
     }
   }
 
+  /// When the Dashboard was looked at before this visit, on any device. Null
+  /// through the first visit, and until the home server says.
+  DateTime? get lastLookMark => _lastLookMark;
+  DateTime? _lastLookMark;
+
+  /// Reads [lastLookMark]; with [isLook], also records that the Dashboard has
+  /// now been looked at. Without the home server the mark stays as last read.
+  Future<void> readLastLook({bool isLook = false}) async {
+    try {
+      final Object? answer = jsonDecode(
+        (await homeServer.request(
+          isLook ? 'PUT' : 'GET',
+          '/dashboard-look',
+        )).body,
+      );
+      _lastLookMark = DateTime.tryParse(
+        (answer as Map<String, dynamic>)['mark'] as String? ?? '',
+      )?.toLocal();
+    } on Exception catch (error, stackTrace) {
+      _log.warn(
+        'Could not read when the Dashboard was looked at',
+        error,
+        stackTrace,
+      );
+      return;
+    }
+    if (!_isDisposed) notifyListeners();
+  }
+
   /// The red kinds switched off for the phone; null until the home server says.
   Set<AlertKind>? get mutedOnPhone => _mutedOnPhone;
   Set<AlertKind>? _mutedOnPhone;

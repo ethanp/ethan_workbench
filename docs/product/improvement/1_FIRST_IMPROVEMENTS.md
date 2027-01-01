@@ -35,6 +35,8 @@ Your choice, January 1, 2027: **Since you looked** sits below the lanes, to try.
 
 **Last looked** is when the Dashboard was last on screen for 5 seconds, one value shared by Mac and phone, kept on the home server. A visit within 30 minutes of the last keeps the earlier mark. With no mark, it covers 24 hours.
 
+**As built** (January 1, 2027): [room](../RULES.md#room-for-more-work) and [since you looked](../RULES.md#since-you-looked). **Capacity** is no longer an alert; the room line tells it. Journeys 1, 5, 6 and 11 were right after it, by a fresh agent each. Journey 1's recorded path was already broken before it.
+
 ## Also
 
 - A failed deploy that says **Deployed again since** opens that deploy when pressed.

@@ -12,6 +12,7 @@
   "screensShow": [],
   "effects": [],
   "codePaths": [
+    "lib/dashboard/",
     "lib/factory/"
   ]
 }

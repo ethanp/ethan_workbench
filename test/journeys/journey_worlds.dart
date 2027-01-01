@@ -8,6 +8,7 @@ import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/postgres_dump.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/checks/slow_checks.dart';
+import 'package:workbench/dashboard/dashboard_alerts.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
@@ -68,22 +69,7 @@ class JourneyWorld._(final SampleCheckouts _checkouts) {
     deployHistory: _deployHistory(),
     backupReport: _backupReport(),
     openAgents: _openAgents(),
-    fetchDashboard: () async => DashboardReport(
-      readAt: clock.now(),
-      alerts: [
-        DashboardAlert(
-          cause: 'deploy:weather:ios',
-          kind: AlertKind.failed,
-          title: 'weather iPhone install',
-          detail: 'The iPhone is locked',
-          grain: DashboardGrain.factory,
-          since: clock.now().subtract(const Duration(hours: 5)),
-          evidence: AlertEvidence.deploys,
-        ),
-      ],
-      series: const [],
-      sessions: const [],
-    ),
+    fetchDashboard: () async => _dashboard(),
     slowChecks: const SlowChecks(
       ranked: [
         SlowTestFile(
@@ -125,6 +111,26 @@ class JourneyWorld._(final SampleCheckouts _checkouts) {
       );
     },
   );
+
+  /// Decided from this world's records, as the daemon decides it from its own.
+  DashboardReport _dashboard() {
+    final circumstances = DashboardCircumstances(
+      now: clock.now(),
+      feedback: _feedback,
+      agents: _openAgents().agents,
+      deploys: _deployHistory(),
+      backups: _backupReport(),
+      freeDiskGB: 212,
+    );
+    return DashboardReport(
+      readAt: clock.now(),
+      alerts: circumstances.alerts,
+      series: const [],
+      sessions: circumstances.sessions,
+      room: circumstances.room,
+      changes: circumstances.changes,
+    );
+  }
 
   DeployRunRecord _run(
     String projectId,
@@ -268,6 +274,8 @@ class JourneyWorld._(final SampleCheckouts _checkouts) {
     resolution: changeSummary,
     resolvedAt: resolvedAgo == null ? null : clock.now().subtract(resolvedAgo),
     block: block,
+    shippedAt: resolvedAgo == null ? null : clock.now().subtract(resolvedAgo),
+    hasAfterScreenshot: resolvedAgo != null,
   );
 
   late final List<ReceivedFeedback> _feedback = [

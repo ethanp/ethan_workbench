@@ -62,6 +62,41 @@ void main() {
 
   final report = DashboardReport(
     readAt: screenshotMoment,
+    room: DashboardRoom(
+      busyBays: 1,
+      bayLimit: 3,
+      freeDiskGB: 52,
+      claude: ClaudePlanLimits(
+        sessionUsed: 8,
+        weeklyUsed: 12,
+        weeklyResetsAt: screenshotMoment.add(const Duration(days: 4)),
+        readAt: screenshotMoment,
+      ),
+    ),
+    changes: [
+      DashboardChange(
+        title: 'workbench iPhone install',
+        failure: 'Code signing failed',
+        failedAt: screenshotMoment.subtract(const Duration(minutes: 90)),
+        at: screenshotMoment.subtract(const Duration(minutes: 16)),
+      ),
+      DashboardChange(
+        title: 'Any alert on the Dashboard can now be dismissed.',
+        at: screenshotMoment.subtract(const Duration(minutes: 40)),
+        feedbackId: 'lane0001-0000-0000-0000',
+      ),
+      DashboardChange(
+        title: 'Timed the release train from its records.',
+        at: screenshotMoment.subtract(const Duration(minutes: 70)),
+        feedbackId: 'lane0002-0000-0000-0000',
+        isUnderTheHood: true,
+      ),
+      DashboardChange(
+        title: 'Books can now be sorted by date finished.',
+        at: screenshotMoment.subtract(const Duration(days: 3)),
+        feedbackId: 'lane0003-0000-0000-0000',
+      ),
+    ],
     selfImprovement: SelfImprovementStatus(
       isOn: true,
       holdingBack: 'One pass a day at most.',
@@ -271,10 +306,13 @@ void main() {
     EScreenFixture screen = EScreenFixture.ethansIphone,
     ValueNotifier<bool>? isOnScreen,
     List<Map<String, dynamic>>? dismissals,
+    DateTime? dashboardMark,
+    ValueChanged<String>? onFeedbackSelected,
   }) async {
     final feedbackService = sampleFeedbackService(
       received: received,
       dismissals: dismissals ?? [],
+      dashboardMark: dashboardMark,
     );
     final dashboard = DashboardFeed(
       trigger: trigger,
@@ -292,7 +330,7 @@ void main() {
       dashboard: dashboard,
       trigger: trigger,
       feedback: feedback,
-      onFeedbackSelected: (_) {},
+      onFeedbackSelected: onFeedbackSelected ?? (_) {},
     );
     await ERenderedScreen.show(
       tester,
@@ -342,9 +380,8 @@ void main() {
     ('narrow', EScreenFixture.macWindow(width: 760, height: 700)),
     ('wide', EScreenFixture.macWindow(width: 1400, height: 800)),
   ]) {
-    testWidgetsAtScreenshotMoment('alerts, lanes, then grains, on the $name', (
-      tester,
-    ) async {
+    testWidgetsAtScreenshotMoment('room, alerts, lanes, then grains, on the '
+        '$name', (tester) async {
       await showDashboard(
         tester,
         screen: screen,
@@ -355,6 +392,14 @@ void main() {
               .dy;
           final Rect lanes = tester.getRect(find.byType(FactoryGantt));
           expect(lanes.top, greaterThan(alertsBottom));
+          expect(
+            tester.getTopLeft(find.text('Room for more work')).dy,
+            lessThan(tester.getTopLeft(find.text('Needs you').first).dy),
+          );
+          expect(
+            tester.getTopLeft(find.text('Past 24 hours')).dy,
+            greaterThan(lanes.bottom),
+          );
           expect(
             tester.getTopLeft(find.text('Factory')).dy,
             greaterThan(lanes.bottom),
@@ -383,7 +428,7 @@ void main() {
           await tester.tap(find.byTooltip('Restore'));
           await rendered.settle();
           expect(find.byTooltip('Dismiss'), findsNWidgets(2));
-          expect(find.textContaining('dismissed'), findsNothing);
+          expect(find.textContaining(RegExp(r'^\d+ dismissed')), findsNothing);
 
           Future<void> open(String grain) async {
             // A lane for the Mac's installs is labeled like the Mac grain.
@@ -445,11 +490,36 @@ void main() {
           await tester.pump(const Duration(seconds: 30));
           await rendered.settle();
           expect(find.byTooltip('Dismiss'), findsNWidgets(2));
-          expect(find.textContaining('dismissed'), findsNothing);
+          expect(find.textContaining(RegExp(r'^\d+ dismissed')), findsNothing);
         },
       );
     },
   );
+
+  testWidgetsAtScreenshotMoment('since the last look, shows what came after '
+      'it and folds what has nothing to see', (tester) async {
+    final List<String> opened = [];
+    await showDashboard(
+      tester,
+      trigger: busyFactory(),
+      dashboardMark: screenshotMoment.subtract(const Duration(hours: 2)),
+      onFeedbackSelected: opened.add,
+      body: (rendered) async {
+        expect(find.textContaining('Since '), findsOneWidget);
+        expect(find.text('Fixed'), findsOneWidget);
+        expect(find.textContaining('sorted by date finished'), findsNothing);
+        expect(find.textContaining('Timed the release'), findsNothing);
+
+        await tester.ensureVisible(find.text('1 under the hood'));
+        await rendered.settle();
+        await tester.tap(find.text('1 under the hood'));
+        await rendered.settle();
+        await tester.tap(find.textContaining('Timed the release'));
+        expect(opened, ['lane0002-0000-0000-0000']);
+        await rendered.capture('dashboard_since_phone');
+      },
+    );
+  });
 
   testWidgetsAtScreenshotMoment(
     'the alerts and cards show while the lanes are still being read',
@@ -459,7 +529,7 @@ void main() {
         tester,
         trigger: busyFactory(onTimelineRead: () => answered.future),
         body: (rendered) async {
-          expect(find.text('2 alerts'), findsOneWidget);
+          expect(find.byTooltip('Dismiss'), findsNWidgets(2));
           expect(find.text('Factory'), findsOneWidget);
           expect(find.text('Reading the past 24 hours'), findsOneWidget);
           await rendered.capture('dashboard_reading_phone');
@@ -492,14 +562,21 @@ void main() {
           await rendered.settle();
           expect(reads, 2);
 
-          tester.binding.handleAppLifecycleStateChanged(
+          for (final state in [
+            AppLifecycleState.inactive,
             AppLifecycleState.hidden,
-          );
+          ]) {
+            tester.binding.handleAppLifecycleStateChanged(state);
+          }
           await tester.pump(const Duration(minutes: 20));
           expect(reads, 2);
-          tester.binding.handleAppLifecycleStateChanged(
+          // The states an app passes through on its way back.
+          for (final state in [
+            AppLifecycleState.inactive,
             AppLifecycleState.resumed,
-          );
+          ]) {
+            tester.binding.handleAppLifecycleStateChanged(state);
+          }
 
           isOnScreen.value = false;
           await tester.pump();

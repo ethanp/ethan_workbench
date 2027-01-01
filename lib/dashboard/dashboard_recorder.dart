@@ -11,6 +11,7 @@ import '../backups/backup_report.dart';
 import '../checks/test_run_log.dart';
 import '../checks/timed_test_run_record.dart';
 import '../deploy/deploy_run_record.dart';
+import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../factory/factory_report.dart';
 import '../feedback/received_feedback.dart';
@@ -18,6 +19,7 @@ import '../power/mac_power_reading.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/mac_load.dart';
 import '../release_train/recorded_train.dart';
+import '../self_improvement/self_improvement_status.dart';
 import 'dashboard_alerts.dart';
 import 'dashboard_history.dart';
 import 'dashboard_report.dart';
@@ -47,6 +49,9 @@ class DashboardRecorder({
   required final List<MachineReading> Function(DateTime now) readVitals,
   required final MacPowerReading Function() readPower,
   final FactoryHold? hold,
+  final Future<double> Function()? readFreeDiskGB,
+  final ClaudePlanLimits? Function()? readClaudeLimits,
+  final Future<List<BayHold>> Function()? readBayHolds,
   final MacLoad Function() readMacLoad = MacLoad.now,
   final int coreCount = 8,
 }) {
@@ -204,7 +209,7 @@ class DashboardRecorder({
     if (power.unavailableReason case final reason?) {
       silent['Chip power and heat are not being read'] = reason;
     }
-    final String? holdReason = await hold?.reason();
+    final double? freeDiskGB = await readFreeDiskGB?.call();
     final Map<String, dynamic> limits = limitsFile.existsSync()
         ? jsonDecode(limitsFile.readAsStringSync()) as Map<String, dynamic>
         : const {};
@@ -225,21 +230,16 @@ class DashboardRecorder({
     ];
     final circumstances = DashboardCircumstances(
       now: now,
-      feedback: [
-        for (final item in feedback ?? const <ReceivedFeedback>[])
-          if (item.resolvedAt == null) item,
-      ],
+      feedback: feedback,
       agents: agents?.agents ?? const [],
       deploys: deploys ?? const [],
       backups: backups,
-      capacityReasons: [
-        ?holdReason,
-        if (readMacLoad().isMemoryShort)
-          'Memory is short, so one test run goes at a time.',
-        if (power.thermalPressure case final pressure?
-            when pressure.index >= ThermalPressure.heavy.index)
-          'The Mac is hot: ${pressure.label.toLowerCase()}.',
-      ],
+      isIntakeClosed: hold?.isPaused ?? false,
+      freeDiskGB: freeDiskGB,
+      isMemoryShort: readMacLoad().isMemoryShort,
+      thermalPressure: power.thermalPressure,
+      claudeLimits: readClaudeLimits?.call(),
+      bayHolds: await readBayHolds?.call() ?? const [],
       silentReporters: silent,
       series: series,
       phonePushProblem: phonePushProblem,
@@ -249,6 +249,8 @@ class DashboardRecorder({
       alerts: circumstances.alerts,
       series: series,
       sessions: circumstances.sessions,
+      room: circumstances.room,
+      changes: circumstances.changes,
       unreadCauseStarts: [
         if (feedback == null) ...['shipment:', 'item:', 'stuck:'],
         if (deploys == null) 'deploy:',

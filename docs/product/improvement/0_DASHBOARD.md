@@ -48,7 +48,6 @@ Each opens into the next finer one, and every figure opens its evidence.
 | Needs you | A question, permission or plan waits | Red |
 | Stuck | A session or step runs far past its usual time | Amber |
 | Over limit | An app or the factory passes a [resource limit](../IMPROVEMENT_ITERATION.md#performance-and-resources) | Amber |
-| Capacity | Disk, memory, heat or intake stops new work | Amber |
 | Blind | Something that should be reporting is not | Amber |
 
 - One cause is one alert. It clears itself when the condition ends.
