@@ -1,3 +1,4 @@
+import '../feedback_service/campaign.dart';
 import '../finishing/shipped_change.dart';
 import 'design_first_step.dart';
 import 'feedback_changes.dart';
@@ -154,8 +155,9 @@ class const ReceivedFeedback({
   /// Where it was seen, such as `iOS 430x932`.
   required final String platform,
 
-  /// The campaign it investigates, when it is a campaign's.
+  /// The campaign whose step it is, when it is a campaign's.
   final String? campaignId,
+  final CampaignStep? campaignStep,
   required final FeedbackStatus status,
   required final bool hasScreenshot,
 
@@ -342,6 +344,10 @@ class const ReceivedFeedback({
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
     campaignId: json['campaignId'] as String?,
+    campaignStep: CampaignStep.of(
+      campaignId: json['campaignId'] as String?,
+      stored: json['campaignStep'],
+    ),
     // Shipped, it has no session: the factory has it until it is resolved.
     status:
         json['isShipping'] == true ||

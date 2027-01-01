@@ -159,7 +159,11 @@ void main() {
 
       await post('/feedback/$itemId/progress', {
         'step': 'Reading',
-        'tokens': {'reread': campaignStepTokenCap, 'newInput': 1, 'written': 0},
+        'tokens': {
+          'reread': CampaignStep.investigate.tokenCap,
+          'newInput': 1,
+          'written': 0,
+        },
       });
 
       expect((await service.item(itemId))['stopRequestedAt'], isNotNull);
@@ -167,4 +171,125 @@ void main() {
       expect((await campaign()).holdReason, contains('token cap'));
     },
   );
+
+  group('an improving campaign', () {
+    Map<String, Object> fix(int number) => {
+      ..._fix,
+      'title': 'Fix number $number',
+    };
+
+    /// Commissions, reports [opportunities] and resolves the investigation.
+    Future<Campaign> investigated(
+      List<Map<String, Object>> opportunities, {
+      String id = _campaign,
+    }) async {
+      final Campaign commissioned = Campaign.fromJson(
+        await post('/campaigns/$id', {
+          'objective': 'Make a failed deploy easy to diagnose',
+          'app': 'workbench',
+          'level': 'improve',
+        }, 'PUT'),
+      );
+      await post('/campaigns/$id/opportunities', {
+        'opportunities': opportunities,
+      }, 'PUT');
+      await post('/feedback/${commissioned.itemId}/resolve', {
+        'resolution': 'Found some.',
+        'changeSummary': 'Found some.',
+      });
+      return Campaign.fromJson(await service.served('/campaigns/$id'));
+    }
+
+    Future<void> resolve(String itemId) => post('/feedback/$itemId/resolve', {
+      'resolution': 'Done.',
+      'changeSummary': 'Done.',
+    });
+
+    Future<Map<String, dynamic>> evaluationOf(Opportunity opportunity) async =>
+        (await service.listed()).singleWhere(
+          (item) =>
+              item['campaignStep'] == 'evaluate' &&
+              (item['message'] as String).contains(opportunity.title),
+        );
+
+    test('files three at a time, each with an evaluation that waits', () async {
+      final Campaign started = await investigated([
+        for (var number = 1; number <= 4; number++) fix(number),
+      ]);
+
+      expect(started.state, CampaignState.running);
+      expect(
+        [for (final each in started.opportunities) each.progress],
+        [
+          OpportunityProgress.building,
+          OpportunityProgress.building,
+          OpportunityProgress.building,
+          null,
+        ],
+      );
+      final Opportunity first = started.opportunities.first;
+      expect((await evaluationOf(first))['status'], 'blocked');
+
+      await resolve(first.filedItemId!);
+      final Campaign after = await campaign();
+      expect((await evaluationOf(first))['status'], 'waiting');
+      expect(
+        after.opportunities.first.progress,
+        OpportunityProgress.evaluating,
+      );
+      expect(after.opportunities.last.progress, OpportunityProgress.building);
+
+      await post('/campaigns/$_campaign/opportunities/${first.id}/outcome', {
+        'worked': false,
+        'why': 'The wide table got cramped.',
+      });
+      await resolve((await evaluationOf(first))['id'] as String);
+      expect((await campaign()).didNotWorkCount, 1);
+    });
+
+    test('never files again what was dismissed or did not work', () async {
+      final Campaign started = await investigated([fix(1)]);
+      final Opportunity opportunity = started.opportunities.single;
+      await post(
+        '/campaigns/$_campaign/opportunities/${opportunity.id}/dismiss',
+        {'reason': 'I like it as it is.'},
+      );
+
+      final Campaign dismissed = await campaign();
+      expect(dismissed.state, CampaignState.done);
+      expect(
+        dismissed.opportunities.single.dismissedReason,
+        'I like it as it is.',
+      );
+
+      final Campaign later = await investigated([
+        fix(1),
+      ], id: '33333333-3333-4333-8333-333333333333');
+      expect(later.opportunities.single.filedItemId, isNull);
+    });
+
+    test('lands one to ask about only once I have answered', () async {
+      final Campaign started = await investigated([
+        {...fix(1), 'approval': 'question', 'approvalReason': 'It migrates.'},
+      ]);
+      final String itemId = started.opportunities.single.filedItemId!;
+
+      final shipped = await service.call('POST', '/feedback/$itemId/ship', {
+        'apps': ['workbench'],
+        'resolution': 'Did it.',
+        'changeSummary': 'Did it.',
+      });
+      expect(shipped.statusCode, 409);
+      expect(shipped.body, contains('ask'));
+    });
+
+    test('is only for Workbench and the factory', () async {
+      final response = await service.call('PUT', '/campaigns/$_campaign', {
+        'objective': 'Make spending clearer',
+        'app': 'finances',
+        'level': 'improve',
+      });
+      expect(response.statusCode, 400);
+    });
+  });
 }

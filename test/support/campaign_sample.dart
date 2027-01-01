@@ -78,3 +78,70 @@ const sampleCampaigns = <Map<String, Object?>>[
     ],
   },
 ];
+
+/// An improving campaign part way through: one worked, one did not, one is
+/// under way, one is queued.
+const sampleImprovingCampaign = <String, Object?>{
+  'id': 'improving',
+  'objective': 'Make diagnosing a failed deploy effortless',
+  'app': 'workbench',
+  'level': 'improve',
+  'createdAt': '2026-12-23T18:00:00Z',
+  'itemId': 'investigation-improving',
+  'state': 'running',
+  'workingStep': 'change',
+  'tokens': 9400000,
+  'rounds': 1,
+  'opportunities': [
+    {
+      'id': 'worked',
+      'kind': 'fix',
+      'title': 'Link a failed deploy to the retry that fixed it',
+      'problem': 'A failure that was later fixed still reads as failed.',
+      'filedItemId': 'change-worked',
+      'progress': 'worked',
+      'outcome': {
+        'worked': true,
+        'why': 'The replayed journey reaches the answer on the first screen.',
+        'before': '4 actions',
+        'after': '1 action',
+      },
+    },
+    {
+      'id': 'missed',
+      'kind': 'fix',
+      'title': 'Name what a queued deploy is waiting on',
+      'problem': 'It only says that it waits.',
+      'filedItemId': 'change-missed',
+      'progress': 'didNotWork',
+      'outcome': {
+        'worked': false,
+        'why': 'The longer caption wraps the row at the narrow size.',
+        'before': '3 actions',
+        'after': '0 actions, cramped rows',
+      },
+    },
+    {
+      'id': 'building',
+      'kind': 'fix',
+      'title': 'Open the log at the first error',
+      'problem': 'The log opens at its end.',
+      'filedItemId': 'change-building',
+      'progress': 'building',
+    },
+    {
+      'id': 'queued',
+      'kind': 'fix',
+      'title': 'Keep the last failure after a restart',
+      'problem': 'A restart of the daemon forgets it.',
+      'task': 'Find why a deploy failed',
+      'effortNow': '6 actions',
+      'effortAfter': '2 actions',
+      'benefit': 'attention 1-3 min a week',
+      'cost': 'medium',
+      'confidence': 'high',
+      'approval': 'question',
+      'approvalReason': 'It changes what the daemon keeps on disk.',
+    },
+  ],
+};

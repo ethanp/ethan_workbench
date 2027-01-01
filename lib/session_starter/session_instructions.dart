@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../feedback_service/campaign.dart';
 import '../release_train/feedback_copies.dart';
 import 'served_feedback.dart';
 
@@ -19,13 +20,13 @@ extension SessionSetup on ServedFeedback {
   String sessionInstructions({
     required String promptPath,
     String? designFirstPromptPath,
-    String? investigationPromptPath,
+    Map<CampaignStep, String> campaignPromptPaths = const {},
     String? copyFolder,
   }) => [
     for (final prompt in [
       promptPath,
       if (isDesignFirst) designFirstPromptPath!,
-      if (campaignId != null) investigationPromptPath!,
+      if (campaignStep case final step?) campaignPromptPaths[step]!,
     ])
       File(prompt).readAsStringSync().trim(),
     if (copyFolder != null) 'Your copy of the code: $copyFolder',

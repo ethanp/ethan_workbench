@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../feedback_service/campaign.dart';
 import 'campaign_style.dart';
 
 /// What the user asked to be investigated.
@@ -8,6 +9,7 @@ class const NewCampaign({
   required final String objective,
   required final String app,
   required final bool isFactory,
+  required final CampaignLevel level,
 });
 
 /// Asks for a campaign's objective and what it is about; null when dismissed.
@@ -35,6 +37,14 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
   /// Null is the factory.
   late String? _app = widget.apps.firstOrNull;
 
+  CampaignLevel _chosenLevel = CampaignLevel.observe;
+
+  bool get _canImprove => canImprove(app: _app ?? '', isFactory: _app == null);
+
+  /// What was chosen, where what it is about allows it.
+  CampaignLevel get _level =>
+      _canImprove ? _chosenLevel : CampaignLevel.observe;
+
   @override
   void dispose() {
     _objective.dispose();
@@ -49,6 +59,7 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
         objective: _objective.text.trim(),
         app: _app ?? 'workbench',
         isFactory: _app == null,
+        level: _level,
       ),
     );
   }
@@ -94,10 +105,40 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
                 ],
               ),
               ELayout.vSpace.md,
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final level in CampaignLevel.values)
+                    ChoiceChip(
+                      label: Text(level.said),
+                      labelStyle: CampaignText.body,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      selected: _level == level,
+                      onSelected: level == CampaignLevel.improve && !_canImprove
+                          ? null
+                          : (_) => setState(() => _chosenLevel = level),
+                    ),
+                ],
+              ),
+              ELayout.vSpace.xs,
+              Text(switch (_level) {
+                CampaignLevel.observe =>
+                  'It investigates and lists what is worth doing. No app '
+                      'changes.',
+                CampaignLevel.improve =>
+                  'It also files what it finds, ships what reverting can '
+                      'undo without asking, and checks each result. Design '
+                      'choices and irreversible changes wait for you.',
+              }, style: CampaignText.note),
               Text(
-                'Observe: it investigates and lists what is worth doing. No '
-                "app changes. It starts when Claude's limits have room and "
-                'none of your feedback waits.',
+                [
+                  "It starts when Claude's limits have room and none of your "
+                      'feedback waits.',
+                  if (!_canImprove)
+                    'Improve is only for Workbench and the factory: other apps '
+                        'have no journeys to check a change with.',
+                ].join(' '),
                 style: CampaignText.note,
               ),
             ],

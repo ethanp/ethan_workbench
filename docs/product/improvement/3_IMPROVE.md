@@ -1,8 +1,16 @@
 # Iteration 3: Improve
 
-[Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 2](2_OBSERVE.md).
+[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, on [iteration 2](2_OBSERVE.md); how it behaves is in the [rules](../RULES.md#campaigns).
 
-**Before building**, re-evaluate this design against what iteration 2 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+## What changed in building it
+
+| Designed | Built | Why |
+| --- | --- | --- |
+| Any app in scope | Workbench and the factory only (your answer) | Only they have journeys, so only there can the checks below run |
+| A `choose` session files the work | The service files it from the investigation's ranking | The investigation already judged what is worth it; a second session would reread it |
+| `PUT /feedback/<id>` takes `blockedOn` | Not needed | The service files the change and its blocked evaluation in one write |
+| With Claude's limits short, nothing new is filed | It is filed, and no session starts; the campaign says why | Room is read only while an item waits |
+| Resources measured before and after | After, against main's limits | The limits come from the baseline; a before run would double the wait. A rise within them is the change session's to ask about |
 
 ## You get
 

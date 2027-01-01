@@ -118,11 +118,13 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 Below the line and the release train, the **Campaigns** card lists [campaigns](RULES.md#campaigns), newest first, each with its app and where it stands, and **New**. It is read from the home server, so it shows while the Mac does not answer.
 
-Pressing one opens its page: the objective, what it cost, **Pause**, **Stop** and **Session ›**, then **Design questions**, **Smaller** and **Not worth doing**, each with **File it**, **Dismiss** and its evidence, and a field to redirect it. Dashboard lines about its item open this page too.
+Pressing one opens its page: the objective, its level and what it cost, **Pause**, **Stop** and **Session ›**, then **Design questions**, **Smaller** and **Not worth doing**, each with **Dismiss** and its evidence (**File it** where the campaign does not file by itself), and a field to redirect it. One an Improve campaign filed shows where it stands instead: under way, shipped and being evaluated, worked or **Did not work** with before and after, each with **The change ›**, which holds its before and after pictures, and **Revert** once shipped. Dashboard lines about its investigation open this page too.
 
 ![A campaign on the Mac](../../screenshots/campaign-mac.png)
 
 <img src="../../screenshots/campaign-phone.png" alt="A campaign on iPhone" width="300">
+
+![An improving campaign on the Mac](../../screenshots/campaign-improve-mac.png)
 
 ## Dashboard
 

@@ -7,6 +7,7 @@ import '../cli/workbench_daemon_client.dart';
 import '../deploy/deploy_queue.dart';
 import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
+import '../feedback_service/campaign.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/train_queue.dart';
 import 'claude_session.dart';
@@ -307,7 +308,11 @@ class MacStarterSteps({
     final String instructions = feedback.sessionInstructions(
       promptPath: _setting('FEEDBACK_SESSION_PROMPT'),
       designFirstPromptPath: _setting('FEEDBACK_DESIGN_FIRST_PROMPT'),
-      investigationPromptPath: _setting('FEEDBACK_INVESTIGATION_PROMPT'),
+      campaignPromptPaths: {
+        CampaignStep.investigate: _setting('FEEDBACK_INVESTIGATION_PROMPT'),
+        CampaignStep.change: _setting('FEEDBACK_CAMPAIGN_CHANGE_PROMPT'),
+        CampaignStep.evaluate: _setting('FEEDBACK_EVALUATION_PROMPT'),
+      },
       copyFolder: copyFolder,
     );
     final String? ownerSettingsFile = environment['FEEDBACK_SESSION_SETTINGS'];

@@ -237,6 +237,8 @@ you gives it up, and what you answer goes on at once, even past 3.
 | `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The id of each item is added |
 | `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
 | `FEEDBACK_INVESTIGATION_PROMPT` | File with what a session is told as well when its item investigates a campaign |
+| `FEEDBACK_CAMPAIGN_CHANGE_PROMPT` | The same, for a change a campaign filed |
+| `FEEDBACK_EVALUATION_PROMPT` | The same, for the evaluation of such a change |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
 | `CLAUDE_BIN` | The `claude` command, signed in. Default `claude` |
 
@@ -618,8 +620,10 @@ cause's records (`unreadCauseStarts`).
 
 `GET /campaigns` lists them, newest first; `PUT /campaigns/<id>` commissions one
 and files its item; `POST /campaigns/<id>/{pause,resume,stop}` and
-`POST /campaigns/<id>/opportunities/<id>/{dismiss,file}` change it;
-`PUT /campaigns/<id>/opportunities` is the investigation's report. The session
+`POST /campaigns/<id>/opportunities/<id>/{dismiss,file,revert}` change it;
+`PUT /campaigns/<id>/opportunities` is the investigation's report, and
+`POST /campaigns/<id>/opportunities/<id>/outcome` an evaluation's. The service
+files an improving campaign's changes itself, as steps finish. The session
 starter says every pass whether a step may start (`PUT /campaigns/clearance`),
 from what the daemon's `GET /claude-limits` reads
 ([rules](../docs/product/RULES.md#campaigns)).

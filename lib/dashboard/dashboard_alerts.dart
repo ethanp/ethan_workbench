@@ -7,6 +7,7 @@ import '../deploy/deploy_run_record.dart';
 import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
+import '../feedback_service/campaign.dart';
 import '../feedback/received_feedback.dart';
 import '../power/mac_power_reading.dart';
 import '../self_improvement/self_improvement_status.dart';
@@ -121,7 +122,9 @@ class const DashboardCircumstances({
             title: item.changeSummary ?? item.listName,
             at: resolvedAt,
             feedbackId: item.id,
-            isUnderTheHood: !item.hasAfterScreenshot && item.campaignId == null,
+            isUnderTheHood:
+                !item.hasAfterScreenshot &&
+                item.campaignStep != CampaignStep.investigate,
           ),
   ].sorted((left, right) => right.at.compareTo(left.at));
 

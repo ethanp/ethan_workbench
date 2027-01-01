@@ -341,6 +341,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         objective: asked.objective,
         app: asked.app,
         isFactory: asked.isFactory,
+        level: asked.level,
       );
       await widget.feed.refresh();
     } catch (error, stackTrace) {

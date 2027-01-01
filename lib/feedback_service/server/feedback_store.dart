@@ -1166,6 +1166,7 @@ class FeedbackStore(final String root) {
             },
             'at': result?['at'] ?? DateTime.now().asServiceTime,
             'resolution': resolution,
+            if (isDropped) 'isDropped': true,
             // Left out, an earlier summary goes: it may no longer say what was
             // done.
             'changeSummary': changeSummary,

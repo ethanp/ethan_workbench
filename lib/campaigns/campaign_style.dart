@@ -6,10 +6,20 @@ import '../feedback_service/campaign.dart';
 extension CampaignStandingColor on Campaign {
   /// Bright only where something waits to be read or is at work.
   Color get standingColor => switch (state) {
-    CampaignState.running when isInvestigating => EColors.accentGlow,
+    CampaignState.running when workingStep != null => EColors.accentGlow,
     CampaignState.paused => EColors.warning,
     CampaignState.done when openOpportunities.isNotEmpty => EColors.success,
     _ => EColors.textMuted,
+  };
+}
+
+extension OpportunityProgressColor on OpportunityProgress {
+  Color get color => switch (this) {
+    OpportunityProgress.building ||
+    OpportunityProgress.evaluating => EColors.accentGlow,
+    OpportunityProgress.worked => EColors.success,
+    OpportunityProgress.didNotWork => EColors.warning,
+    OpportunityProgress.dropped => EColors.textMuted,
   };
 }
 

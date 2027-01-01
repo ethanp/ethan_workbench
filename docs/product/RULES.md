@@ -237,18 +237,45 @@ The item carries the figure, its evidence, the limits on the change and what was
 
 ## Campaigns
 
-**New** on the Factory tab's **Campaigns** card takes an objective and an app, or the factory. The only level is **Observe**: one feedback item investigates and reports at most 30 opportunities, and changes no code. Starting one is your go-ahead for that item alone.
+**New** on the Factory tab's **Campaigns** card takes an objective, an app or the factory, and a level.
+
+| Level | What it does |
+|---|---|
+| Observe | One feedback item investigates and reports at most 30 opportunities, and changes no code |
+| Improve | Also files what it found as changes, which are built and shipped, and evaluates each. Workbench and the factory only: other apps have no journeys to check a change with |
+
+Starting one is your go-ahead for the items of that campaign.
 
 | Rule | Meaning |
 |---|---|
-| When it starts | A bay is open, none of your feedback waits, no other campaign session is at work, and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
-| Cost | A session past 8 million tokens, rereads included, is stopped and the campaign paused |
-| Pause, Resume | Paused, no session starts; one at work finishes. Resume also takes up a stopped one |
-| Stop | Ends it for good. A session at work is stopped and the item dropped |
-| A note | Sent as a follow-up on the item. On a finished campaign it starts another round |
-| File it | Files that opportunity as your feedback, once. A design question is filed design first |
-| Dismiss | Kept, and later investigations of the app do not report it again |
-| When done | One line under **Since you looked**: how many it found, and the objective |
+| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work, and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
+| Cost | A session past its tokens, rereads included, is stopped and the campaign paused: 8 million for an investigation or evaluation, 30 million for a change |
+| Filing | When the investigation resolves, and again as changes finish: in its ranking, at most 3 changes under way, 1 of them a design choice. Never one any campaign on the app filed or dismissed, or that an open item already says |
+| Evaluation | Filed with its change and blocked on it, so it starts after the install. It reruns the journeys the change affects and records **worked** or **Did not work**, with why, before and after. It changes no code |
+| What ships without you | What reverting its commits undoes. A design choice is filed design first. One that is irreversible, security or personal data, a migration or server change, or visible outside your devices asks you first |
+| Pause, Resume | Paused, no session starts and nothing is filed; one at work finishes. Resume also takes up a stopped one |
+| Stop | Ends it for good. Sessions at work are stopped and unshipped items dropped; what the factory already has finishes |
+| A note | Sent as a follow-up on the investigation. On a finished campaign it starts another round |
+| File it | Observe, and a finished Improve: files that opportunity as your feedback, once |
+| Dismiss | With your reason. A change not yet shipped is stopped. Later campaigns on the app do not file or report it again |
+| Revert | On a shipped one: files feedback of yours to revert its commits |
+| When the investigation is done | One line under **Since you looked**: how many it found, and the objective |
+
+### What the release train checks
+
+Besides the service's refusals, the train holds a campaign's commits to these, so a session running the train itself does not pass them over. One that fails goes back with why.
+
+| Check | Rule |
+|---|---|
+| Repos | Only `Flutter/workbench` |
+| Steps | An investigation or evaluation lands nothing; nor does a stopped campaign |
+| Design first | Nothing lands before you approve the build |
+| **What this app is for** | That section of the product guide changes only with an approved build |
+| Migration, server, ask first | Lands only once you answered a question about it, or approved its build |
+| Resources | A change under `lib/` is measured on the sample world: nothing may pass `journeys/resources/limits.json`, as main has it |
+| Looks | The screens of every tab, and of the journeys whose code changed, are drawn before and after at phone, narrow and wide. A reviewer sees only pictures that differ; anything plainly broken by the change fails it |
+
+The same commits are measured once. It adds 1 to 5 minutes to a train carrying such a change, and none to any other.
 
 ## Machine vitals
 

@@ -218,7 +218,7 @@ class FeedbackServer({
   static final _campaignPath = RegExp(
     '^/campaigns/($_uuid)'
     '(?:/(pause|resume|stop|opportunities)'
-    '(?:/($_uuid)/(dismiss|file))?)?\$',
+    '(?:/($_uuid)/(dismiss|file|revert|outcome))?)?\$',
   );
   late final DashboardLooks _dashboardLooks = DashboardLooks(
     folder: store.root,
@@ -1325,7 +1325,25 @@ class FeedbackServer({
       case ('PUT', 'opportunities', null):
         await _campaigns.report(id, await _readJson(request));
       case ('POST', 'opportunities', 'dismiss'):
-        await _campaigns.dismiss(id, opportunityId!);
+        // The reason is optional, and so is the body that holds it.
+        final Object? reason = request.contentLength == 0
+            ? null
+            : (await _readJson(request))['reason'];
+        await _campaigns.dismiss(
+          id,
+          opportunityId!,
+          reason: reason is String && reason.trim().isNotEmpty
+              ? reason.trim()
+              : null,
+        );
+      case ('POST', 'opportunities', 'revert'):
+        await _campaigns.revert(id, opportunityId!);
+      case ('POST', 'opportunities', 'outcome'):
+        await _campaigns.reportOutcome(
+          id,
+          opportunityId!,
+          await _readJson(request),
+        );
       case ('POST', 'opportunities', 'file'):
         await _campaigns.file(id, opportunityId!);
       default:
@@ -1518,7 +1536,7 @@ class FeedbackServer({
         _arrivals.note();
       case 'stopped':
         await store.stopped(id);
-        await _campaigns.dropIfStopped(id);
+        await _campaigns.dropIfEnded(feedback);
       case 'interrupt':
         if ((await _servedWithId(id))?['canInterrupt'] != true ||
             unreadFollowUpsIn(feedback.json).isEmpty) {
@@ -1576,14 +1594,14 @@ class FeedbackServer({
     }
   }
 
-  /// Stops an investigation whose session has used more than its tokens.
+  /// Stops a campaign step whose session has used more than its tokens.
   Future<void> _capCampaignStep(String id) async {
     final StoredFeedback? feedback = await store.find(id);
     final String? campaignId = feedback?.campaignId;
     if (campaignId == null ||
         feedback!.openSession?.stopRequestedAt != null ||
         !feedback.holdsBay(now()) ||
-        feedback.openSession!.tokensUsed <= campaignStepTokenCap) {
+        feedback.openSession!.tokensUsed <= feedback.campaignStep!.tokenCap) {
       return;
     }
     await _campaigns.pause(
@@ -1888,10 +1906,15 @@ class FeedbackServer({
 
   Future<void> _ship(HttpRequest request, StoredFeedback feedback) async {
     if (feedback.campaignId != null) {
-      throw const FeedbackRefusal(
-        409,
-        'An investigation changes no code: report_opportunities, then resolve.',
-      );
+      final String? hold = await _campaigns.landingHold(feedback);
+      if (hold != null) throw FeedbackRefusal(409, hold);
+      if (feedback.asksFirst && !feedback.hasAnsweredQuestion) {
+        throw const FeedbackRefusal(
+          409,
+          'The campaign filed this as one to ask the user about first. Ask '
+          'with AskUserQuestion and do what they answer',
+        );
+      }
     }
     final Map<String, dynamic> body = await _readJson(request);
     final Object? apps = body['apps'];
@@ -1952,18 +1975,22 @@ class FeedbackServer({
       throw _unapprovedBuild;
     }
     final String? campaignId = feedback.campaignId;
+    final bool isInvestigation =
+        feedback.campaignStep == CampaignStep.investigate;
     await store.resolve(
       feedback.id,
       said.resolution,
       shipmentId: body['shipmentId'] as String?,
-      changeSummary: campaignId == null || isDropped
+      changeSummary: !isInvestigation || isDropped
           ? said.changeSummary
-          : await _campaigns.resultCaption(campaignId),
+          : await _campaigns.resultCaption(campaignId!),
       isDropped: isDropped,
       preApprovalQuote: said.preApprovalQuote,
       changes: changes as Map<String, dynamic>?,
       screenshots: _decodeFixScreenshots(body),
     );
+    // A finished step makes room for the next.
+    if (campaignId != null) await _campaigns.advance(campaignId);
   }
 }
 

@@ -25,10 +25,12 @@ extension CampaignRequests on FeedbackService {
     required String objective,
     required String app,
     required bool isFactory,
+    required CampaignLevel level,
   }) => _campaignAnswer('PUT', '/campaigns/${randomId()}', {
     'objective': objective,
     'app': app,
     'isFactory': isFactory,
+    'level': level.name,
   });
 
   Future<Campaign> pauseCampaign(String id) =>
@@ -40,10 +42,21 @@ extension CampaignRequests on FeedbackService {
   Future<Campaign> stopCampaign(String id) =>
       _campaignAnswer('POST', '/campaigns/$id/stop');
 
-  Future<Campaign> dismissOpportunity(String id, String opportunityId) =>
+  Future<Campaign> dismissOpportunity(
+    String id,
+    String opportunityId, {
+    String reason = '',
+  }) => _campaignAnswer(
+    'POST',
+    '/campaigns/$id/opportunities/$opportunityId/dismiss',
+    {'reason': reason},
+  );
+
+  /// Files the reverting of what its change shipped.
+  Future<Campaign> revertOpportunity(String id, String opportunityId) =>
       _campaignAnswer(
         'POST',
-        '/campaigns/$id/opportunities/$opportunityId/dismiss',
+        '/campaigns/$id/opportunities/$opportunityId/revert',
       );
 
   /// Files it as feedback of the user's.

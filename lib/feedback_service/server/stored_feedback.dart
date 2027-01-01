@@ -1,3 +1,4 @@
+import '../campaign.dart';
 import 'conversation.dart';
 import 'stored_json.dart';
 
@@ -129,8 +130,27 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   Iterable<FeedbackSession> get sessionsOfAllRounds =>
       rounds.expand((round) => round.sessions);
 
-  /// The campaign it investigates, when it is a campaign's.
+  /// The campaign whose step it is, when it is a campaign's.
   String? get campaignId => json.text('campaignId');
+
+  CampaignStep? get campaignStep =>
+      CampaignStep.of(campaignId: campaignId, stored: json['campaignStep']);
+
+  /// Filed by a campaign as needing the user's answer before it changes
+  /// anything.
+  bool get asksFirst => json['asksFirst'] == true;
+
+  /// Whether the user has answered a question a session asked about it, a
+  /// permission or plan prompt not counted.
+  bool get hasAnsweredQuestion => conversation.messages.any(
+    (message) =>
+        message['from'] == 'user' &&
+        message['question'] is String &&
+        !(message['question'] as String).startsWith('Asked for permission:') &&
+        !(message['question'] as String).startsWith('Proposed this plan:'),
+  );
+
+  bool get isDropped => currentRound.result?['isDropped'] == true;
 
   /// The tokens every session on it used, what they reread included.
   int get tokensUsed =>

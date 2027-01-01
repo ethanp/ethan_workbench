@@ -33,34 +33,34 @@ class _CampaignScreenState() extends State<CampaignScreen> {
   Object? _loadError;
   bool _isActing = false;
 
-  /// How the feed last had the investigation: the campaign is read again only
-  /// when that moves.
-  String? _investigationSeen;
+  /// How the feed last had its steps: the campaign is read again only when
+  /// that moves.
+  String? _stepsSeen;
 
   FeedbackService get _service => widget.feed.service;
 
   @override
   void initState() {
     super.initState();
-    widget.feed.addListener(_followInvestigation);
+    widget.feed.addListener(_followSteps);
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    widget.feed.removeListener(_followInvestigation);
+    widget.feed.removeListener(_followSteps);
     _note.dispose();
     super.dispose();
   }
 
-  void _followInvestigation() {
-    final investigation = widget.feed.received
-        ?.where((feedback) => feedback.campaignId == widget.campaignId)
-        .firstOrNull;
-    final String seen =
-        '${investigation?.status} ${investigation?.progress?.updatedAt}';
-    if (seen == _investigationSeen) return;
-    _investigationSeen = seen;
+  void _followSteps() {
+    final String seen = [
+      for (final step in widget.feed.received ?? const [])
+        if (step.campaignId == widget.campaignId)
+          '${step.id} ${step.status} ${step.progress?.updatedAt}',
+    ].join();
+    if (seen == _stepsSeen) return;
+    _stepsSeen = seen;
     unawaited(_load());
   }
 
@@ -93,13 +93,28 @@ class _CampaignScreenState() extends State<CampaignScreen> {
     final bool isConfirmed = await context.confirm(
       title: 'Stop this campaign?',
       message:
-          'Its investigation ends and it cannot be started again. What it has '
-          'found stays.',
+          'Its sessions end and it cannot be started again. What it has found '
+          'and shipped stays.',
       actionLabel: 'Stop',
       isDestructive: true,
     );
     if (!isConfirmed || !mounted) return;
     await _act('Stop campaign', () => _service.stopCampaign(campaign.id));
+  }
+
+  Future<void> _revert(Campaign campaign, Opportunity opportunity) async {
+    final bool isConfirmed = await context.confirm(
+      title: 'Revert this change?',
+      message:
+          'Files feedback to revert the commits that shipped "${opportunity.title}".',
+      actionLabel: 'Revert',
+      isDestructive: true,
+    );
+    if (!isConfirmed || !mounted) return;
+    await _act(
+      'Revert change',
+      () => _service.revertOpportunity(campaign.id, opportunity.id),
+    );
   }
 
   Future<void> _redirect(Campaign campaign) async {
@@ -169,7 +184,7 @@ class _CampaignScreenState() extends State<CampaignScreen> {
       Text(
         [
           campaign.appCaption,
-          'Observe',
+          campaign.level.said,
           if (campaign.rounds > 1) 'round ${campaign.rounds}',
           if (campaign.tokens > 0)
             '${NumberFormat.compact(locale: 'en_US').format(campaign.tokens)} '
@@ -250,19 +265,31 @@ class _CampaignScreenState() extends State<CampaignScreen> {
             OpportunityCard(
               opportunity: opportunity,
               isActing: _isActing,
-              onFileSelected: () => unawaited(
-                _act(
-                  'File opportunity',
-                  () => _service.fileOpportunity(campaign.id, opportunity.id),
-                ),
-              ),
-              onDismissSelected: () => unawaited(
+              // An improving campaign files by itself until it is done.
+              onFileSelected:
+                  campaign.level == CampaignLevel.improve &&
+                      campaign.state != CampaignState.done
+                  ? null
+                  : () => unawaited(
+                      _act(
+                        'File opportunity',
+                        () => _service.fileOpportunity(
+                          campaign.id,
+                          opportunity.id,
+                        ),
+                      ),
+                    ),
+              onDismissSelected: (reason) => unawaited(
                 _act(
                   'Dismiss opportunity',
-                  () =>
-                      _service.dismissOpportunity(campaign.id, opportunity.id),
+                  () => _service.dismissOpportunity(
+                    campaign.id,
+                    opportunity.id,
+                    reason: reason,
+                  ),
                 ),
               ),
+              onRevertSelected: () => unawaited(_revert(campaign, opportunity)),
               onFiledItemSelected: widget.onFeedbackSelected,
             ),
           ],

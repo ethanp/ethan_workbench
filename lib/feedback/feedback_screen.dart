@@ -1,3 +1,5 @@
+import '../feedback_service/campaign.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -693,7 +695,11 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   /// A campaign's investigation opens as its campaign, unless its session is
   /// asking something.
   void _showFromAnotherTab(String feedbackId) {
-    final String? campaignId = _queue?.find(feedbackId)?.campaignId;
+    final ReceivedFeedback? feedback = _queue?.find(feedbackId);
+    final String? campaignId =
+        feedback?.campaignStep == CampaignStep.investigate
+        ? feedback?.campaignId
+        : null;
     if (campaignId == null || _entryIdOf(feedbackId) != feedbackId) {
       _showItemScreen(feedbackId);
       return;

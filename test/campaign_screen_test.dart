@@ -59,6 +59,38 @@ void main() {
     });
   }
 
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 640, height: 1000), 'narrow'),
+    (EScreenFixture.macWindow(width: 1384, height: 1000), 'mac'),
+  ]) {
+    testWidgetsAtScreenshotMoment('an improving campaign fits the $size', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        screen,
+        CampaignScreen(
+          campaignId: 'improving',
+          feed: ReceivedFeedbackFeed(
+            sampleFeedbackService(campaigns: [sampleImprovingCampaign]),
+          ),
+          onFeedbackSelected: (_) {},
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('File it'), findsNothing);
+      expect(find.text('Revert'), findsNWidgets(2));
+      // The one under way and the one queued can still be turned down.
+      expect(find.text('Dismiss'), findsNWidgets(2));
+      if (!autoUpdateGoldenFiles) return;
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/campaign-improve-$size.png'),
+      );
+    });
+  }
+
   testWidgetsAtScreenshotMoment('a new campaign needs an objective', (
     tester,
   ) async {

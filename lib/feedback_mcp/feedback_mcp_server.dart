@@ -136,8 +136,11 @@ class FeedbackMcpServer({
       );
     }
     String line(Opportunity opportunity) {
-      final String decided = opportunity.dismissedAt != null
-          ? ' (dismissed by the user)'
+      final String decided = opportunity.outcome?.worked == false
+          ? ' (did not work: ${opportunity.outcome!.why})'
+          : opportunity.dismissedAt != null
+          ? ' (dismissed by the user'
+                '${opportunity.dismissedReason.isEmpty ? '' : ': ${opportunity.dismissedReason}'})'
           : opportunity.filedItemId != null
           ? ' (filed as ${opportunity.filedItemId})'
           : '';
@@ -147,6 +150,7 @@ class FeedbackMcpServer({
     return McpToolResult.text(
       [
         'Objective: ${campaign.objective}',
+        'Level: ${campaign.level.said}',
         'App: ${campaign.appCaption}',
         'Round: ${campaign.rounds}',
         if (campaign.opportunities.isNotEmpty) ...[
@@ -174,6 +178,20 @@ class FeedbackMcpServer({
       'opportunities': arguments['opportunities'],
       'learned': ?arguments['learned'],
     });
+    return McpToolResult.text('Recorded.');
+  }
+
+  Future<McpToolResult> _reportOutcome(Map<String, dynamic> arguments) async {
+    await feedbackService.post(
+      '/campaigns/${arguments['id']}/opportunities/'
+      '${arguments['opportunityId']}/outcome',
+      {
+        'worked': arguments['worked'],
+        'why': arguments['why'],
+        'before': ?arguments['before'],
+        'after': ?arguments['after'],
+      },
+    );
     return McpToolResult.text('Recorded.');
   }
 
@@ -602,6 +620,23 @@ class FeedbackMcpServer({
                     'designQuestion: what it serves in What this app is for.',
               },
               'strains': {'type': 'string'},
+              'approval': {
+                'type': 'string',
+                'enum': [
+                  for (final approval in OpportunityApproval.values)
+                    approval.name,
+                ],
+                'description':
+                    'What the user must say before it ships: nothing (a '
+                    'reversible change, the default), design (a consequential '
+                    'design choice), or question (irreversible, security, '
+                    'personal data, a migration or server change, or anything '
+                    'visible outside their devices).',
+              },
+              'approvalReason': {
+                'type': 'string',
+                'description': 'Why that approval is needed.',
+              },
               'evidence': {
                 'type': 'array',
                 'items': {'type': 'string'},
@@ -616,6 +651,30 @@ class FeedbackMcpServer({
       },
       required: ['id', 'opportunities'],
       run: _reportOpportunities,
+    ),
+    _tool(
+      'report_outcome',
+      'For a campaign evaluation: whether the shipped change met its aim. Then '
+          'resolve the feedback.',
+      properties: {
+        'id': {..._idProperty, 'description': 'The campaign id.'},
+        'opportunityId': {'type': 'string'},
+        'worked': {
+          'type': 'boolean',
+          'description':
+              'False when it missed its aim, or made another task, a size or '
+              "a screen's looks worse.",
+        },
+        'why': {'type': 'string'},
+        'before': {
+          'type': 'string',
+          'description':
+              'What was measured or judged before, such as "9 actions".',
+        },
+        'after': {'type': 'string'},
+      },
+      required: ['id', 'opportunityId', 'worked', 'why'],
+      run: _reportOutcome,
     ),
     _tool(
       'hand_back_feedback',

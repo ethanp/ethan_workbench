@@ -1,4 +1,5 @@
 import '../feedback/feedback_status.dart';
+import '../feedback_service/campaign.dart';
 
 /// One piece of feedback as the service serves it, with what the session
 /// starter reads of it. Sessions that have it are named by what Claude Code
@@ -24,8 +25,10 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   bool get hasHadSession => json['hasHadSession'] == true;
   bool get isNewToSession => json['isNewToSession'] == true;
 
-  /// The campaign it investigates, when it is a campaign's.
+  /// The campaign whose step it is, when it is a campaign's.
   String? get campaignId => json['campaignId'] as String?;
+  CampaignStep? get campaignStep =>
+      CampaignStep.of(campaignId: campaignId, stored: json['campaignStep']);
   bool get isUrgent => json['urgent'] == true;
 
   /// The session that was stopped to free its bay for an urgent item, and is

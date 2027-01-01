@@ -70,6 +70,10 @@ class FeedbackCopies(
   /// The copy of main that whole suites owed after a landing run in.
   static const fullSuiteId = '00000001';
 
+  /// The copy of the code as it was before a campaign's change, to compare its
+  /// screens with.
+  static const beforeChangeId = '00000002';
+
   /// Its hooks point every agent's rules and skills at the checkout they run
   /// in, so a copy of it would take over the live ones. It is edited in place.
   static const _repoWithoutCopy = 'agent-rules';
@@ -871,7 +875,7 @@ class FeedbackCopies(
   Future<List<String>> prune(List<String> idsToKeep) async {
     if (!Directory(root).existsSync()) return [];
     final Set<String> kept = {
-      for (final id in [...idsToKeep, stagingId, fullSuiteId])
+      for (final id in [...idsToKeep, stagingId, fullSuiteId, beforeChangeId])
         path.basename(folderOf(id)),
     };
     final List<String> names = [

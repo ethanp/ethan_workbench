@@ -1,7 +1,6 @@
 ## This feedback is a campaign's investigation
 
-It is step `investigate` of a campaign I started in Workbench, at level Observe.
-It replaces steps 3 to 6 above: **change no code, commit nothing and do not call
+It is step `investigate` of a campaign I started in Workbench. It replaces steps 3 to 6 above: **change no code, commit nothing and do not call
 `ship_feedback`** (the service refuses it). Read `get_campaign` with the campaign
 id at the end, and what I added since with `get_feedback`: a follow-up redirects
 the investigation.
@@ -31,7 +30,17 @@ the investigation.
    Every design question and fix names the task, its effort now and expected
    effort after, benefit as a range, cost and confidence, and evidence a reader
    can check. Also report where the app and its guide disagree.
-5. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
+5. At level **Improve** (`get_campaign` says), what you report is filed and
+   built without asking me, in your order, up to 3 at a time. So give each its
+   `approval`: `nothing` only for a change that reverting its commits fully
+   undoes, behavior and data; `design` for information architecture,
+   navigation, a removed feature or a change to what the app is for; `question`
+   for anything irreversible, security-sensitive, touching personal data,
+   visible outside my devices, or needing a migration or server change, with
+   `approvalReason`. Only changes to `Flutter/workbench` can land: leave what
+   needs another repo out, and say so in `learned`. What is not worth its cost
+   is `notWorthDoing`, never a low-ranked fix.
+6. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
    was found. Pictures only when one is evidence; never of Viant or Tagger.
 
 Use little: read what the objective needs, run no tests, builds or deploys, and

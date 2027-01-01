@@ -186,6 +186,9 @@ class ReleaseTrainRunner(
 
   /// The ids of the feedback the user marked urgent, as it is now.
   required final Future<Set<String>> Function() urgentFeedbackIds,
+
+  /// Why a campaign's limits hold [rider] back, or null.
+  final Future<String?> Function(QueuedRider rider)? campaignRefusal,
   final MacLoad Function() macLoad = MacLoad.now,
   final Duration easeCheckEvery = const Duration(seconds: 30),
   final void Function(String line)? writeLine,
@@ -683,8 +686,31 @@ class ReleaseTrainRunner(
         for (final file in files) path.join(range.repo, file),
   ];
 
+  /// [riders] without those a campaign's limits hold back, which are told why.
+  Future<List<QueuedRider>> _withinCampaignLimits(
+    List<QueuedRider> riders,
+  ) async {
+    final Future<String?> Function(QueuedRider rider)? refusalOf =
+        campaignRefusal;
+    if (refusalOf == null) return riders;
+    final List<QueuedRider> within = [];
+    for (final rider in riders) {
+      final String? refusal = await _timed(
+        'campaign limits',
+        () => refusalOf(rider),
+      );
+      if (refusal == null) {
+        within.add(rider);
+        continue;
+      }
+      _sendBack(rider, refusal, cause: 'Over a campaign limit');
+    }
+    return within;
+  }
+
   Future<void> _carry(List<QueuedRider> queued, String startedAt) async {
-    var riders = queued;
+    var riders = await _withinCampaignLimits(queued);
+    if (riders.isEmpty) return;
     _passedOnRerun.clear();
     for (;;) {
       // Noted before stacking, so that its riders read as boarding rather than
@@ -809,6 +835,15 @@ class ReleaseTrainRunner(
   }
 
   Future<String> _freshStaging() => _freshCopyOfMain(FeedbackCopies.stagingId);
+
+  /// A copy of the code, kept between trains, with [repo] at [revision] and
+  /// the rest at main.
+  Future<String> copyAt(String repo, String revision) async {
+    final String folder = await _freshCopyOfMain(FeedbackCopies.beforeChangeId);
+    await GitCheckout(path.join(folder, repo))
+        .run(['checkout', '--quiet', '--detach', revision]);
+    return folder;
+  }
 
   /// The copy kept for [id] at each repo's main, keeping its build output warm.
   Future<String> _freshCopyOfMain(String id) async {
