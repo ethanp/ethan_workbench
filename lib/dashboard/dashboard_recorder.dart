@@ -5,6 +5,7 @@ import 'package:collection/collection.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
+import '../deploy/deploy_platform.dart';
 import '../agents/agent_work.dart';
 import '../backups/backup_report.dart';
 import '../checks/test_run_log.dart';
@@ -66,12 +67,13 @@ class DashboardRecorder({
 
   Future<void> _record(DateTime now) async {
     final Map<String, String> apps = {
-      for (final project in await _orElse(
-        'the projects',
-        listProjects,
-        const [],
-      ))
-        if (project.platforms.any((platform) => platform.name == 'macos'))
+      for (final WorkbenchProject project
+          in await _orElse<List<WorkbenchProject>>(
+            'the projects',
+            listProjects,
+            const [],
+          ))
+        if (project.supports(DeployPlatform.macos))
           '${_appName(project.name).capitalize}.app': _appName(project.name),
     };
     final List<MeasureObservation> readings = [

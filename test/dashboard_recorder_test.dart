@@ -18,6 +18,7 @@ import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 import 'package:workbench/power/mac_power_reading.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/release_train/mac_load.dart';
 
 void main() {
@@ -29,6 +30,8 @@ void main() {
   late List<ReceivedFeedback> feedback;
   late bool isFeedbackReachable;
   late double launchSeconds;
+  late List<WorkbenchProject> projects;
+  late _LaunchNotesOnly appReadings;
 
   setUp(() {
     scratch = Directory.systemTemp.createTempSync('dashboard');
@@ -36,6 +39,7 @@ void main() {
     feedback = [];
     isFeedbackReachable = true;
     launchSeconds = 1;
+    projects = [];
   });
   tearDown(() => scratch.deleteSync(recursive: true));
 
@@ -64,14 +68,14 @@ void main() {
     return DashboardRecorder(
       history: DashboardHistory(File(path.join(scratch.path, 'history.json'))),
       limitsFile: File(path.join(scratch.path, 'limits.json')),
-      appReadings: _LaunchNotesOnly(scratch.path),
+      appReadings: appReadings = _LaunchNotesOnly(scratch.path),
       fetchFeedback: () async => isFeedbackReachable
           ? feedback
           : throw const SocketException('no route'),
       listDeploys: () async => deploys,
       fetchOpenAgents: () async => const OpenAgents(agents: []),
       fetchBackups: () async => const BackupReport(apps: []),
-      listProjects: () async => [],
+      listProjects: () async => projects,
       testRunLog: TestRunLog(Directory(path.join(scratch.path, 'tests'))),
       readTrains: () => [],
       readVitals: (_) => [
@@ -107,6 +111,22 @@ void main() {
           stepStartedAt: stepStartedAt,
         ),
       );
+
+  test('the Mac apps among the projects are the ones measured', () async {
+    projects = [
+      for (final platform in DeployPlatform.values)
+        WorkbenchProject(
+          projectId: platform.name,
+          name: '${platform.name}_app',
+          path: scratch.path,
+          platforms: {platform},
+        ),
+    ];
+
+    await reportAt(now);
+
+    expect(appReadings.measuredApps.values, ['macos_app']);
+  });
 
   test('a quiet fleet raises no alert', () async {
     final DashboardReport report = await reportAt(now);
@@ -203,11 +223,17 @@ void main() {
 class _LaunchNotesOnly(String startupFolder) extends InstalledAppReadings {
   this : super(startupFolder: startupFolder);
 
+  /// The apps last asked to be measured, by bundle name.
+  Map<String, String> measuredApps = {};
+
   @override
   Future<List<MeasureObservation>> running(
     Map<String, String> apps,
     DateTime now,
-  ) async => [];
+  ) async {
+    measuredApps = apps;
+    return [];
+  }
 
   @override
   Future<List<MeasureObservation>> sizes(

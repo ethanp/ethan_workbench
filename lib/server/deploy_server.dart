@@ -367,7 +367,9 @@ class DeployServer({
         '/dashboard-snapshot',
         (await fetchDashboard()).toJson(),
       );
-    } on Exception catch (error, stackTrace) {
+      // Errors too: one escaping this timer would end the daemon, and any
+      // deploy it was running.
+    } catch (error, stackTrace) {
       _log.warn('Could not record the Dashboard', error, stackTrace);
     }
   }
