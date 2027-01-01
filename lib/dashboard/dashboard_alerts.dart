@@ -121,7 +121,7 @@ class const DashboardCircumstances({
             title: item.changeSummary ?? item.listName,
             at: resolvedAt,
             feedbackId: item.id,
-            isUnderTheHood: !item.hasAfterScreenshot,
+            isUnderTheHood: !item.hasAfterScreenshot && item.campaignId == null,
           ),
   ].sorted((left, right) => right.at.compareTo(left.at));
 

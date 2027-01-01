@@ -34,6 +34,7 @@ import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/session_progress.dart';
 import 'package:workbench/projects/workbench_project.dart';
 
+import 'support/campaign_sample.dart';
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 
@@ -485,6 +486,7 @@ void main() {
               sampleFeedbackService(
                 received: feedback ?? [...resolved, ...inFlight],
                 isReachable: isReachable,
+                campaigns: sampleCampaigns,
               ),
             );
             if (instead != null) return instead(trigger, feed);

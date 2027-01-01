@@ -235,6 +235,21 @@ Plain code picks the area picked longest ago, and in it the worst figure, of ano
 
 The item carries the figure, its evidence, the limits on the change and what was tried before. It waits behind everything you sent. Its session builds and checks the change, then asks you before shipping it; on a no, nothing ships. Once resolved, the Dashboard shows what changed, the figure before and after, and the tokens used. Two passes in a row that ship nothing make it every other day; four turn it off and say so.
 
+## Campaigns
+
+**New** on the Factory tab's **Campaigns** card takes an objective and an app, or the factory. The only level is **Observe**: one feedback item investigates and reports at most 30 opportunities, and changes no code. Starting one is your go-ahead for that item alone.
+
+| Rule | Meaning |
+|---|---|
+| When it starts | A bay is open, none of your feedback waits, no other campaign session is at work, and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
+| Cost | A session past 8 million tokens, rereads included, is stopped and the campaign paused |
+| Pause, Resume | Paused, no session starts; one at work finishes. Resume also takes up a stopped one |
+| Stop | Ends it for good. A session at work is stopped and the item dropped |
+| A note | Sent as a follow-up on the item. On a finished campaign it starts another round |
+| File it | Files that opportunity as your feedback, once. A design question is filed design first |
+| Dismiss | Kept, and later investigations of the app do not report it again |
+| When done | One line under **Since you looked**: how many it found, and the objective |
+
 ## Machine vitals
 
 The strip on the **Dashboard**'s Mac grain reads the Mac under the factory. Selecting a tile charts its past 3 hours; selecting it again, or the close button, puts the chart away.

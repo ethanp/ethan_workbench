@@ -129,6 +129,7 @@ import 'dart:typed_data';
 import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
 
+import '../campaign.dart';
 import '../random_id.dart';
 import '../../dashboard/dashboard_report.dart';
 import '../../feedback/feedback_review.dart';
@@ -138,6 +139,7 @@ import 'alert_dismissals.dart';
 import 'dashboard_looks.dart';
 import 'apple_push.dart';
 import 'arrivals.dart';
+import 'campaigns.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
 import 'feedback_store.dart';
@@ -212,6 +214,12 @@ class FeedbackServer({
   );
 
   late final AlertDismissals _dismissals = AlertDismissals(folder: store.root);
+  late final Campaigns _campaigns = Campaigns(store: store, now: now);
+  static final _campaignPath = RegExp(
+    '^/campaigns/($_uuid)'
+    '(?:/(pause|resume|stop|opportunities)'
+    '(?:/($_uuid)/(dismiss|file))?)?\$',
+  );
   late final DashboardLooks _dashboardLooks = DashboardLooks(
     folder: store.root,
   );
@@ -781,7 +789,11 @@ class FeedbackServer({
   Future<List<Map<String, dynamic>>> _allServed() async {
     final List<StoredFeedback> all = await store.all();
     final DateTime time = now();
-    final FeedbackQueue queue = FeedbackQueue(all, time);
+    final FeedbackQueue queue = FeedbackQueue(
+      all,
+      time,
+      heldCampaignItemIds: await _campaigns.heldItemIds(),
+    );
     return [
       for (final feedback in all)
         feedback.served(
@@ -1158,7 +1170,11 @@ class FeedbackServer({
     }
     if (method == 'GET' && path == '/next') {
       final DateTime time = now();
-      final StoredFeedback? next = FeedbackQueue(await store.all(), time).next;
+      final StoredFeedback? next = FeedbackQueue(
+        await store.all(),
+        time,
+        heldCampaignItemIds: await _campaigns.heldItemIds(),
+      ).next;
       return _sendJson(request, {'feedback': next?.served(now: time)});
     }
     if (method == 'GET' && path == '/bay-stints') {
@@ -1177,6 +1193,21 @@ class FeedbackServer({
       return _sendJson(request, {
         'arrivals': await _arrivals.since(query['after'], arrivalHold),
       });
+    }
+
+    if (path == '/campaigns' && method == 'GET') {
+      return _sendJson(request, {'campaigns': await _campaigns.served()});
+    }
+    if (path == '/campaigns/clearance' && method == 'PUT') {
+      final Object? reason = (await _readJson(request))['reason'];
+      if (reason != null && reason is! String) {
+        throw const FeedbackRefusal(400, 'reason must be text');
+      }
+      await _campaigns.clear(reason as String?);
+      return _sendJson(request, {'ok': true});
+    }
+    if (_campaignPath.firstMatch(path) case final campaignPath?) {
+      return _sendJson(request, await _answerCampaign(request, campaignPath));
     }
 
     if (path == '/dashboard-snapshot') {
@@ -1270,6 +1301,38 @@ class FeedbackServer({
     }
     await _act(request, id, part);
     return _sendJson(request, await _servedWithId(id) ?? const {});
+  }
+
+  /// Commissions, reads or changes the campaign the path names.
+  Future<Map<String, dynamic>> _answerCampaign(
+    HttpRequest request,
+    RegExpMatch path,
+  ) async {
+    final String id = path.group(1)!;
+    final String? part = path.group(2);
+    final String? opportunityId = path.group(3);
+    switch ((request.method, part, path.group(4))) {
+      case ('GET', null, _):
+        break;
+      case ('PUT', null, _):
+        await _campaigns.commission(id, await _readJson(request));
+      case ('POST', 'pause', _):
+        await _campaigns.pause(id);
+      case ('POST', 'resume', _):
+        await _campaigns.resume(id);
+      case ('POST', 'stop', _):
+        await _campaigns.stop(id);
+      case ('PUT', 'opportunities', null):
+        await _campaigns.report(id, await _readJson(request));
+      case ('POST', 'opportunities', 'dismiss'):
+        await _campaigns.dismiss(id, opportunityId!);
+      case ('POST', 'opportunities', 'file'):
+        await _campaigns.file(id, opportunityId!);
+      default:
+        throw const FeedbackRefusal(404, 'Not found');
+    }
+    if (request.method != 'GET') _arrivals.note();
+    return _campaigns.servedWithId(id);
   }
 
   Future<void> _answerReading(
@@ -1425,6 +1488,7 @@ class FeedbackServer({
         await store.resumeBumped(id);
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
+        await _capCampaignStep(id);
       case 'said-summary':
         final Map<String, dynamic> body = await _readJson(request);
         final Object? at = body['at'];
@@ -1454,6 +1518,7 @@ class FeedbackServer({
         _arrivals.note();
       case 'stopped':
         await store.stopped(id);
+        await _campaigns.dropIfStopped(id);
       case 'interrupt':
         if ((await _servedWithId(id))?['canInterrupt'] != true ||
             unreadFollowUpsIn(feedback.json).isEmpty) {
@@ -1509,6 +1574,24 @@ class FeedbackServer({
       case 'resolve':
         await _resolve(request, feedback);
     }
+  }
+
+  /// Stops an investigation whose session has used more than its tokens.
+  Future<void> _capCampaignStep(String id) async {
+    final StoredFeedback? feedback = await store.find(id);
+    final String? campaignId = feedback?.campaignId;
+    if (campaignId == null ||
+        feedback!.openSession?.stopRequestedAt != null ||
+        !feedback.holdsBay(now()) ||
+        feedback.openSession!.tokensUsed <= campaignStepTokenCap) {
+      return;
+    }
+    await _campaigns.pause(
+      campaignId,
+      reason: 'Its session passed the token cap for one step and was stopped.',
+    );
+    await store.requestStop(id);
+    _arrivals.note();
   }
 
   static String _checkedReason(Map<String, dynamic> body) {
@@ -1804,6 +1887,12 @@ class FeedbackServer({
   }
 
   Future<void> _ship(HttpRequest request, StoredFeedback feedback) async {
+    if (feedback.campaignId != null) {
+      throw const FeedbackRefusal(
+        409,
+        'An investigation changes no code: report_opportunities, then resolve.',
+      );
+    }
     final Map<String, dynamic> body = await _readJson(request);
     final Object? apps = body['apps'];
     if (apps is! List ||
@@ -1862,11 +1951,14 @@ class FeedbackServer({
         feedback.isAwaitingApprovalOfBuild) {
       throw _unapprovedBuild;
     }
+    final String? campaignId = feedback.campaignId;
     await store.resolve(
       feedback.id,
       said.resolution,
       shipmentId: body['shipmentId'] as String?,
-      changeSummary: said.changeSummary,
+      changeSummary: campaignId == null || isDropped
+          ? said.changeSummary
+          : await _campaigns.resultCaption(campaignId),
       isDropped: isDropped,
       preApprovalQuote: said.preApprovalQuote,
       changes: changes as Map<String, dynamic>?,

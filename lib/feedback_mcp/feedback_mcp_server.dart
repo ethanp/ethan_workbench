@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../feedback_service/campaign.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../feedback_service/random_id.dart';
 import '../feedback_service/session_contract.dart';
@@ -116,6 +117,64 @@ class FeedbackMcpServer({
     return McpToolResult.text(
       (await feedbackService.get(servedPath)).described,
     );
+  }
+
+  Future<McpToolResult> _getCampaign(Map<String, dynamic> arguments) async {
+    final List<Campaign> campaigns = [
+      for (final campaign
+          in (await feedbackService.get('/campaigns'))['campaigns']
+              as List<dynamic>)
+        Campaign.fromJson(campaign as Map<String, dynamic>),
+    ];
+    final Campaign? campaign = campaigns
+        .where((each) => each.id == arguments['id'])
+        .firstOrNull;
+    if (campaign == null) {
+      return McpToolResult.text(
+        'No campaign ${arguments['id']}',
+        isError: true,
+      );
+    }
+    String line(Opportunity opportunity) {
+      final String decided = opportunity.dismissedAt != null
+          ? ' (dismissed by the user)'
+          : opportunity.filedItemId != null
+          ? ' (filed as ${opportunity.filedItemId})'
+          : '';
+      return '- ${opportunity.kind.name}: ${opportunity.title}$decided';
+    }
+
+    return McpToolResult.text(
+      [
+        'Objective: ${campaign.objective}',
+        'App: ${campaign.appCaption}',
+        'Round: ${campaign.rounds}',
+        if (campaign.opportunities.isNotEmpty) ...[
+          'Found so far:',
+          ...campaign.opportunities.map(line),
+        ],
+        if (campaign.learned.isNotEmpty) 'Learned: ${campaign.learned}',
+        'Dismissed or filed in other campaigns on it (do not report again):',
+        for (final other in campaigns)
+          if (other.id != campaign.id &&
+              other.app == campaign.app &&
+              other.isFactory == campaign.isFactory)
+            for (final opportunity in other.opportunities)
+              if (opportunity.dismissedAt != null ||
+                  opportunity.filedItemId != null)
+                line(opportunity),
+      ].join('\n'),
+    );
+  }
+
+  Future<McpToolResult> _reportOpportunities(
+    Map<String, dynamic> arguments,
+  ) async {
+    await feedbackService.put('/campaigns/${arguments['id']}/opportunities', {
+      'opportunities': arguments['opportunities'],
+      'learned': ?arguments['learned'],
+    });
+    return McpToolResult.text('Recorded.');
   }
 
   Future<McpToolResult> _get(Map<String, dynamic> arguments) async {
@@ -470,6 +529,93 @@ class FeedbackMcpServer({
           'since. Marks it and the follow-ups it shows as read.',
       isReadOnly: true,
       run: _get,
+    ),
+    _tool(
+      'get_campaign',
+      'For a campaign investigation: its objective, what was found before, and '
+          'what the user dismissed or filed from earlier campaigns on the same '
+          'app.',
+      isReadOnly: true,
+      run: _getCampaign,
+    ),
+    _tool(
+      'report_opportunities',
+      'For a campaign investigation: record what was found, ranked best first. '
+          'It replaces what this campaign held, keeping what the user decided '
+          'about a title reported before. Then resolve the feedback.',
+      properties: {
+        'id': {..._idProperty, 'description': 'The campaign id.'},
+        'learned': {
+          'type': 'string',
+          'description':
+              'What a later round should know and no opportunity says: what '
+              'was looked at, what was not checked, whether efforts are '
+              'measured or estimated.',
+        },
+        'opportunities': {
+          'type': 'array',
+          'maxItems': 30,
+          'items': {
+            'type': 'object',
+            'properties': {
+              'kind': {
+                'type': 'string',
+                'enum': [for (final kind in OpportunityKind.values) kind.name],
+              },
+              'title': {'type': 'string', 'description': 'A short plain line.'},
+              'problem': {
+                'type': 'string',
+                'description':
+                    'What is wrong, in a sentence or two; for notWorthDoing, '
+                    'why it is left.',
+              },
+              'task': {
+                'type': 'string',
+                'description': 'The real task it makes easier.',
+              },
+              'effortNow': {
+                'type': 'string',
+                'description': 'Such as "9 actions".',
+              },
+              'effortAfter': {'type': 'string'},
+              'benefit': {
+                'type': 'string',
+                'description':
+                    'A range, saying whose time: attention, waiting or machine, '
+                    'such as "attention 2-5 min a week".',
+              },
+              'cost': {
+                'type': 'string',
+                'enum': [
+                  for (final level in OpportunityLevel.values) level.name,
+                ],
+              },
+              'confidence': {
+                'type': 'string',
+                'enum': [
+                  for (final level in OpportunityLevel.values) level.name,
+                ],
+              },
+              'serves': {
+                'type': 'string',
+                'description':
+                    'designQuestion: what it serves in What this app is for.',
+              },
+              'strains': {'type': 'string'},
+              'evidence': {
+                'type': 'array',
+                'items': {'type': 'string'},
+                'description':
+                    'Journey runs, record figures, file and line, guide text.',
+              },
+            },
+            'required': ['kind', 'title', 'problem'],
+            'additionalProperties': false,
+          },
+        },
+      },
+      required: ['id', 'opportunities'],
+      run: _reportOpportunities,
     ),
     _tool(
       'hand_back_feedback',

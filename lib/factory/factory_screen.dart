@@ -7,11 +7,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../agents/agent_work.dart';
 import '../app_identity.dart';
+import '../campaigns/campaign_requests.dart';
+import '../campaigns/campaigns_card.dart';
+import '../campaigns/new_campaign_dialog.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
+import '../feedback/received_feedback.dart';
 import '../feedback/received_feedback_feed.dart';
+import '../feedback_service/campaign.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
@@ -63,6 +68,13 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   static const _timeBetweenTrainReads = Duration(seconds: 5);
 
   FactoryReport? _report;
+
+  /// Read from the home server, apart from the Mac's report.
+  List<Campaign>? _campaigns;
+  Object? _campaignsError;
+
+  /// How the feed last had the investigations.
+  String? _investigationsSeen;
 
   /// The last one read.
   FactoryTimelineRecord _timelineRecord = FactoryTimelineRecord.empty;
@@ -122,7 +134,24 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     super.dispose();
   }
 
+  Future<void> _loadCampaigns() async {
+    try {
+      final List<Campaign> campaigns = await widget.feed.service
+          .fetchCampaigns();
+      if (!mounted) return;
+      setState(() {
+        _campaigns = campaigns;
+        _campaignsError = null;
+      });
+    } catch (error, stackTrace) {
+      _log.warn('Could not read campaigns', error, stackTrace);
+      if (mounted) setState(() => _campaignsError = error);
+    }
+  }
+
   Future<void> _load() async {
+    // Not waited for: the Mac may not answer, and these are not its.
+    unawaited(_loadCampaigns());
     try {
       final (
         FactoryReport report,
@@ -214,7 +243,15 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   /// Moves items as soon as the feed hears of them, without a new report.
   void _followFeedback() {
-    if (mounted) setState(_readPipeline);
+    if (!mounted) return;
+    setState(_readPipeline);
+    final String seen = [
+      for (final feedback in widget.feed.received ?? const [])
+        if (feedback.campaignId != null) '${feedback.id} ${feedback.status}',
+    ].join();
+    if (seen == _investigationsSeen) return;
+    _investigationsSeen = seen;
+    unawaited(_loadCampaigns());
   }
 
   void _readPipeline() {
@@ -290,6 +327,37 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     await _act('Stop factory work', widget.trigger.stopFactory);
   }
 
+  Future<void> _startCampaign() async {
+    final NewCampaign? asked = await NewCampaignDialog.show(
+      context,
+      apps: {
+        for (final ReceivedFeedback feedback in widget.feed.received ?? [])
+          feedback.app,
+      }.toList()..sort(),
+    );
+    if (asked == null || !mounted) return;
+    try {
+      await widget.feed.service.commissionCampaign(
+        objective: asked.objective,
+        app: asked.app,
+        isFactory: asked.isFactory,
+      );
+      await widget.feed.refresh();
+    } catch (error, stackTrace) {
+      errorBus.add(AppError('Start campaign', error, stackTrace));
+    }
+    await _loadCampaigns();
+  }
+
+  Widget _campaignsCard({required bool isCompact}) => CampaignsCard(
+    campaigns: _campaigns,
+    loadError: _campaignsError,
+    isCompact: isCompact,
+    onNewSelected: () => unawaited(_startCampaign()),
+    // The Feedback screen answers with the campaign's page.
+    onSelected: (campaign) => widget.onFeedbackSelected(campaign.itemId),
+  );
+
   void _showDeploysScreen() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -331,13 +399,19 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Widget _body({required bool isCompact}) {
     final FactoryReport? report = _report;
     if (report == null) {
-      if (_loadError == null) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      return ServerLoadFailureView(
-        screenName: 'Factory',
-        error: _loadError!,
-        onRetry: () => unawaited(_load()),
+      final Widget waitingForMac = _loadError == null
+          ? const Center(child: CircularProgressIndicator())
+          : ServerLoadFailureView(
+              screenName: 'Factory',
+              error: _loadError!,
+              onRetry: () => unawaited(_load()),
+            );
+      if (_campaigns?.isNotEmpty != true) return waitingForMac;
+      return Column(
+        children: [
+          _campaignsCard(isCompact: isCompact),
+          Expanded(child: waitingForMac),
+        ],
       );
     }
     final FactoryPipeline pipeline = _pipelineReadings.value!;
@@ -366,6 +440,8 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               else
                 ReleaseTrainPanel(pipeline: pipeline),
             ],
+            ELayout.vSpace.md,
+            _campaignsCard(isCompact: isCompact),
           ],
         ),
       ),

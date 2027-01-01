@@ -631,17 +631,30 @@ class const FeedbackQueue._({
   /// The id of each item that waits for a session, to its turn, from 0.
   required final Map<String, int> positions,
 }) {
-  factory(List<StoredFeedback> all, DateTime now) {
+  factory(
+    List<StoredFeedback> all,
+    DateTime now, {
+
+    /// Campaign items that may not have a session now.
+    Set<String> heldCampaignItemIds = const {},
+  }) {
+    // One campaign session at a time.
+    final bool isInvestigating = all.any(
+      (feedback) => feedback.campaignId != null && feedback.holdsBay(now),
+    );
     // One the user is being asked about waits for that, and holds nothing up.
     final List<StoredFeedback> waiting = [
       for (final feedback in all)
         if (feedback.statusAt(now) == FeedbackStatus.waiting &&
-            feedback.openRouting(now) == null)
+            feedback.openRouting(now) == null &&
+            !(feedback.campaignId != null &&
+                (isInvestigating || heldCampaignItemIds.contains(feedback.id))))
           feedback,
     ];
     // Urgent items first. Then work the user has looked at, then work a session
-    // was stopped in the middle of, before anything new. What the factory filed
-    // to improve itself comes after all of it.
+    // was stopped in the middle of, before anything new. A campaign's
+    // investigation comes after all of it, and what the factory filed to
+    // improve itself last.
     int rankOf(StoredFeedback feedback) {
       if (feedback.isUrgentWork(all)) return 0;
       if (feedback.currentRound.reviews.any(
@@ -650,7 +663,8 @@ class const FeedbackQueue._({
         return 1;
       }
       if (feedback.bumpedSession != null) return 2;
-      return feedback.platform == selfImprovementPlatform ? 4 : 3;
+      if (feedback.campaignId != null) return 4;
+      return feedback.platform == selfImprovementPlatform ? 5 : 3;
     }
 
     final List<StoredFeedback> inOrder = [...waiting];

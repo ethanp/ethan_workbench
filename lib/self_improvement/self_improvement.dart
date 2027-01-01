@@ -261,6 +261,12 @@ class SelfImprovement({
     }
     if (await reasonMacIsNotFree() case final reason?) return reason;
     await refreshLimits(now);
+    return limitsHoldReason(now);
+  }
+
+  /// Why Claude's plan limits, as last read, leave no room for work started
+  /// unasked; null when they do. Unread or out of date means wait.
+  String? limitsHoldReason(DateTime now) {
     final ClaudePlanLimits? limits = _status.limits;
     if (limits == null || now.difference(limits.readAt) >= _limitsHoldFor) {
       return "Claude's plan limits could not be read.";

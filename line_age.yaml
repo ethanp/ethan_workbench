@@ -49,6 +49,7 @@ user_code:
     - factory
     - lib/self_improvement
     - lib/factory
+    - lib/campaigns
     - lib/server/factory_http_routes.dart
     - scripts/factory
     - lib/power

@@ -33,6 +33,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | alert | One thing not running smoothly, told on the Dashboard: Failed, Needs you, Stuck, Over limit or Blind. A **dismissed** one is hidden until it happens again |
 | grain | A level the Dashboard watches at: Tasks, Apps, Agents, Factory, Mac |
 | pass | One self-improvement: the feedback item **Improve itself** files for one area in one app, and what came of it |
+| campaign | An objective for one app or the factory, investigated by a feedback item of its own ([rules](docs/product/RULES.md#campaigns)) |
+| opportunity | What a campaign found worth doing: a design question, a fix, or something not worth doing |
 | machine vitals | What the Mac under the factory has and draws: processor, memory, swap, disk, chip power and heat |
 | held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |

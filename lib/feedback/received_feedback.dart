@@ -153,6 +153,9 @@ class const ReceivedFeedback({
 
   /// Where it was seen, such as `iOS 430x932`.
   required final String platform,
+
+  /// The campaign it investigates, when it is a campaign's.
+  final String? campaignId,
   required final FeedbackStatus status,
   required final bool hasScreenshot,
 
@@ -338,6 +341,7 @@ class const ReceivedFeedback({
     message: json['message'] as String,
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
+    campaignId: json['campaignId'] as String?,
     // Shipped, it has no session: the factory has it until it is resolved.
     status:
         json['isShipping'] == true ||

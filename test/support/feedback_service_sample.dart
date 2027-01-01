@@ -31,6 +31,9 @@ FeedbackService sampleFeedbackService({
   /// it.
   List<Map<String, dynamic>>? dismissals,
 
+  /// What `GET /campaigns` lists, in the service's JSON.
+  List<Map<String, Object?>> campaigns = const [],
+
   /// When the Dashboard was last looked at.
   DateTime? dashboardMark,
   void Function(http.Request followUp)? onFollowUpSent,
@@ -49,7 +52,23 @@ FeedbackService sampleFeedbackService({
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
-    (request) async => request.url.path == '/dashboard-look'
+    (request) async => request.url.path == '/campaigns'
+        ? http.Response.bytes(
+            utf8.encode(jsonEncode({'campaigns': campaigns})),
+            200,
+          )
+        : request.url.path.startsWith('/campaigns/')
+        ? http.Response.bytes(
+            utf8.encode(
+              jsonEncode(
+                campaigns.singleWhere(
+                  (each) => each['id'] == request.url.pathSegments[1],
+                ),
+              ),
+            ),
+            200,
+          )
+        : request.url.path == '/dashboard-look'
         ? http.Response(jsonEncode({'mark': _utcOrNull(dashboardMark)}), 200)
         : request.url.path == '/dashboard-dismissals'
         ? _keepDismissals(request, dismissals ?? [])

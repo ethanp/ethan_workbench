@@ -236,6 +236,7 @@ you gives it up, and what you answer goes on at once, even past 3.
 | `FEEDBACK_SESSION_DIR` | Folder the session works in |
 | `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The id of each item is added |
 | `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
+| `FEEDBACK_INVESTIGATION_PROMPT` | File with what a session is told as well when its item investigates a campaign |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
 | `CLAUDE_BIN` | The `claude` command, signed in. Default `claude` |
 
@@ -612,6 +613,16 @@ the Mac has been silent for 15 minutes, the copy says so (**Blind**).
 They are kept in `alert-dismissals.json`. A report the Mac leaves drops each
 one whose happening is over, except where the report could not read that
 cause's records (`unreadCauseStarts`).
+
+## Campaigns
+
+`GET /campaigns` lists them, newest first; `PUT /campaigns/<id>` commissions one
+and files its item; `POST /campaigns/<id>/{pause,resume,stop}` and
+`POST /campaigns/<id>/opportunities/<id>/{dismiss,file}` change it;
+`PUT /campaigns/<id>/opportunities` is the investigation's report. The session
+starter says every pass whether a step may start (`PUT /campaigns/clearance`),
+from what the daemon's `GET /claude-limits` reads
+([rules](../docs/product/RULES.md#campaigns)).
 
 ## Phone alerts
 

@@ -129,6 +129,13 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   Iterable<FeedbackSession> get sessionsOfAllRounds =>
       rounds.expand((round) => round.sessions);
 
+  /// The campaign it investigates, when it is a campaign's.
+  String? get campaignId => json.text('campaignId');
+
+  /// The tokens every session on it used, what they reread included.
+  int get tokensUsed =>
+      sessionsOfAllRounds.fold(0, (sum, session) => sum + session.tokensUsed);
+
   /// Every review of the feedback, oldest first.
   List<Map<String, dynamic>> get allReviews => [
     for (final round in rounds) ...round.reviews,
@@ -231,6 +238,10 @@ extension type const FeedbackSession(Map<String, dynamic> json)
   bool get hasJoined => json['hasJoined'] == true;
   bool get isUnread => json['isUnread'] == true;
   Map<String, dynamic>? get progress => json.object('progress');
+  int get tokensUsed => (progress?.object('tokens')?.values ?? const []).fold(
+    0,
+    (sum, count) => sum + (count as int),
+  );
   Map<String, dynamic>? get claudeAppSession => json.object('claudeAppSession');
   String? get stoppedAt => json.text('stoppedAt');
   String? get stopRequestedAt => json.text('stopRequestedAt');

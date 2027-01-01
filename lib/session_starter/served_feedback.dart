@@ -23,6 +23,9 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   bool get isOwnSession => json['ownSession'] == true;
   bool get hasHadSession => json['hasHadSession'] == true;
   bool get isNewToSession => json['isNewToSession'] == true;
+
+  /// The campaign it investigates, when it is a campaign's.
+  String? get campaignId => json['campaignId'] as String?;
   bool get isUrgent => json['urgent'] == true;
 
   /// The session that was stopped to free its bay for an urgent item, and is

@@ -17,6 +17,7 @@ class DashboardHttpRoutes({
 }) {
   void mount(Router router) {
     router.get('/dashboard', _report);
+    router.get('/claude-limits', _claudeLimits);
     router.post('/dashboard/self-improvement', _switchSelfImprovement);
   }
 
@@ -29,6 +30,14 @@ class DashboardHttpRoutes({
           .withSelfImprovement(selfImprovement.status)
           .toJson(),
     );
+  }
+
+  /// Why Claude's own plan limits leave no room for work the factory starts
+  /// itself, such as a campaign step; null when they do.
+  Future<Response> _claudeLimits(Request request) async {
+    final DateTime now = clock.now();
+    await selfImprovement.refreshLimits(now);
+    return jsonOk({'holdReason': selfImprovement.limitsHoldReason(now)});
   }
 
   Future<Response> _switchSelfImprovement(Request request) async {

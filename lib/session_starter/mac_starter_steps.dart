@@ -31,6 +31,9 @@ class MacStarterSteps({
   /// starting a session takes.
   static const _decidesWithin = Duration(seconds: 45);
 
+  /// The daemon may have to ask Claude Code for them.
+  static const _limitsReadWithin = Duration(seconds: 40);
+
   /// Measured at 1 to 3 seconds.
   static const _exitsWithin = Duration(seconds: 20);
 
@@ -178,6 +181,23 @@ class MacStarterSteps({
   Future<String?> holdReason() => factoryHold.reason();
 
   @override
+  Future<String?> campaignHoldReason() async {
+    const unread = "Claude's plan limits could not be read.";
+    try {
+      final response = await daemonClient.get(
+        '/claude-limits',
+        timeout: _limitsReadWithin,
+      );
+      if (response.statusCode != 200) return unread;
+      return (jsonDecode(response.body) as Map<String, dynamic>)['holdReason']
+          as String?;
+    } on Exception catch (error) {
+      log('Could not ask the daemon for the limits: $error');
+      return unread;
+    }
+  }
+
+  @override
   Future<List<BayHold>> bayHolds() async => BayHold.whileShipping(
     isTrainRunning: TrainQueue(copies.root).running() != null,
     deployQueue: await _deployQueue(),
@@ -287,6 +307,7 @@ class MacStarterSteps({
     final String instructions = feedback.sessionInstructions(
       promptPath: _setting('FEEDBACK_SESSION_PROMPT'),
       designFirstPromptPath: _setting('FEEDBACK_DESIGN_FIRST_PROMPT'),
+      investigationPromptPath: _setting('FEEDBACK_INVESTIGATION_PROMPT'),
       copyFolder: copyFolder,
     );
     final String? ownerSettingsFile = environment['FEEDBACK_SESSION_SETTINGS'];

@@ -120,6 +120,11 @@ class FakeStarterSteps implements StarterSteps {
   @override
   Future<String?> holdReason() async => held;
 
+  String? campaignHold;
+
+  @override
+  Future<String?> campaignHoldReason() async => campaignHold;
+
   @override
   Future<List<BayHold>> bayHolds() async => shippingHolds;
 }

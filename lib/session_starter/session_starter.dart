@@ -53,6 +53,9 @@ abstract interface class StarterSteps {
 
   /// The bays kept from new work while the factory ships.
   Future<List<BayHold>> bayHolds();
+
+  /// Why Claude's own limits leave no room for a campaign step now, or null.
+  Future<String?> campaignHoldReason();
 }
 
 /// What one start came to. With [isAsked] the user was asked which session
@@ -306,6 +309,15 @@ class SessionStarter({
         if (!item.isResolved) item,
     ];
     await _settle(open, passAt);
+    // Read only while one waits: unless it is said here, none starts.
+    if (open.any(
+      (item) =>
+          item.campaignId != null && item.status == FeedbackStatus.waiting,
+    )) {
+      await feedbackService.put('/campaigns/clearance', {
+        'reason': await steps.campaignHoldReason(),
+      });
+    }
     final Object? served = (await feedbackService.get('/next'))['feedback'];
     if (served == null) return null;
     final next = ServedFeedback(served as Map<String, dynamic>);
