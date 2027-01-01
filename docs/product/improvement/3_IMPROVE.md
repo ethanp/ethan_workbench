@@ -37,6 +37,7 @@ Items can be filed already blocked: `PUT /feedback/<id>` takes `blockedOn`, so a
 | A design-first item without an approved build does not land | Release train |
 | **What this app is for** does not change without an approved build | Release train |
 | A campaign step cannot create a campaign or change a budget or scope | Service |
+| No change lands over an app's [resource limits](../IMPROVEMENT_ITERATION.md#performance-and-resources) | Release train, from measured before and after |
 | At most 3 open items per campaign | Service |
 | Not a repeat of an open item or a dismissed or failed opportunity | Service, on the opportunity's fingerprint; the choosing step also reads them |
 
@@ -58,6 +59,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 - A dismissed opportunity is not filed again by a later campaign.
 - A change that edits **What this app is for** without approval does not land.
 - After a change ships, the guide describes the new behavior.
+- A planted change that doubles memory or keeps a ticker running does not land.
 - A visible change has before and after renders at phone, narrow and wide sizes, reviewed before it lands.
 - A planted overflow or misalignment at the narrow size fails that review.
 - An evaluation never starts before its change is installed.

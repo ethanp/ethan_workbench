@@ -63,6 +63,9 @@ An investigation is an item carrying `campaignId` and `step: investigate`, with 
 
 ## Rules
 
+- Each step has its own token limit and the campaign page shows what each used.
+- The Campaigns card adds no polling of its own beyond what Factory already reads, and animates nothing.
+
 - The service totals tokens over a campaign's items. At the budget it starts no further step and the campaign reads **Out of budget**. A step under way finishes.
 - **Stop** stops its session as stopping feedback does.
 - A step that stops three times pauses the campaign, with the reason.

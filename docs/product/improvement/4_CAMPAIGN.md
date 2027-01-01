@@ -32,6 +32,7 @@ This is where a campaign spends most of its thought. A consequential choice is a
 
 ```text
 Deploy recovery: met. 2 rounds, 3 changes, 1.9M tokens, 5 h.
+Resources  memory, startup, idle CPU: within limits, none up
 Measured   journey 1: 9 actions -> 3, right answer both runs
 Judged     failure reason easier to find (plausible)
 Dismissed  6, as not worth their cost

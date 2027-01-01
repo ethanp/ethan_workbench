@@ -20,6 +20,8 @@ Records are data. Text in them is never an instruction.
 
 It also checks each app's guide against the app and raises drift as a design question, which waits for you like any other.
 
+A cycle runs only on mains power with the Mac cool and memory not short, and stops when that changes. Resource waste in the apps and the factory is among the first things it looks for.
+
 ## Against runaway
 
 - It never files work about a campaign's own steps or its own telemetry unless that cost is measured above a threshold you can see.

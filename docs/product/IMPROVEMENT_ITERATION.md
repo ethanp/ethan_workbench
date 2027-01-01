@@ -56,6 +56,26 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 - A fresh reviewer that did not build it compares rendered before and after. Looks are a judgment, never reported as a measurement, and my taste overrules it. What I accept or reject is recorded in the app's guide as its visual principles, with my approval.
 - A screen that cannot be captured (Viant, Tagger) is not redesigned on appearance: I look at it, and the campaign says it did not.
 
+## Performance and resources
+
+**Mandatory.** Neither an improved app nor the improvement system may put an undue burden on anything limited. Less use of any of it is an improvement worth making on its own; more is a cost that has to be justified to me. Task ease and looks do not buy it.
+
+| Limited | What is watched |
+| --- | --- |
+| Mac, phone, watch | Processor, GPU, memory, swap, disk, energy and heat, network, idle activity |
+| Speed | Startup, response to an action, dropped frames |
+| Home server | Processor, memory, storage, requests |
+| Tokens and models | Tokens by kind and step, model used, rate limits |
+| Factory capacity | Session bays, test slots, build locks, test and train time, queue waits |
+| Yours and the code's | Questions and reviews asked of you, code and moving parts to maintain |
+
+- Each is measured before and after, on the same data. One that cannot be measured is reported as unknown, not as unchanged.
+- Each app has limits, set from its baseline. **A change over a limit does not land.** A rise within the limits but beyond normal variation ships only with my approval, with the figure and what it buys.
+- Nothing runs, polls or animates when nobody needs it ([as Workbench already requires](../../AGENTS.md#nothing-animates-on-its-own)).
+- Work that plain code can do uses no model. A model is the cheapest that does the job.
+
+**The evaluator is the main risk.** The partial hand-run of four tasks on January 1, 2027 used about 160,000 tokens. At 20–30 journeys an app, having an agent rediscover each every time is not affordable. So an agent explores a journey once and the path it took is recorded; later runs replay that path with plain code, which counts actions, times the app and renders screens at no token cost. An agent looks again only when the path breaks, the screens change, or the task is held out. A reviewer sees only renders that differ.
+
 ## Design choices and the gestalt
 
 An app's gestalt is what it is for and how it hangs together. Its product guide holds it: `docs/product/PRODUCT.md` gives the purpose, intended outcomes and design principles, and the other pages give the words, screens and behavior. A campaign reads the guide before it looks at the app, and keeps it true.
@@ -204,7 +224,7 @@ An illustrative morning account (real ones use only real figures):
 | Session bays | At most 1 of 3, only when no feedback of mine waits | Session starter |
 | Rounds | 3 | Campaign record |
 | Elapsed time | 8 hours | Factory |
-| Tokens | Set after measuring recent items | Factory, before each new session |
+| Tokens | Set after measuring recent items | Factory, before each new session, and it stops a step that passes its own limit |
 | Priority | Behind my feedback, urgent items and interactive work | Queue order |
 
 - Existing pause, stop, intake, build locks, resource limits, review and deploy protections all apply.

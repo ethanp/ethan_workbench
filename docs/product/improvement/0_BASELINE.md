@@ -38,6 +38,10 @@ Journey, build revision, size, finished or not, its answer, right or wrong again
 
 Runs are kept under `.workbench/journeys/<id>/<time>/`, last 20 per journey.
 
+## Resources
+
+Record each app's [resource figures](../IMPROVEMENT_ITERATION.md#performance-and-resources) on the sample world, Mac and phone, and set its limits from them. A journey records its path once an agent has found it; replaying it uses no model.
+
 ## Research and records
 
 The same item reads supervision and diagnosis patterns from public sources, with searches written in general terms, and mines feedback history, test times, train timings and the deploy ledger. It writes both into a findings file, measured and estimated marked apart.
@@ -48,6 +52,8 @@ Measure here: median and 90th percentile tokens per resolved feedback item. Camp
 
 - All eleven journeys run twice on an unchanged build and give the same right-or-wrong verdict.
 - A journey run changes nothing outside its run folder.
+- Replaying all journeys on an unchanged build uses no tokens.
+- The evaluator's own token, time, memory and disk use per journey is reported, and capped.
 - Breaking the sample failed deploy's reason makes journey 1 fail.
 - The findings rank at least five opportunities by the [overview's measures](../IMPROVEMENT_ITERATION.md#4-the-factory-improving-itself).
 
