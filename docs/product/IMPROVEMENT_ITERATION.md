@@ -76,6 +76,18 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 
 **The evaluator is the main risk.** The partial hand-run of four tasks on January 1, 2027 used about 160,000 tokens. At 20–30 journeys an app, having an agent rediscover each every time is not affordable. So an agent explores a journey once and the path it took is recorded; later runs replay that path with plain code, which counts actions, times the app and renders screens at no token cost. An agent looks again only when the path breaks, the screens change, or the task is held out. A reviewer sees only renders that differ.
 
+## Testing
+
+**No test or evaluation runs unless its result could differ from one already known, and could change a decision.** This covers tests, builds, checks, journeys and reviews, by sessions, the release train and campaigns, and it should get tighter over time.
+
+- **Affected only.** A change runs what its code can reach. A whole suite or every journey needs a stated reason.
+- **Never twice on the same inputs.** A pass is remembered with what it ran against, and reused by sessions and the train alike. A rerun is for a suspected flaky test, once.
+- **No overlap.** A behavior is checked in one place, at the cheapest level that can catch its failure. A journey replay does not repeat what a test already proves.
+- **Tests earn their keep.** A new one names the failure it would catch. Slow, duplicated or never-informative ones are merged, made cheaper or removed, saying what still covers the behavior.
+- **Tracked:** test minutes and evaluation tokens per landed change, runs repeated on identical inputs (target none), and failures that reached me. Fewer runs is no gain if more of those do.
+
+On January 1, 2027, three Workbench test files took 645 of the past day's 974 minutes of test running. The release train already remembers some passes; how much sessions repeat is not yet measured.
+
 ## Design choices and the gestalt
 
 An app's gestalt is what it is for and how it hangs together. Its product guide holds it: `docs/product/PRODUCT.md` gives the purpose, intended outcomes and design principles, and the other pages give the words, screens and behavior. A campaign reads the guide before it looks at the app, and keeps it true.
@@ -161,7 +173,7 @@ Each run records: whether it finished, whether its conclusion was right, interac
 - Success is checked against known state, not the evaluator's claim.
 - Findings are labeled **demonstrated**, **plausible concern** or **preference**. An evaluator's own limitations do not justify product changes.
 - Fresh contexts before and after, plus some unseen tasks against overfitting.
-- Journeys are kept and reused, aiming for 20–30 per substantial app where justified. Run one, a group, those a change affects, a rotating sample when idle, or all.
+- Journeys are kept and reused, aiming for 20–30 per substantial app where justified. Run those a change affects. One, a group, a rotating sample when idle, or all run only [when the result could differ](#testing).
 - Anything that could deploy, change data or interrupt work runs on deterministic sample data.
 - Viant and Tagger are never captured, so their journeys cannot use screenshots.
 

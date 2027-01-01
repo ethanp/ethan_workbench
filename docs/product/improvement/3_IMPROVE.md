@@ -60,6 +60,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 - A change that edits **What this app is for** without approval does not land.
 - After a change ships, the guide describes the new behavior.
 - A planted change that doubles memory or keeps a ticker running does not land.
+- A change runs no test or journey it cannot affect, and none already passed on the same inputs.
 - A visible change has before and after renders at phone, narrow and wide sizes, reviewed before it lands.
 - A planted overflow or misalignment at the narrow size fails that review.
 - An evaluation never starts before its change is installed.

@@ -40,6 +40,8 @@ Runs are kept under `.workbench/journeys/<id>/<time>/`, last 20 per journey.
 
 ## Resources
 
+Measure how often tests run again on identical inputs, and which files cost the most for what they catch ([testing](../IMPROVEMENT_ITERATION.md#testing)).
+
 Record each app's [resource figures](../IMPROVEMENT_ITERATION.md#performance-and-resources) on the sample world, Mac and phone, and set its limits from them. A journey records its path once an agent has found it; replaying it uses no model.
 
 ## Research and records
