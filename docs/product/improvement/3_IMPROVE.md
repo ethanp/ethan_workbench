@@ -21,7 +21,7 @@ A change is reversible when reverting its commits restores the behavior and the 
 ## Flow
 
 1. A `choose` step takes the highest opportunities that fit the remaining budget and files each as a `change` item with the opportunity's evidence in its message.
-2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects and one held-out task.
+2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects.
 3. It missed its aim (less effort, or a better screen), or made another task, a size or a screen's looks worse: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
 
 Every `change` item updates the guide's pages in the same change ([what needs approval](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)).

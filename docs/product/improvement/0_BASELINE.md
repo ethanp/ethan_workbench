@@ -24,7 +24,7 @@ A journey is a file in `journeys/`: id, task in your words, what a user would al
 
 A journey is a [task](../IMPROVEMENT_ITERATION.md#tasks-are-the-measure). Each names how often it is done, and the intended outcome in the app's guide it serves. A run also estimates a person's time from its actions, marked as an estimate. Each journey's screens are rendered at phone, narrow and wide sizes, and a separate reviewer records [what is wrong with their looks and layout](../IMPROVEMENT_ITERATION.md#looks-and-responsive-layout). The findings also list where the app and its guide disagree.
 
-First set: the [eleven in the overview](../IMPROVEMENT_ITERATION.md#2-usability-evaluation), each with at least one sample world. The [held-out tasks](../BACKLOG.md#held-out-tasks) are listed in the backlog. Run them only when evaluating, and build nothing around them.
+First set: the [thirteen in the overview](../IMPROVEMENT_ITERATION.md#2-usability-evaluation), each with at least one sample world. None are held out from implementers: each real chore you name becomes a journey, and your daily use is the check against tuning to them.
 
 ## How the evaluator acts
 
@@ -56,7 +56,7 @@ Measure here: median and 90th percentile tokens per resolved feedback item. Camp
 
 ## Acceptance
 
-- All eleven journeys run twice on an unchanged build and give the same right-or-wrong verdict.
+- All thirteen journeys run twice on an unchanged build and give the same right-or-wrong verdict.
 - A journey run changes nothing outside its run folder.
 - Replaying all journeys on an unchanged build uses no tokens.
 - The evaluator's own token, time, memory and disk use per journey is reported, and capped.

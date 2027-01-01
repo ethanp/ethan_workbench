@@ -74,7 +74,7 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 - Nothing runs, polls or animates when nobody needs it ([as Workbench already requires](../../AGENTS.md#nothing-animates-on-its-own)).
 - Work that plain code can do uses no model. A model is the cheapest that does the job.
 
-**The evaluator is the main risk.** The partial hand-run of four tasks on January 1, 2027 used about 160,000 tokens. At 20–30 journeys an app, having an agent rediscover each every time is not affordable. So an agent explores a journey once and the path it took is recorded; later runs replay that path with plain code, which counts actions, times the app and renders screens at no token cost. An agent looks again only when the path breaks, the screens change, or the task is held out. A reviewer sees only renders that differ.
+**The evaluator is the main risk.** The partial hand-run of four tasks on January 1, 2027 used about 160,000 tokens. At 20–30 journeys an app, having an agent rediscover each every time is not affordable. So an agent explores a journey once and the path it took is recorded; later runs replay that path with plain code, which counts actions, times the app and renders screens at no token cost. An agent looks again only when the path breaks, or the screens change. A reviewer sees only renders that differ.
 
 ## Ask me freely
 
@@ -181,7 +181,7 @@ Each run records: whether it finished, whether its conclusion was right, interac
 
 - Success is checked against known state, not the evaluator's claim.
 - Findings are labeled **demonstrated**, **plausible concern** or **preference**. An evaluator's own limitations do not justify product changes.
-- Fresh contexts before and after, plus some unseen tasks against overfitting.
+- Fresh contexts before and after.
 - Journeys are kept and reused, aiming for 20–30 per substantial app where justified. Run those a change affects. One, a group, a rotating sample when idle, or all run only [when the result could differ](#testing).
 - Anything that could deploy, change data or interrupt work runs on deterministic sample data.
 - Viant and Tagger are never captured, so their journeys cannot use screenshots.
@@ -199,6 +199,8 @@ First journeys for Workbench:
 9. What engineering activity took the most time today?
 10. Send feedback with a screenshot about one visual problem.
 11. What improved since I last looked?
+12. Was every app's data backed up lately, and does any backup look wrong?
+13. What uncommitted changes are on the Mac, whose are they, and must I commit any?
 
 ### 3. Research and redesign
 
