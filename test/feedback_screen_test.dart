@@ -2418,6 +2418,25 @@ void main() {
           testingIds: ['testing0'],
           service: sampleFeedbackService(
             received: [
+              atWork(
+                'waiting0',
+                'Sort the resolved items.',
+                status: FeedbackStatus.waiting,
+              ),
+              ReceivedFeedback(
+                id: 'blocked0',
+                app: 'workbench',
+                message: 'Link each card to its stage.',
+                sentAt: ago(const Duration(hours: 1)),
+                platform: 'iOS 430x932',
+                status: FeedbackStatus.blocked,
+                hasScreenshot: false,
+                block: const FeedbackBlock(
+                  blockerId: 'working0',
+                  isAwaitingReview: false,
+                  aheadCount: 0,
+                ),
+              ),
               atWork('working0', 'Name the stage on the card.'),
               atWork('testing0', 'Count the tests as they run.'),
               merging,
@@ -2437,6 +2456,8 @@ void main() {
         );
         final List<String> headings = [
           'Needs you 1',
+          'Waiting 1',
+          'Blocked 1',
           'Working 1',
           'Testing 1',
           'Merging 1',
@@ -2444,7 +2465,7 @@ void main() {
         ];
         final List<double> headingTops = [
           for (final heading in headings)
-            tester.getTopLeft(find.text(heading)).dy,
+            tester.getTopLeft(find.text(heading, skipOffstage: false)).dy,
         ];
         expect(headingTops, [...headingTops]..sort());
         // Only what waits on the user says so on its row; a section names the
@@ -2475,7 +2496,7 @@ void main() {
   }
 
   testWidgetsAtScreenshotMoment(
-    'the phone leads with what is left to do, and opens one',
+    'the phone lists what waits before what is being built, and opens one',
     (tester) async {
       final List<int> openCounts = await openFeedback(
         tester,
@@ -2485,12 +2506,12 @@ void main() {
       expect(_itemsUnderWay(tester), 3);
       expect(openCounts, [3]);
       expect(
-        tester.getTopLeft(find.text(started.summary!)).dy,
-        lessThan(tester.getTopLeft(find.text(waitingLongest.message)).dy),
-      );
-      expect(
         tester.getTopLeft(find.text(waitingLongest.message)).dy,
         lessThan(tester.getTopLeft(find.text('Screenshot only')).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text('Screenshot only')).dy,
+        lessThan(tester.getTopLeft(find.text(started.summary!)).dy),
       );
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-iphone14promax');

@@ -87,7 +87,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | hand-over | Sending finished, uncommitted changes in the checkouts under `Active/` to the release train as feedback that is already built: `workbench hand-over`, or the button on a held checkout. [How](docs/product/WORKFLOWS.md#hand-over-work-done-on-main) |
 | held checkout | A checkout whose uncommitted files the release train waits on, listed under **Needs you** |
 | With the factory | Feedback its session has shipped and the factory has yet to resolve. It is listed under its Factory stage, and a line says where it is: waiting for a release train, the check the train runs, what is installing. One sent back says what failed until a session takes it |
-| Needs you / stage cards | The Feedback tab's working sections: open questions, held checkouts and stopped feedback, then a card per Factory stage for feedback a session or the factory has or will take, only what no question is already asking about. The tab's badge counts both |
+| Needs you / stage cards | The Feedback tab's working sections: open questions, held checkouts and stopped feedback, then a card per Factory stage for feedback a session or the factory has or will take, only what no question is already asking about. The stages run in the Factory's order, from Waiting to Deploying, with Blocked right after Waiting. The tab's badge counts both |
 | steps held up | How many of a session's steps wait for an answer. Needs you lists the question holding up the most first, then the one waiting longest |
 | rows / size | What a table's backup holds, counted by reading the dump on the Mac (`GET /backups`). Size is the uncompressed data, so it is larger than the dump file |
 

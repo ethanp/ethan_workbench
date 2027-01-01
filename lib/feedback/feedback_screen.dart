@@ -824,15 +824,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                     ...needsUser.map(groupOf),
                   ],
                 ),
-                // Work in progress leads, and what waits for a session follows.
-                for (final stage in const [
-                  PipelineStage.working,
-                  PipelineStage.waitingToTest,
-                  PipelineStage.testing,
-                  PipelineStage.merging,
-                  PipelineStage.deploying,
-                  PipelineStage.waiting,
-                ])
+                // In the Factory's order. What is blocked has yet to be
+                // built, so it follows what waits.
+                for (final stage in PipelineStage.values) ...[
                   _stageSection(
                     stage,
                     underWay.whereL(
@@ -841,10 +835,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                     itemsIn: itemsIn,
                     groupOf: groupOf,
                   ),
-                InboxSection(
-                  title: 'Blocked ${itemsIn(blocked)}',
-                  entries: blocked.mapL(groupOf),
-                ),
+                  if (stage == PipelineStage.waiting)
+                    InboxSection(
+                      title: 'Blocked ${itemsIn(blocked)}',
+                      entries: blocked.mapL(groupOf),
+                    ),
+                ],
                 InboxSection(
                   title: queue.resolved.length > _resolvedShown
                       ? 'Last $_resolvedShown resolved'
