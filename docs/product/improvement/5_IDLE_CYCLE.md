@@ -2,6 +2,8 @@
 
 [Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 4](4_CAMPAIGN.md).
 
+**Before building**, re-evaluate this design against what iteration 4 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+
 ## You get
 
 While the factory is idle, the apps and the factory improve themselves: [performance, domain design, test value and UI cleanliness](../IMPROVEMENT_ITERATION.md#outcome), and waste its own records show, within [Claude's own limits](../IMPROVEMENT_ITERATION.md#token-budget).

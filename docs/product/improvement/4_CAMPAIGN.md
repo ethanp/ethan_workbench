@@ -2,6 +2,8 @@
 
 [Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 3](3_IMPROVE.md).
 
+**Before building**, re-evaluate this design against what iteration 3 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+
 ## You get
 
 One objective pursued over several rounds, with research and design choices, and a short account at the end.

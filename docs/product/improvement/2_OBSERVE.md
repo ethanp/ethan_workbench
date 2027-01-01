@@ -2,6 +2,8 @@
 
 [Overview](../IMPROVEMENT_ITERATION.md). Builds on [iteration 1](1_FIRST_IMPROVEMENTS.md), the [journeys](../../../journeys/README.md) and the [baseline findings](BASELINE_FINDINGS_2027-01-01.md).
 
+**Before building**, re-evaluate this design against what iteration 1 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+
 ## You get
 
 You type an objective on the Mac or phone and later read ranked opportunities with their evidence. Nothing in any app changes.

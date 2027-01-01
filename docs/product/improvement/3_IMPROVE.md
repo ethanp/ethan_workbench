@@ -2,6 +2,8 @@
 
 [Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 2](2_OBSERVE.md).
 
+**Before building**, re-evaluate this design against what iteration 2 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+
 ## You get
 
 The campaign files the work it chose, it ships, and you read what changed with a before and after.
