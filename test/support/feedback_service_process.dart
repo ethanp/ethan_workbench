@@ -85,12 +85,14 @@ class FeedbackServiceProcess._(final Directory root) {
     String id,
     Map<String, Object?> event, {
     FeedbackCopies? copies,
+    String homeFolder = '/none',
   }) async {
     final HookReply reply =
         await ProgressHook(
           feedbackService: client,
           copies: copies,
           startedFor: id,
+          homeFolder: homeFolder,
           // As Claude Code gives it: decoded, so its maps and lists are untyped.
         ).hear(
           jsonDecode(jsonEncode({'transcript_path': '/none', ...event}))

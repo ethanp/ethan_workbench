@@ -157,7 +157,9 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgetsAtScreenshotMoment('lists those that need you first · $window', (tester) async {
+    testWidgetsAtScreenshotMoment('lists those that need you first · $window', (
+      tester,
+    ) async {
       await openAgentsScreen(
         tester,
         windowWidth: windowWidth,
@@ -203,7 +205,9 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgetsAtScreenshotMoment('says how far each session is · $window', (tester) async {
+    testWidgetsAtScreenshotMoment('says how far each session is · $window', (
+      tester,
+    ) async {
       DateTime ago(int minutes) =>
           screenshotMoment.subtract(Duration(minutes: minutes));
       await openAgentsScreen(
@@ -327,112 +331,205 @@ void main() {
     final String window = windowWidth == null
         ? 'iPhone'
         : '${windowWidth.round()} wide window';
-    testWidgetsAtScreenshotMoment('leaves feedback sessions to Feedback · $window', (
-      tester,
-    ) async {
-      DateTime ago(int minutes) =>
-          screenshotMoment.subtract(Duration(minutes: minutes));
-      const asked = 'The rest timer should sit under the set list';
-      const askedRule = 'Show which rule put a charge in its category';
-      const askedDates = 'Finished books should show the date';
-      ReceivedFeedback received(
-        String id,
-        String app,
-        String summary, {
-        FeedbackStatus status = FeedbackStatus.working,
-        FeedbackProgress? progress,
-        List<String> markNotes = const [],
-      }) => ReceivedFeedback(
-        id: id,
-        app: app,
-        message: '',
-        summary: summary,
-        sentAt: ago(45),
-        startedAt: ago(40),
-        platform: 'iOS 430x932',
-        status: status,
-        hasScreenshot: true,
-        markNotes: markNotes,
-        progress: progress,
-      );
-      final List<PlanStep> plan = [
-        PlanStep(title: 'Find the live workout screen', doneAt: ago(31)),
-        PlanStep(title: 'Move the timer', doneAt: ago(14)),
-        const PlanStep(title: 'Check it on iPhone sizes'),
-        const PlanStep(title: 'Test and render the result'),
-      ];
-      await openAgentsScreen(
-        tester,
-        windowWidth: windowWidth,
-        feedback: [
-          received(
-            '7c1e04ab-1',
-            'finances',
-            asked,
-            markNotes: ['I lose the timer up here.'],
-            progress: FeedbackProgress(
-              step: 'Running finances tests',
-              updatedAt: ago(1),
-              plan: plan,
+    testWidgetsAtScreenshotMoment(
+      'leaves feedback sessions to Feedback · $window',
+      (tester) async {
+        DateTime ago(int minutes) =>
+            screenshotMoment.subtract(Duration(minutes: minutes));
+        const asked = 'The rest timer should sit under the set list';
+        const askedRule = 'Show which rule put a charge in its category';
+        const askedDates = 'Finished books should show the date';
+        ReceivedFeedback received(
+          String id,
+          String app,
+          String summary, {
+          FeedbackStatus status = FeedbackStatus.working,
+          FeedbackProgress? progress,
+          List<String> markNotes = const [],
+        }) => ReceivedFeedback(
+          id: id,
+          app: app,
+          message: '',
+          summary: summary,
+          sentAt: ago(45),
+          startedAt: ago(40),
+          platform: 'iOS 430x932',
+          status: status,
+          hasScreenshot: true,
+          markNotes: markNotes,
+          progress: progress,
+        );
+        final List<PlanStep> plan = [
+          PlanStep(title: 'Find the live workout screen', doneAt: ago(31)),
+          PlanStep(title: 'Move the timer', doneAt: ago(14)),
+          const PlanStep(title: 'Check it on iPhone sizes'),
+          const PlanStep(title: 'Test and render the result'),
+        ];
+        await openAgentsScreen(
+          tester,
+          windowWidth: windowWidth,
+          feedback: [
+            received(
+              '7c1e04ab-1',
+              'finances',
+              asked,
+              markNotes: ['I lose the timer up here.'],
+              progress: FeedbackProgress(
+                step: 'Running finances tests',
+                updatedAt: ago(1),
+                plan: plan,
+              ),
             ),
-          ),
-          received('b93d55f0-1', 'health', askedRule),
-          received(
-            '5a0f11c2-1',
-            'books',
-            askedDates,
-            status: FeedbackStatus.resolved,
-          ),
-        ],
-        read: () {
-          final AgentWork timer = agent(
-            'Feedback 7c1e04ab',
-            AgentState.working,
-            const Duration(minutes: 40),
-            progress: AgentProgress(planBeganAt: ago(40), plan: plan),
-          );
-          return OpenAgents(
-            agents: [
-              AgentWork(
-                sessionId: timer.sessionId,
-                name: timer.name,
-                state: timer.state,
-                stateSince: timer.stateSince,
-                progress: timer.progress,
-                changedFiles: const [],
-                repoDiffs: [
-                  SessionRepoDiff(
-                    gitRoot: path.join(checkouts.flutterRoot.path, 'finances'),
-                    checkout: path.join(checkouts.flutterRoot.path, 'copy'),
-                    base: 'abc',
-                    files: const [
-                      SessionFileChange(
-                        path: 'lib/timer/rest_timer.dart',
-                        added: 120,
-                        removed: 0,
-                        isNew: true,
+            received('b93d55f0-1', 'health', askedRule),
+            received(
+              '5a0f11c2-1',
+              'books',
+              askedDates,
+              status: FeedbackStatus.resolved,
+            ),
+          ],
+          read: () {
+            final AgentWork timer = agent(
+              'Feedback 7c1e04ab',
+              AgentState.working,
+              const Duration(minutes: 40),
+              progress: AgentProgress(planBeganAt: ago(40), plan: plan),
+            );
+            return OpenAgents(
+              agents: [
+                AgentWork(
+                  sessionId: timer.sessionId,
+                  name: timer.name,
+                  state: timer.state,
+                  stateSince: timer.stateSince,
+                  progress: timer.progress,
+                  changedFiles: const [],
+                  repoDiffs: [
+                    SessionRepoDiff(
+                      gitRoot: path.join(
+                        checkouts.flutterRoot.path,
+                        'finances',
                       ),
-                      SessionFileChange(
-                        path: 'lib/workout/live_workout.dart',
-                        added: 31,
-                        removed: 44,
-                      ),
-                      SessionFileChange(
-                        path: 'test/rest_timer_test.dart',
-                        added: 62,
-                        removed: 0,
-                        isNew: true,
+                      checkout: path.join(checkouts.flutterRoot.path, 'copy'),
+                      base: 'abc',
+                      files: const [
+                        SessionFileChange(
+                          path: 'lib/timer/rest_timer.dart',
+                          added: 120,
+                          removed: 0,
+                          isNew: true,
+                        ),
+                        SessionFileChange(
+                          path: 'lib/workout/live_workout.dart',
+                          added: 31,
+                          removed: 44,
+                        ),
+                        SessionFileChange(
+                          path: 'test/rest_timer_test.dart',
+                          added: 62,
+                          removed: 0,
+                          isNew: true,
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                agent(
+                  'Feedback b93d55f0',
+                  AgentState.waitingForAnswer,
+                  const Duration(minutes: 4),
+                  files: ['health/lib/rules/charge_rule.dart'],
+                ),
+                agent(
+                  'Feedback 5a0f11c2',
+                  AgentState.finished,
+                  const Duration(minutes: 12),
+                  progress: AgentProgress(
+                    planBeganAt: ago(70),
+                    plan: [PlanStep(title: 'Add the date', doneAt: ago(30))],
+                    installs: [
+                      AgentInstall(
+                        projectName: 'books',
+                        onPhone: true,
+                        at: ago(12),
                       ),
                     ],
                   ),
-                ],
+                ),
+                // The session that drew the designs, before this one built.
+                AgentWork(
+                  sessionId: 'earlier round',
+                  name: 'Feedback 7c1e04ab',
+                  state: AgentState.finished,
+                  stateSince: ago(50),
+                  changedFiles: const [],
+                ),
+                agent(
+                  'Tidy the server backup script',
+                  AgentState.working,
+                  const Duration(minutes: 8),
+                ),
+              ],
+            );
+          },
+        );
+
+        // Its changes are in its own copy, so it is in nobody's way here.
+        expect(find.text(asked), findsNothing);
+        // This one left changes on the Mac, which a deploy would take.
+        expect(find.text(askedRule), findsOneWidget);
+        // A session started by hand keeps its title.
+        expect(find.text('Tidy the server backup script'), findsOneWidget);
+        expect(find.text('1 agent on feedback'), findsOneWidget);
+        expect(badges.single?.count, 2);
+        expect(tester.takeException(), isNull);
+        await _savePicture(tester, 'board_$window');
+
+        await tester.tap(find.text('1 agent on feedback'));
+        expect(feedbackOpened, 1);
+      },
+    );
+  }
+
+  for (final double? windowWidth in [null, 1100]) {
+    final String window = windowWidth == null
+        ? 'iPhone'
+        : '${windowWidth.round()} wide window';
+    testWidgetsAtScreenshotMoment(
+      'a resolved session shows what was committed · $window',
+      (tester) async {
+        DateTime ago(int minutes) =>
+            screenshotMoment.subtract(Duration(minutes: minutes));
+        const asked = 'Finished books should show the date';
+        await openAgentsScreen(
+          tester,
+          windowWidth: windowWidth,
+          feedback: [
+            ReceivedFeedback(
+              id: '5a0f11c2-1',
+              app: 'books',
+              message: 'When did I finish it?',
+              changeSummary: asked,
+              sentAt: ago(90),
+              startedAt: ago(80),
+              resolvedAt: ago(12),
+              platform: 'iOS 430x932',
+              status: FeedbackStatus.resolved,
+              hasScreenshot: false,
+              hasBeforeScreenshot: true,
+              hasAfterScreenshot: true,
+              resolution:
+                  'Finished books now show the date they were finished.',
+              changeCounts: const FeedbackChangeCounts(
+                commitCount: 1,
+                repoCount: 1,
+                added: 41,
+                removed: 3,
               ),
-              agent(
-                'Feedback b93d55f0',
-                AgentState.waitingForAnswer,
-                const Duration(minutes: 4),
-                files: ['health/lib/rules/charge_rule.dart'],
-              ),
+            ),
+          ],
+          read: () => OpenAgents(
+            agents: [
               agent(
                 'Feedback 5a0f11c2',
                 AgentState.finished,
@@ -440,125 +537,43 @@ void main() {
                 progress: AgentProgress(
                   planBeganAt: ago(70),
                   plan: [PlanStep(title: 'Add the date', doneAt: ago(30))],
-                  installs: [
-                    AgentInstall(
-                      projectName: 'books',
-                      onPhone: true,
-                      at: ago(12),
-                    ),
-                  ],
                 ),
-              ),
-              // The session that drew the designs, before this one built.
-              AgentWork(
-                sessionId: 'earlier round',
-                name: 'Feedback 7c1e04ab',
-                state: AgentState.finished,
-                stateSince: ago(50),
-                changedFiles: const [],
-              ),
-              agent(
-                'Tidy the server backup script',
-                AgentState.working,
-                const Duration(minutes: 8),
+                waits: const [
+                  AgentWait(
+                    projectName: 'books',
+                    blockers: [
+                      WaitBlocker(
+                        name: 'Add shelves',
+                        state: AgentState.working,
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ],
-          );
-        },
-      );
-
-      // Its changes are in its own copy, so it is in nobody's way here.
-      expect(find.text(asked), findsNothing);
-      // This one left changes on the Mac, which a deploy would take.
-      expect(find.text(askedRule), findsOneWidget);
-      // A session started by hand keeps its title.
-      expect(find.text('Tidy the server backup script'), findsOneWidget);
-      expect(find.text('1 agent on feedback'), findsOneWidget);
-      expect(badges.single?.count, 2);
-      expect(tester.takeException(), isNull);
-      await _savePicture(tester, 'board_$window');
-
-      await tester.tap(find.text('1 agent on feedback'));
-      expect(feedbackOpened, 1);
-    });
-  }
-
-  for (final double? windowWidth in [null, 1100]) {
-    final String window = windowWidth == null
-        ? 'iPhone'
-        : '${windowWidth.round()} wide window';
-    testWidgetsAtScreenshotMoment('a resolved session shows what was committed · $window', (
-      tester,
-    ) async {
-      DateTime ago(int minutes) =>
-          screenshotMoment.subtract(Duration(minutes: minutes));
-      const asked = 'Finished books should show the date';
-      await openAgentsScreen(
-        tester,
-        windowWidth: windowWidth,
-        feedback: [
-          ReceivedFeedback(
-            id: '5a0f11c2-1',
-            app: 'books',
-            message: 'When did I finish it?',
-            changeSummary: asked,
-            sentAt: ago(90),
-            startedAt: ago(80),
-            resolvedAt: ago(12),
-            platform: 'iOS 430x932',
-            status: FeedbackStatus.resolved,
-            hasScreenshot: false,
-            hasBeforeScreenshot: true,
-            hasAfterScreenshot: true,
-            resolution: 'Finished books now show the date they were finished.',
-            changeCounts: const FeedbackChangeCounts(
-              commitCount: 1,
-              repoCount: 1,
-              added: 41,
-              removed: 3,
-            ),
           ),
-        ],
-        read: () => OpenAgents(
-          agents: [
-            agent(
-              'Feedback 5a0f11c2',
-              AgentState.finished,
-              const Duration(minutes: 12),
-              progress: AgentProgress(
-                planBeganAt: ago(70),
-                plan: [PlanStep(title: 'Add the date', doneAt: ago(30))],
-              ),
-              waits: const [
-                AgentWait(
-                  projectName: 'books',
-                  blockers: [
-                    WaitBlocker(name: 'Add shelves', state: AgentState.working),
-                  ],
-                ),
-              ],
-            ),
-          ],
-        ),
-      );
-      expect(find.textContaining('+41 −3 committed'), findsOneWidget);
-      expect(find.text('No uncommitted changes'), findsNothing);
+        );
+        expect(find.textContaining('+41 −3 committed'), findsOneWidget);
+        expect(find.text('No uncommitted changes'), findsNothing);
 
-      await tester.tap(find.text(asked));
-      for (var frame = 0; frame < 8; frame++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      expect(find.text('Result'), findsOneWidget);
-      expect(find.text('Changes'), findsOneWidget);
-      expect(find.text('Before / after'), findsOneWidget);
-      expect(find.text('Changes so far'), findsNothing);
-      expect(find.textContaining('Waiting for your Mac'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await _savePicture(tester, 'card_resolved_$window');
-    });
+        await tester.tap(find.text(asked));
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('Result'), findsOneWidget);
+        expect(find.text('Changes'), findsOneWidget);
+        expect(find.text('Before / after'), findsOneWidget);
+        expect(find.text('Changes so far'), findsNothing);
+        expect(find.textContaining('Waiting for your Mac'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await _savePicture(tester, 'card_resolved_$window');
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('a file of a session opens its diff', (tester) async {
+  testWidgetsAtScreenshotMoment('a file of a session opens its diff', (
+    tester,
+  ) async {
     const filePath = 'lib/rest_timer.dart';
     await openAgentsScreen(tester, windowWidth: 1100, read: severalAgents);
     await tester.pumpWidget(const SizedBox());
@@ -593,7 +608,9 @@ void main() {
     await _savePicture(tester, 'session_diff');
   });
 
-  testWidgetsAtScreenshotMoment('a session that waits to ship says for whom', (tester) async {
+  testWidgetsAtScreenshotMoment('a session that waits to ship says for whom', (
+    tester,
+  ) async {
     await openAgentsScreen(
       tester,
       read: () => OpenAgents(
@@ -632,7 +649,9 @@ void main() {
     await _savePicture(tester, 'agents_tab_waiting_to_ship');
   });
 
-  testWidgetsAtScreenshotMoment('says when changes are not being recorded', (tester) async {
+  testWidgetsAtScreenshotMoment('says when changes are not being recorded', (
+    tester,
+  ) async {
     await openAgentsScreen(
       tester,
       read: () => OpenAgents(

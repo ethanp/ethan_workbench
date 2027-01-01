@@ -62,8 +62,7 @@ void main() {
   test('a widget test declared through a wrapper is kept from plain tests', () {
     final String folder = packageWith('wrapped', {
       ..._many(12, _plain),
-      'test/dated_test.dart':
-          "void main() { testWidgetsAtScreenshotMoment('shows', (tester) async {}); }",
+      'test/dated_test.dart': "void main() { testWidgetsAtScreenshotMoment('shows', (tester) async {}); }",
     });
     final TestBundles bundled = bundler.write(folder, project: 'wrapped')!;
     expect(

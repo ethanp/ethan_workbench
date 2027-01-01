@@ -173,9 +173,7 @@ class _RouteQuestionDetailState() extends State<RouteQuestionDetail> {
   Widget _whatSilenceGets() => StreamBuilder(
     stream: Stream<void>.periodic(const Duration(seconds: 1)),
     builder: (context, _) {
-      final Duration left = widget.question.defaultsAt!.difference(
-        clock.now(),
-      );
+      final Duration left = widget.question.defaultsAt!.difference(clock.now());
       final int seconds = left.isNegative ? 0 : left.inSeconds;
       return Text(
         'Unanswered in ${seconds ~/ 60}:'

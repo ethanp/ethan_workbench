@@ -861,8 +861,14 @@ class FeedbackStore(final String root) {
         final String now = DateTime.now().asServiceTime;
         return feedback.withLatestSession({
           'progress': SessionProgressRecord(session.progress ?? const {})
-              .after({...report}..remove('hasStopped'), now)
+              .after(
+                {...report}
+                  ..remove('hasStopped')
+                  ..remove('claudeAppSession'),
+                now,
+              )
               .json,
+          'claudeAppSession': ?report['claudeAppSession'],
           'stoppedAt': report['hasStopped'] == true ? now : null,
         });
       });

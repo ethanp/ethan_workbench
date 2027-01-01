@@ -152,9 +152,8 @@ class OwedServerSteps(
     }
   }
 
-  File _appliedMarker(String migrationPath) => File(
-    path.join(_folder, 'applied', migrationPath.replaceAll('/', '__')),
-  );
+  File _appliedMarker(String migrationPath) =>
+      File(path.join(_folder, 'applied', migrationPath.replaceAll('/', '__')));
 
   bool _isStillOwed(String step) =>
       step == serverDeploy ||

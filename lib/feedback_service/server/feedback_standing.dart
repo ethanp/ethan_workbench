@@ -272,6 +272,11 @@ extension FeedbackStanding on StoredFeedback {
       .lastWhereOrNull((session) => session.claudeSession != null)
       ?.claudeSession;
 
+  Map<String, dynamic>? get _claudeAppSession => sessionsOfAllRounds
+      .toList()
+      .lastWhereOrNull((session) => session.claudeAppSession != null)
+      ?.claudeAppSession;
+
   /// The session whose progress is served with the item, when one's is.
   FeedbackSession? _sessionShownLive(FeedbackStatus status) {
     final FeedbackSession? session = openSession;
@@ -504,6 +509,7 @@ extension FeedbackStanding on StoredFeedback {
       // Which session slot it took, also once resolved: items sharing one took
       // no other.
       'workedInSession': itemOfWork._workedInSession,
+      'claudeAppSession': itemOfWork._claudeAppSession,
       'supersededSessions': superseded.isEmpty ? null : superseded,
       'reviewAskerSession': _reviewAskerSession,
       'sessionStartedAt': session?.json['startedAt'],

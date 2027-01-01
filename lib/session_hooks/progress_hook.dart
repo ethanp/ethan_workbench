@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../feedback/claude_app_session.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../feedback_service/session_contract.dart';
 import '../release_train/feedback_copies.dart';
@@ -31,6 +33,9 @@ class ProgressHook({
 
   /// The feedback the session was started for.
   required final String startedFor,
+
+  /// Where Claude Code keeps its record of each running session.
+  required final String homeFolder,
 }) {
   static const _maxStepLength = 120;
   static const _maxNoteLength = 600;
@@ -155,6 +160,30 @@ class ProgressHook({
               as String?;
       if (said != null && said.trim().isNotEmpty) {
         return {'note': _endOf(said.trim()), 'saidAt': entry['timestamp']};
+      }
+    }
+    return const {};
+  }
+
+  /// What the Claude apps know this session by, from Claude Code's record of
+  /// it. Empty while it has none.
+  Future<Map<String, Object?>> _claudeAppSession() async {
+    final records = Directory(path.join(homeFolder, '.claude', 'sessions'));
+    if (!records.existsSync()) return const {};
+    for (final file in records.listSync().whereType<File>()) {
+      if (!file.path.endsWith('.json')) continue;
+      try {
+        final record =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        if (record['sessionId'] != _event['session_id']) continue;
+        final ClaudeAppSession? appSession = ClaudeAppSession.fromIds(
+          remoteControlId: record['bridgeSessionId'],
+          desktopId: record['hostSessionId'],
+        );
+        return {'claudeAppSession': ?appSession?.toJson()};
+      } on Exception {
+        // Another session's record, removed or half written as it was read.
+        continue;
       }
     }
     return const {};
@@ -332,9 +361,11 @@ class ProgressHook({
     final (
       List<Map<String, dynamic>> all,
       SessionModelCalls modelCalls,
+      Map<String, Object?> appSession,
     ) = await (
       _itsFeedback(),
       SessionModelCalls.read(_event['transcript_path'] as String?),
+      _claudeAppSession(),
     ).wait;
     final List<Map<String, dynamic>> reported = await Future.wait([
       for (final feedback in all.where(_isWorkingOn))
@@ -348,6 +379,7 @@ class ProgressHook({
           return feedbackService.post('/feedback/${feedback['id']}/progress', {
             'step': step,
             ...said,
+            ...appSession,
             ...await _landingOf(feedback),
             'tokens': ?modelCalls.tokensSince(
               isFromTheStart

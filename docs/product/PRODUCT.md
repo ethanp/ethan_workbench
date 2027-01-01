@@ -70,6 +70,7 @@ Another session may be building the same app. The waiting build's log names the 
 
 You answer, refuse or follow up from **Feedback**, on the phone too. **Stop** works for sessions that Workbench started on feedback, and **Resume** on stopped feedback has it go on.
 
+- **Session** in an item's heading opens its Claude Code session: in the Claude app on the phone, in Claude on the Mac. It is there for sessions started on feedback that reported with Remote Control on, also once resolved; items worked before December 31, 2026 have none.
 - A follow-up nothing has read yet has **Unsend**, which also takes back what sending it did, such as reopening a resolved item.
 - A follow-up says what the session is doing before it gets to read it. **Stop and send**, or **Interrupt now** once sent, cuts that off so it reads at once. [How](WORKFLOWS.md#interrupt-for-a-follow-up)
 

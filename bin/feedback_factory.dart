@@ -233,6 +233,7 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
             feedbackService: feedbackService,
             copies: copies,
             startedFor: startedFor,
+            homeFolder: Platform.environment['HOME']!,
           ).hear(await _hookEvent()),
         );
       case ('record-change-hook', []):

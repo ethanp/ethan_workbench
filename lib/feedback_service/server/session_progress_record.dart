@@ -29,6 +29,14 @@ extension type const SessionProgressRecord(Map<String, dynamic> json) {
                 input.value is String &&
                 RegExp(r'^[0-9a-f]{64}$').hasMatch(input.value as String),
           ),
+    'claudeAppSession' =>
+      value is Map &&
+          value.entries.every(
+            (id) =>
+                const ['remoteControlId', 'desktopId'].contains(id.key) &&
+                id.value is String &&
+                RegExp(r'^[\w-]+$').hasMatch(id.value as String),
+          ),
     'tokens' =>
       value is Map &&
           [

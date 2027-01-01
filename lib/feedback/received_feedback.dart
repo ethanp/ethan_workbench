@@ -4,6 +4,7 @@ import 'feedback_changes.dart';
 import 'feedback_message.dart';
 import 'feedback_review.dart';
 import 'feedback_status.dart';
+import 'claude_app_session.dart';
 import 'session_progress.dart';
 
 /// What was shipped and the factory keeps failing to finish, for a reason of
@@ -173,6 +174,9 @@ class const ReceivedFeedback({
 
   /// The Claude session that had it last, kept once it is resolved.
   final String? workedInSession,
+
+  /// The session that last said what the Claude apps know it by.
+  final ClaudeAppSession? claudeAppSession,
 
   /// How many sessions the work record holds, [progress]'s not among them.
   final int pastSessionCount = 0,
@@ -396,6 +400,11 @@ class const ReceivedFeedback({
         ? null
         : JointWorkLink.fromJson(json['joint'] as Map<String, dynamic>),
     workedInSession: json['workedInSession'] as String?,
+    claudeAppSession: json['claudeAppSession'] == null
+        ? null
+        : ClaudeAppSession.fromJson(
+            json['claudeAppSession'] as Map<String, dynamic>,
+          ),
     progress: json['progress'] == null
         ? null
         : FeedbackProgress.fromJson(json['progress'] as Map<String, dynamic>),

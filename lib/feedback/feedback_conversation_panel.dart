@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'unsend_follow_up_button.dart';
 import 'feedback_message.dart';
 import 'follow_up_composer.dart';
+import 'folded_text.dart';
 import 'inbox_style.dart';
 import 'message_number.dart';
 import 'question_picture.dart';
@@ -148,12 +149,8 @@ class const _FeedbackMessageBubble({
 }
 
 class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
-  static const _foldedLines = 6;
-
   /// Leaves a margin on the other speaker's side.
   static const _widthShare = 0.88;
-
-  bool _isUnfolded = false;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -212,7 +209,11 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
             ],
           ),
         ),
-        _words(),
+        // Replies are Markdown; their emphasis marks would only be noise here.
+        FoldedText(
+          widget.message.text.replaceAll('**', ''),
+          style: InboxText.detail,
+        ),
         if (widget.pictures.isNotEmpty) ...[
           ELayout.vSpace.sm,
           Wrap(
@@ -253,41 +254,4 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
     }
     return '';
   }
-
-  Widget _words() => LayoutBuilder(
-    builder: (context, constraints) {
-      // Replies are Markdown; their emphasis marks would only be noise here.
-      final String words = widget.message.text.replaceAll('**', '');
-      final measured = TextPainter(
-        text: TextSpan(text: words, style: InboxText.detail),
-        textDirection: TextDirection.ltr,
-        textScaler: MediaQuery.textScalerOf(context),
-        maxLines: _foldedLines,
-      )..layout(maxWidth: constraints.maxWidth);
-      final bool isLong = measured.didExceedMaxLines;
-      measured.dispose();
-      if (!isLong) return SelectableText(words, style: InboxText.detail);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_isUnfolded)
-            SelectableText(words, style: InboxText.detail)
-          else
-            Text(
-              words,
-              maxLines: _foldedLines,
-              overflow: TextOverflow.ellipsis,
-              style: InboxText.detail,
-            ),
-          InkWell(
-            onTap: () => setState(() => _isUnfolded = !_isUnfolded),
-            child: Text(
-              _isUnfolded ? 'Show less' : 'Show all',
-              style: InboxText.rowTitle.copyWith(color: EColors.accentGlow),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }

@@ -1,8 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../factory/factory_pipeline.dart';
@@ -17,9 +16,11 @@ import 'feedback_result_panel.dart';
 import 'feedback_session_record.dart';
 import 'feedback_status.dart';
 import 'feedback_status_chip.dart';
+import 'folded_text.dart';
 import 'inbox_style.dart';
 import 'joint_work.dart';
 import 'joint_work_panel.dart';
+import 'open_session_button.dart';
 import 'question_picture.dart';
 import 'received_feedback.dart';
 import 'screenshot_thumbnail.dart';
@@ -62,6 +63,11 @@ class const FeedbackDetail({
   /// The one whose session does the work, and so whose progress is shown.
   ReceivedFeedback get _worked => jointWork?.lead ?? feedback;
 
+  /// Null until its session has said what the Claude apps know it by.
+  Uri? get _sessionLink => defaultTargetPlatform == TargetPlatform.iOS
+      ? _worked.claudeAppSession?.iosAppLink
+      : _worked.claudeAppSession?.macAppLink;
+
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -73,10 +79,18 @@ class const FeedbackDetail({
           subtitle: jointWork == null
               ? feedback.platformName
               : '${jointWork!.items.length} items',
-          trailing: FeedbackStatusChip(
-            status: _worked.status,
-            stage: stage,
-            isFactoryStuck: _worked.stuckShipment != null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: ELayout.spaceSm,
+            children: [
+              if (_sessionLink case final sessionLink?)
+                OpenSessionButton(sessionLink: sessionLink),
+              FeedbackStatusChip(
+                status: _worked.status,
+                stage: stage,
+                isFactoryStuck: _worked.stuckShipment != null,
+              ),
+            ],
           ),
           actions: [
             if (feedback.status != FeedbackStatus.resolved)
@@ -128,7 +142,11 @@ class const FeedbackDetail({
           ELayout.vSpace.md,
         ],
         if (feedback.message.isNotEmpty) ...[
-          Text(feedback.message, style: InboxText.message),
+          FoldedText(
+            feedback.message,
+            key: ValueKey(('message', feedback.id)),
+            style: InboxText.message,
+          ),
           ELayout.vSpace.md,
         ],
         if (feedback.markNotes.isNotEmpty) ...[

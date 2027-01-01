@@ -169,8 +169,7 @@ class const ShippedChangeFinisher({
       await owedServerSteps.settle(
         files: outcome.files,
         apps: [for (final change in changes) ...change.apps],
-        migrate: (migrationPath) =>
-            steps.migrate(changes.first, migrationPath),
+        migrate: (migrationPath) => steps.migrate(changes.first, migrationPath),
         deployServer: steps.deployServer,
       );
     } on FinishingFailure catch (failure) {

@@ -134,50 +134,57 @@ void main() {
       )
       .backgroundColor!;
 
-  testWidgetsAtScreenshotMoment('the Factory tab counts ongoing and waiting deploys', (
+  testWidgetsAtScreenshotMoment(
+    'the Factory tab counts ongoing and waiting deploys',
+    (tester) async {
+      await openPhoneHome(
+        tester,
+        ongoing: SampleFleetActivity.ongoingDeploy(),
+        queue: SampleFleetActivity.deployQueue(),
+      );
+      expect(badgeColor(tester, '2'), EColors.accent);
+      await closePhoneHome(tester);
+    },
+    tags: 'smoke',
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'failures come before the queue on the Factory tab, which '
+    'opens the deploys',
+    (tester) async {
+      await openPhoneHome(
+        tester,
+        ongoing: SampleFleetActivity.ongoingDeploy(),
+        queue: SampleFleetActivity.deployQueue(),
+        history: [failedDeploy()],
+      );
+      expect(tester.takeException(), isNull);
+      expect(badgeColor(tester, '1'), EColors.danger);
+      expect(inTabBar(find.byType(Badge)), findsOneWidget);
+
+      expect(inTabBar(find.text('Deploys')), findsNothing);
+      await tester.tap(inTabBar(find.text('Factory')));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('1 deploy failed ›'));
+      for (var frame = 0; frame < 10; frame++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Cancel deploy'), findsOneWidget);
+      expect(find.text('Install again'), findsOneWidget);
+      // Written with `--update-goldens` and never compared.
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/phone-tabs-deploys.png'),
+        );
+      }
+      await closePhoneHome(tester);
+    },
+  );
+
+  testWidgetsAtScreenshotMoment('only the selected tab animates', (
     tester,
   ) async {
-    await openPhoneHome(
-      tester,
-      ongoing: SampleFleetActivity.ongoingDeploy(),
-      queue: SampleFleetActivity.deployQueue(),
-    );
-    expect(badgeColor(tester, '2'), EColors.accent);
-    await closePhoneHome(tester);
-  }, tags: 'smoke');
-
-  testWidgetsAtScreenshotMoment('failures come before the queue on the Factory tab, which '
-      'opens the deploys', (tester) async {
-    await openPhoneHome(
-      tester,
-      ongoing: SampleFleetActivity.ongoingDeploy(),
-      queue: SampleFleetActivity.deployQueue(),
-      history: [failedDeploy()],
-    );
-    expect(tester.takeException(), isNull);
-    expect(badgeColor(tester, '1'), EColors.danger);
-    expect(inTabBar(find.byType(Badge)), findsOneWidget);
-
-    expect(inTabBar(find.text('Deploys')), findsNothing);
-    await tester.tap(inTabBar(find.text('Factory')));
-    await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('1 deploy failed ›'));
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.text('Cancel deploy'), findsOneWidget);
-    expect(find.text('Install again'), findsOneWidget);
-    // Written with `--update-goldens` and never compared.
-    if (autoUpdateGoldenFiles) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../screenshots/phone-tabs-deploys.png'),
-      );
-    }
-    await closePhoneHome(tester);
-  });
-
-  testWidgetsAtScreenshotMoment('only the selected tab animates', (tester) async {
     await openPhoneHome(tester);
     bool animates(Type screen) => TickerMode.valuesOf(
       tester.element(find.byType(screen, skipOffstage: false)),
@@ -192,7 +199,9 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgetsAtScreenshotMoment('the Actions tab counts backup problems', (tester) async {
+  testWidgetsAtScreenshotMoment('the Actions tab counts backup problems', (
+    tester,
+  ) async {
     await openPhoneHome(
       tester,
       backupReport: const BackupReport(
@@ -209,7 +218,9 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgetsAtScreenshotMoment('the Feedback tab counts feedback left to do', (tester) async {
+  testWidgetsAtScreenshotMoment('the Feedback tab counts feedback left to do', (
+    tester,
+  ) async {
     await openPhoneHome(
       tester,
       receivedFeedback: [
@@ -231,12 +242,13 @@ void main() {
     await closePhoneHome(tester);
   });
 
-  testWidgetsAtScreenshotMoment('nothing queued and nothing failed shows no counts', (
-    tester,
-  ) async {
-    await openPhoneHome(tester);
-    expect(inTabBar(find.text('Factory')), findsOneWidget);
-    expect(inTabBar(find.byType(Badge)), findsNothing);
-    await closePhoneHome(tester);
-  });
+  testWidgetsAtScreenshotMoment(
+    'nothing queued and nothing failed shows no counts',
+    (tester) async {
+      await openPhoneHome(tester);
+      expect(inTabBar(find.text('Factory')), findsOneWidget);
+      expect(inTabBar(find.byType(Badge)), findsNothing);
+      await closePhoneHome(tester);
+    },
+  );
 }

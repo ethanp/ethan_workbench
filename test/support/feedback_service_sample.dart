@@ -206,6 +206,7 @@ FeedbackService sampleFeedbackService({
                           ?.toUtc()
                           .toIso8601String(),
                       'summary': ?feedback.summary,
+                      'claudeAppSession': ?feedback.claudeAppSession?.toJson(),
                       'workedInSession': ?feedback.workedInSession,
                       if (feedback.joint case final joint?)
                         'joint': {

@@ -58,9 +58,7 @@ DeployJob _deployJob({
   DeployJobStatus status = DeployJobStatus.running,
   int? finishedMinutesAgo,
 }) {
-  final DateTime startedAt = clock.now().subtract(
-    const Duration(seconds: 95),
-  );
+  final DateTime startedAt = clock.now().subtract(const Duration(seconds: 95));
   return DeployJob(
     jobId: 'install',
     projectId: projectId,
@@ -374,25 +372,28 @@ void main() {
       );
     });
 
-    testWidgetsAtScreenshotMoment('a Mac that stops answering at all is not found', (
-      tester,
-    ) async {
-      final client = DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://macbook-air-2.local:8787',
-        httpClient: MockClient((request) => Completer<http.Response>().future),
-      );
-      final poll = expectLater(
-        client.fetchActiveJob(),
-        throwsA(isA<TimeoutException>()),
-      );
-      await tester.pump(const Duration(seconds: 9));
-      await poll;
-      expect(
-        client.whyMacIsUnreachable.value,
-        ServerUnreachableCause.macNotFound,
-      );
-    });
+    testWidgetsAtScreenshotMoment(
+      'a Mac that stops answering at all is not found',
+      (tester) async {
+        final client = DeployServerClient(
+          requestedBy: BuildRequester.iphoneApp,
+          baseUrl: 'http://macbook-air-2.local:8787',
+          httpClient: MockClient(
+            (request) => Completer<http.Response>().future,
+          ),
+        );
+        final poll = expectLater(
+          client.fetchActiveJob(),
+          throwsA(isA<TimeoutException>()),
+        );
+        await tester.pump(const Duration(seconds: 9));
+        await poll;
+        expect(
+          client.whyMacIsUnreachable.value,
+          ServerUnreachableCause.macNotFound,
+        );
+      },
+    );
   });
 
   for (final (picture, width, watchedJob, cause) in [
@@ -421,156 +422,163 @@ void main() {
       ServerUnreachableCause.workbenchRestarting,
     ),
   ]) {
-    testWidgetsAtScreenshotMoment('a job being watched says why Workbench stopped answering '
-        '($picture)', (tester) async {
-      final DeployJob job = watchedJob();
-      EScreenFixture.ethansIphone.apply(tester);
-      tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
-      if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
-      SharedPreferences.setMockInitialValues({
-        'deploy_server_password': 'password',
-      });
-      final HttpOverrides? testSockets = HttpOverrides.current;
-      HttpOverrides.global = _UnansweredStreams();
-      addTearDown(() => HttpOverrides.global = testSockets);
-      var macAnswers = true;
-      final session = PhoneSession(
-        serverClient: DeployServerClient(
-          requestedBy: BuildRequester.iphoneApp,
-          baseUrl: 'http://macbook-air-2.local:8787',
-          httpClient: MockClient((request) async {
-            if (!macAnswers) throw http.ClientException(_connectionRefused);
-            final Object? answer = {
-              '/projects': {'projects': <Object>[]},
-              '/jobs/active': job.toJson(),
-              '/jobs/${job.jobId}': job.toJson(),
-              '/deploy/queue': const DeployQueue(waiting: []).toJson(),
-              '/jobs/history': {'runs': <Object>[]},
-              '/runs': {'runs': <Object>[]},
-              '/backups': const BackupReport(apps: []).toJson(),
-              '/agents': const OpenAgents(agents: []).toJson(),
-              '/factory': {
-                'isPaused': false,
-                'warnings': <String>[],
-                'load': 1,
-                'loadHistory': const <dynamic>[],
-                'coreCount': 8,
-                'freeDiskGB': 100,
-                'gpu': {'devicePercent': 0, 'apps': <Object>[]},
-                'owners': <Object>[],
-                'simulators': <Object>[],
-                'releaseTrain': {'riders': <Object>[]},
-                'testRuns': <Object>[],
-                'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
-              },
-            }[request.url.path];
-            return answer == null
-                ? http.Response('{}', 404)
-                : http.Response.bytes(
-                    utf8.encode(jsonEncode(answer)),
-                    200,
-                    headers: {
-                      'content-type': 'application/json; charset=utf-8',
-                    },
-                  );
-          }),
-        ),
-      );
-      await tester.pumpWidget(
-        MacUnreachableStrip(
-          whyMacIsUnreachable: session.whyMacIsUnreachable,
-          child: MaterialApp(
-            theme: ETheme.material3Dark,
-            debugShowCheckedModeBanner: false,
-            home: PhoneHome(
-              session: session,
-              feedbackService: sampleFeedbackService(),
+    testWidgetsAtScreenshotMoment(
+      'a job being watched says why Workbench stopped answering '
+      '($picture)',
+      (tester) async {
+        final DeployJob job = watchedJob();
+        EScreenFixture.ethansIphone.apply(tester);
+        tester.view.padding = const FakeViewPadding(
+          top: 59 * 3,
+          bottom: 34 * 3,
+        );
+        if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
+        SharedPreferences.setMockInitialValues({
+          'deploy_server_password': 'password',
+        });
+        final HttpOverrides? testSockets = HttpOverrides.current;
+        HttpOverrides.global = _UnansweredStreams();
+        addTearDown(() => HttpOverrides.global = testSockets);
+        var macAnswers = true;
+        final session = PhoneSession(
+          serverClient: DeployServerClient(
+            requestedBy: BuildRequester.iphoneApp,
+            baseUrl: 'http://macbook-air-2.local:8787',
+            httpClient: MockClient((request) async {
+              if (!macAnswers) throw http.ClientException(_connectionRefused);
+              final Object? answer = {
+                '/projects': {'projects': <Object>[]},
+                '/jobs/active': job.toJson(),
+                '/jobs/${job.jobId}': job.toJson(),
+                '/deploy/queue': const DeployQueue(waiting: []).toJson(),
+                '/jobs/history': {'runs': <Object>[]},
+                '/runs': {'runs': <Object>[]},
+                '/backups': const BackupReport(apps: []).toJson(),
+                '/agents': const OpenAgents(agents: []).toJson(),
+                '/factory': {
+                  'isPaused': false,
+                  'warnings': <String>[],
+                  'load': 1,
+                  'loadHistory': const <dynamic>[],
+                  'coreCount': 8,
+                  'freeDiskGB': 100,
+                  'gpu': {'devicePercent': 0, 'apps': <Object>[]},
+                  'owners': <Object>[],
+                  'simulators': <Object>[],
+                  'releaseTrain': {'riders': <Object>[]},
+                  'testRuns': <Object>[],
+                  'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
+                },
+              }[request.url.path];
+              return answer == null
+                  ? http.Response('{}', 404)
+                  : http.Response.bytes(
+                      utf8.encode(jsonEncode(answer)),
+                      200,
+                      headers: {
+                        'content-type': 'application/json; charset=utf-8',
+                      },
+                    );
+            }),
+          ),
+        );
+        await tester.pumpWidget(
+          MacUnreachableStrip(
+            whyMacIsUnreachable: session.whyMacIsUnreachable,
+            child: MaterialApp(
+              theme: ETheme.material3Dark,
+              debugShowCheckedModeBanner: false,
+              home: PhoneHome(
+                session: session,
+                feedbackService: sampleFeedbackService(),
+              ),
             ),
           ),
-        ),
-      );
-      Future<void> settleFrames() async {
-        for (var frame = 0; frame < 10; frame++) {
-          await tester.pump(const Duration(milliseconds: 50));
+        );
+        Future<void> settleFrames() async {
+          for (var frame = 0; frame < 10; frame++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
         }
-      }
 
-      await settleFrames();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(ETabBar),
-          matching: find.text('Factory'),
-        ),
-      );
-      await settleFrames();
-      await tester.tap(find.text('Deploys ›'));
-      await settleFrames();
-      await tester.tap(find.text(job.projectName).first);
-      await settleFrames();
-      expect(find.byType(JobScreen), findsOneWidget);
-      expect(find.textContaining(cause.stripMessage!), findsNothing);
-
-      macAnswers = false;
-      await tester.pump(const Duration(seconds: 2));
-      await settleFrames();
-
-      expect(find.textContaining(cause.stripMessage!), findsOneWidget);
-      expect(find.textContaining("Can't reach"), findsNothing);
-      expect(find.textContaining('Exception'), findsNothing);
-      expect(find.byType(SnackBar), findsNothing);
-      expect(tester.takeException(), isNull);
-      // The elapsed times move with the clock, so the picture is written with
-      // `--update-goldens` and never compared.
-      if (autoUpdateGoldenFiles) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/job-mac-$picture.png'),
-        );
-        await tester.pageBack();
         await settleFrames();
-        await settleFrames();
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('../screenshots/deploys-mac-$picture.png'),
+        await tester.tap(
+          find.descendant(
+            of: find.byType(ETabBar),
+            matching: find.text('Factory'),
+          ),
         );
-      }
+        await settleFrames();
+        await tester.tap(find.text('Deploys ›'));
+        await settleFrames();
+        await tester.tap(find.text(job.projectName).first);
+        await settleFrames();
+        expect(find.byType(JobScreen), findsOneWidget);
+        expect(find.textContaining(cause.stripMessage!), findsNothing);
 
-      macAnswers = true;
-      await tester.pump(const Duration(seconds: 2));
-      await settleFrames();
-      expect(find.textContaining(cause.stripMessage!), findsNothing);
+        macAnswers = false;
+        await tester.pump(const Duration(seconds: 2));
+        await settleFrames();
 
-      await tester.pumpWidget(const SizedBox());
-      await tester.pump(const Duration(seconds: 10));
-    });
+        expect(find.textContaining(cause.stripMessage!), findsOneWidget);
+        expect(find.textContaining("Can't reach"), findsNothing);
+        expect(find.textContaining('Exception'), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+        // The elapsed times move with the clock, so the picture is written with
+        // `--update-goldens` and never compared.
+        if (autoUpdateGoldenFiles) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../screenshots/job-mac-$picture.png'),
+          );
+          await tester.pageBack();
+          await settleFrames();
+          await settleFrames();
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('../screenshots/deploys-mac-$picture.png'),
+          );
+        }
+
+        macAnswers = true;
+        await tester.pump(const Duration(seconds: 2));
+        await settleFrames();
+        expect(find.textContaining(cause.stripMessage!), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 10));
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('Line age says the Mac is unreachable and can try again', (
-    tester,
-  ) async {
-    EScreenFixture.ethansIphone.apply(tester);
-    final lineAge = _LineAgeOfAnUnreachableMac();
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ETheme.material3Dark,
-        debugShowCheckedModeBanner: false,
-        home: LineAgeScreen(analysis: lineAge),
-      ),
-    );
-    await tester.pumpAndSettle();
+  testWidgetsAtScreenshotMoment(
+    'Line age says the Mac is unreachable and can try again',
+    (tester) async {
+      EScreenFixture.ethansIphone.apply(tester);
+      final lineAge = _LineAgeOfAnUnreachableMac();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ETheme.material3Dark,
+          debugShowCheckedModeBanner: false,
+          home: LineAgeScreen(analysis: lineAge),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text("Can't reach the Mac."), findsOneWidget);
-    expect(find.textContaining('Exception'), findsNothing);
-    expect(tester.takeException(), isNull);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('../screenshots/line-age-mac-not-found.png'),
-    );
+      expect(find.text("Can't reach the Mac."), findsOneWidget);
+      expect(find.textContaining('Exception'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/line-age-mac-not-found.png'),
+      );
 
-    await tester.tap(find.text('Try again'));
-    await tester.pumpAndSettle();
-    expect(lineAge.measurements, 2);
-  });
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(lineAge.measurements, 2);
+    },
+  );
 
   group('sign-in screen with the Mac unreachable', () {
     Future<void> signInAgainst(WidgetTester tester, String clientError) async {
@@ -591,7 +599,9 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgetsAtScreenshotMoment('explains that the Mac was not found', (tester) async {
+    testWidgetsAtScreenshotMoment('explains that the Mac was not found', (
+      tester,
+    ) async {
       await signInAgainst(tester, _hostLookupFailure);
 
       expect(find.text("Can't reach the Mac."), findsOneWidget);
@@ -611,7 +621,9 @@ void main() {
       );
     });
 
-    testWidgetsAtScreenshotMoment('explains that Workbench is not running', (tester) async {
+    testWidgetsAtScreenshotMoment('explains that Workbench is not running', (
+      tester,
+    ) async {
       await signInAgainst(tester, _connectionRefused);
 
       expect(find.text("Workbench isn't running on the Mac."), findsOneWidget);
@@ -619,82 +631,85 @@ void main() {
     });
   });
 
-  testWidgetsAtScreenshotMoment('a listed project list says the Mac cannot be reached '
-      'until a check gets through', (tester) async {
-    EScreenFixture.ethansIphone.apply(tester);
-    final SampleCheckouts checkouts = (await tester.runAsync(
-      SampleCheckouts.create,
-    ))!;
-    addTearDown(checkouts.delete);
-    var macAnswers = true;
-    final session = PhoneSession(
-      serverClient: DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://macbook-air-2.local:8787',
-        httpClient: MockClient((request) async {
-          if (!macAnswers) {
-            throw http.ClientException(_hostLookupFailure);
-          }
-          return http.Response.bytes(
-            utf8.encode(
-              jsonEncode({
-                'projects': [
-                  for (final project in checkouts.projects) project.toJson(),
-                ],
-              }),
+  testWidgetsAtScreenshotMoment(
+    'a listed project list says the Mac cannot be reached '
+    'until a check gets through',
+    (tester) async {
+      EScreenFixture.ethansIphone.apply(tester);
+      final SampleCheckouts checkouts = (await tester.runAsync(
+        SampleCheckouts.create,
+      ))!;
+      addTearDown(checkouts.delete);
+      var macAnswers = true;
+      final session = PhoneSession(
+        serverClient: DeployServerClient(
+          requestedBy: BuildRequester.iphoneApp,
+          baseUrl: 'http://macbook-air-2.local:8787',
+          httpClient: MockClient((request) async {
+            if (!macAnswers) {
+              throw http.ClientException(_hostLookupFailure);
+            }
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode({
+                  'projects': [
+                    for (final project in checkouts.projects) project.toJson(),
+                  ],
+                }),
+              ),
+              200,
+            );
+          }),
+        ),
+      );
+      addTearDown(session.close);
+      await tester.pumpWidget(
+        MacUnreachableStrip(
+          whyMacIsUnreachable: session.whyMacIsUnreachable,
+          child: MaterialApp(
+            theme: ETheme.material3Dark,
+            debugShowCheckedModeBanner: false,
+            home: ProjectsScreen(
+              trigger: session.deployTrigger(),
+              monitorsMacPower: false,
             ),
-            200,
-          );
-        }),
-      ),
-    );
-    addTearDown(session.close);
-    await tester.pumpWidget(
-      MacUnreachableStrip(
-        whyMacIsUnreachable: session.whyMacIsUnreachable,
-        child: MaterialApp(
-          theme: ETheme.material3Dark,
-          debugShowCheckedModeBanner: false,
-          home: ProjectsScreen(
-            trigger: session.deployTrigger(),
-            monitorsMacPower: false,
           ),
         ),
-      ),
-    );
-    await tester.pump();
-    await checkouts.precacheIcons(tester);
-    await tester.pump(const Duration(milliseconds: 50));
+      );
+      await tester.pump();
+      await checkouts.precacheIcons(tester);
+      await tester.pump(const Duration(milliseconds: 50));
 
-    macAnswers = false;
-    await tester.pump(const Duration(seconds: 30));
-    await tester.pump(const Duration(seconds: 2));
+      macAnswers = false;
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 2));
 
-    expect(
-      find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
-      findsOneWidget,
-    );
-    expect(find.text("Can't reach the Mac."), findsNothing);
-    expect(find.byType(SnackBar), findsNothing);
-    expect(find.text('books'), findsOneWidget);
-    // Never counted is not the same as nothing to commit.
-    expect(find.text('all clean'), findsNothing);
-    expect(tester.takeException(), isNull);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('../screenshots/projects-mac-not-found.png'),
-    );
+      expect(
+        find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
+        findsOneWidget,
+      );
+      expect(find.text("Can't reach the Mac."), findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text('books'), findsOneWidget);
+      // Never counted is not the same as nothing to commit.
+      expect(find.text('all clean'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('../screenshots/projects-mac-not-found.png'),
+      );
 
-    macAnswers = true;
-    await tester.pump(const Duration(seconds: 30));
-    await tester.pump(const Duration(seconds: 2));
+      macAnswers = true;
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 2));
 
-    expect(
-      find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
-      findsNothing,
-    );
-    await tester.pumpWidget(const SizedBox.shrink());
-    // Sampling an app icon's color leaves a timeout running.
-    await tester.pump(const Duration(seconds: 5));
-  });
+      expect(
+        find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      // Sampling an app icon's color leaves a timeout running.
+      await tester.pump(const Duration(seconds: 5));
+    },
+  );
 }

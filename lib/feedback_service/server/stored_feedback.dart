@@ -46,7 +46,7 @@ import 'stored_json.dart';
 /// and a session, which is one attempt by one Claude Code session:
 ///
 ///     { startedAt, claudeSession?, isIsolated?, hasJoined?, joinReason?, isUnread?,
-///       progress?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
+///       progress?, claudeAppSession?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
 ///
 /// `claudeSession` is its short id in `claude agents`; only sessions that the
 /// starter began have one. `isIsolated` says it works in a copy of the code of
@@ -211,6 +211,7 @@ extension type const FeedbackSession(Map<String, dynamic> json)
   bool get hasJoined => json['hasJoined'] == true;
   bool get isUnread => json['isUnread'] == true;
   Map<String, dynamic>? get progress => json.object('progress');
+  Map<String, dynamic>? get claudeAppSession => json.object('claudeAppSession');
   String? get stoppedAt => json.text('stoppedAt');
   String? get stopRequestedAt => json.text('stopRequestedAt');
   String? get interruptRequestedAt => json.text('interruptRequestedAt');

@@ -69,7 +69,9 @@ void main() {
       (fixture) =>
           _reviewDir.isNotEmpty || checkedEveryRun.contains(fixture.name),
     )) {
-      testWidgetsAtScreenshotMoment('${activity.name} at ${fixture.name}', (tester) async {
+      testWidgetsAtScreenshotMoment('${activity.name} at ${fixture.name}', (
+        tester,
+      ) async {
         fixture.apply(tester);
         final SampleCheckouts checkouts = (await tester.runAsync(
           SampleCheckouts.create,

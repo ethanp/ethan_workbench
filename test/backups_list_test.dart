@@ -171,92 +171,97 @@ void main() {
     );
   }
 
-  testWidgetsAtScreenshotMoment('the phone lists backups third, a row per database, and a '
-      'cell opens its tables', (tester) async {
-    final List<int> problemCounts = await openBackups(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      report: goodReport,
-    );
-    final List<double> segmentLefts = [
-      for (final verb in ['Source', 'Deploy', 'Backups', 'Run'])
-        tester.getTopLeft(find.text(verb).last).dx,
-    ];
-    expect(segmentLefts, [...segmentLefts]..sort());
+  testWidgetsAtScreenshotMoment(
+    'the phone lists backups third, a row per database, and a '
+    'cell opens its tables',
+    (tester) async {
+      final List<int> problemCounts = await openBackups(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        report: goodReport,
+      );
+      final List<double> segmentLefts = [
+        for (final verb in ['Source', 'Deploy', 'Backups', 'Run'])
+          tester.getTopLeft(find.text(verb).last).dx,
+      ];
+      expect(segmentLefts, [...segmentLefts]..sort());
 
-    await tester.tap(find.text('Backups').last);
-    await settle(tester);
-    for (final app in goodReport.apps) {
-      expect(cell('Last backup of ${app.database.databaseName}'), findsOne);
-      expect(cell('Backup size of ${app.database.databaseName}'), findsOne);
-    }
-    expect(find.text('LAST'), findsOneWidget);
-    expect(find.text('SIZE'), findsOneWidget);
-    expect(find.text('No backup problems'), findsOneWidget);
-    expect(problemCounts, isEmpty);
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-iphone14promax');
+      await tester.tap(find.text('Backups').last);
+      await settle(tester);
+      for (final app in goodReport.apps) {
+        expect(cell('Last backup of ${app.database.databaseName}'), findsOne);
+        expect(cell('Backup size of ${app.database.databaseName}'), findsOne);
+      }
+      expect(find.text('LAST'), findsOneWidget);
+      expect(find.text('SIZE'), findsOneWidget);
+      expect(find.text('No backup problems'), findsOneWidget);
+      expect(problemCounts, isEmpty);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'backups-iphone14promax');
 
-    await tester.tap(cell('Last backup of finances'));
-    await settle(tester);
-    expect(find.text('10,105'), findsOneWidget);
-    expect(find.text('Empty: sync_state'), findsOneWidget);
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-tables-iphone14promax');
-  });
+      await tester.tap(cell('Last backup of finances'));
+      await settle(tester);
+      expect(find.text('10,105'), findsOneWidget);
+      expect(find.text('Empty: sync_state'), findsOneWidget);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'backups-tables-iphone14promax');
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('problems turn their row red, lead the list and are counted', (
-    tester,
-  ) async {
-    final List<int> problemCounts = await openBackups(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      report: reportWithProblems,
-    );
-    await tester.tap(find.text('Backups').last);
-    await settle(tester);
-    expect(find.text('2 backup problems'), findsOneWidget);
-    expect(find.text('Last backup failed'), findsOneWidget);
-    expect(problemCounts, [2]);
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-problems-iphone14promax');
+  testWidgetsAtScreenshotMoment(
+    'problems turn their row red, lead the list and are counted',
+    (tester) async {
+      final List<int> problemCounts = await openBackups(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        report: reportWithProblems,
+      );
+      await tester.tap(find.text('Backups').last);
+      await settle(tester);
+      expect(find.text('2 backup problems'), findsOneWidget);
+      expect(find.text('Last backup failed'), findsOneWidget);
+      expect(problemCounts, [2]);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'backups-problems-iphone14promax');
 
-    await tester.tap(find.text('2 backup problems'));
-    await settle(tester);
-    // Its icons are decoded at a size of their own.
-    await checkouts.precacheIcons(tester);
-    expect(
-      find.text('5 of 6 apps backed up in the last round'),
-      findsOneWidget,
-    );
-    expect(find.text('1 failed'), findsOneWidget);
-    expectNoTextCutOff(tester);
-    await updateScreenshot(tester, 'backups-status-iphone14promax');
-  });
+      await tester.tap(find.text('2 backup problems'));
+      await settle(tester);
+      // Its icons are decoded at a size of their own.
+      await checkouts.precacheIcons(tester);
+      expect(
+        find.text('5 of 6 apps backed up in the last round'),
+        findsOneWidget,
+      );
+      expect(find.text('1 failed'), findsOneWidget);
+      expectNoTextCutOff(tester);
+      await updateScreenshot(tester, 'backups-status-iphone14promax');
+    },
+  );
 
   for (final (String name, double width) in [
     ('backups-mac', 1440),
     ('backups-mac-middle', 900),
     ('backups-mac-narrow', 620),
   ]) {
-    testWidgetsAtScreenshotMoment('a ${width.round()} wide Mac window shows backups', (
-      tester,
-    ) async {
-      await openBackups(
-        tester,
-        screen: EScreenFixture.macWindow(width: width, height: 900),
-        report: reportWithProblems,
-      );
-      if (width < 700) {
-        await tester.tap(find.text('Backups').last);
-        await settle(tester);
-      } else {
-        expect(find.text('BACKUPS'), findsOneWidget);
-        expect(cell('Last backup of books'), findsOne);
-      }
-      expectNoTextCutOff(tester);
-      // Only the full-width window is pictured in the product guide.
-      if (width == 1440) await updateScreenshot(tester, name);
-    });
+    testWidgetsAtScreenshotMoment(
+      'a ${width.round()} wide Mac window shows backups',
+      (tester) async {
+        await openBackups(
+          tester,
+          screen: EScreenFixture.macWindow(width: width, height: 900),
+          report: reportWithProblems,
+        );
+        if (width < 700) {
+          await tester.tap(find.text('Backups').last);
+          await settle(tester);
+        } else {
+          expect(find.text('BACKUPS'), findsOneWidget);
+          expect(cell('Last backup of books'), findsOne);
+        }
+        expectNoTextCutOff(tester);
+        // Only the full-width window is pictured in the product guide.
+        if (width == 1440) await updateScreenshot(tester, name);
+      },
+    );
   }
 }

@@ -450,7 +450,9 @@ void main() {
     (EScreenFixture.ethansIphone, 'factory_phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'factory_mac'),
   ]) {
-    testWidgetsAtScreenshotMoment('${screen.name} fits the pipeline', (tester) async {
+    testWidgetsAtScreenshotMoment('${screen.name} fits the pipeline', (
+      tester,
+    ) async {
       await openFactory(tester, screen: screen);
       expect(tester.takeException(), isNull);
       if (!autoUpdateGoldenFiles) return;
@@ -507,84 +509,87 @@ void main() {
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
   ]) {
-    testWidgetsAtScreenshotMoment('the release train shows its checks on the $size', (
-      tester,
-    ) async {
-      await openFactory(tester, screen: screen, trainProgress: trainProgress);
-      expect(tester.takeException(), isNull);
-      expect(find.textContaining('lands in 1m 35s–3m 10s'), findsWidgets);
-      final String? renderDir = Platform.environment['RENDER_DIR'];
-      final bool isRendering = renderDir != null && autoUpdateGoldenFiles;
-      if (isRendering) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('$renderDir/train_$size.png'),
-        );
-      }
-      if (size != 'phone') return;
-      await tester.tap(find.text('Release train'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.text('rerunning alone'), findsOneWidget);
-      expect(find.text('passed alone'), findsOneWidget);
-      if (isRendering) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('$renderDir/train_screen_phone.png'),
-        );
-      }
-    });
+    testWidgetsAtScreenshotMoment(
+      'the release train shows its checks on the $size',
+      (tester) async {
+        await openFactory(tester, screen: screen, trainProgress: trainProgress);
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('lands in 1m 35s–3m 10s'), findsWidgets);
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        final bool isRendering = renderDir != null && autoUpdateGoldenFiles;
+        if (isRendering) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('$renderDir/train_$size.png'),
+          );
+        }
+        if (size != 'phone') return;
+        await tester.tap(find.text('Release train'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.text('rerunning alone'), findsOneWidget);
+        expect(find.text('passed alone'), findsOneWidget);
+        if (isRendering) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('$renderDir/train_screen_phone.png'),
+          );
+        }
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('an item sent since the last report is soon under Waiting', (
-    tester,
-  ) async {
-    final onServer = <ReceivedFeedback>[];
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-      feedback: onServer,
-    );
-    final waiting = inFlight.firstWhere(
-      (item) => item.status == FeedbackStatus.waiting,
-    );
-    final String title = waiting.summary ?? waiting.message;
-    expect(find.text(title), findsNothing);
-
-    onServer.add(waiting);
-    // The Feedback tab's own interval, far short of the next report.
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-
-    expect(find.text(title), findsOneWidget);
-  });
-
-  testWidgetsAtScreenshotMoment('a change at work says what Claude is doing and for how long', (
-    tester,
-  ) async {
-    for (final screen in [
-      EScreenFixture.ethansIphone,
-      EScreenFixture.macWindow(width: 1066, height: 1021),
-    ]) {
-      await openFactory(tester, screen: screen);
-
-      for (final (step, duration) in [
-        ('Running the finances chart tests', 'for 4m'),
-        ('Editing series_shelf.dart', 'for 2m'),
-        ('Reading deploys_screen.dart', 'for <1m'),
-      ]) {
-        expect(find.text(step), findsOneWidget, reason: screen.name);
-        expect(find.text(duration), findsOneWidget, reason: screen.name);
-      }
-      expect(
-        find.textContaining('11m'),
-        findsNothing,
-        reason: 'when an item started is not shown, ${screen.name}',
+  testWidgetsAtScreenshotMoment(
+    'an item sent since the last report is soon under Waiting',
+    (tester) async {
+      final onServer = <ReceivedFeedback>[];
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+        feedback: onServer,
       );
-      // The next screen starts its own polls.
-      await tester.pumpWidget(const SizedBox());
-    }
-  });
+      final waiting = inFlight.firstWhere(
+        (item) => item.status == FeedbackStatus.waiting,
+      );
+      final String title = waiting.summary ?? waiting.message;
+      expect(find.text(title), findsNothing);
+
+      onServer.add(waiting);
+      // The Feedback tab's own interval, far short of the next report.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      expect(find.text(title), findsOneWidget);
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'a change at work says what Claude is doing and for how long',
+    (tester) async {
+      for (final screen in [
+        EScreenFixture.ethansIphone,
+        EScreenFixture.macWindow(width: 1066, height: 1021),
+      ]) {
+        await openFactory(tester, screen: screen);
+
+        for (final (step, duration) in [
+          ('Running the finances chart tests', 'for 4m'),
+          ('Editing series_shelf.dart', 'for 2m'),
+          ('Reading deploys_screen.dart', 'for <1m'),
+        ]) {
+          expect(find.text(step), findsOneWidget, reason: screen.name);
+          expect(find.text(duration), findsOneWidget, reason: screen.name);
+        }
+        expect(
+          find.textContaining('11m'),
+          findsNothing,
+          reason: 'when an item started is not shown, ${screen.name}',
+        );
+        // The next screen starts its own polls.
+        await tester.pumpWidget(const SizedBox());
+      }
+    },
+  );
 
   /// One change long on one action, and one not quite.
   final List<ReceivedFeedback> longOnOneAction = [
@@ -612,257 +617,276 @@ void main() {
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1066, height: 1021), 'Mac'),
   ]) {
-    testWidgetsAtScreenshotMoment('a session over 15 minutes on one action is highlighted on '
-        'the $size', (tester) async {
-      await openFactory(
-        tester,
-        screen: screen,
-        feedback: longOnOneAction,
-        deployQueue: const DeployQueue(),
-        testRuns: const [],
-      );
-      expect(tester.takeException(), isNull);
-      final String? renderDir = Platform.environment['RENDER_DIR'];
-      if (renderDir != null && autoUpdateGoldenFiles) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('$renderDir/long_action_$size.png'),
+    testWidgetsAtScreenshotMoment(
+      'a session over 15 minutes on one action is highlighted on '
+      'the $size',
+      (tester) async {
+        await openFactory(
+          tester,
+          screen: screen,
+          feedback: longOnOneAction,
+          deployQueue: const DeployQueue(),
+          testRuns: const [],
         );
-      }
-      Color? colorOf(String text) =>
-          tester.widget<Text>(find.text(text)).style?.color;
+        expect(tester.takeException(), isNull);
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        if (renderDir != null && autoUpdateGoldenFiles) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('$renderDir/long_action_$size.png'),
+          );
+        }
+        Color? colorOf(String text) =>
+            tester.widget<Text>(find.text(text)).style?.color;
 
-      for (final text in ['Editing series_shelf.dart', 'for 16m']) {
-        expect(colorOf(text), EColors.warning, reason: text);
-      }
-      // 15 minutes is not over it.
-      for (final text in ['Running the finances chart tests', 'for 15m']) {
-        expect(colorOf(text), isNot(EColors.warning), reason: text);
-      }
-    });
+        for (final text in ['Editing series_shelf.dart', 'for 16m']) {
+          expect(colorOf(text), EColors.warning, reason: text);
+        }
+        // 15 minutes is not over it.
+        for (final text in ['Running the finances chart tests', 'for 15m']) {
+          expect(colorOf(text), isNot(EColors.warning), reason: text);
+        }
+      },
+    );
   }
 
   for (final (screen, size) in [
     (EScreenFixture.ethansIphone, 'phone'),
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
   ]) {
-    testWidgetsAtScreenshotMoment('the machine card charts utilization on the $size', (
-      tester,
-    ) async {
-      await openFactory(tester, screen: screen);
-      await tester.ensureVisible(find.text('Emergency stop'));
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      expect(find.byType(FactoryUtilizationChart), findsOneWidget);
-      final String? renderDir = Platform.environment['RENDER_DIR'];
-      if (renderDir != null && autoUpdateGoldenFiles) {
-        await expectLater(
-          find.byType(MaterialApp),
-          matchesGoldenFile('$renderDir/machine_$size.png'),
-        );
-      }
-    });
+    testWidgetsAtScreenshotMoment(
+      'the machine card charts utilization on the $size',
+      (tester) async {
+        await openFactory(tester, screen: screen);
+        await tester.ensureVisible(find.text('Emergency stop'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(FactoryUtilizationChart), findsOneWidget);
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        if (renderDir != null && autoUpdateGoldenFiles) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('$renderDir/machine_$size.png'),
+          );
+        }
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('each change stands in the column of its stage', (tester) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-    );
+  testWidgetsAtScreenshotMoment(
+    'each change stands in the column of its stage',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+      );
 
-    for (final (title, stage) in [
-      ('Watch haptics for a free session', 'Waiting'),
-      ('Deploy log search', 'Working'),
-      ('FIRE age chart', 'Testing'),
-      ('Rest timer under sets', 'Merging'),
-      ('Symptom filter', 'Deploying'),
-    ]) {
-      // A change's name is past its app's icon; the bays below repeat it.
+      for (final (title, stage) in [
+        ('Watch haptics for a free session', 'Waiting'),
+        ('Deploy log search', 'Working'),
+        ('FIRE age chart', 'Testing'),
+        ('Rest timer under sets', 'Merging'),
+        ('Symptom filter', 'Deploying'),
+      ]) {
+        // A change's name is past its app's icon; the bays below repeat it.
+        expect(
+          tester.getTopLeft(find.textContaining(title).first).dx,
+          closeTo(tester.getTopLeft(find.text(stage).first).dx, 30),
+          reason: '$title is $stage',
+        );
+      }
       expect(
-        tester.getTopLeft(find.textContaining(title).first).dx,
-        closeTo(tester.getTopLeft(find.text(stage).first).dx, 30),
-        reason: '$title is $stage',
+        find.text('Merging: 1 stopped · one train at a time'),
+        findsOneWidget,
       );
-    }
-    expect(
-      find.text('Merging: 1 stopped · one train at a time'),
-      findsOneWidget,
-    );
-    // Three sessions hold bays, so the shipped changes keep none from what
-    // waits.
-    expect(find.textContaining('Waiting: '), findsNothing);
-    expect(find.text('3 of 4 bays · a card here is a bay'), findsOneWidget);
-    expect(
-      find.text('lands, installs and resolves · no session'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('one session, 2 changes'), findsOneWidget);
-    expect(find.text('2 bays'), findsOneWidget);
-    expect(find.text('1 bay · 1 of 2 test slots'), findsOneWidget);
-    expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
-    expect(find.textContaining('on the train · 4m\n'), findsOneWidget);
-    expect(find.textContaining('next train · 1m\n'), findsOneWidget);
-    expect(find.text('Waits for you'), findsOneWidget);
-    expect(find.text('your pick of 5 designs'), findsOneWidget);
-    expect(find.textContaining('1 waits for you'), findsOneWidget);
-    expect(
-      find.text('✓ landed\niPhone · now · ~3m\nthen: refresh, resolve'),
-      findsOneWidget,
-    );
-    expect(find.text('183%'), findsOneWidget);
-  });
+      // Three sessions hold bays, so the shipped changes keep none from what
+      // waits.
+      expect(find.textContaining('Waiting: '), findsNothing);
+      expect(find.text('3 of 4 bays · a card here is a bay'), findsOneWidget);
+      expect(
+        find.text('lands, installs and resolves · no session'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('one session, 2 changes'), findsOneWidget);
+      expect(find.text('2 bays'), findsOneWidget);
+      expect(find.text('1 bay · 1 of 2 test slots'), findsOneWidget);
+      expect(find.text('1 on the train · 1 next\nusual 3m'), findsOneWidget);
+      expect(find.textContaining('on the train · 4m\n'), findsOneWidget);
+      expect(find.textContaining('next train · 1m\n'), findsOneWidget);
+      expect(find.text('Waits for you'), findsOneWidget);
+      expect(find.text('your pick of 5 designs'), findsOneWidget);
+      expect(find.textContaining('1 waits for you'), findsOneWidget);
+      expect(
+        find.text('✓ landed\niPhone · now · ~3m\nthen: refresh, resolve'),
+        findsOneWidget,
+      );
+      expect(find.text('183%'), findsOneWidget);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('a landed change with a deploy still to queue says so', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-      feedback: [
-        item(
-          'held0001',
-          'books',
-          'Shelf counts',
-          shippedAt: ago(5),
-          isShipmentLanded: true,
-          notQueued: const [
-            UnqueuedDeploy(appId: 'books', platform: DeployPlatform.macos),
-          ],
-        ),
-      ],
-    );
-    expect(
-      find.text('✓ landed\nMac · not queued\nthen: refresh, resolve'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgetsAtScreenshotMoment('items worked as one share a card and take one bay', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-      feedback: [
-        item('lead0001', 'workbench', 'Factory model', progress: progress()),
-        item(
-          'join0001',
-          'workbench',
-          'Release train widget',
-          joinedTo: 'lead0001-0000-0000-0000',
-        ),
-      ],
-      timeline: FactoryTimelineRecord(
-        sessions: [
-          sessionRun(0, ['lead0001', 'join0001'], from: 10, tested: [(6, 4)]),
+  testWidgetsAtScreenshotMoment(
+    'a landed change with a deploy still to queue says so',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+        feedback: [
+          item(
+            'held0001',
+            'books',
+            'Shelf counts',
+            shippedAt: ago(5),
+            isShipmentLanded: true,
+            notQueued: const [
+              UnqueuedDeploy(appId: 'books', platform: DeployPlatform.macos),
+            ],
+          ),
         ],
-        trains: const [],
-      ),
-    );
-
-    expect(find.text('Factory model\nRelease train widget'), findsOneWidget);
-    expect(find.text('1 of 4 bays · a card here is a bay'), findsOneWidget);
-    if (autoUpdateGoldenFiles) {
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../screenshots/factory_joint_work.png'),
       );
-    }
-  });
+      expect(
+        find.text('✓ landed\nMac · not queued\nthen: refresh, resolve'),
+        findsOneWidget,
+      );
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('full test slots nothing waits for stop nothing', (tester) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-      testRuns: const [
-        testingFireChart,
-        TestRun(feedbackIds: [], isWaiting: false),
-      ],
-    );
+  testWidgetsAtScreenshotMoment(
+    'items worked as one share a card and take one bay',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+        feedback: [
+          item('lead0001', 'workbench', 'Factory model', progress: progress()),
+          item(
+            'join0001',
+            'workbench',
+            'Release train widget',
+            joinedTo: 'lead0001-0000-0000-0000',
+          ),
+        ],
+        timeline: FactoryTimelineRecord(
+          sessions: [
+            sessionRun(0, ['lead0001', 'join0001'], from: 10, tested: [(6, 4)]),
+          ],
+          trains: const [],
+        ),
+      );
 
-    expect(find.textContaining('Testing: '), findsNothing);
-  });
+      expect(find.text('Factory model\nRelease train widget'), findsOneWidget);
+      expect(find.text('1 of 4 bays · a card here is a bay'), findsOneWidget);
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/factory_joint_work.png'),
+        );
+      }
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('Testing counts the slots taken, and says which change waits '
-      'for one', (tester) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-      testRuns: const [
-        testingFireChart,
-        // A session you started holds the other slot.
-        TestRun(feedbackIds: [], isWaiting: false),
-        TestRun(feedbackIds: ['work0001'], isWaiting: true),
-      ],
-    );
+  testWidgetsAtScreenshotMoment(
+    'full test slots nothing waits for stop nothing',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+        testRuns: const [
+          testingFireChart,
+          TestRun(feedbackIds: [], isWaiting: false),
+        ],
+      );
 
-    expect(
-      find.textContaining('2 of 2 test slots · 1 waiting'),
-      findsOneWidget,
-    );
-    expect(
-      find.text('Testing: 2 stopped · 2 of 2 test slots taken'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('waiting for a test slot'), findsOneWidget);
-    expect(find.textContaining('running tests'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.textContaining('Deploy log search').first).dx,
-      closeTo(tester.getTopLeft(find.text('Testing').first).dx, 30),
-    );
-  });
+      expect(find.textContaining('Testing: '), findsNothing);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('the phone says which change waits for a test slot', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      testRuns: const [
-        TestRun(feedbackIds: ['work0001'], isWaiting: true),
-      ],
-    );
+  testWidgetsAtScreenshotMoment(
+    'Testing counts the slots taken, and says which change waits '
+    'for one',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+        testRuns: const [
+          testingFireChart,
+          // A session you started holds the other slot.
+          TestRun(feedbackIds: [], isWaiting: false),
+          TestRun(feedbackIds: ['work0001'], isWaiting: true),
+        ],
+      );
 
-    expect(find.text('waits for a slot'), findsOneWidget);
-  });
+      expect(
+        find.textContaining('2 of 2 test slots · 1 waiting'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Testing: 2 stopped · 2 of 2 test slots taken'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('waiting for a test slot'), findsOneWidget);
+      expect(find.textContaining('running tests'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.textContaining('Deploy log search').first).dx,
+        closeTo(tester.getTopLeft(find.text('Testing').first).dx, 30),
+      );
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('on the phone each change sits under its stage on one line, and '
-      'each stage stopping changes says why', (tester) async {
-    await openFactory(tester, screen: EScreenFixture.ethansIphone);
-    // The bays below say the stages and names again.
-    double top(String text) => tester.getTopLeft(find.text(text).first).dy;
+  testWidgetsAtScreenshotMoment(
+    'the phone says which change waits for a test slot',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        testRuns: const [
+          TestRun(feedbackIds: ['work0001'], isWaiting: true),
+        ],
+      );
 
-    final List<String> downTheLine = [
-      'Waiting',
-      'Watch haptics for a free session',
-      'Working',
-      'Series grouping',
-      'Deploy log search',
-      'Testing',
-      'FIRE age chart',
-      'Merging',
-      'On the train · 4m, usual 3m',
-      'Rest timer under sets',
-      'Next train',
-      'Hang grip log',
-      'Deploying',
-      'Symptom filter',
-      'Waits for you',
-      'Factory pipeline',
-    ];
-    expect(
-      downTheLine.map(top),
-      orderedEquals(downTheLine.map(top).toList()..sort()),
-    );
-    expect(find.text('1 stopped · one train at a time'), findsOneWidget);
-    expect(find.text('Sessions · 3 of 4 bays'), findsOneWidget);
-    expect(find.text('Factory · no session'), findsOneWidget);
-    expect(find.textContaining('backed up'), findsNothing);
-    expect(find.text('running long'), findsOneWidget);
-    expect(find.text('your pick'), findsOneWidget);
-    expect(find.text('iPhone, ~3m'), findsOneWidget);
-    expect(find.text('Pause'), findsNothing);
-  });
+      expect(find.text('waits for a slot'), findsOneWidget);
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'on the phone each change sits under its stage on one line, and '
+    'each stage stopping changes says why',
+    (tester) async {
+      await openFactory(tester, screen: EScreenFixture.ethansIphone);
+      // The bays below say the stages and names again.
+      double top(String text) => tester.getTopLeft(find.text(text).first).dy;
+
+      final List<String> downTheLine = [
+        'Waiting',
+        'Watch haptics for a free session',
+        'Working',
+        'Series grouping',
+        'Deploy log search',
+        'Testing',
+        'FIRE age chart',
+        'Merging',
+        'On the train · 4m, usual 3m',
+        'Rest timer under sets',
+        'Next train',
+        'Hang grip log',
+        'Deploying',
+        'Symptom filter',
+        'Waits for you',
+        'Factory pipeline',
+      ];
+      expect(
+        downTheLine.map(top),
+        orderedEquals(downTheLine.map(top).toList()..sort()),
+      );
+      expect(find.text('1 stopped · one train at a time'), findsOneWidget);
+      expect(find.text('Sessions · 3 of 4 bays'), findsOneWidget);
+      expect(find.text('Factory · no session'), findsOneWidget);
+      expect(find.textContaining('backed up'), findsNothing);
+      expect(find.text('running long'), findsOneWidget);
+      expect(find.text('your pick'), findsOneWidget);
+      expect(find.text('iPhone, ~3m'), findsOneWidget);
+      expect(find.text('Pause'), findsNothing);
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'on the phone the line runs from each stage to the next, past the '
@@ -950,82 +974,93 @@ void main() {
       'Deploy queue ›',
     ),
   ]) {
-    testWidgetsAtScreenshotMoment('the deploy queue and past deploys open from the $size', (
-      tester,
-    ) async {
-      await openFactory(tester, screen: screen);
-      await tester.tap(find.text(link));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      expect(find.byType(DeploysScreen), findsOneWidget);
-    });
+    testWidgetsAtScreenshotMoment(
+      'the deploy queue and past deploys open from the $size',
+      (tester) async {
+        await openFactory(tester, screen: screen);
+        await tester.tap(find.text(link));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(DeploysScreen), findsOneWidget);
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('deploys are listed in queue order, and one behind another is '
-      'stopped', (tester) async {
-    DeployJob job(String app, DeployJobStatus status) => DeployJob(
-      jobId: 'job-$app',
-      projectId: app,
-      projectName: app,
-      platform: DeployPlatform.ios,
-      force: false,
-      status: status,
-      log: '',
-      createdAt: ago(1),
-      startedAt: status == DeployJobStatus.running ? ago(1) : null,
-    );
-    await openFactory(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      feedback: const [],
-      deployQueue: DeployQueue(
-        active: [job('health', DeployJobStatus.running)],
-        waiting: [job('books', DeployJobStatus.queued)],
-      ),
-    );
-    expect(
-      tester.getTopLeft(find.text('Deploy health')).dy,
-      lessThan(tester.getTopLeft(find.text('Deploy books')).dy),
-    );
-    expect(find.text('1 stopped · one deploy at a time'), findsOneWidget);
-  });
+  testWidgetsAtScreenshotMoment(
+    'deploys are listed in queue order, and one behind another is '
+    'stopped',
+    (tester) async {
+      DeployJob job(String app, DeployJobStatus status) => DeployJob(
+        jobId: 'job-$app',
+        projectId: app,
+        projectName: app,
+        platform: DeployPlatform.ios,
+        force: false,
+        status: status,
+        log: '',
+        createdAt: ago(1),
+        startedAt: status == DeployJobStatus.running ? ago(1) : null,
+      );
+      await openFactory(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        feedback: const [],
+        deployQueue: DeployQueue(
+          active: [job('health', DeployJobStatus.running)],
+          waiting: [job('books', DeployJobStatus.queued)],
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('Deploy health')).dy,
+        lessThan(tester.getTopLeft(find.text('Deploy books')).dy),
+      );
+      expect(find.text('1 stopped · one deploy at a time'), findsOneWidget);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('a change running over its usual time moves the estimate and '
-      'keeps the first one', (tester) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1066, height: 1021),
-    );
+  testWidgetsAtScreenshotMoment(
+    'a change running over its usual time moves the estimate and '
+    'keeps the first one',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1066, height: 1021),
+      );
 
-    // Started 31 minutes ago with a usual 25, so it was due at 6:39; it still
-    // has a train (3m) and a deploy (4m) to go.
-    expect(find.text('resolved ~6:52'), findsWidgets);
-    expect(find.text('was 6:39'), findsOneWidget);
-  });
+      // Started 31 minutes ago with a usual 25, so it was due at 6:39; it still
+      // has a train (3m) and a deploy (4m) to go.
+      expect(find.text('resolved ~6:52'), findsWidgets);
+      expect(find.text('was 6:39'), findsOneWidget);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('the running train is as long as what it checks takes', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      usualRunningTrain: const Duration(minutes: 17),
-    );
+  testWidgetsAtScreenshotMoment(
+    'the running train is as long as what it checks takes',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        usualRunningTrain: const Duration(minutes: 17),
+      );
 
-    expect(find.text('On the train · 4m, usual 17m'), findsOneWidget);
-  });
+      expect(find.text('On the train · 4m, usual 17m'), findsOneWidget);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('an unreadable feedback service is said, with deploys still '
-      'shown', (tester) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      isReachable: () => false,
-    );
+  testWidgetsAtScreenshotMoment(
+    'an unreadable feedback service is said, with deploys still '
+    'shown',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        isReachable: () => false,
+      );
 
-    expect(find.textContaining('Feedback is missing'), findsOneWidget);
-    expect(find.text('Deploy health'), findsOneWidget);
-  });
+      expect(find.textContaining('Feedback is missing'), findsOneWidget);
+      expect(find.text('Deploy health'), findsOneWidget);
+    },
+  );
 
   testWidgetsAtScreenshotMoment('nothing in flight says so', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);
@@ -1048,56 +1083,60 @@ void main() {
     expect(find.text('Nothing is in flight'), findsOneWidget);
   });
 
-  testWidgetsAtScreenshotMoment('selecting a session bar tells its times and measured testing', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-      feedback: [
-        item(
-          'gant0001',
-          'health',
-          'Trend line for sleep',
-          status: FeedbackStatus.resolved,
-          startedMinutesAgo: 40,
-          resolvedAt: ago(2),
-          shippedAt: ago(10),
+  testWidgetsAtScreenshotMoment(
+    'selecting a session bar tells its times and measured testing',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+        feedback: [
+          item(
+            'gant0001',
+            'health',
+            'Trend line for sleep',
+            status: FeedbackStatus.resolved,
+            startedMinutesAgo: 40,
+            resolvedAt: ago(2),
+            shippedAt: ago(10),
+          ),
+        ],
+        timeline: FactoryTimelineRecord(
+          sessions: [
+            SessionRun(
+              bay: 0,
+              itemIds: const ['gant0001-0000-0000-0000'],
+              startedAt: ago(40),
+              endedAt: ago(10),
+              testRuns: [TimelineSpan(from: ago(30), to: ago(20))],
+            ),
+          ],
+          trains: [
+            TrainRun(
+              startedAt: ago(9),
+              endedAt: ago(3),
+              itemIdStarts: const ['gant0001'],
+              testRuns: [TimelineSpan(from: ago(8), to: ago(4))],
+            ),
+          ],
         ),
-      ],
-      timeline: FactoryTimelineRecord(
-        sessions: [
-          SessionRun(
-            bay: 0,
-            itemIds: const ['gant0001-0000-0000-0000'],
-            startedAt: ago(40),
-            endedAt: ago(10),
-            testRuns: [TimelineSpan(from: ago(30), to: ago(20))],
-          ),
-        ],
-        trains: [
-          TrainRun(
-            startedAt: ago(9),
-            endedAt: ago(3),
-            itemIdStarts: const ['gant0001'],
-            testRuns: [TimelineSpan(from: ago(8), to: ago(4))],
-          ),
-        ],
-      ),
-    );
-    expect(find.text('Train'), findsOneWidget);
-    await tester.tap(find.byTooltip('health: Trend line for sleep').first);
-    await tester.pumpAndSettle();
-    expect(
-      find.textContaining('Working 30m, testing 10m of it'),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Close'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('health: Trend line for sleep').last);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Running 6m, testing 4m of it'), findsOneWidget);
-  });
+      );
+      expect(find.text('Train'), findsOneWidget);
+      await tester.tap(find.byTooltip('health: Trend line for sleep').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Working 30m, testing 10m of it'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('health: Trend line for sleep').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Running 6m, testing 4m of it'),
+        findsOneWidget,
+      );
+    },
+  );
 
   test('the timeline keeps the past day, cut where it begins', () {
     SessionRun session({required int from, int? to, int bay = 0}) => SessionRun(
@@ -1131,50 +1170,54 @@ void main() {
     expect(timeline.bays[1].single.expectedBy, ago(-20));
   });
 
-  testWidgetsAtScreenshotMoment('the intake switch and the emergency stop say what they do', (
-    tester,
-  ) async {
-    await openFactory(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-    );
+  testWidgetsAtScreenshotMoment(
+    'the intake switch and the emergency stop say what they do',
+    (tester) async {
+      await openFactory(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1384, height: 1221),
+      );
 
-    expect(
-      find.byTooltip(
-        'Close it and nothing new starts: no session, test run or deploy. '
-        'Work under way finishes.',
-      ),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('Emergency stop'));
-    await tester.pumpAndSettle();
-    expect(find.text('Emergency stop?'), findsOneWidget);
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-  });
+      expect(
+        find.byTooltip(
+          'Close it and nothing new starts: no session, test run or deploy. '
+          'Work under way finishes.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Emergency stop'));
+      await tester.pumpAndSettle();
+      expect(find.text('Emergency stop?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('one owner is stopped only once confirmed, and the daemon '
-      'offers no stop', (tester) async {
-    final List<String?> stoppedOwnerIds = await openFactory(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-    );
-    await tester.tap(find.text('Processes ›'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextButton, 'Stop'), findsOneWidget);
+  testWidgetsAtScreenshotMoment(
+    'one owner is stopped only once confirmed, and the daemon '
+    'offers no stop',
+    (tester) async {
+      final List<String?> stoppedOwnerIds = await openFactory(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+      );
+      await tester.tap(find.text('Processes ›'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextButton, 'Stop'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Stop'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cancel'));
-    await tester.pumpAndSettle();
-    expect(stoppedOwnerIds, isEmpty);
+      await tester.tap(find.widgetWithText(TextButton, 'Stop'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(stoppedOwnerIds, isEmpty);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Stop'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextButton, 'Stop').last);
-    await tester.pumpAndSettle();
-    expect(stoppedOwnerIds, ['session:1f2e3d4c']);
-  });
+      await tester.tap(find.widgetWithText(TextButton, 'Stop'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Stop').last);
+      await tester.pumpAndSettle();
+      expect(stoppedOwnerIds, ['session:1f2e3d4c']);
+    },
+  );
 }
 
 Uint8List? _iconOf(String app) {

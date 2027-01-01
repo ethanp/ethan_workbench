@@ -132,6 +132,31 @@ void main() {
     expect((await progressOf(id))['spans'].last['activity'], 'changing');
   });
 
+  test('a session is kept with what the Claude apps know it by, also once resolved', () async {
+    final id = await startedItem(claudeSession: shortId);
+    final Directory home = await Directory.systemTemp.createTemp('claude_home');
+    addTearDown(() => home.delete(recursive: true));
+    final records = Directory('${home.path}/.claude/sessions')
+      ..createSync(recursive: true);
+    File('${records.path}/1.json').writeAsStringSync('{half');
+    File('${records.path}/2.json').writeAsStringSync(
+      jsonEncode({'sessionId': atWork, 'bridgeSessionId': 'session_01abc'}),
+    );
+
+    await session.service.progressHook(id, {
+      ...look,
+      'session_id': atWork,
+    }, homeFolder: home.path);
+    await session.post('/feedback/$id/resolve', {
+      'resolution': 'Done.',
+      'changeSummary': 'Done.',
+    });
+
+    expect((await session.service.item(id))['claudeAppSession'], {
+      'remoteControlId': 'session_01abc',
+    });
+  });
+
   test('the tokens of a session count each model call once, its subagents included, and given feedback from then on', () async {
     final sessionId = randomId();
     final startedFor = await startedItem(

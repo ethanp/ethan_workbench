@@ -16,9 +16,8 @@ void main() {
   /// Dated ahead of the last build's stamp, however fast the test ran.
   void writeProgram(String body) {
     writeSource('lib/greeting.dart', body);
-    File(
-      path.join(checkout.path, 'lib/greeting.dart'),
-    ).setLastModifiedSync(DateTime.now().add(const Duration(seconds: 2)));
+    File(path.join(checkout.path, 'lib/greeting.dart'))
+        .setLastModifiedSync(DateTime.now().add(const Duration(seconds: 2)));
   }
 
   Future<ProcessResult> runCompiled(List<String> arguments) => Process.run(

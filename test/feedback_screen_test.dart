@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:workbench/feedback/open_session_button.dart';
+import 'package:workbench/feedback/claude_app_session.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
@@ -347,264 +350,270 @@ void main() {
   ].drawnThisRun) {
     final bool isPhone = !name.startsWith('mac');
 
-    testWidgetsAtScreenshotMoment('what holds the train needs you, and is handed over ($name)', (
-      tester,
-    ) async {
-      final held = HeldCheckout(
-        repo: 'Flutter/workbench',
-        waitingItemCount: 5,
-        waitingSince: ago(const Duration(minutes: 64)),
-        files: const [
-          HeldFile(
-            file: 'lib/finishing/shipped_change_finisher.dart',
-            writer: 'Why the train is stuck',
-            isBeingWritten: true,
-            blocksTrain: true,
-          ),
-          HeldFile(
-            file: 'lib/release_train/release_train_runner.dart',
-            writer: null,
-            isBeingWritten: false,
-            blocksTrain: true,
-          ),
-          HeldFile(
-            file: 'test/shipped_change_finisher_test.dart',
-            writer: 'Why the train is stuck',
-            isBeingWritten: true,
-            blocksTrain: false,
-          ),
-        ],
-      );
-      final handedOver = <HeldCheckout>[];
-      final List<int> openCounts = await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(received: received),
-        heldCheckouts: [held],
-        handOverCheckout: (checkout) async => handedOver.add(checkout),
-      );
+    testWidgetsAtScreenshotMoment(
+      'what holds the train needs you, and is handed over ($name)',
+      (tester) async {
+        final held = HeldCheckout(
+          repo: 'Flutter/workbench',
+          waitingItemCount: 5,
+          waitingSince: ago(const Duration(minutes: 64)),
+          files: const [
+            HeldFile(
+              file: 'lib/finishing/shipped_change_finisher.dart',
+              writer: 'Why the train is stuck',
+              isBeingWritten: true,
+              blocksTrain: true,
+            ),
+            HeldFile(
+              file: 'lib/release_train/release_train_runner.dart',
+              writer: null,
+              isBeingWritten: false,
+              blocksTrain: true,
+            ),
+            HeldFile(
+              file: 'test/shipped_change_finisher_test.dart',
+              writer: 'Why the train is stuck',
+              isBeingWritten: true,
+              blocksTrain: false,
+            ),
+          ],
+        );
+        final handedOver = <HeldCheckout>[];
+        final List<int> openCounts = await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(received: received),
+          heldCheckouts: [held],
+          handOverCheckout: (checkout) async => handedOver.add(checkout),
+        );
 
-      expect(openCounts.last, 4);
-      expect(find.textContaining('5 items wait'), findsWidgets);
-      if (isPhone) {
-        await updateScreenshot(tester, 'held-train-list-iphone');
-        await tester.tap(find.textContaining('5 items wait'));
+        expect(openCounts.last, 4);
+        expect(find.textContaining('5 items wait'), findsWidgets);
+        if (isPhone) {
+          await updateScreenshot(tester, 'held-train-list-iphone');
+          await tester.tap(find.textContaining('5 items wait'));
+          await tester.pumpAndSettle();
+          await tester.loadImages();
+        }
+        expect(find.text('Unknown writer'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'held-train-$name');
+
+        // A session is mid-edit, so it asks first.
+        await tester.tap(find.text('Hand over to the train'));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('Wait'));
+        await tester.pumpAndSettle();
+        expect(handedOver, isEmpty);
+
+        await tester.tap(find.text('Hand over to the train'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Hand over anyway'));
+        await tester.pumpAndSettle();
+        expect(handedOver.single.files, held.files);
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'one tap answers, then the next question shows ($name)',
+      (tester) async {
+        final posted = <String>[];
+        final List<int> openCounts = await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: received,
+            questions: [openQuestion, replyQuestion],
+            onAnswerPosted: (answer) =>
+                posted.add('${answer.url.path} ${answer.body}'),
+          ),
+        );
+        expect(openCounts.last, 5);
+        expect(find.text('Needs you 2'), findsOneWidget);
+        if (isPhone) {
+          await updateScreenshot(tester, 'feedback-questions-$name');
+          await tester.tap(find.text('Where should the rest timer go?'));
+          await tester.pumpAndSettle();
+        }
+
+        await tester.tap(find.text('Floating'));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(posted.single, contains('/questions/11111111'));
+        expect(
+          posted.single,
+          contains('"Where should the rest timer go?":"Floating"'),
+        );
+        expect(openCounts.last, 4);
+        expect(
+          find.text('Type your answer…', findRichText: true),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'a permission prompt is shown whole, to turn down ($name)',
+      (tester) async {
+        final posted = <String>[];
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: received,
+            questions: [permissionPrompt, openQuestion],
+            onAnswerPosted: (answer) => posted.add(answer.body),
+          ),
+        );
+        if (isPhone) {
+          await tester.tap(find.textContaining('Permission · rm -rf'));
+          await tester.pumpAndSettle();
+        }
+        expect(
+          find.text('rm -rf Flutter/books/build\ngit -C Flutter/books push'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Open session to allow'),
+          isPhone ? findsNothing : findsOneWidget,
+        );
+        expect(find.text('Allow'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-permission-$name');
+
+        await tester.tap(find.text('Deny'));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(posted.single, contains('"Deny"'));
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'a feedback session\'s question shows its pictures ($name)',
+      (tester) async {
+        final posted = <String>[];
+        final aboutFeedback = ReceivedFeedback(
+          id: '0a1b2c3d-waiting',
+          app: 'workouts',
+          message: 'The rest timer covers the last set.',
+          sentAt: ago(const Duration(hours: 2)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: true,
+        );
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [aboutFeedback],
+            questions: [
+              {...picturedQuestion, 'title': 'Feedback 0a1b2c3d'},
+            ],
+            onAnswerPosted: (answer) => posted.add(answer.body),
+          ),
+        );
+        // The feedback being asked about is listed once, as its question.
+        expect(find.text('Claude is on it 1'), findsNothing);
+        if (isPhone) {
+          await tester.tap(find.textContaining('3 pictures'));
+          await tester.pumpAndSettle();
+        }
+        await tester.pump(const Duration(milliseconds: 50));
         await tester.loadImages();
-      }
-      expect(find.text('Unknown writer'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'held-train-$name');
+        expect(find.text('Your screenshot'), findsOneWidget);
+        expect(find.byType(Image), findsAtLeast(3));
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-pictures-$name');
 
-      // A session is mid-edit, so it asks first.
-      await tester.tap(find.text('Hand over to the train'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Wait'));
-      await tester.pumpAndSettle();
-      expect(handedOver, isEmpty);
+        await tester.tap(find.widgetWithText(TextButton, 'Choose').last);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(posted.single, contains('"Floating"'));
+      },
+    );
+  }
 
-      await tester.tap(find.text('Hand over to the train'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Hand over anyway'));
-      await tester.pumpAndSettle();
-      expect(handedOver.single.files, held.files);
-    });
-
-    testWidgetsAtScreenshotMoment('one tap answers, then the next question shows ($name)', (
-      tester,
-    ) async {
-      final posted = <String>[];
-      final List<int> openCounts = await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: received,
-          questions: [openQuestion, replyQuestion],
-          onAnswerPosted: (answer) =>
-              posted.add('${answer.url.path} ${answer.body}'),
-        ),
-      );
-      expect(openCounts.last, 5);
-      expect(find.text('Needs you 2'), findsOneWidget);
-      if (isPhone) {
-        await updateScreenshot(tester, 'feedback-questions-$name');
-        await tester.tap(find.text('Where should the rest timer go?'));
-        await tester.pumpAndSettle();
-      }
-
-      await tester.tap(find.text('Floating'));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(posted.single, contains('/questions/11111111'));
-      expect(
-        posted.single,
-        contains('"Where should the rest timer go?":"Floating"'),
-      );
-      expect(openCounts.last, 4);
-      expect(
-        find.text('Type your answer…', findRichText: true),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgetsAtScreenshotMoment('a permission prompt is shown whole, to turn down ($name)', (
-      tester,
-    ) async {
-      final posted = <String>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: received,
-          questions: [permissionPrompt, openQuestion],
-          onAnswerPosted: (answer) => posted.add(answer.body),
-        ),
-      );
-      if (isPhone) {
-        await tester.tap(find.textContaining('Permission · rm -rf'));
-        await tester.pumpAndSettle();
-      }
-      expect(
-        find.text('rm -rf Flutter/books/build\ngit -C Flutter/books push'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Open session to allow'),
-        isPhone ? findsNothing : findsOneWidget,
-      );
-      expect(find.text('Allow'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-permission-$name');
-
-      await tester.tap(find.text('Deny'));
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(posted.single, contains('"Deny"'));
-    });
-
-    testWidgetsAtScreenshotMoment('a feedback session\'s question shows its pictures ($name)', (
-      tester,
-    ) async {
-      final posted = <String>[];
-      final aboutFeedback = ReceivedFeedback(
-        id: '0a1b2c3d-waiting',
-        app: 'workouts',
-        message: 'The rest timer covers the last set.',
+  testWidgetsAtScreenshotMoment(
+    'a shipment the factory cannot finish needs you, and says why',
+    (tester) async {
+      final stuck = ReceivedFeedback(
+        id: 'stuck',
+        app: 'books',
+        message: 'Sort the shelf by when I last read each book',
+        summary: 'The shelf should sort by when each book was last read.',
         sentAt: ago(const Duration(hours: 2)),
         platform: 'iOS 430x932',
         status: FeedbackStatus.working,
-        hasScreenshot: true,
+        hasScreenshot: false,
+        shippedAt: ago(const Duration(minutes: 40)),
+        stuckShipment: StuckShipment(
+          since: ago(const Duration(minutes: 25)),
+          reason: 'Workbench daemon is not running.',
+        ),
       );
       await openFeedback(
         tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [aboutFeedback],
-          questions: [
-            {...picturedQuestion, 'title': 'Feedback 0a1b2c3d'},
-          ],
-          onAnswerPosted: (answer) => posted.add(answer.body),
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(received: [stuck]),
+      );
+      expect(find.text('Needs you 1'), findsOneWidget);
+      expect(find.text('Factory stuck'), findsOneWidget);
+      await updateScreenshot(tester, 'stuck-shipment-list');
+
+      await tester.tap(find.text(stuck.summary!));
+      await tester.pumpAndSettle();
+      expect(find.text('The factory cannot finish this'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'stuck-shipment-detail');
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'an opened item says what its session is doing, and keeps up',
+    (tester) async {
+      final shown = [started];
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(received: shown),
+      );
+      expect(find.text('Check the layout on both screens'), findsOneWidget);
+
+      // The list names it by the session's summary, not by the message.
+      expect(find.text(started.message), findsNothing);
+      await tester.tap(find.text(started.summary!));
+      await tester.pumpAndSettle();
+      expect(find.text("Claude's plan  ·  2 of 4 done"), findsOneWidget);
+      // What the panels say can be selected and copied.
+      expect(
+        SelectionContainer.maybeOf(
+          tester.element(find.text('Check the layout on both screens')),
+        ),
+        isNotNull,
+      );
+      expect(find.text('Reading 4m'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'progress-iphone');
+
+      shown[0] = ReceivedFeedback(
+        id: started.id,
+        app: started.app,
+        message: started.message,
+        sentAt: started.sentAt,
+        platform: started.platform,
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        startedAt: started.startedAt,
+        progress: FeedbackProgress(
+          step: 'Deploying workbench',
+          updatedAt: screenshotMoment,
         ),
       );
-      // The feedback being asked about is listed once, as its question.
-      expect(find.text('Claude is on it 1'), findsNothing);
-      if (isPhone) {
-        await tester.tap(find.textContaining('3 pictures'));
-        await tester.pumpAndSettle();
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(find.text('Your screenshot'), findsOneWidget);
-      expect(find.byType(Image), findsAtLeast(3));
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-pictures-$name');
-
-      await tester.tap(find.widgetWithText(TextButton, 'Choose').last);
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(posted.single, contains('"Floating"'));
-    });
-  }
-
-  testWidgetsAtScreenshotMoment('a shipment the factory cannot finish needs you, and says why', (
-    tester,
-  ) async {
-    final stuck = ReceivedFeedback(
-      id: 'stuck',
-      app: 'books',
-      message: 'Sort the shelf by when I last read each book',
-      summary: 'The shelf should sort by when each book was last read.',
-      sentAt: ago(const Duration(hours: 2)),
-      platform: 'iOS 430x932',
-      status: FeedbackStatus.working,
-      hasScreenshot: false,
-      shippedAt: ago(const Duration(minutes: 40)),
-      stuckShipment: StuckShipment(
-        since: ago(const Duration(minutes: 25)),
-        reason: 'Workbench daemon is not running.',
-      ),
-    );
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(received: [stuck]),
-    );
-    expect(find.text('Needs you 1'), findsOneWidget);
-    expect(find.text('Factory stuck'), findsOneWidget);
-    await updateScreenshot(tester, 'stuck-shipment-list');
-
-    await tester.tap(find.text(stuck.summary!));
-    await tester.pumpAndSettle();
-    expect(find.text('The factory cannot finish this'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await updateScreenshot(tester, 'stuck-shipment-detail');
-  });
-
-  testWidgetsAtScreenshotMoment('an opened item says what its session is doing, and keeps up', (
-    tester,
-  ) async {
-    final shown = [started];
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(received: shown),
-    );
-    expect(find.text('Check the layout on both screens'), findsOneWidget);
-
-    // The list names it by the session's summary, not by the message.
-    expect(find.text(started.message), findsNothing);
-    await tester.tap(find.text(started.summary!));
-    await tester.pumpAndSettle();
-    expect(find.text("Claude's plan  ·  2 of 4 done"), findsOneWidget);
-    // What the panels say can be selected and copied.
-    expect(
-      SelectionContainer.maybeOf(
-        tester.element(find.text('Check the layout on both screens')),
-      ),
-      isNotNull,
-    );
-    expect(find.text('Reading 4m'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await updateScreenshot(tester, 'progress-iphone');
-
-    shown[0] = ReceivedFeedback(
-      id: started.id,
-      app: started.app,
-      message: started.message,
-      sentAt: started.sentAt,
-      platform: started.platform,
-      status: FeedbackStatus.working,
-      hasScreenshot: false,
-      startedAt: started.startedAt,
-      progress: FeedbackProgress(
-        step: 'Deploying workbench',
-        updatedAt: screenshotMoment,
-      ),
-    );
-    await tester.pump(const Duration(seconds: 6));
-    await tester.pumpAndSettle();
-    expect(find.text('Deploying workbench'), findsOneWidget);
-  });
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Deploying workbench'), findsOneWidget);
+    },
+  );
 
   final designFirstRequest = ReceivedFeedback(
     id: '0a1b2c3d-design-first',
@@ -656,41 +665,44 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1500)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('five designs are offered, each with its idea ($name)', (
-      tester,
-    ) async {
-      final posted = <String>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [designFirstRequest],
-          questions: [designReview],
-          onAnswerPosted: (answer) => posted.add(answer.body),
-        ),
-      );
-      if (name == 'iphone') {
-        await tester.tap(find.textContaining('Which design should be built?'));
-        await tester.pumpAndSettle();
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      for (final (index, MapEntry(key: design, value: idea))
-          in designs.entries.indexed) {
-        expect(find.text('${index + 1} · $design'), findsOneWidget);
-        expect(find.text(idea), findsOneWidget);
-      }
-      expect(find.widgetWithText(TextButton, 'Choose'), findsNWidgets(5));
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'design-pick-$name');
+    testWidgetsAtScreenshotMoment(
+      'five designs are offered, each with its idea ($name)',
+      (tester) async {
+        final posted = <String>[];
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [designFirstRequest],
+            questions: [designReview],
+            onAnswerPosted: (answer) => posted.add(answer.body),
+          ),
+        );
+        if (name == 'iphone') {
+          await tester.tap(
+            find.textContaining('Which design should be built?'),
+          );
+          await tester.pumpAndSettle();
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        for (final (index, MapEntry(key: design, value: idea))
+            in designs.entries.indexed) {
+          expect(find.text('${index + 1} · $design'), findsOneWidget);
+          expect(find.text(idea), findsOneWidget);
+        }
+        expect(find.widgetWithText(TextButton, 'Choose'), findsNWidgets(5));
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'design-pick-$name');
 
-      final Finder second = find.widgetWithText(TextButton, 'Choose').at(1);
-      await tester.ensureVisible(second);
-      await tester.tap(second);
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(posted.single, contains('"Balance first"'));
-      await tester.pumpAndSettle();
-    });
+        final Finder second = find.widgetWithText(TextButton, 'Choose').at(1);
+        await tester.ensureVisible(second);
+        await tester.tap(second);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(posted.single, contains('"Balance first"'));
+        await tester.pumpAndSettle();
+      },
+    );
   }
 
   testWidgetsAtScreenshotMoment(
@@ -743,7 +755,9 @@ void main() {
     },
   );
 
-  testWidgetsAtScreenshotMoment('design-first work shows its own steps', (tester) async {
+  testWidgetsAtScreenshotMoment('design-first work shows its own steps', (
+    tester,
+  ) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.ethansIphone,
@@ -838,43 +852,48 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('each step opens what was shown at it ($name)', (tester) async {
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(received: [buildingThePick()]),
-      );
-      if (name == 'iphone') {
-        await tester.tap(find.text(designFirstRequest.message));
-        await tester.pumpAndSettle();
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      // The build has nothing to show yet, so the pick is what is open.
-      expect(find.text('What you were shown at Pick'), findsOneWidget);
-      expect(find.text('✓ 2 · Balance first'), findsOneWidget);
-      expect(find.text('5 · Rolling next'), findsOneWidget);
-      expect(
-        find.textContaining('You  Balance first', findRichText: true),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'design-history-$name');
+    testWidgetsAtScreenshotMoment(
+      'each step opens what was shown at it ($name)',
+      (tester) async {
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(received: [buildingThePick()]),
+        );
+        if (name == 'iphone') {
+          await tester.tap(find.text(designFirstRequest.message));
+          await tester.pumpAndSettle();
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        // The build has nothing to show yet, so the pick is what is open.
+        expect(find.text('What you were shown at Pick'), findsOneWidget);
+        expect(find.text('✓ 2 · Balance first'), findsOneWidget);
+        expect(find.text('5 · Rolling next'), findsOneWidget);
+        expect(
+          find.textContaining('You  Balance first', findRichText: true),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'design-history-$name');
 
-      await tester.tap(find.text('Design'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(find.text('What you were shown at Design'), findsOneWidget);
-      expect(find.text('✓ 2 · Balance first'), findsNothing);
-      for (final idea in designs.values) {
-        expect(find.text(idea), findsOneWidget);
-      }
-      expect(tester.takeException(), isNull);
-    });
+        await tester.tap(find.text('Design'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        expect(find.text('What you were shown at Design'), findsOneWidget);
+        expect(find.text('✓ 2 · Balance first'), findsNothing);
+        for (final idea in designs.values) {
+          expect(find.text(idea), findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('the build can be stopped from its steps', (tester) async {
+  testWidgetsAtScreenshotMoment('the build can be stopped from its steps', (
+    tester,
+  ) async {
     final stopped = <String>[];
     await openFeedback(
       tester,
@@ -890,407 +909,489 @@ void main() {
     expect(find.text('Stopping'), findsOneWidget);
   });
 
-  testWidgetsAtScreenshotMoment('a resolved item opens a step only when pressed', (tester) async {
-    final ReceivedFeedback built = buildingThePick();
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(
-        received: [
-          ReceivedFeedback(
-            id: built.id,
-            app: built.app,
-            message: built.message,
-            sentAt: built.sentAt,
-            platform: built.platform,
-            status: FeedbackStatus.resolved,
-            hasScreenshot: false,
-            resolvedAt: now,
-            resolution: 'Shipped the balance view.',
-            changeSummary: 'Shipped the balance view.',
-            designFirstStep: DesignFirstStep.ship,
-            reviews: built.reviews,
-          ),
-        ],
-      ),
-    );
-    await tester.tap(find.text('Shipped the balance view.'));
-    await tester.pumpAndSettle();
-    expect(find.text('Shipped the balance view.'), findsOneWidget);
-    expect(find.text('5 · Rolling next'), findsNothing);
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1100, height: 900)),
+  ].drawnThisRun) {
+    testWidgetsAtScreenshotMoment('a long message folds, under a way into its '
+        'session ($name)', (tester) async {
+      final (TargetPlatform platform, String sessionLink) = name == 'iphone'
+          ? (TargetPlatform.iOS, 'https://claude.ai/code/session_01abc')
+          : (TargetPlatform.macOS, 'claude://claude.ai/epitaxy/session_01abc');
+      debugDefaultTargetPlatformOverride = platform;
+      final String message = List.filled(
+        40,
+        'The sync failed with a long error.',
+      ).join(' ');
+      await openFeedback(
+        tester,
+        screen: screen,
+        service: sampleFeedbackService(
+          received: [
+            ReceivedFeedback(
+              id: 'long-message',
+              app: 'workouts',
+              message: message,
+              sentAt: now,
+              platform: 'ios',
+              status: FeedbackStatus.resolved,
+              hasScreenshot: false,
+              resolvedAt: now,
+              resolution: 'Fixed the sync.',
+              changeSummary: 'Fixed the sync.',
+              claudeAppSession: const ClaudeAppSession(
+                remoteControlId: 'session_01abc',
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.text('Fixed the sync.').first);
+      await tester.pumpAndSettle();
+      await tester.loadImages();
+      expect(
+        tester
+            .widget<OpenSessionButton>(find.byType(OpenSessionButton))
+            .sessionLink
+            .toString(),
+        sessionLink,
+      );
+      final double foldedHeight = tester
+          .getSize(find.text(message).last)
+          .height;
+      await tester.tap(find.text('Show all'));
+      await tester.pump();
+      expect(
+        tester.getSize(find.text(message).last).height,
+        greaterThan(foldedHeight),
+      );
+      expect(find.text('Show less'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 
-    await tester.tap(find.text('Pick'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.loadImages();
-    expect(find.text('✓ 2 · Balance first'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgetsAtScreenshotMoment(
+    'a resolved item opens a step only when pressed',
+    (tester) async {
+      final ReceivedFeedback built = buildingThePick();
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(
+          received: [
+            ReceivedFeedback(
+              id: built.id,
+              app: built.app,
+              message: built.message,
+              sentAt: built.sentAt,
+              platform: built.platform,
+              status: FeedbackStatus.resolved,
+              hasScreenshot: false,
+              resolvedAt: now,
+              resolution: 'Shipped the balance view.',
+              changeSummary: 'Shipped the balance view.',
+              designFirstStep: DesignFirstStep.ship,
+              reviews: built.reviews,
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.text('Shipped the balance view.'));
+      await tester.pumpAndSettle();
+      expect(find.text('Shipped the balance view.'), findsOneWidget);
+      expect(find.text('5 · Rolling next'), findsNothing);
+
+      await tester.tap(find.text('Pick'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
+      expect(find.text('✓ 2 · Balance first'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final (name, screen) in [
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1500)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('a resolved item keeps its work record above the '
-        'conversation ($name)', (tester) async {
-      PastSession past(
-        Duration began,
-        List<String> steps,
-        String said, {
-        required TokenCounts? tokens,
-      }) {
-        final DateTime startedAt = ago(began);
-        DateTime after(int minutes) =>
-            startedAt.add(Duration(minutes: minutes));
-        return PastSession(
-          startedAt: startedAt,
-          progress: FeedbackProgress(
-            step: 'Done',
-            updatedAt: after(12),
-            plan: [
-              for (final (index, step) in steps.indexed)
-                PlanStep(
-                  title: step,
-                  doneAt: index < steps.length - 1
-                      ? after(4 * index + 4)
-                      : null,
+    testWidgetsAtScreenshotMoment(
+      'a resolved item keeps its work record above the '
+      'conversation ($name)',
+      (tester) async {
+        PastSession past(
+          Duration began,
+          List<String> steps,
+          String said, {
+          required TokenCounts? tokens,
+        }) {
+          final DateTime startedAt = ago(began);
+          DateTime after(int minutes) =>
+              startedAt.add(Duration(minutes: minutes));
+          return PastSession(
+            startedAt: startedAt,
+            progress: FeedbackProgress(
+              step: 'Done',
+              updatedAt: after(12),
+              plan: [
+                for (final (index, step) in steps.indexed)
+                  PlanStep(
+                    title: step,
+                    doneAt: index < steps.length - 1
+                        ? after(4 * index + 4)
+                        : null,
+                  ),
+              ],
+              diary: [SessionSentence(at: after(11), text: said)],
+              spans: [
+                ActivitySpan(
+                  activity: SessionActivity.reading,
+                  startedAt: startedAt,
                 ),
-            ],
-            diary: [SessionSentence(at: after(11), text: said)],
-            spans: [
-              ActivitySpan(
-                activity: SessionActivity.reading,
-                startedAt: startedAt,
-              ),
-              ActivitySpan(
-                activity: SessionActivity.changing,
-                startedAt: after(5),
-              ),
-              ActivitySpan(
-                activity: SessionActivity.running,
-                startedAt: after(9),
-              ),
-            ],
-            tokens: tokens,
-            landedAt: after(11),
+                ActivitySpan(
+                  activity: SessionActivity.changing,
+                  startedAt: after(5),
+                ),
+                ActivitySpan(
+                  activity: SessionActivity.running,
+                  startedAt: after(9),
+                ),
+              ],
+              tokens: tokens,
+              landedAt: after(11),
+            ),
+          );
+        }
+
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [resolvedThisWeek],
+            workRecords: {
+              resolvedThisWeek.id: [
+                past(
+                  const Duration(hours: 8),
+                  [
+                    'Find where time is cut',
+                    'Draw the sheet',
+                    'Ask which design',
+                  ],
+                  'Three ways to cut are ready for you.',
+                  tokens: null,
+                ),
+                past(
+                  const Duration(hours: 7, minutes: 30),
+                  ['Build the sheet', 'Test it', 'Ship it'],
+                  'The sheet is built and tested.',
+                  tokens: const TokenCounts(
+                    newInput: 90400,
+                    reread: 1108000,
+                    written: 12300,
+                  ),
+                ),
+              ],
+            },
           ),
         );
-      }
+        await tester.tap(
+          find.text(
+            resolvedThisWeek.changeSummary ??
+                resolvedThisWeek.summary ??
+                resolvedThisWeek.message,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
 
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [resolvedThisWeek],
-          workRecords: {
-            resolvedThisWeek.id: [
-              past(
-                const Duration(hours: 8),
-                [
-                  'Find where time is cut',
-                  'Draw the sheet',
-                  'Ask which design',
-                ],
-                'Three ways to cut are ready for you.',
-                tokens: null,
-              ),
-              past(
-                const Duration(hours: 7, minutes: 30),
-                ['Build the sheet', 'Test it', 'Ship it'],
-                'The sheet is built and tested.',
-                tokens: const TokenCounts(
-                  newInput: 90400,
-                  reread: 1108000,
-                  written: 12300,
-                ),
-              ),
-            ],
-          },
-        ),
-      );
-      await tester.tap(
-        find.text(
-          resolvedThisWeek.changeSummary ??
-              resolvedThisWeek.summary ??
-              resolvedThisWeek.message,
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
+        expect(
+          find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
+          findsOneWidget,
+        );
+        expect(find.text("Claude's plan  ·  2 of 3 done"), findsNWidgets(2));
+        expect(
+          find.text('Three ways to cut are ready for you.'),
+          findsOneWidget,
+        );
+        expect(find.text('Tokens not counted'), findsOneWidget);
+        expect(
+          find.text('1.21M tokens: 1.11M reread, 90.4K new, 12.3K written'),
+          findsOneWidget,
+        );
+        // Nothing in a past session still reads as going on.
+        expect(find.text('now'), findsNothing);
+        expect(
+          tester.getTopLeft(find.text('Work record')).dy,
+          greaterThan(tester.getTopLeft(find.text('Result')).dy),
+        );
+        expect(
+          tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
+          greaterThan(tester.getTopLeft(find.text('Work record')).dy),
+        );
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-work-record-$name');
 
-      expect(
-        find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
-        findsOneWidget,
-      );
-      expect(find.text("Claude's plan  ·  2 of 3 done"), findsNWidgets(2));
-      expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
-      expect(find.text('Tokens not counted'), findsOneWidget);
-      expect(
-        find.text('1.21M tokens: 1.11M reread, 90.4K new, 12.3K written'),
-        findsOneWidget,
-      );
-      // Nothing in a past session still reads as going on.
-      expect(find.text('now'), findsNothing);
-      expect(
-        tester.getTopLeft(find.text('Work record')).dy,
-        greaterThan(tester.getTopLeft(find.text('Result')).dy),
-      );
-      expect(
-        tester.getTopLeft(find.byType(FeedbackConversationPanel)).dy,
-        greaterThan(tester.getTopLeft(find.text('Work record')).dy),
-      );
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-work-record-$name');
-
-      await tester.tap(find.text('Work record'));
-      await tester.pumpAndSettle();
-      expect(find.text('Tokens not counted'), findsNothing);
-      // The diary is not part of the record.
-      expect(find.text('Three ways to cut are ready for you.'), findsOneWidget);
-      expect(
-        find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
-        findsOneWidget,
-      );
-    });
+        await tester.tap(find.text('Work record'));
+        await tester.pumpAndSettle();
+        expect(find.text('Tokens not counted'), findsNothing);
+        // The diary is not part of the record.
+        expect(
+          find.text('Three ways to cut are ready for you.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('2 sessions · 24 min · 1.21M tokens in 1 of them'),
+          findsOneWidget,
+        );
+      },
+    );
   }
 
   for (final (name, screen) in [
     ('iphone14promax', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 1700)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('the diary shows when each message was picked up ($name)', (
-      tester,
-    ) async {
-      final DateTime began = ago(const Duration(minutes: 45));
-      DateTime after(int minutes) => began.add(Duration(minutes: minutes));
-      FeedbackProgress session(
-        List<(int, SessionActivity)> spans,
-        List<(int, String)> said, {
-        required int until,
-      }) => FeedbackProgress(
-        step: 'Set the countdown in the Watch digits',
-        updatedAt: after(until),
-        spans: [
-          for (final (minute, activity) in spans)
-            ActivitySpan(activity: activity, startedAt: after(minute)),
-        ],
-        diary: [
-          for (final (minute, text) in said)
-            SessionSentence(at: after(minute), text: text),
-        ],
-      );
-      FeedbackMessage message(
-        String id,
-        int sent,
-        String text, {
-        int? pickedUp,
-      }) => FeedbackMessage(
-        id: id,
-        isFromUser: true,
-        text: text,
-        at: after(sent),
-        pickedUpAt: pickedUp == null ? null : after(pickedUp),
-        isAwaitingPickUp: pickedUp == null,
-        isUnread: pickedUp == null,
-      );
-      final history = ReceivedFeedback(
-        id: 'diary',
-        app: 'workouts',
-        message: 'The rest timer should stay in view while you log a set.',
-        sentAt: after(-1),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: began,
-        designFirstStep: DesignFirstStep.build,
-        reviews: [
-          FeedbackReview(
-            id: 'designs',
-            kind: FeedbackReviewKind.design,
-            askedAt: after(6),
-            answeredAt: after(12),
-            answer: 'Combine designs 3 and 4',
-            prose: 'The timer has to stay in view.',
-            designs: [
-              for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
-                ReviewedDesign(name: design, idea: 'An idea.'),
-            ],
-            pictures: [
-              for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
-                ReviewPicture(label: design, file: design, design: design),
-            ],
-          ),
-        ],
-        conversation: [
-          message('first', 12, 'Combine designs 3 and 4', pickedUp: 13),
-          message(
-            'second',
-            17,
-            "Also show the last set's weight under the timer",
-            pickedUp: 27,
-          ),
-          message(
-            'third',
-            33,
-            'Use the bigger digits from the Watch',
-            pickedUp: 36,
-          ),
-          message('fourth', 42, 'Skip the animation, it is not worth it'),
-        ],
-        progress: session(
-          [
-            (13, SessionActivity.reading),
-            (15, SessionActivity.changing),
-            (27, SessionActivity.running),
-            (30, SessionActivity.waiting),
-            (36, SessionActivity.reading),
-            (38, SessionActivity.changing),
-            (40, SessionActivity.testing),
-            (43, SessionActivity.running),
+    testWidgetsAtScreenshotMoment(
+      'the diary shows when each message was picked up ($name)',
+      (tester) async {
+        final DateTime began = ago(const Duration(minutes: 45));
+        DateTime after(int minutes) => began.add(Duration(minutes: minutes));
+        FeedbackProgress session(
+          List<(int, SessionActivity)> spans,
+          List<(int, String)> said, {
+          required int until,
+        }) => FeedbackProgress(
+          step: 'Set the countdown in the Watch digits',
+          updatedAt: after(until),
+          spans: [
+            for (final (minute, activity) in spans)
+              ActivitySpan(activity: activity, startedAt: after(minute)),
           ],
-          [
-            (16, 'Building 3 + 4: the timer docks above the set list.'),
-            (20, 'The dock keeps its height while the list scrolls.'),
-            (28, "Adding the last set's weight under the countdown."),
-            (37, 'Using the Watch digit style, at a fixed width.'),
+          diary: [
+            for (final (minute, text) in said)
+              SessionSentence(at: after(minute), text: text),
           ],
-          until: 45,
-        ),
-      );
-
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [history],
-          workRecords: {
-            history.id: [
-              PastSession(
-                startedAt: began,
-                progress: session(
-                  [
-                    (0, SessionActivity.reading),
-                    (2, SessionActivity.changing),
-                    (5, SessionActivity.running),
-                  ],
-                  [(3, 'The timer is rebuilt on every tick.')],
-                  until: 6,
-                ),
-              ),
-            ],
-          },
-        ),
-      );
-      await tester.tap(find.text(history.message).first);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      await tester.ensureVisible(find.byType(DiaryLanes));
-      await tester.pumpAndSettle();
-
-      final lanes = find.byType(DiaryLanes);
-      Finder inDiary(String text) =>
-          find.descendant(of: lanes, matching: find.text(text));
-      expect(inDiary('5 designs'), findsOneWidget);
-      expect(inDiary('1 picked up ${after(13).clockTime()}'), findsOneWidget);
-      expect(inDiary('2 picked up ${after(27).clockTime()}'), findsOneWidget);
-      expect(inDiary('3 picked up ${after(36).clockTime()}'), findsOneWidget);
-      expect(find.textContaining('4 is still waiting'), findsOneWidget);
-      expect(
-        find.textContaining('picked up ${after(27).clockTime()}'),
-        findsNWidgets(2),
-        reason: 'the conversation says it too',
-      );
-      // Waits on the review and on the dialog are told as one.
-      expect(find.text('Waiting for you 12m'), findsOneWidget);
-      // What Claude said on the way is folded until asked for.
-      final folded = inDiary(
-        'The dock keeps its height while the list scrolls.',
-      );
-      expect(folded, findsNothing);
-
-      // Nothing on either side of the lanes runs into what stands above it.
-      final List<Rect> entries = [
-        for (final entry in tester.widgetList<DiaryEntry>(
-          find.descendant(of: lanes, matching: find.byType(DiaryEntry)),
-        ))
-          tester.getRect(find.byKey(entry.key!)),
-      ];
-      for (final (index, entry) in entries.indexed) {
-        expect(
-          tester.getRect(lanes).expandToInclude(entry),
-          tester.getRect(lanes),
         );
-        for (final other in entries.skip(index + 1)) {
-          expect(entry.overlaps(other), isFalse, reason: '$entry over $other');
-        }
-      }
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-diary-$name');
+        FeedbackMessage message(
+          String id,
+          int sent,
+          String text, {
+          int? pickedUp,
+        }) => FeedbackMessage(
+          id: id,
+          isFromUser: true,
+          text: text,
+          at: after(sent),
+          pickedUpAt: pickedUp == null ? null : after(pickedUp),
+          isAwaitingPickUp: pickedUp == null,
+          isUnread: pickedUp == null,
+        );
+        final history = ReceivedFeedback(
+          id: 'diary',
+          app: 'workouts',
+          message: 'The rest timer should stay in view while you log a set.',
+          sentAt: after(-1),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: began,
+          designFirstStep: DesignFirstStep.build,
+          reviews: [
+            FeedbackReview(
+              id: 'designs',
+              kind: FeedbackReviewKind.design,
+              askedAt: after(6),
+              answeredAt: after(12),
+              answer: 'Combine designs 3 and 4',
+              prose: 'The timer has to stay in view.',
+              designs: [
+                for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
+                  ReviewedDesign(name: design, idea: 'An idea.'),
+              ],
+              pictures: [
+                for (final design in ['One', 'Two', 'Three', 'Four', 'Five'])
+                  ReviewPicture(label: design, file: design, design: design),
+              ],
+            ),
+          ],
+          conversation: [
+            message('first', 12, 'Combine designs 3 and 4', pickedUp: 13),
+            message(
+              'second',
+              17,
+              "Also show the last set's weight under the timer",
+              pickedUp: 27,
+            ),
+            message(
+              'third',
+              33,
+              'Use the bigger digits from the Watch',
+              pickedUp: 36,
+            ),
+            message('fourth', 42, 'Skip the animation, it is not worth it'),
+          ],
+          progress: session(
+            [
+              (13, SessionActivity.reading),
+              (15, SessionActivity.changing),
+              (27, SessionActivity.running),
+              (30, SessionActivity.waiting),
+              (36, SessionActivity.reading),
+              (38, SessionActivity.changing),
+              (40, SessionActivity.testing),
+              (43, SessionActivity.running),
+            ],
+            [
+              (16, 'Building 3 + 4: the timer docks above the set list.'),
+              (20, 'The dock keeps its height while the list scrolls.'),
+              (28, "Adding the last set's weight under the countdown."),
+              (37, 'Using the Watch digit style, at a fixed width.'),
+            ],
+            until: 45,
+          ),
+        );
 
-      await tester.ensureVisible(find.text('Show 1 more Claude said'));
-      await tester.tap(find.text('Show 1 more Claude said'));
-      await tester.pumpAndSettle();
-      expect(folded, findsOneWidget);
-    });
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [history],
+            workRecords: {
+              history.id: [
+                PastSession(
+                  startedAt: began,
+                  progress: session(
+                    [
+                      (0, SessionActivity.reading),
+                      (2, SessionActivity.changing),
+                      (5, SessionActivity.running),
+                    ],
+                    [(3, 'The timer is rebuilt on every tick.')],
+                    until: 6,
+                  ),
+                ),
+              ],
+            },
+          ),
+        );
+        await tester.tap(find.text(history.message).first);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        await tester.ensureVisible(find.byType(DiaryLanes));
+        await tester.pumpAndSettle();
+
+        final lanes = find.byType(DiaryLanes);
+        Finder inDiary(String text) =>
+            find.descendant(of: lanes, matching: find.text(text));
+        expect(inDiary('5 designs'), findsOneWidget);
+        expect(inDiary('1 picked up ${after(13).clockTime()}'), findsOneWidget);
+        expect(inDiary('2 picked up ${after(27).clockTime()}'), findsOneWidget);
+        expect(inDiary('3 picked up ${after(36).clockTime()}'), findsOneWidget);
+        expect(find.textContaining('4 is still waiting'), findsOneWidget);
+        expect(
+          find.textContaining('picked up ${after(27).clockTime()}'),
+          findsNWidgets(2),
+          reason: 'the conversation says it too',
+        );
+        // Waits on the review and on the dialog are told as one.
+        expect(find.text('Waiting for you 12m'), findsOneWidget);
+        // What Claude said on the way is folded until asked for.
+        final folded = inDiary(
+          'The dock keeps its height while the list scrolls.',
+        );
+        expect(folded, findsNothing);
+
+        // Nothing on either side of the lanes runs into what stands above it.
+        final List<Rect> entries = [
+          for (final entry in tester.widgetList<DiaryEntry>(
+            find.descendant(of: lanes, matching: find.byType(DiaryEntry)),
+          ))
+            tester.getRect(find.byKey(entry.key!)),
+        ];
+        for (final (index, entry) in entries.indexed) {
+          expect(
+            tester.getRect(lanes).expandToInclude(entry),
+            tester.getRect(lanes),
+          );
+          for (final other in entries.skip(index + 1)) {
+            expect(
+              entry.overlaps(other),
+              isFalse,
+              reason: '$entry over $other',
+            );
+          }
+        }
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-diary-$name');
+
+        await tester.ensureVisible(find.text('Show 1 more Claude said'));
+        await tester.tap(find.text('Show 1 more Claude said'));
+        await tester.pumpAndSettle();
+        expect(folded, findsOneWidget);
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('feedback its session has not read is taken back, not stopped', (
+  testWidgetsAtScreenshotMoment(
+    'feedback its session has not read is taken back, not stopped',
+    (tester) async {
+      final stopped = <String>[];
+      ReceivedFeedback item({DateTime? takenBackAt}) => ReceivedFeedback(
+        id: 'given',
+        app: 'workbench',
+        message: 'Redesign the agents tab.',
+        sentAt: ago(const Duration(minutes: 8)),
+        platform: 'iOS 430x932',
+        status: takenBackAt == null
+            ? FeedbackStatus.working
+            : FeedbackStatus.stopped,
+        hasScreenshot: false,
+        canStop: takenBackAt == null,
+        takenBackAt: takenBackAt,
+        sharedSession: takenBackAt == null
+            ? const SharedFeedbackSession(feedbackId: 'other', isUnread: true)
+            : null,
+        progress: takenBackAt == null
+            ? FeedbackProgress(
+                step: 'Given to a session already at work, which reads it next',
+                updatedAt: ago(const Duration(minutes: 5)),
+              )
+            : null,
+      );
+      Future<void> open(ReceivedFeedback feedback) async {
+        await openFeedback(
+          tester,
+          screen: EScreenFixture.ethansIphone,
+          canFollowUp: true,
+          service: sampleFeedbackService(
+            received: [feedback],
+            onStopPosted: (stop) => stopped.add(stop.url.path),
+          ),
+        );
+        await tester.tap(find.text(feedback.message).first);
+        await tester.pumpAndSettle();
+      }
+
+      await open(item());
+      expect(find.text('Stop'), findsNothing);
+      await tester.tap(find.text('Take back'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(stopped.single, '/feedback/given/stop');
+      expect(find.text('Taking back'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      await open(item(takenBackAt: now));
+      expect(find.text('You took it back'), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgetsAtScreenshotMoment('a session the user stopped says so', (
     tester,
   ) async {
-    final stopped = <String>[];
-    ReceivedFeedback item({DateTime? takenBackAt}) => ReceivedFeedback(
-      id: 'given',
-      app: 'workbench',
-      message: 'Redesign the agents tab.',
-      sentAt: ago(const Duration(minutes: 8)),
-      platform: 'iOS 430x932',
-      status: takenBackAt == null
-          ? FeedbackStatus.working
-          : FeedbackStatus.stopped,
-      hasScreenshot: false,
-      canStop: takenBackAt == null,
-      takenBackAt: takenBackAt,
-      sharedSession: takenBackAt == null
-          ? const SharedFeedbackSession(feedbackId: 'other', isUnread: true)
-          : null,
-      progress: takenBackAt == null
-          ? FeedbackProgress(
-              step: 'Given to a session already at work, which reads it next',
-              updatedAt: ago(const Duration(minutes: 5)),
-            )
-          : null,
-    );
-    Future<void> open(ReceivedFeedback feedback) async {
-      await openFeedback(
-        tester,
-        screen: EScreenFixture.ethansIphone,
-        canFollowUp: true,
-        service: sampleFeedbackService(
-          received: [feedback],
-          onStopPosted: (stop) => stopped.add(stop.url.path),
-        ),
-      );
-      await tester.tap(find.text(feedback.message).first);
-      await tester.pumpAndSettle();
-    }
-
-    await open(item());
-    expect(find.text('Stop'), findsNothing);
-    await tester.tap(find.text('Take back'));
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(stopped.single, '/feedback/given/stop');
-    expect(find.text('Taking back'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-
-    await open(item(takenBackAt: now));
-    expect(find.text('You took it back'), findsOneWidget);
-    expect(find.text('Start'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgetsAtScreenshotMoment('a session the user stopped says so', (tester) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -1307,32 +1408,33 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('stopped feedback resumes with one button ($name)', (
-      tester,
-    ) async {
-      final followUps = <Map<String, dynamic>>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        canFollowUp: true,
-        service: sampleFeedbackService(
-          received: [buildingThePick(stoppedByUserAt: now)],
-          onFollowUpSent: (request) {
-            followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
-          },
-        ),
-      );
-      if (name == 'iphone') {
-        await tester.tap(find.text(designFirstRequest.message));
-        await tester.pumpAndSettle();
-      }
-      await tester.tap(find.text('Resume'));
-      await pumpUntil(tester, () => followUps.isNotEmpty);
-      await tester.pump(const Duration(milliseconds: 50));
-      expect(followUps.single['text'], 'Resume.');
-      expect(find.text('Resuming'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+    testWidgetsAtScreenshotMoment(
+      'stopped feedback resumes with one button ($name)',
+      (tester) async {
+        final followUps = <Map<String, dynamic>>[];
+        await openFeedback(
+          tester,
+          screen: screen,
+          canFollowUp: true,
+          service: sampleFeedbackService(
+            received: [buildingThePick(stoppedByUserAt: now)],
+            onFollowUpSent: (request) {
+              followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
+            },
+          ),
+        );
+        if (name == 'iphone') {
+          await tester.tap(find.text(designFirstRequest.message));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(find.text('Resume'));
+        await pumpUntil(tester, () => followUps.isNotEmpty);
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(followUps.single['text'], 'Resume.');
+        expect(find.text('Resuming'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   for (final (name, screen) in [
@@ -1395,464 +1497,486 @@ void main() {
       );
     });
 
-    testWidgetsAtScreenshotMoment('a waiting item is blocked on another, then unblocked '
-        '($name)', (tester) async {
-      final blocker = ReceivedFeedback(
-        id: 'dart-port',
-        app: 'workbench',
-        message: 'Port the feedback service to Dart.',
-        sentAt: ago(const Duration(minutes: 40)),
-        platform: 'macOS 1440x900',
-        status: FeedbackStatus.waiting,
-        hasScreenshot: false,
-      );
-      ReceivedFeedback cleanup({FeedbackBlock? block}) => ReceivedFeedback(
-        id: 'node-cleanup',
-        app: 'workbench',
-        message: 'Delete the two old Node files.',
-        sentAt: ago(const Duration(minutes: 35)),
-        platform: 'macOS 1440x900',
-        status: block == null ? FeedbackStatus.waiting : FeedbackStatus.blocked,
-        hasScreenshot: false,
-        block: block,
-      );
-      final posted = <String>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [blocker, cleanup()],
-          onBlockPosted: (request) =>
-              posted.add('${request.url.path} ${request.body}'),
-        ),
-      );
-      await tester.tap(find.text(cleanup().message).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Block on another'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ListTile, blocker.message));
-      await tester.enterText(
-        find.byType(TextField).last,
-        'The new server has to be on main first.',
-      );
-      await tester.pumpAndSettle();
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-block-dialog-$name');
-      await tester.tap(find.widgetWithText(TextButton, 'Block'));
-      await tester.pumpAndSettle();
-      expect(posted.single, startsWith('/feedback/node-cleanup/block '));
-      expect(posted.single, contains('"onId":"dart-port"'));
-
-      await tester.pumpWidget(const SizedBox());
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [
-            blocker,
-            cleanup(
-              block: const FeedbackBlock(
-                blockerId: 'dart-port',
-                isAwaitingReview: false,
-                aheadCount: 0,
-                recorded: [
-                  RecordedBlocker(
-                    feedbackId: 'dart-port',
-                    reason: 'The new server has to be on main first.',
-                    isOpen: true,
-                  ),
-                ],
-              ),
-            ),
-          ],
-          onBlockPosted: (request) => posted.add(request.url.path),
-        ),
-      );
-      await tester.tap(find.text(cleanup().message).first);
-      await tester.pumpAndSettle();
-      expect(
-        find.text('The new server has to be on main first.'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-blocked-on-item-$name');
-      await tester.tap(find.text('Unblock'));
-      await tester.pumpAndSettle();
-      expect(posted.last, '/feedback/node-cleanup/unblock');
-    });
-
-    testWidgetsAtScreenshotMoment('an item blocked on several says which are still open and '
-        'drops one ($name)', (tester) async {
-      ReceivedFeedback other(
-        String id,
-        String message,
-        FeedbackStatus status,
-      ) => ReceivedFeedback(
-        id: id,
-        app: 'workbench',
-        message: message,
-        sentAt: ago(const Duration(minutes: 40)),
-        platform: 'macOS 1440x900',
-        status: status,
-        hasScreenshot: false,
-      );
-      final port = other(
-        'dart-port',
-        'Port the feedback service to Dart.',
-        FeedbackStatus.resolved,
-      );
-      final estimates = other(
-        'estimates',
-        'Estimates should follow what the factory will do.',
-        FeedbackStatus.waiting,
-      );
-      final load = other(
-        'load-times',
-        'Train times should count the load on the Mac.',
-        FeedbackStatus.waiting,
-      );
-      final bays = other(
-        'bay-count',
-        'Show how many bays are held.',
-        FeedbackStatus.waiting,
-      );
-      final blocked = ReceivedFeedback(
-        id: 'node-cleanup',
-        app: 'workbench',
-        message: 'Delete the two old Node files.',
-        sentAt: ago(const Duration(minutes: 35)),
-        platform: 'macOS 1440x900',
-        status: FeedbackStatus.blocked,
-        hasScreenshot: false,
-        block: const FeedbackBlock(
-          blockerId: 'estimates',
-          isAwaitingReview: false,
-          aheadCount: 0,
-          recorded: [
-            RecordedBlocker(
-              feedbackId: 'dart-port',
-              reason: 'The new server has to be on main first.',
-              isOpen: false,
-            ),
-            RecordedBlocker(
-              feedbackId: 'estimates',
-              reason: 'It changes the same estimates.',
-              isOpen: true,
-            ),
-            RecordedBlocker(
-              feedbackId: 'load-times',
-              reason: 'It needs the load-aware times.',
-              isOpen: true,
-            ),
-          ],
-        ),
-      );
-      final posted = <String>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [port, estimates, load, bays, blocked],
-          onBlockPosted: (request) =>
-              posted.add('${request.url.path} ${request.body}'),
-        ),
-      );
-      expect(
-        find.text('Blocked on 2 items: ${estimates.message}'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text(blocked.message).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Blocked on 2 of 3 items'), findsOneWidget);
-      expect(find.text('Resolved'), findsWidgets);
-      expect(find.text('It needs the load-aware times.'), findsOneWidget);
-      expect(find.text('Block on another'), findsOneWidget);
-      expect(find.text('Unblock all'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-blocked-on-several-$name');
-
-      await tester.tap(find.byTooltip('Stop waiting for this one').last);
-      await tester.pumpAndSettle();
-      expect(
-        posted.single,
-        '/feedback/node-cleanup/unblock {"onId":"load-times"}',
-      );
-    });
-
-    testWidgetsAtScreenshotMoment('an item of unsure place asks which session takes it, and one '
-        'tap answers ($name)', (tester) async {
-      final unplaced = ReceivedFeedback(
-        id: '5a1c0ffe-0000-4000-8000-000000000000',
-        app: 'workbench',
-        message: 'Sync button label is unclear. Say what it syncs.',
-        sentAt: ago(const Duration(seconds: 20)),
-        platform: 'macOS 1440x900',
-        status: FeedbackStatus.waiting,
-        hasScreenshot: true,
-      );
-      final bool isPhone = !name.startsWith('mac');
-      final posted = <String>[];
-      final List<int> openCounts = await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [...received, unplaced],
-          questions: [
-            {
-              'sessionId': unplaced.id,
-              'id': 'routing-1',
-              'title': 'Feedback 5a1c0ffe',
-              'askedAt': ago(const Duration(seconds: 5))
-                  .toUtc()
-                  .toIso8601String(),
-              'defaultsAt': screenshotMoment
-                  .add(const Duration(seconds: 115))
-                  .toUtc()
-                  .toIso8601String(),
-              'context':
-                  'It may be on the screen a session is changing, but the '
-                  'message does not say which button.',
-              'questions': [
-                {
-                  'question': 'Which session should fix "Sync button label is unclear"?',
-                  'header': 'Route',
-                  'multiSelect': false,
-                  'options': [
-                    {
-                      'label': 'Its own session',
-                      'description': 'Starts clean. Costs one more session.',
-                    },
-                    {
-                      'label': 'With: ${started.headline}',
-                      'description': 'Possibly the same screen. 2 steps left.',
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-          onAnswerPosted: (answer) => posted.add(answer.body),
-        ),
-      );
-      expect(openCounts.last, 4);
-      if (isPhone) {
-        await updateScreenshot(tester, 'feedback-routing-list-$name');
-        await tester.tap(find.textContaining('Which session should fix'));
-        await tester.pumpAndSettle();
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-
-      expect(find.text('Where should this go?'), findsOneWidget);
-      expect(find.textContaining('it gets its own session.'), findsOneWidget);
-      expectNothingElseCutOff(tester);
-      await updateScreenshot(tester, 'feedback-routing-$name');
-
-      await tester.tap(find.text('With: ${started.headline}'));
-      await tester.pump(const Duration(seconds: 1));
-
-      expect(posted.single, contains('"With: ${started.headline}"'));
-      expect(openCounts.last, 4);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgetsAtScreenshotMoment('feedback given to a session at work names what it is on '
-        'and links there ($name)', (tester) async {
-      final onIt = ReceivedFeedback(
-        id: 'chart-caption',
-        app: 'workbench',
-        message: 'Match the chart caption to the room there is for it.',
-        sentAt: ago(const Duration(minutes: 12)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 11)),
-        progress: FeedbackProgress(
-          step: 'Running workbench tests',
-          updatedAt: ago(const Duration(seconds: 20)),
-        ),
-      );
-      ReceivedFeedback given({required bool isUnread}) => ReceivedFeedback(
-        id: 'say-which-session',
-        app: 'workbench',
-        message: 'Say which one it was given to and link us there.',
-        sentAt: ago(const Duration(minutes: 3)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 2)),
-        sharedSession: SharedFeedbackSession(
-          feedbackId: onIt.id,
-          isUnread: isUnread,
-          reason: 'Shares the chart caption.',
-        ),
-        progress: FeedbackProgress(
-          step: isUnread
-              ? 'Given to a session already at work, which reads it next'
-              : 'Reading the feedback status',
-          updatedAt: ago(const Duration(minutes: 1)),
-        ),
-      );
-
-      for (final isUnread in [true, false]) {
-        final waiting = given(isUnread: isUnread);
+    testWidgetsAtScreenshotMoment(
+      'a waiting item is blocked on another, then unblocked '
+      '($name)',
+      (tester) async {
+        final blocker = ReceivedFeedback(
+          id: 'dart-port',
+          app: 'workbench',
+          message: 'Port the feedback service to Dart.',
+          sentAt: ago(const Duration(minutes: 40)),
+          platform: 'macOS 1440x900',
+          status: FeedbackStatus.waiting,
+          hasScreenshot: false,
+        );
+        ReceivedFeedback cleanup({FeedbackBlock? block}) => ReceivedFeedback(
+          id: 'node-cleanup',
+          app: 'workbench',
+          message: 'Delete the two old Node files.',
+          sentAt: ago(const Duration(minutes: 35)),
+          platform: 'macOS 1440x900',
+          status: block == null
+              ? FeedbackStatus.waiting
+              : FeedbackStatus.blocked,
+          hasScreenshot: false,
+          block: block,
+        );
+        final posted = <String>[];
         await openFeedback(
           tester,
           screen: screen,
-          service: sampleFeedbackService(received: [onIt, waiting]),
+          service: sampleFeedbackService(
+            received: [blocker, cleanup()],
+            onBlockPosted: (request) =>
+                posted.add('${request.url.path} ${request.body}'),
+          ),
         );
-        if (isUnread) {
-          expect(
-            find.text('Given to the session on: ${onIt.message}'),
-            findsOneWidget,
-          );
-        }
-        await tester.tap(find.text(waiting.message).first);
+        await tester.tap(find.text(cleanup().message).first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Block on another'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ListTile, blocker.message));
+        await tester.enterText(
+          find.byType(TextField).last,
+          'The new server has to be on main first.',
+        );
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-block-dialog-$name');
+        await tester.tap(find.widgetWithText(TextButton, 'Block'));
+        await tester.pumpAndSettle();
+        expect(posted.single, startsWith('/feedback/node-cleanup/block '));
+        expect(posted.single, contains('"onId":"dart-port"'));
+
+        await tester.pumpWidget(const SizedBox());
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [
+              blocker,
+              cleanup(
+                block: const FeedbackBlock(
+                  blockerId: 'dart-port',
+                  isAwaitingReview: false,
+                  aheadCount: 0,
+                  recorded: [
+                    RecordedBlocker(
+                      feedbackId: 'dart-port',
+                      reason: 'The new server has to be on main first.',
+                      isOpen: true,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            onBlockPosted: (request) => posted.add(request.url.path),
+          ),
+        );
+        await tester.tap(find.text(cleanup().message).first);
         await tester.pumpAndSettle();
         expect(
-          find.text(isUnread ? 'Given to the session on' : 'Same session as'),
+          find.text('The new server has to be on main first.'),
           findsOneWidget,
         );
-        expect(find.text('Shares the chart caption.'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await updateScreenshot(
+        await updateScreenshot(tester, 'feedback-blocked-on-item-$name');
+        await tester.tap(find.text('Unblock'));
+        await tester.pumpAndSettle();
+        expect(posted.last, '/feedback/node-cleanup/unblock');
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'an item blocked on several says which are still open and '
+      'drops one ($name)',
+      (tester) async {
+        ReceivedFeedback other(
+          String id,
+          String message,
+          FeedbackStatus status,
+        ) => ReceivedFeedback(
+          id: id,
+          app: 'workbench',
+          message: message,
+          sentAt: ago(const Duration(minutes: 40)),
+          platform: 'macOS 1440x900',
+          status: status,
+          hasScreenshot: false,
+        );
+        final port = other(
+          'dart-port',
+          'Port the feedback service to Dart.',
+          FeedbackStatus.resolved,
+        );
+        final estimates = other(
+          'estimates',
+          'Estimates should follow what the factory will do.',
+          FeedbackStatus.waiting,
+        );
+        final load = other(
+          'load-times',
+          'Train times should count the load on the Mac.',
+          FeedbackStatus.waiting,
+        );
+        final bays = other(
+          'bay-count',
+          'Show how many bays are held.',
+          FeedbackStatus.waiting,
+        );
+        final blocked = ReceivedFeedback(
+          id: 'node-cleanup',
+          app: 'workbench',
+          message: 'Delete the two old Node files.',
+          sentAt: ago(const Duration(minutes: 35)),
+          platform: 'macOS 1440x900',
+          status: FeedbackStatus.blocked,
+          hasScreenshot: false,
+          block: const FeedbackBlock(
+            blockerId: 'estimates',
+            isAwaitingReview: false,
+            aheadCount: 0,
+            recorded: [
+              RecordedBlocker(
+                feedbackId: 'dart-port',
+                reason: 'The new server has to be on main first.',
+                isOpen: false,
+              ),
+              RecordedBlocker(
+                feedbackId: 'estimates',
+                reason: 'It changes the same estimates.',
+                isOpen: true,
+              ),
+              RecordedBlocker(
+                feedbackId: 'load-times',
+                reason: 'It needs the load-aware times.',
+                isOpen: true,
+              ),
+            ],
+          ),
+        );
+        final posted = <String>[];
+        await openFeedback(
           tester,
-          'feedback-${isUnread ? 'given' : 'sharing'}-session-$name',
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [port, estimates, load, bays, blocked],
+            onBlockPosted: (request) =>
+                posted.add('${request.url.path} ${request.body}'),
+          ),
+        );
+        expect(
+          find.text('Blocked on 2 items: ${estimates.message}'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(blocked.message).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Blocked on 2 of 3 items'), findsOneWidget);
+        expect(find.text('Resolved'), findsWidgets);
+        expect(find.text('It needs the load-aware times.'), findsOneWidget);
+        expect(find.text('Block on another'), findsOneWidget);
+        expect(find.text('Unblock all'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-blocked-on-several-$name');
+
+        await tester.tap(find.byTooltip('Stop waiting for this one').last);
+        await tester.pumpAndSettle();
+        expect(
+          posted.single,
+          '/feedback/node-cleanup/unblock {"onId":"load-times"}',
+        );
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'an item of unsure place asks which session takes it, and one '
+      'tap answers ($name)',
+      (tester) async {
+        final unplaced = ReceivedFeedback(
+          id: '5a1c0ffe-0000-4000-8000-000000000000',
+          app: 'workbench',
+          message: 'Sync button label is unclear. Say what it syncs.',
+          sentAt: ago(const Duration(seconds: 20)),
+          platform: 'macOS 1440x900',
+          status: FeedbackStatus.waiting,
+          hasScreenshot: true,
+        );
+        final bool isPhone = !name.startsWith('mac');
+        final posted = <String>[];
+        final List<int> openCounts = await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [...received, unplaced],
+            questions: [
+              {
+                'sessionId': unplaced.id,
+                'id': 'routing-1',
+                'title': 'Feedback 5a1c0ffe',
+                'askedAt': ago(const Duration(seconds: 5))
+                    .toUtc()
+                    .toIso8601String(),
+                'defaultsAt': screenshotMoment
+                    .add(const Duration(seconds: 115))
+                    .toUtc()
+                    .toIso8601String(),
+                'context':
+                    'It may be on the screen a session is changing, but the '
+                    'message does not say which button.',
+                'questions': [
+                  {
+                    'question': 'Which session should fix "Sync button label is unclear"?',
+                    'header': 'Route',
+                    'multiSelect': false,
+                    'options': [
+                      {
+                        'label': 'Its own session',
+                        'description': 'Starts clean. Costs one more session.',
+                      },
+                      {
+                        'label': 'With: ${started.headline}',
+                        'description':
+                            'Possibly the same screen. 2 steps left.',
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            onAnswerPosted: (answer) => posted.add(answer.body),
+          ),
+        );
+        expect(openCounts.last, 4);
+        if (isPhone) {
+          await updateScreenshot(tester, 'feedback-routing-list-$name');
+          await tester.tap(find.textContaining('Which session should fix'));
+          await tester.pumpAndSettle();
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+
+        expect(find.text('Where should this go?'), findsOneWidget);
+        expect(find.textContaining('it gets its own session.'), findsOneWidget);
+        expectNothingElseCutOff(tester);
+        await updateScreenshot(tester, 'feedback-routing-$name');
+
+        await tester.tap(find.text('With: ${started.headline}'));
+        await tester.pump(const Duration(seconds: 1));
+
+        expect(posted.single, contains('"With: ${started.headline}"'));
+        expect(openCounts.last, 4);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'feedback given to a session at work names what it is on '
+      'and links there ($name)',
+      (tester) async {
+        final onIt = ReceivedFeedback(
+          id: 'chart-caption',
+          app: 'workbench',
+          message: 'Match the chart caption to the room there is for it.',
+          sentAt: ago(const Duration(minutes: 12)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 11)),
+          progress: FeedbackProgress(
+            step: 'Running workbench tests',
+            updatedAt: ago(const Duration(seconds: 20)),
+          ),
+        );
+        ReceivedFeedback given({required bool isUnread}) => ReceivedFeedback(
+          id: 'say-which-session',
+          app: 'workbench',
+          message: 'Say which one it was given to and link us there.',
+          sentAt: ago(const Duration(minutes: 3)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 2)),
+          sharedSession: SharedFeedbackSession(
+            feedbackId: onIt.id,
+            isUnread: isUnread,
+            reason: 'Shares the chart caption.',
+          ),
+          progress: FeedbackProgress(
+            step: isUnread
+                ? 'Given to a session already at work, which reads it next'
+                : 'Reading the feedback status',
+            updatedAt: ago(const Duration(minutes: 1)),
+          ),
         );
 
-        await tester.tap(find.widgetWithText(TextButton, onIt.message));
+        for (final isUnread in [true, false]) {
+          final waiting = given(isUnread: isUnread);
+          await openFeedback(
+            tester,
+            screen: screen,
+            service: sampleFeedbackService(received: [onIt, waiting]),
+          );
+          if (isUnread) {
+            expect(
+              find.text('Given to the session on: ${onIt.message}'),
+              findsOneWidget,
+            );
+          }
+          await tester.tap(find.text(waiting.message).first);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(isUnread ? 'Given to the session on' : 'Same session as'),
+            findsOneWidget,
+          );
+          expect(find.text('Shares the chart caption.'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await updateScreenshot(
+            tester,
+            'feedback-${isUnread ? 'given' : 'sharing'}-session-$name',
+          );
+
+          await tester.tap(find.widgetWithText(TextButton, onIt.message));
+          await tester.pumpAndSettle();
+          expect(find.text('Running workbench tests'), findsWidgets);
+          expect(find.text('Same session as'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+        }
+      },
+    );
+
+    testWidgetsAtScreenshotMoment(
+      'items worked as one show as one group and one page, and '
+      'can be split ($name)',
+      (tester) async {
+        final lead = ReceivedFeedback(
+          id: 'factory-model',
+          app: 'workbench',
+          message: 'The factory model does not cohere.',
+          sentAt: ago(const Duration(minutes: 25)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 22)),
+          progress: FeedbackProgress(
+            step: 'Running workbench tests',
+            updatedAt: ago(const Duration(seconds: 20)),
+            plan: [
+              PlanStep(
+                title: 'Free a bay when a change ships',
+                doneAt: ago(const Duration(minutes: 8)),
+                item: 'factory-model',
+              ),
+              const PlanStep(
+                title: 'Draw the train lanes',
+                item: 'train-widget',
+              ),
+              const PlanStep(title: 'Update the docs', item: 'factory-model'),
+              const PlanStep(title: 'Ship both'),
+            ],
+          ),
+        );
+        final joined = ReceivedFeedback(
+          id: 'train-widget',
+          app: 'workbench',
+          message: 'Give the release train its own widget on Factory.',
+          sentAt: ago(const Duration(minutes: 14)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 13)),
+          joint: JointWorkLink(
+            withId: lead.id,
+            at: ago(const Duration(minutes: 6)),
+            reason: 'Merged into one session.',
+          ),
+        );
+        final split = <String>[];
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [lead, joined],
+            onSplitPosted: (request) => split.add(request.url.path),
+          ),
+        );
+        expect(find.text('One piece of work · 2 items'), findsOneWidget);
+        expect(find.text('Claude is on it 2'), findsOneWidget);
+        if (screen == EScreenFixture.ethansIphone) {
+          await updateScreenshot(tester, 'feedback-joint-list-$name');
+        }
+
+        await tester.tap(find.text(joined.message).first);
         await tester.pumpAndSettle();
-        expect(find.text('Running workbench tests'), findsWidgets);
-        expect(find.text('Same session as'), findsNothing);
-        await tester.pumpWidget(const SizedBox());
-      }
-    });
+        expect(find.text('One piece of work'), findsOneWidget);
+        expect(find.text('One plan  ·  1 of 4 done'), findsOneWidget);
+        expect(find.text('Merged into one session.'), findsWidgets);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-joint-work-$name');
 
-    testWidgetsAtScreenshotMoment('items worked as one show as one group and one page, and '
-        'can be split ($name)', (tester) async {
-      final lead = ReceivedFeedback(
-        id: 'factory-model',
-        app: 'workbench',
-        message: 'The factory model does not cohere.',
-        sentAt: ago(const Duration(minutes: 25)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 22)),
-        progress: FeedbackProgress(
-          step: 'Running workbench tests',
-          updatedAt: ago(const Duration(seconds: 20)),
-          plan: [
-            PlanStep(
-              title: 'Free a bay when a change ships',
-              doneAt: ago(const Duration(minutes: 8)),
-              item: 'factory-model',
-            ),
-            const PlanStep(title: 'Draw the train lanes', item: 'train-widget'),
-            const PlanStep(title: 'Update the docs', item: 'factory-model'),
-            const PlanStep(title: 'Ship both'),
-          ],
-        ),
-      );
-      final joined = ReceivedFeedback(
-        id: 'train-widget',
-        app: 'workbench',
-        message: 'Give the release train its own widget on Factory.',
-        sentAt: ago(const Duration(minutes: 14)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 13)),
-        joint: JointWorkLink(
-          withId: lead.id,
-          at: ago(const Duration(minutes: 6)),
-          reason: 'Merged into one session.',
-        ),
-      );
-      final split = <String>[];
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: [lead, joined],
-          onSplitPosted: (request) => split.add(request.url.path),
-        ),
-      );
-      expect(find.text('One piece of work · 2 items'), findsOneWidget);
-      expect(find.text('Claude is on it 2'), findsOneWidget);
-      if (screen == EScreenFixture.ethansIphone) {
-        await updateScreenshot(tester, 'feedback-joint-list-$name');
-      }
+        await tester.ensureVisible(find.text('Split them'));
+        await tester.tap(find.text('Split them'));
+        await tester.pumpAndSettle();
+        expect(split, ['/feedback/train-widget/split']);
+      },
+    );
 
-      await tester.tap(find.text(joined.message).first);
-      await tester.pumpAndSettle();
-      expect(find.text('One piece of work'), findsOneWidget);
-      expect(find.text('One plan  ·  1 of 4 done'), findsOneWidget);
-      expect(find.text('Merged into one session.'), findsWidgets);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-joint-work-$name');
-
-      await tester.ensureVisible(find.text('Split them'));
-      await tester.tap(find.text('Split them'));
-      await tester.pumpAndSettle();
-      expect(split, ['/feedback/train-widget/split']);
-    });
-
-    testWidgetsAtScreenshotMoment('feedback whose session stopped needs the user ($name)', (
-      tester,
-    ) async {
-      final stopped = ReceivedFeedback(
-        id: 'stopped',
-        app: 'workouts',
-        message: 'The rest timer is late after I lock the phone.',
-        sentAt: ago(const Duration(hours: 2)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.stopped,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 50)),
-        progress: FeedbackProgress(
-          step: 'Stopped without resolving it',
-          // The screen reads these as ages, so they count from this test's
-          // start: an age from the suite's start grows while earlier tests run.
-          updatedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
-          stoppedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
-          plan: const [
-            PlanStep(title: 'Make the timer run late'),
-            PlanStep(title: 'Schedule it with the system'),
-          ],
-          diary: [
-            SessionSentence(
-              at: ago(const Duration(minutes: 20)),
-              text: 'I could not make it happen. Which phone was it on?',
-            ),
-          ],
-          spans: [
-            ActivitySpan(
-              activity: SessionActivity.reading,
-              startedAt: ago(const Duration(minutes: 50)),
-            ),
-            ActivitySpan(
-              activity: SessionActivity.running,
-              startedAt: ago(const Duration(minutes: 35)),
-            ),
-          ],
-        ),
-      );
-      await openFeedback(
-        tester,
-        screen: screen,
-        canFollowUp: true,
-        service: sampleFeedbackService(received: [started, stopped]),
-      );
-      expect(find.text('Needs you 1'), findsOneWidget);
-      expect(find.text('Claude is on it 1'), findsOneWidget);
-      await tester.tap(find.text(stopped.message).first);
-      await tester.pumpAndSettle();
-      expect(find.text('20m ago.'), findsOneWidget);
-      expect(find.text('Resume'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-stopped-$name');
-    });
+    testWidgetsAtScreenshotMoment(
+      'feedback whose session stopped needs the user ($name)',
+      (tester) async {
+        final stopped = ReceivedFeedback(
+          id: 'stopped',
+          app: 'workouts',
+          message: 'The rest timer is late after I lock the phone.',
+          sentAt: ago(const Duration(hours: 2)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.stopped,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 50)),
+          progress: FeedbackProgress(
+            step: 'Stopped without resolving it',
+            // The screen reads these as ages, so they count from this test's
+            // start: an age from the suite's start grows while earlier tests run.
+            updatedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
+            stoppedAt: screenshotMoment.subtract(const Duration(minutes: 20)),
+            plan: const [
+              PlanStep(title: 'Make the timer run late'),
+              PlanStep(title: 'Schedule it with the system'),
+            ],
+            diary: [
+              SessionSentence(
+                at: ago(const Duration(minutes: 20)),
+                text: 'I could not make it happen. Which phone was it on?',
+              ),
+            ],
+            spans: [
+              ActivitySpan(
+                activity: SessionActivity.reading,
+                startedAt: ago(const Duration(minutes: 50)),
+              ),
+              ActivitySpan(
+                activity: SessionActivity.running,
+                startedAt: ago(const Duration(minutes: 35)),
+              ),
+            ],
+          ),
+        );
+        await openFeedback(
+          tester,
+          screen: screen,
+          canFollowUp: true,
+          service: sampleFeedbackService(received: [started, stopped]),
+        );
+        expect(find.text('Needs you 1'), findsOneWidget);
+        expect(find.text('Claude is on it 1'), findsOneWidget);
+        await tester.tap(find.text(stopped.message).first);
+        await tester.pumpAndSettle();
+        expect(find.text('20m ago.'), findsOneWidget);
+        expect(find.text('Resume'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-stopped-$name');
+      },
+    );
   }
 
   final talkedAbout = ReceivedFeedback(
@@ -1911,256 +2035,273 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1100, height: 1000)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('an item keeps its conversation, and takes a follow-up '
-        'with marked pictures ($name)', (tester) async {
-      screen.apply(tester);
+    testWidgetsAtScreenshotMoment(
+      'an item keeps its conversation, and takes a follow-up '
+      'with marked pictures ($name)',
+      (tester) async {
+        screen.apply(tester);
+        final SampleCheckouts checkouts = (await tester.runAsync(
+          SampleCheckouts.create,
+        ))!;
+        addTearDown(checkouts.delete);
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
+        final followUps = <Map<String, dynamic>>[];
+        final navigatorKey = GlobalKey<NavigatorState>();
+        final FeedbackService service = sampleFeedbackService(
+          received: [talkedAbout, resolvedThisWeek],
+          onFollowUpSent: (request) {
+            expect(request.url.path, startsWith('/feedback/talked-about/'));
+            followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
+          },
+        );
+        await tester.pumpWidget(
+          EApp(
+            displayName: 'Workbench',
+            navigatorKey: navigatorKey,
+            theme: ETheme.material3Dark,
+            aroundRoutes: (routes) => SendFeedbackAnywhere(
+              appName: 'Workbench',
+              outbox: _InstantOutbox(service),
+              navigatorKey: navigatorKey,
+              routes: routes,
+            ),
+            home: FeedbackScreen(
+              feed: ReceivedFeedbackFeed(service),
+              trigger: sampleDeployTrigger(checkouts.projects),
+              rememberedSyncApps: RememberedSyncApps(
+                directory: () async => checkouts.flutterRoot,
+              ),
+            ),
+          ),
+        );
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(
+          find.text(
+            'Claude: The button is now just Cut, and it opens a sheet for '
+            'choosing what to cut.',
+          ),
+          findsOneWidget,
+        );
+        if (name == 'iphone') {
+          await updateScreenshot(tester, 'conversation-list-$name');
+          await tester.tap(find.textContaining('workouts · ').first);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+        }
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        // The screenshot and the pasted picture it was sent with, then the one
+        // said since.
+        expect(find.byTooltip('Enlarge the screenshot'), findsNWidgets(3));
+        expect(find.text('Yes, but keep the sets'), findsOneWidget);
+        await tester.ensureVisible(find.text('Show all'));
+        await tester.pump();
+        await updateScreenshot(tester, 'conversation-$name');
+        await tester.tap(find.text('Show all'));
+        await tester.pump();
+        expect(find.textContaining('of 52 minutes'), findsOneWidget);
+        expect(find.text('Show less'), findsOneWidget);
+
+        await tester.ensureVisible(find.text('Follow up'));
+        await tester.pump();
+        await tester.tap(find.text('Follow up'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining('This reopens it'), findsOneWidget);
+        // The device's own picture chooser cannot open in a test.
+        final FollowUpComposer opened = tester.widget(
+          find.byType(FollowUpComposer),
+        );
+        Navigator.of(tester.element(find.byType(FollowUpComposer))).pop();
+        await tester.pump(const Duration(milliseconds: 400));
+        showDialog<void>(
+          context: navigatorKey.currentContext!,
+          builder: (_) => FollowUpComposer(
+            feedback: opened.feedback,
+            outbox: opened.outbox,
+            pickPictures: () async => [
+              for (final picture in ['phone', 'mac'])
+                File('test/support/pictures/$picture.png').readAsBytesSync(),
+            ],
+          ),
+        ).ignore();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(FollowUpComposer),
+            matching: find.byType(TextField),
+          ),
+          'Now the sheet covers the clock.',
+        );
+        await tester.runAsync(() => tester.tap(find.text('Add pictures')));
+        await pumpUntil(
+          tester,
+          () => find.byTooltip('Mark up picture 2').evaluate().isNotEmpty,
+        );
+        await tester.tap(find.byTooltip('Mark up picture 1'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        final Rect canvas = tester.getRect(
+          find.byKey(const ValueKey('markup canvas')),
+        );
+        await tester.dragFrom(
+          canvas.topLeft + const Offset(20, 40),
+          const Offset(120, 60),
+        );
+        await tester.pump();
+        await tester.enterText(find.byType(TextFormField), 'This part');
+        await tester.tap(find.text('Done'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'follow-up-$name');
+
+        await tester.runAsync(() => tester.tap(find.text('Send')));
+        await pumpUntil(
+          tester,
+          () => find.byType(FollowUpComposer).evaluate().isEmpty,
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.byType(FollowUpComposer), findsNothing);
+        final Map<String, dynamic> sent = followUps.single;
+        expect(sent['text'], 'Now the sheet covers the clock.');
+        final pictures = sent['pictures'] as List<dynamic>;
+        expect(pictures, hasLength(2));
+        final marked = pictures.first as Map<String, dynamic>;
+        expect(marked['markedPngBase64'], isNotNull);
+        expect(jsonEncode(marked['markup']), contains('This part'));
+        expect((pictures.last as Map<String, dynamic>)['markup'], isNull);
+      },
+    );
+  }
+
+  testWidgetsAtScreenshotMoment(
+    'app icons stay on the list with the Mac asleep',
+    (tester) async {
+      EScreenFixture.ethansIphone.apply(tester);
       final SampleCheckouts checkouts = (await tester.runAsync(
         SampleCheckouts.create,
       ))!;
       addTearDown(checkouts.delete);
       addTearDown(() => tester.pumpWidget(const SizedBox()));
-      final followUps = <Map<String, dynamic>>[];
-      final navigatorKey = GlobalKey<NavigatorState>();
-      final FeedbackService service = sampleFeedbackService(
-        received: [talkedAbout, resolvedThisWeek],
-        onFollowUpSent: (request) {
-          expect(request.url.path, startsWith('/feedback/talked-about/'));
-          followUps.add(jsonDecode(request.body) as Map<String, dynamic>);
-        },
-      );
-      await tester.pumpWidget(
-        EApp(
-          displayName: 'Workbench',
-          navigatorKey: navigatorKey,
-          theme: ETheme.material3Dark,
-          aroundRoutes: (routes) => SendFeedbackAnywhere(
-            appName: 'Workbench',
-            outbox: _InstantOutbox(service),
-            navigatorKey: navigatorKey,
-            routes: routes,
-          ),
-          home: FeedbackScreen(
-            feed: ReceivedFeedbackFeed(service),
-            trigger: sampleDeployTrigger(checkouts.projects),
-            rememberedSyncApps: RememberedSyncApps(
-              directory: () async => checkouts.flutterRoot,
-            ),
-          ),
-        ),
-      );
-      for (var frame = 0; frame < 5; frame++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      expect(
-        find.text(
-          'Claude: The button is now just Cut, and it opens a sheet for '
-          'choosing what to cut.',
-        ),
-        findsOneWidget,
-      );
-      if (name == 'iphone') {
-        await updateScreenshot(tester, 'conversation-list-$name');
-        await tester.tap(find.textContaining('workouts · ').first);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      // The screenshot and the pasted picture it was sent with, then the one
-      // said since.
-      expect(find.byTooltip('Enlarge the screenshot'), findsNWidgets(3));
-      expect(find.text('Yes, but keep the sets'), findsOneWidget);
-      await tester.ensureVisible(find.text('Show all'));
-      await tester.pump();
-      await updateScreenshot(tester, 'conversation-$name');
-      await tester.tap(find.text('Show all'));
-      await tester.pump();
-      expect(find.textContaining('of 52 minutes'), findsOneWidget);
-      expect(find.text('Show less'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Follow up'));
-      await tester.pump();
-      await tester.tap(find.text('Follow up'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.textContaining('This reopens it'), findsOneWidget);
-      // The device's own picture chooser cannot open in a test.
-      final FollowUpComposer opened = tester.widget(
-        find.byType(FollowUpComposer),
-      );
-      Navigator.of(tester.element(find.byType(FollowUpComposer))).pop();
-      await tester.pump(const Duration(milliseconds: 400));
-      showDialog<void>(
-        context: navigatorKey.currentContext!,
-        builder: (_) => FollowUpComposer(
-          feedback: opened.feedback,
-          outbox: opened.outbox,
-          pickPictures: () async => [
-            for (final picture in ['phone', 'mac'])
-              File('test/support/pictures/$picture.png').readAsBytesSync(),
-          ],
-        ),
-      ).ignore();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.enterText(
-        find.descendant(
-          of: find.byType(FollowUpComposer),
-          matching: find.byType(TextField),
-        ),
-        'Now the sheet covers the clock.',
-      );
-      await tester.runAsync(() => tester.tap(find.text('Add pictures')));
-      await pumpUntil(
-        tester,
-        () => find.byTooltip('Mark up picture 2').evaluate().isNotEmpty,
-      );
-      await tester.tap(find.byTooltip('Mark up picture 1'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      final Rect canvas = tester.getRect(
-        find.byKey(const ValueKey('markup canvas')),
-      );
-      await tester.dragFrom(
-        canvas.topLeft + const Offset(20, 40),
-        const Offset(120, 60),
-      );
-      await tester.pump();
-      await tester.enterText(find.byType(TextFormField), 'This part');
-      await tester.tap(find.text('Done'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'follow-up-$name');
-
-      await tester.runAsync(() => tester.tap(find.text('Send')));
-      await pumpUntil(
-        tester,
-        () => find.byType(FollowUpComposer).evaluate().isEmpty,
-      );
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(FollowUpComposer), findsNothing);
-      final Map<String, dynamic> sent = followUps.single;
-      expect(sent['text'], 'Now the sheet covers the clock.');
-      final pictures = sent['pictures'] as List<dynamic>;
-      expect(pictures, hasLength(2));
-      final marked = pictures.first as Map<String, dynamic>;
-      expect(marked['markedPngBase64'], isNotNull);
-      expect(jsonEncode(marked['markup']), contains('This part'));
-      expect((pictures.last as Map<String, dynamic>)['markup'], isNull);
-    });
-  }
-
-  testWidgetsAtScreenshotMoment('app icons stay on the list with the Mac asleep', (tester) async {
-    EScreenFixture.ethansIphone.apply(tester);
-    final SampleCheckouts checkouts = (await tester.runAsync(
-      SampleCheckouts.create,
-    ))!;
-    addTearDown(checkouts.delete);
-    addTearDown(() => tester.pumpWidget(const SizedBox()));
-
-    /// Opens the app afresh and reads the icons its list shows.
-    Future<List<int>> listedIconSizes({required bool isMacAsleep}) async {
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(
-        EApp(
-          displayName: 'Workbench',
-          home: FeedbackScreen(
-            feed: ReceivedFeedbackFeed(
-              sampleFeedbackService(
-                received: [
-                  for (final app in ['books', 'finances', 'health', 'workouts'])
-                    ReceivedFeedback(
-                      id: app,
-                      app: app,
-                      message: 'About $app',
-                      sentAt: ago(const Duration(hours: 1)),
-                      platform: 'iOS 430x932',
-                      status: FeedbackStatus.waiting,
-                      hasScreenshot: false,
-                    ),
-                ],
+      /// Opens the app afresh and reads the icons its list shows.
+      Future<List<int>> listedIconSizes({required bool isMacAsleep}) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          EApp(
+            displayName: 'Workbench',
+            home: FeedbackScreen(
+              feed: ReceivedFeedbackFeed(
+                sampleFeedbackService(
+                  received: [
+                    for (final app in [
+                      'books',
+                      'finances',
+                      'health',
+                      'workouts',
+                    ])
+                      ReceivedFeedback(
+                        id: app,
+                        app: app,
+                        message: 'About $app',
+                        sentAt: ago(const Duration(hours: 1)),
+                        platform: 'iOS 430x932',
+                        status: FeedbackStatus.waiting,
+                        hasScreenshot: false,
+                      ),
+                  ],
+                ),
+              ),
+              trigger: sampleDeployTrigger(
+                checkouts.projects,
+                isMacAsleep: isMacAsleep,
+              ),
+              rememberedSyncApps: RememberedSyncApps(
+                directory: () async => checkouts.flutterRoot,
               ),
             ),
-            trigger: sampleDeployTrigger(
-              checkouts.projects,
-              isMacAsleep: isMacAsleep,
-            ),
-            rememberedSyncApps: RememberedSyncApps(
-              directory: () async => checkouts.flutterRoot,
-            ),
           ),
+        );
+        for (var frame = 0; frame < 10; frame++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        return [
+          for (final tile in tester.widgetList<ProjectAppIconTile>(
+            find.byType(ProjectAppIconTile),
+          ))
+            ?tile.iconPngBytes?.length,
+        ];
+      }
+
+      expect(await listedIconSizes(isMacAsleep: true), isEmpty);
+      final List<int> listed = await listedIconSizes(isMacAsleep: false);
+      expect(listed, isNotEmpty);
+      expect(await listedIconSizes(isMacAsleep: true), listed);
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'the question holding up the most work comes first',
+    (tester) async {
+      Map<String, Object?> asked(String id, int minutesAgo, int? stepsHeldUp) =>
+          {
+            'sessionId': id,
+            'id': id,
+            'title': id,
+            'askedAt': ago(Duration(minutes: minutesAgo))
+                .toUtc()
+                .toIso8601String(),
+            'questions': [
+              {
+                'question': 'Go on?',
+                'options': <Object>[],
+                'stepsHeldUp': ?stepsHeldUp,
+              },
+            ],
+          };
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(
+          questions: [
+            asked('Unknown', 60, null),
+            asked('One step, older', 30, 1),
+            asked('One step, newer', 20, 1),
+            asked('Four steps', 1, 4),
+          ],
         ),
       );
-      for (var frame = 0; frame < 10; frame++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 20)),
-        );
-        await tester.pump(const Duration(milliseconds: 20));
-      }
-      return [
-        for (final tile in tester.widgetList<ProjectAppIconTile>(
-          find.byType(ProjectAppIconTile),
-        ))
-          ?tile.iconPngBytes?.length,
+      final List<double> tops = [
+        for (final title in [
+          'Four steps',
+          'One step, older',
+          'One step, newer',
+          'Unknown',
+        ])
+          tester.getTopLeft(find.textContaining('$title ·')).dy,
       ];
-    }
+      expect(tops, [...tops]..sort());
+      expect(find.text('4 steps held up'), findsOneWidget);
+      expect(find.textContaining('held up'), findsOneWidget);
+      await updateScreenshot(tester, 'feedback-order-iphone14promax');
+    },
+  );
 
-    expect(await listedIconSizes(isMacAsleep: true), isEmpty);
-    final List<int> listed = await listedIconSizes(isMacAsleep: false);
-    expect(listed, isNotEmpty);
-    expect(await listedIconSizes(isMacAsleep: true), listed);
-  });
-
-  testWidgetsAtScreenshotMoment('the question holding up the most work comes first', (
+  testWidgetsAtScreenshotMoment('a very long request is shown to its end', (
     tester,
   ) async {
-    Map<String, Object?> asked(String id, int minutesAgo, int? stepsHeldUp) => {
-      'sessionId': id,
-      'id': id,
-      'title': id,
-      'askedAt': ago(Duration(minutes: minutesAgo)).toUtc().toIso8601String(),
-      'questions': [
-        {
-          'question': 'Go on?',
-          'options': <Object>[],
-          'stepsHeldUp': ?stepsHeldUp,
-        },
-      ],
-    };
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(
-        questions: [
-          asked('Unknown', 60, null),
-          asked('One step, older', 30, 1),
-          asked('One step, newer', 20, 1),
-          asked('Four steps', 1, 4),
-        ],
-      ),
-    );
-    final List<double> tops = [
-      for (final title in [
-        'Four steps',
-        'One step, older',
-        'One step, newer',
-        'Unknown',
-      ])
-        tester.getTopLeft(find.textContaining('$title ·')).dy,
-    ];
-    expect(tops, [...tops]..sort());
-    expect(find.text('4 steps held up'), findsOneWidget);
-    expect(find.textContaining('held up'), findsOneWidget);
-    await updateScreenshot(tester, 'feedback-order-iphone14promax');
-  });
-
-  testWidgetsAtScreenshotMoment('a very long request is shown to its end', (tester) async {
     final String request = '${'echo line\n' * 8000}rm -rf build';
     await openFeedback(
       tester,
@@ -2186,22 +2327,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgetsAtScreenshotMoment('a number typed outside the box picks nothing', (tester) async {
-    final posted = <String>[];
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1440, height: 900),
-      service: sampleFeedbackService(
-        questions: [openQuestion],
-        onAnswerPosted: (answer) => posted.add(answer.body),
-      ),
-    );
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
-    await tester.pump(const Duration(milliseconds: 50));
-    expect(posted, isEmpty);
-  });
+  testWidgetsAtScreenshotMoment(
+    'a number typed outside the box picks nothing',
+    (tester) async {
+      final posted = <String>[];
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1440, height: 900),
+        service: sampleFeedbackService(
+          questions: [openQuestion],
+          onAnswerPosted: (answer) => posted.add(answer.body),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit2);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(posted, isEmpty);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('a question shows even with no feedback yet', (tester) async {
+  testWidgetsAtScreenshotMoment('a question shows even with no feedback yet', (
+    tester,
+  ) async {
     await openFeedback(
       tester,
       screen: EScreenFixture.macWindow(width: 1440, height: 900),
@@ -2215,139 +2361,145 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('each chip names the Factory stage on $device', (tester) async {
-      ReceivedFeedback atWork(
-        String id,
-        String summary, {
-        FeedbackStatus status = FeedbackStatus.working,
-        DateTime? shippedAt,
-        bool isShipmentLanded = false,
-      }) => ReceivedFeedback(
-        id: id,
-        app: 'workbench',
-        message: summary,
-        summary: summary,
-        sentAt: ago(const Duration(hours: 1)),
-        platform: 'iOS 430x932',
-        status: status,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 50)),
-        shippedAt: shippedAt,
-        landed: isShipmentLanded ? const LandedShipment() : null,
-      );
-      final merging = atWork(
-        'merging0',
-        'The chip should match the Factory.',
-        shippedAt: ago(const Duration(minutes: 4)),
-      );
-      await openFeedback(
-        tester,
-        screen: screen,
-        testingIds: ['testing0'],
-        service: sampleFeedbackService(
-          received: [
-            atWork('working0', 'Name the stage on the card.'),
-            atWork('testing0', 'Count the tests as they run.'),
-            merging,
-            atWork(
-              'deploying',
-              'Show the deploy on its way.',
-              shippedAt: ago(const Duration(minutes: 9)),
-              isShipmentLanded: true,
-            ),
-            atWork(
-              'stopped0',
-              'Keep the scroll position.',
-              status: FeedbackStatus.stopped,
-            ),
-          ],
-        ),
-      );
-      for (final label in [
-        'Working',
-        'Testing',
-        'Merging',
-        'Deploying',
-        'Stopped',
-      ]) {
-        expect(find.widgetWithText(FeedbackStatusChip, label), findsWidgets);
-      }
-      expect(find.text('In progress'), findsNothing);
-      expect(find.text('Claude is on it 4'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await updateScreenshot(tester, 'feedback-stages-$device');
-      await tester.tap(find.text(merging.summary!).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Handed to the factory'), findsOneWidget);
-      expect(find.text('Release train checks'), findsOneWidget);
-      expect(
-        find.text('A session has it, and has not reported a step.'),
-        findsNothing,
-      );
-      await updateScreenshot(tester, 'feedback-stages-open-$device');
-    });
+    testWidgetsAtScreenshotMoment(
+      'each chip names the Factory stage on $device',
+      (tester) async {
+        ReceivedFeedback atWork(
+          String id,
+          String summary, {
+          FeedbackStatus status = FeedbackStatus.working,
+          DateTime? shippedAt,
+          bool isShipmentLanded = false,
+        }) => ReceivedFeedback(
+          id: id,
+          app: 'workbench',
+          message: summary,
+          summary: summary,
+          sentAt: ago(const Duration(hours: 1)),
+          platform: 'iOS 430x932',
+          status: status,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 50)),
+          shippedAt: shippedAt,
+          landed: isShipmentLanded ? const LandedShipment() : null,
+        );
+        final merging = atWork(
+          'merging0',
+          'The chip should match the Factory.',
+          shippedAt: ago(const Duration(minutes: 4)),
+        );
+        await openFeedback(
+          tester,
+          screen: screen,
+          testingIds: ['testing0'],
+          service: sampleFeedbackService(
+            received: [
+              atWork('working0', 'Name the stage on the card.'),
+              atWork('testing0', 'Count the tests as they run.'),
+              merging,
+              atWork(
+                'deploying',
+                'Show the deploy on its way.',
+                shippedAt: ago(const Duration(minutes: 9)),
+                isShipmentLanded: true,
+              ),
+              atWork(
+                'stopped0',
+                'Keep the scroll position.',
+                status: FeedbackStatus.stopped,
+              ),
+            ],
+          ),
+        );
+        for (final label in [
+          'Working',
+          'Testing',
+          'Merging',
+          'Deploying',
+          'Stopped',
+        ]) {
+          expect(find.widgetWithText(FeedbackStatusChip, label), findsWidgets);
+        }
+        expect(find.text('In progress'), findsNothing);
+        expect(find.text('Claude is on it 4'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await updateScreenshot(tester, 'feedback-stages-$device');
+        await tester.tap(find.text(merging.summary!).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Handed to the factory'), findsOneWidget);
+        expect(find.text('Release train checks'), findsOneWidget);
+        expect(
+          find.text('A session has it, and has not reported a step.'),
+          findsNothing,
+        );
+        await updateScreenshot(tester, 'feedback-stages-open-$device');
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('the phone leads with what is left to do, and opens one', (
-    tester,
-  ) async {
-    final List<int> openCounts = await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(received: received),
-    );
-    expect(find.text('Claude is on it 3'), findsOneWidget);
-    expect(openCounts, [3]);
-    expect(
-      tester.getTopLeft(find.text(started.summary!)).dy,
-      lessThan(tester.getTopLeft(find.text(waitingLongest.message)).dy),
-    );
-    expect(
-      tester.getTopLeft(find.text(waitingLongest.message)).dy,
-      lessThan(tester.getTopLeft(find.text('Screenshot only')).dy),
-    );
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-iphone14promax');
+  testWidgetsAtScreenshotMoment(
+    'the phone leads with what is left to do, and opens one',
+    (tester) async {
+      final List<int> openCounts = await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(received: received),
+      );
+      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(openCounts, [3]);
+      expect(
+        tester.getTopLeft(find.text(started.summary!)).dy,
+        lessThan(tester.getTopLeft(find.text(waitingLongest.message)).dy),
+      );
+      expect(
+        tester.getTopLeft(find.text(waitingLongest.message)).dy,
+        lessThan(tester.getTopLeft(find.text('Screenshot only')).dy),
+      );
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-iphone14promax');
 
-    await tester.tap(find.text(waitingLongest.message));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.loadImages();
-    // Where it was seen, without the sender's screen size.
-    expect(find.text('iOS'), findsOneWidget);
-    expect(find.textContaining('430x932'), findsNothing);
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-detail-iphone14promax');
+      await tester.tap(find.text(waitingLongest.message));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
+      // Where it was seen, without the sender's screen size.
+      expect(find.text('iOS'), findsOneWidget);
+      expect(find.textContaining('430x932'), findsNothing);
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-detail-iphone14promax');
 
-    // The screenshot is a small tile until it is selected.
-    expect(tester.getSize(find.byType(ScreenshotThumbnail)).height, 66);
-    expect(find.textContaining('Sent '), findsAtLeast(1));
-    expect(find.textContaining(' ago'), findsNothing);
-    await tester.tap(find.byType(ScreenshotThumbnail));
-    await tester.pumpAndSettle();
-    await tester.pump(const Duration(milliseconds: 50));
-    await tester.loadImages();
-    final Finder enlarged = find.byType(QuestionPictureViewer);
-    expect(
-      tester
-          .getSize(find.descendant(of: enlarged, matching: find.byType(Image)))
-          .height,
-      greaterThan(500),
-    );
-    expect(
-      find.descendant(
-        of: enlarged,
-        matching: find.text('1. The timer covers this row'),
-      ),
-      findsOneWidget,
-    );
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-enlarged-iphone14promax');
-    await tester.tap(find.byTooltip('Close'));
-    await tester.pumpAndSettle();
-    expect(enlarged, findsNothing);
-  });
+      // The screenshot is a small tile until it is selected.
+      expect(tester.getSize(find.byType(ScreenshotThumbnail)).height, 66);
+      expect(find.textContaining('Sent '), findsAtLeast(1));
+      expect(find.textContaining(' ago'), findsNothing);
+      await tester.tap(find.byType(ScreenshotThumbnail));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.loadImages();
+      final Finder enlarged = find.byType(QuestionPictureViewer);
+      expect(
+        tester
+            .getSize(
+              find.descendant(of: enlarged, matching: find.byType(Image)),
+            )
+            .height,
+        greaterThan(500),
+      );
+      expect(
+        find.descendant(
+          of: enlarged,
+          matching: find.text('1. The timer covers this row'),
+        ),
+        findsOneWidget,
+      );
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-enlarged-iphone14promax');
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(enlarged, findsNothing);
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'the Mac shows the first in the queue until another is selected',
@@ -2451,87 +2603,95 @@ void main() {
     ('mac', EScreenFixture.macWindow(width: 1150, height: 1000)),
     ('mac-narrow', EScreenFixture.macWindow(width: 900, height: 700)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('rows and heading size the diff and picture the fix, $name', (
-      tester,
-    ) async {
-      final List<ReceivedFeedback> shown = sized();
-      await openFeedback(
-        tester,
-        screen: screen,
-        service: sampleFeedbackService(
-          received: shown,
-          changes: {
-            'commits': <Object?>[],
-            'repos': [
-              {
-                'repo': 'Flutter/books',
-                'diff':
-                    'diff --git a/lib/timer.dart b/lib/timer.dart\n'
-                    '--- a/lib/timer.dart\n+++ b/lib/timer.dart\n'
-                    '@@ -1 +1 @@\n-over\n+under',
-              },
-            ],
-          },
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(find.byType(ChangedLinesButton), findsNWidgets(3));
-      expect(find.byType(FeedbackBeforeAfterThumbnails), findsNWidgets(2));
-      expectNothingElseCutOff(tester);
-      await updateScreenshot(tester, 'feedback-diffs-list-$name');
+    testWidgetsAtScreenshotMoment(
+      'rows and heading size the diff and picture the fix, $name',
+      (tester) async {
+        final List<ReceivedFeedback> shown = sized();
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: shown,
+            changes: {
+              'commits': <Object?>[],
+              'repos': [
+                {
+                  'repo': 'Flutter/books',
+                  'diff':
+                      'diff --git a/lib/timer.dart b/lib/timer.dart\n'
+                      '--- a/lib/timer.dart\n+++ b/lib/timer.dart\n'
+                      '@@ -1 +1 @@\n-over\n+under',
+                },
+              ],
+            },
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        expect(find.byType(ChangedLinesButton), findsNWidgets(3));
+        expect(find.byType(FeedbackBeforeAfterThumbnails), findsNWidgets(2));
+        expectNothingElseCutOff(tester);
+        await updateScreenshot(tester, 'feedback-diffs-list-$name');
 
-      // A running row's size opens its diff without selecting the row.
-      await tester.tap(find.byType(ChangedLinesButton).first);
-      await tester.pumpAndSettle();
-      expect(find.text('Changes for this feedback'), findsOneWidget);
-      expect(find.text('Not on main yet'), findsOneWidget);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
+        // A running row's size opens its diff without selecting the row.
+        await tester.tap(find.byType(ChangedLinesButton).first);
+        await tester.pumpAndSettle();
+        expect(find.text('Changes for this feedback'), findsOneWidget);
+        expect(find.text('Not on main yet'), findsOneWidget);
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(FeedbackBeforeAfterThumbnails).first);
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
-      expectNothingElseCutOff(tester);
-      await updateScreenshot(tester, 'feedback-diffs-compare-$name');
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.byType(FeedbackBeforeAfterThumbnails).first);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
+        expectNothingElseCutOff(tester);
+        await updateScreenshot(tester, 'feedback-diffs-compare-$name');
+        await tester.tap(find.byTooltip('Close'));
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text(shown[1].changeSummary!));
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.loadImages();
-      expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'Before / after'), findsOneWidget);
-      expectNothingElseCutOff(tester);
-      await updateScreenshot(tester, 'feedback-diffs-detail-$name');
-    });
+        await tester.tap(find.text(shown[1].changeSummary!));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.loadImages();
+        expect(find.widgetWithText(TextButton, 'Changes'), findsOneWidget);
+        expect(
+          find.widgetWithText(TextButton, 'Before / after'),
+          findsOneWidget,
+        );
+        expectNothingElseCutOff(tester);
+        await updateScreenshot(tester, 'feedback-diffs-detail-$name');
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('the narrowest two-pane window cuts nothing off', (tester) async {
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.macWindow(width: 900, height: 700),
-      service: sampleFeedbackService(received: received),
-    );
-    expectNothingElseCutOff(tester);
-  });
+  testWidgetsAtScreenshotMoment(
+    'the narrowest two-pane window cuts nothing off',
+    (tester) async {
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.macWindow(width: 900, height: 700),
+        service: sampleFeedbackService(received: received),
+      );
+      expectNothingElseCutOff(tester);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('with no question it leads with what Claude is on', (
-    tester,
-  ) async {
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(received: [started]),
-    );
-    expect(find.text('Claude is on it 1'), findsOneWidget);
-    expect(find.textContaining('Needs you '), findsNothing);
-    expectNothingElseCutOff(tester);
-  });
+  testWidgetsAtScreenshotMoment(
+    'with no question it leads with what Claude is on',
+    (tester) async {
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(received: [started]),
+      );
+      expect(find.text('Claude is on it 1'), findsOneWidget);
+      expect(find.textContaining('Needs you '), findsNothing);
+      expectNothingElseCutOff(tester);
+    },
+  );
 
   testWidgetsAtScreenshotMoment('all done reads as done', (tester) async {
     final List<int> openCounts = await openFeedback(
@@ -2545,14 +2705,17 @@ void main() {
     expectNothingElseCutOff(tester);
   });
 
-  testWidgetsAtScreenshotMoment('before any feedback it says how to send some', (tester) async {
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(),
-    );
-    expect(find.text('No feedback yet'), findsOneWidget);
-  });
+  testWidgetsAtScreenshotMoment(
+    'before any feedback it says how to send some',
+    (tester) async {
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(),
+      );
+      expect(find.text('No feedback yet'), findsOneWidget);
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'feedback sent from Workbench shows without waiting for the poll',
@@ -2582,162 +2745,170 @@ void main() {
     ('iphone', EScreenFixture.ethansIphone),
     ('mac', EScreenFixture.macWindow(width: 1204, height: 1054)),
   ].drawnThisRun) {
-    testWidgetsAtScreenshotMoment('an urgent follow-up can stop what runs, when sent or after '
-        '($name)', (tester) async {
-      screen.apply(tester);
-      final SampleCheckouts checkouts = (await tester.runAsync(
-        SampleCheckouts.create,
-      ))!;
-      addTearDown(checkouts.delete);
-      addTearDown(() => tester.pumpWidget(const SizedBox()));
-      final followUps = <Map<String, dynamic>>[];
-      final unsends = <String>[];
-      final interrupts = <String>[];
-      final navigatorKey = GlobalKey<NavigatorState>();
-      final running = ReceivedFeedback(
-        id: 'running-tests',
-        app: 'books',
-        message: 'Show reading time left on each book',
-        sentAt: ago(const Duration(minutes: 12)),
-        platform: 'iOS 430x932',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        startedAt: ago(const Duration(minutes: 11)),
-        canStop: true,
-        canInterrupt: true,
-        progress: FeedbackProgress(
-          step: 'Run the Books tests',
-          updatedAt: ago(const Duration(minutes: 2)),
-        ),
-        conversation: [
-          FeedbackMessage(
-            id: 'round-minutes',
-            at: ago(const Duration(minutes: 1)),
-            isFromUser: true,
-            isUnread: true,
-            text: 'Round it to whole minutes.',
+    testWidgetsAtScreenshotMoment(
+      'an urgent follow-up can stop what runs, when sent or after '
+      '($name)',
+      (tester) async {
+        screen.apply(tester);
+        final SampleCheckouts checkouts = (await tester.runAsync(
+          SampleCheckouts.create,
+        ))!;
+        addTearDown(checkouts.delete);
+        addTearDown(() => tester.pumpWidget(const SizedBox()));
+        final followUps = <Map<String, dynamic>>[];
+        final unsends = <String>[];
+        final interrupts = <String>[];
+        final navigatorKey = GlobalKey<NavigatorState>();
+        final running = ReceivedFeedback(
+          id: 'running-tests',
+          app: 'books',
+          message: 'Show reading time left on each book',
+          sentAt: ago(const Duration(minutes: 12)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 11)),
+          canStop: true,
+          canInterrupt: true,
+          progress: FeedbackProgress(
+            step: 'Run the Books tests',
+            updatedAt: ago(const Duration(minutes: 2)),
           ),
-          FeedbackMessage(
-            id: 'wrong-screen',
-            at: ago(const Duration(seconds: 20)),
-            isFromUser: true,
-            isUnread: true,
-            text: 'Wrong screen. Put the time on the book page, not the shelf.',
-          ),
-        ],
-      );
-      final FeedbackService service = sampleFeedbackService(
-        received: [running],
-        onFollowUpSent: (request) =>
-            followUps.add(jsonDecode(request.body) as Map<String, dynamic>),
-        onInterruptPosted: (request) => interrupts.add(request.url.path),
-        onFollowUpUnsent: (request) => unsends.add(request.url.path),
-      );
-      await tester.pumpWidget(
-        EApp(
-          displayName: 'Workbench',
-          navigatorKey: navigatorKey,
-          theme: ETheme.material3Dark,
-          aroundRoutes: (routes) => SendFeedbackAnywhere(
-            appName: 'Workbench',
-            outbox: _InstantOutbox(service),
+          conversation: [
+            FeedbackMessage(
+              id: 'round-minutes',
+              at: ago(const Duration(minutes: 1)),
+              isFromUser: true,
+              isUnread: true,
+              text: 'Round it to whole minutes.',
+            ),
+            FeedbackMessage(
+              id: 'wrong-screen',
+              at: ago(const Duration(seconds: 20)),
+              isFromUser: true,
+              isUnread: true,
+              text:
+                  'Wrong screen. Put the time on the book page, not the shelf.',
+            ),
+          ],
+        );
+        final FeedbackService service = sampleFeedbackService(
+          received: [running],
+          onFollowUpSent: (request) =>
+              followUps.add(jsonDecode(request.body) as Map<String, dynamic>),
+          onInterruptPosted: (request) => interrupts.add(request.url.path),
+          onFollowUpUnsent: (request) => unsends.add(request.url.path),
+        );
+        await tester.pumpWidget(
+          EApp(
+            displayName: 'Workbench',
             navigatorKey: navigatorKey,
-            routes: routes,
-          ),
-          home: FeedbackScreen(
-            feed: ReceivedFeedbackFeed(service),
-            trigger: sampleDeployTrigger(checkouts.projects),
-            rememberedSyncApps: RememberedSyncApps(
-              directory: () async => checkouts.flutterRoot,
+            theme: ETheme.material3Dark,
+            aroundRoutes: (routes) => SendFeedbackAnywhere(
+              appName: 'Workbench',
+              outbox: _InstantOutbox(service),
+              navigatorKey: navigatorKey,
+              routes: routes,
+            ),
+            home: FeedbackScreen(
+              feed: ReceivedFeedbackFeed(service),
+              trigger: sampleDeployTrigger(checkouts.projects),
+              rememberedSyncApps: RememberedSyncApps(
+                directory: () async => checkouts.flutterRoot,
+              ),
             ),
           ),
-        ),
-      );
-      Future<void> settle() async {
-        for (var frame = 0; frame < 5; frame++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 100));
+        );
+        Future<void> settle() async {
+          for (var frame = 0; frame < 5; frame++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 20)),
+            );
+            await tester.pump(const Duration(milliseconds: 100));
+          }
         }
-      }
 
-      await settle();
-      if (name == 'iphone') {
-        await tester.tap(find.text(running.message));
         await settle();
-      }
-      await tester.ensureVisible(find.text('Interrupt now'));
-      await settle();
-      expect(find.textContaining('Run the Books tests (begun'), findsOneWidget);
-      await updateScreenshot(tester, 'unread-follow-up-$name');
+        if (name == 'iphone') {
+          await tester.tap(find.text(running.message));
+          await settle();
+        }
+        await tester.ensureVisible(find.text('Interrupt now'));
+        await settle();
+        expect(
+          find.textContaining('Run the Books tests (begun'),
+          findsOneWidget,
+        );
+        await updateScreenshot(tester, 'unread-follow-up-$name');
 
-      await tester.ensureVisible(find.text('Follow up'));
-      await tester.tap(find.text('Follow up'));
-      await settle();
-      await tester.enterText(
-        find.byType(TextField),
-        'Stop, this is the wrong screen.',
-      );
-      await settle();
-      await updateScreenshot(tester, 'urgent-follow-up-$name');
-      expect(tester.takeException(), isNull);
-      expect(find.text('Send after this step'), findsOneWidget);
-      await tester.runAsync(() => tester.tap(find.text('Stop and send')));
-      await settle();
-      expect(followUps.single['interrupt'], isTrue);
-      expect(find.byType(FollowUpComposer), findsNothing);
+        await tester.ensureVisible(find.text('Follow up'));
+        await tester.tap(find.text('Follow up'));
+        await settle();
+        await tester.enterText(
+          find.byType(TextField),
+          'Stop, this is the wrong screen.',
+        );
+        await settle();
+        await updateScreenshot(tester, 'urgent-follow-up-$name');
+        expect(tester.takeException(), isNull);
+        expect(find.text('Send after this step'), findsOneWidget);
+        await tester.runAsync(() => tester.tap(find.text('Stop and send')));
+        await settle();
+        expect(followUps.single['interrupt'], isTrue);
+        expect(find.byType(FollowUpComposer), findsNothing);
 
-      await tester.ensureVisible(find.text('Interrupt now'));
-      await tester.runAsync(() => tester.tap(find.text('Interrupt now')));
-      await settle();
-      expect(interrupts.single, '/feedback/running-tests/interrupt');
-      expect(find.textContaining('Interrupting.'), findsOneWidget);
-      expect(find.text('Interrupt now'), findsNothing);
+        await tester.ensureVisible(find.text('Interrupt now'));
+        await tester.runAsync(() => tester.tap(find.text('Interrupt now')));
+        await settle();
+        expect(interrupts.single, '/feedback/running-tests/interrupt');
+        expect(find.textContaining('Interrupting.'), findsOneWidget);
+        expect(find.text('Interrupt now'), findsNothing);
 
-      // Every unread message can be unsent, not only the one waited on.
-      expect(find.text('Unsend'), findsNWidgets(2));
-      await tester.ensureVisible(find.text('Unsend').first);
-      await tester.runAsync(() => tester.tap(find.text('Unsend').first));
-      await settle();
-      expect(
-        unsends.single,
-        '/feedback/running-tests/follow-ups/round-minutes',
-      );
-      expect(find.text('Unsending'), findsOneWidget);
-    });
+        // Every unread message can be unsent, not only the one waited on.
+        expect(find.text('Unsend'), findsNWidgets(2));
+        await tester.ensureVisible(find.text('Unsend').first);
+        await tester.runAsync(() => tester.tap(find.text('Unsend').first));
+        await settle();
+        expect(
+          unsends.single,
+          '/feedback/running-tests/follow-ups/round-minutes',
+        );
+        expect(find.text('Unsending'), findsOneWidget);
+      },
+    );
   }
 
-  testWidgetsAtScreenshotMoment('a server that stops answering keeps the queue and says so', (
-    tester,
-  ) async {
-    var isReachable = false;
-    await openFeedback(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      service: sampleFeedbackService(
-        received: received,
-        isReachable: () => isReachable,
-      ),
-    );
-    expect(find.text("Can't reach the home server"), findsOneWidget);
+  testWidgetsAtScreenshotMoment(
+    'a server that stops answering keeps the queue and says so',
+    (tester) async {
+      var isReachable = false;
+      await openFeedback(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        service: sampleFeedbackService(
+          received: received,
+          isReachable: () => isReachable,
+        ),
+      );
+      expect(find.text("Can't reach the home server"), findsOneWidget);
 
-    isReachable = true;
-    await tester.tap(find.text('Try again'));
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.pump();
-    expect(find.text('Claude is on it 3'), findsOneWidget);
-    expect(find.text('Server not answering'), findsNothing);
+      isReachable = true;
+      await tester.tap(find.text('Try again'));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
+      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(find.text('Server not answering'), findsNothing);
 
-    isReachable = false;
-    await tester.pump(const Duration(minutes: 1));
-    await tester.pump();
-    expect(find.text('Claude is on it 3'), findsOneWidget);
-    expect(find.text('Server not answering'), findsOneWidget);
-    expect(find.text('Reopen Workbench'), findsNothing);
-    expectNothingElseCutOff(tester);
-    await updateScreenshot(tester, 'feedback-server-not-answering-iphone');
-  });
+      isReachable = false;
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
+      expect(find.text('Claude is on it 3'), findsOneWidget);
+      expect(find.text('Server not answering'), findsOneWidget);
+      expect(find.text('Reopen Workbench'), findsNothing);
+      expectNothingElseCutOff(tester);
+      await updateScreenshot(tester, 'feedback-server-not-answering-iphone');
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'an open Workbench older than the server offers to reopen, and does not blame the server',

@@ -558,9 +558,7 @@ class DeployPipeline {
     // Nothing tells the pipeline that a hold has ended, so it looks again.
     if (_disposed ||
         !wasOwing &&
-            !_waitQueue.jobs.any(
-              (job) => job.isHeld || _owesServerStep(job),
-            )) {
+            !_waitQueue.jobs.any((job) => job.isHeld || _owesServerStep(job))) {
       return;
     }
     _holdRecheck = Timer(_holdRecheckInterval, () => unawaited(_advance()));

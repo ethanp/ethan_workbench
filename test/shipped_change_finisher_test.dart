@@ -485,7 +485,10 @@ void main() {
       containsAllInOrder(['migrate', 'wait']),
     );
     expect(_owedServerSteps.holding('books'), isNull);
-    expect(await _finished(_RecordedSteps(migrated)), isNot(contains('migrate')));
+    expect(
+      await _finished(_RecordedSteps(migrated)),
+      isNot(contains('migrate')),
+    );
 
     // Landed again, so there is something new to apply.
     _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
@@ -506,19 +509,21 @@ void main() {
     },
   );
 
-  test("a change to a held app's code applies what is owed, asked for or not",
-      () async {
-    _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
-    final steps = _RecordedSteps(
-      const TrainOutcome(
-        isLanded: true,
-        message: 'On main',
-        files: ['Flutter/books/lib/shelf.dart'],
-        jobIds: ['job'],
-      ),
-    );
-    expect(await _finished(steps), containsAllInOrder(['migrate', 'wait']));
-  });
+  test(
+    "a change to a held app's code applies what is owed, asked for or not",
+    () async {
+      _owedServerSteps.record(files: [_booksMigration], apps: ['books']);
+      final steps = _RecordedSteps(
+        const TrainOutcome(
+          isLanded: true,
+          message: 'On main',
+          files: ['Flutter/books/lib/shelf.dart'],
+          jobIds: ['job'],
+        ),
+      );
+      expect(await _finished(steps), containsAllInOrder(['migrate', 'wait']));
+    },
+  );
 
   test("another app's change does not run or wait for what is owed", () async {
     _owedServerSteps.record(files: [_booksMigration], apps: ['books']);

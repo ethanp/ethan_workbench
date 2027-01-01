@@ -211,98 +211,108 @@ void main() {
     ]);
   });
 
-  testWidgetsAtScreenshotMoment('the Mac lists the files by repo beside their diffs', (
-    tester,
-  ) async {
-    await openChanges(
-      tester,
-      screen: EScreenFixture.macWindow(width: 1440, height: 900),
-      served: changes,
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.text('3 commits'), findsOneWidget);
-    expect(find.widgetWithText(LandedHeaderButton, 'workouts'), findsOneWidget);
-    expect(find.text('workouts'), findsAtLeast(1));
-    expect(find.text('ethan_ui'), findsAtLeast(1));
-    // A folder that only holds the next one shares its row.
-    for (final folder in ['docs/product', 'lib', 'session', 'test/session']) {
-      expect(find.text(folder), findsOneWidget);
-    }
-    expect(find.text('docs'), findsNothing);
-    await updateScreenshot(tester, 'feedback-changes-mac');
+  testWidgetsAtScreenshotMoment(
+    'the Mac lists the files by repo beside their diffs',
+    (tester) async {
+      await openChanges(
+        tester,
+        screen: EScreenFixture.macWindow(width: 1440, height: 900),
+        served: changes,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('3 commits'), findsOneWidget);
+      expect(
+        find.widgetWithText(LandedHeaderButton, 'workouts'),
+        findsOneWidget,
+      );
+      expect(find.text('workouts'), findsAtLeast(1));
+      expect(find.text('ethan_ui'), findsAtLeast(1));
+      // A folder that only holds the next one shares its row.
+      for (final folder in ['docs/product', 'lib', 'session', 'test/session']) {
+        expect(find.text(folder), findsOneWidget);
+      }
+      expect(find.text('docs'), findsNothing);
+      await updateScreenshot(tester, 'feedback-changes-mac');
 
-    await tester.tap(find.text('3 commits'));
-    await tester.pumpAndSettle();
-    expect(find.text('Keep the rest timer above the home bar'), findsOneWidget);
-    await updateScreenshot(tester, 'feedback-changes-mac-commits');
-    await tester.tapAt(const Offset(1400, 860));
-    await tester.pumpAndSettle();
+      await tester.tap(find.text('3 commits'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Keep the rest timer above the home bar'),
+        findsOneWidget,
+      );
+      await updateScreenshot(tester, 'feedback-changes-mac-commits');
+      await tester.tapAt(const Offset(1400, 860));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
-    await tester.pumpAndSettle();
-    expect(find.text('18.4k'), findsOneWidget);
-    expect(find.text('2h ago'), findsOneWidget);
-    expect(find.text('Clean'), findsOneWidget);
-    expect(find.text('GitHub'), findsOneWidget);
-    await updateScreenshot(tester, 'feedback-changes-mac-repo');
-    await tester.tapAt(const Offset(1400, 860));
-    await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
+      await tester.pumpAndSettle();
+      expect(find.text('18.4k'), findsOneWidget);
+      expect(find.text('2h ago'), findsOneWidget);
+      expect(find.text('Clean'), findsOneWidget);
+      expect(find.text('GitHub'), findsOneWidget);
+      await updateScreenshot(tester, 'feedback-changes-mac-repo');
+      await tester.tapAt(const Offset(1400, 860));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.text('rest_timer_test.dart'));
-    await tester.pumpAndSettle();
-    final Finder showAll = find.text('Show all 901 lines');
-    await tester.ensureVisible(showAll);
-    await tester.tap(showAll);
-    await tester.pumpAndSettle();
-    // Picking another file leaves the long one whole.
-    await tester.tap(find.text('e_layout.dart'));
-    await tester.pumpAndSettle();
-    expect(showAll, findsNothing);
-  });
+      await tester.tap(find.text('rest_timer_test.dart'));
+      await tester.pumpAndSettle();
+      final Finder showAll = find.text('Show all 901 lines');
+      await tester.ensureVisible(showAll);
+      await tester.tap(showAll);
+      await tester.pumpAndSettle();
+      // Picking another file leaves the long one whole.
+      await tester.tap(find.text('e_layout.dart'));
+      await tester.pumpAndSettle();
+      expect(showAll, findsNothing);
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('a narrow Mac window keeps both columns readable', (
-    tester,
-  ) async {
-    await openChanges(
-      tester,
-      screen: EScreenFixture.macWindow(width: 900, height: 700),
-      served: changes,
-    );
-    expect(tester.takeException(), isNull);
-    await updateScreenshot(tester, 'feedback-changes-mac-narrow');
-  });
+  testWidgetsAtScreenshotMoment(
+    'a narrow Mac window keeps both columns readable',
+    (tester) async {
+      await openChanges(
+        tester,
+        screen: EScreenFixture.macWindow(width: 900, height: 700),
+        served: changes,
+      );
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-changes-mac-narrow');
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('the phone fills the screen with the diffs under each repo', (
-    tester,
-  ) async {
-    await openChanges(
-      tester,
-      screen: EScreenFixture.ethansIphone,
-      served: changes,
-    );
-    expect(tester.takeException(), isNull);
-    expect(find.text('workouts'), findsAtLeast(1));
-    await updateScreenshot(tester, 'feedback-changes-iphone');
+  testWidgetsAtScreenshotMoment(
+    'the phone fills the screen with the diffs under each repo',
+    (tester) async {
+      await openChanges(
+        tester,
+        screen: EScreenFixture.ethansIphone,
+        served: changes,
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('workouts'), findsAtLeast(1));
+      await updateScreenshot(tester, 'feedback-changes-iphone');
 
-    // A shared package nothing deploys says so by leaving the figure out.
-    await tester.tap(find.text('ethan_ui').last);
-    await tester.pumpAndSettle();
-    expect(find.text('deployed'), findsNothing);
-    await tester.tapAt(const Offset(5, 840));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    await updateScreenshot(tester, 'feedback-changes-iphone-repo');
-  });
+      // A shared package nothing deploys says so by leaving the figure out.
+      await tester.tap(find.text('ethan_ui').last);
+      await tester.pumpAndSettle();
+      expect(find.text('deployed'), findsNothing);
+      await tester.tapAt(const Offset(5, 840));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(LandedHeaderButton, 'workouts'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-changes-iphone-repo');
+    },
+  );
 
-  testWidgetsAtScreenshotMoment('a diff that cannot be read can be asked for again', (
-    tester,
-  ) async {
-    await openChanges(tester, screen: EScreenFixture.ethansIphone);
-    expect(find.text('The changes could not be read'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
-  });
+  testWidgetsAtScreenshotMoment(
+    'a diff that cannot be read can be asked for again',
+    (tester) async {
+      await openChanges(tester, screen: EScreenFixture.ethansIphone);
+      expect(find.text('The changes could not be read'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+    },
+  );
 }
 
 /// A Mac whose checkouts are all on GitHub, clean and measured.

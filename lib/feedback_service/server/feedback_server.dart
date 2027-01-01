@@ -49,7 +49,8 @@
 //                                      over, and it takes no other until then
 //   POST /feedback/<uuid>/unblock      { onId? } it stops waiting for that item,
 //                                      or for all of them
-//   POST /feedback/<uuid>/progress     { step, hasStopped?, ...evidence } what the
+//   POST /feedback/<uuid>/progress     { step, hasStopped?, claudeAppSession?,
+//                                      ...evidence } what the
 //                                      session on it is doing, and what that
 //                                      shows: see session_progress_record.dart
 //   POST /feedback/<uuid>/plan         { steps: [title], done, summary? } the
