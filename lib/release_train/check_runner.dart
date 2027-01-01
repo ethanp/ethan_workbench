@@ -23,6 +23,7 @@ class CheckRunner(
 ) {
   static const _flutter = '/opt/homebrew/bin/flutter';
   static const _node = '/opt/homebrew/bin/node';
+  static const _dart = '/opt/homebrew/share/flutter/bin/dart';
   static const _mostCheckTime = Duration(minutes: 30);
 
   /// `scripts/timed_test` exits with this when it refuses to start.
@@ -43,6 +44,18 @@ class CheckRunner(
     );
     if (exitCode != 0) stdout.writeln(output);
     return exitCode == 0;
+  }
+
+  /// Runs `dart format` on [files], by their paths under [folder], printing
+  /// what it said when it could not format one.
+  Future<void> formatDartFiles(String folder, List<String> files) async {
+    final (int exitCode, String output) = await _printedBy(
+      _dart,
+      ['format', ...files],
+      folder,
+      const {},
+    );
+    if (exitCode != 0) stdout.writeln(output);
   }
 
   /// Runs [check] on the code in [folder]. Null when it passes. A run of tests

@@ -99,6 +99,10 @@ class FeedbackCopies(
       ':(exclude,glob)**/$name',
   ];
 
+  /// A session's temporary files, such as the sides of a merge, are shown but
+  /// not counted as its work.
+  static const _scratchFiles = ':(exclude,glob)**/zz_*';
+
   /// What git ignores and a checkout still needs to run its tests. The rest is
   /// builds and editor files.
   static final _neededName = RegExp(
@@ -758,10 +762,10 @@ class FeedbackCopies(
   /// Each repo's runs are combined into one diff without what others committed
   /// between them. A run that changes lines of such a commit cannot be, and is
   /// diffed on its own after the others.
-  Future<List<Map<String, String>>> _combinedDiffs(
+  Future<List<Map<String, Object>>> _combinedDiffs(
     List<CommitRange> ranges,
   ) async {
-    final List<Map<String, String>> diffsByRepo = [];
+    final List<Map<String, Object>> diffsByRepo = [];
     final List<String> repoNames = {
       for (final range in ranges) range.repo,
     }.toList()..sort();
@@ -780,8 +784,11 @@ class FeedbackCopies(
           combined.last = (base: combined.last.base, tip: tip);
         }
       }
-      final List<String> diffs = [
-        for (final (:base, :tip) in combined)
+      final List<String> diffs = [];
+      var added = 0;
+      var removed = 0;
+      for (final (:base, :tip) in combined) {
+        diffs.add(
           await git.run([
             '-c',
             'core.quotePath=false',
@@ -797,10 +804,33 @@ class FeedbackCopies(
             '.',
             ..._secretFiles,
           ]),
-      ];
+        );
+        final String numstat = await git.run([
+          'diff',
+          '--numstat',
+          '--no-ext-diff',
+          '--find-renames',
+          '--ignore-all-space',
+          base,
+          tip,
+          '--',
+          '.',
+          ..._secretFiles,
+          _scratchFiles,
+        ]);
+        for (final line in const LineSplitter().convert(numstat)) {
+          final List<String> columns = line.split('\t');
+          // A binary file has `-` for both.
+          added += int.tryParse(columns[0]) ?? 0;
+          removed += int.tryParse(columns[1]) ?? 0;
+        }
+      }
       diffsByRepo.add({
         'repo': repo,
         'diff': diffs.where((diff) => diff.isNotEmpty).join('\n'),
+        // What the item is said to have changed: the diff shows more.
+        'added': added,
+        'removed': removed,
       });
     }
     return diffsByRepo;

@@ -299,7 +299,8 @@ Whichever waiting session holds the train's lock ships everything queued
 An [urgent item](#urgent-items) goes alone.
 
 1. Each item's commits are stacked on main in a staging copy, which takes the
-   `.env` files and real-data snapshots from `Active/` again. One that conflicts
+   `.env` files and real-data snapshots from `Active/` again. The Dart files an
+   item changes are run through `dart format` as part of its last commit. One that conflicts
    with main goes back to its session. It keeps its place in the queue, and its
    `ship` says what it waits for, when it conflicts only with items stacked ahead
    of it, or touches a file with unfinished edits under `Active/`.

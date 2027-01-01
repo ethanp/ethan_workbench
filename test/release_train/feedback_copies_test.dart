@@ -259,6 +259,20 @@ void main() {
     );
   });
 
+  test('the counts leave out whitespace changes and zz_ scratch files, but '
+      'not new files', () async {
+    await copies.make(id);
+    workspace.write('$copy/Flutter/app/app.txt', '    one\n');
+    workspace.write('$copy/Flutter/app/new.txt', 'added\n');
+    workspace.write('$copy/Flutter/app/test/zz_merged.dart', 'a\nb\nc\n');
+
+    final changes = (await copies.changesSoFar(id, since: now()))!;
+    final repo = (changes['repos']! as List).single as Map;
+    expect((repo['added'], repo['removed']), (1, 0));
+    // The diff itself still shows them.
+    expect(repo['diff'], contains('zz_merged.dart'));
+  });
+
   test('a run over lines that others changed since the last one is diffed on '
       'its own', () async {
     final String base = workspace.git('Flutter/app', ['rev-parse', 'HEAD']);

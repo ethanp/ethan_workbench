@@ -131,6 +131,7 @@ void main() {
         runCheck: (check, folder, {progressFile, onFailedBeforeRerun}) async =>
             null,
         resolveDependencies: (folder) async => true,
+        formatDartFiles: (folder, files) async {},
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
         fileFailedSuite: ({

@@ -70,6 +70,7 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     copies,
     runCheck: checkRunner.run,
     resolveDependencies: checkRunner.resolveDependencies,
+    formatDartFiles: checkRunner.formatDartFiles,
     deploy: MacTrainSteps(codeRoot).deploy,
     fileFlakyTests: (tests) =>
         MacTrainSteps.fileFlakyTests(feedbackService, tests),

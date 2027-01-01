@@ -1385,6 +1385,16 @@ class FeedbackStore(final String root) {
     int added = 0;
     int removed = 0;
     for (final repo in repos) {
+      // Counted where git is, without whitespace changes and scratch files. A
+      // diff stored without its counts is counted line by line.
+      if ((repo['added'], repo['removed']) case (
+        final int repoAdded,
+        final int repoRemoved,
+      )) {
+        added += repoAdded;
+        removed += repoRemoved;
+        continue;
+      }
       bool isInHunk = false;
       for (final line in repo.text('diff')!.split('\n')) {
         // Before a file's first hunk, `+++` and `---` name it.

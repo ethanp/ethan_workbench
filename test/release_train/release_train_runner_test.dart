@@ -95,6 +95,7 @@ ReleaseTrainRunner runner({
   void Function(String line)? writeLine,
   MacLoad Function()? macLoad,
   Future<bool> Function(String folder)? resolveDependencies,
+  Future<void> Function(String folder, List<String> files)? formatDartFiles,
 }) => ReleaseTrainRunner(
   copies,
   runCheck: (check, folder, {progressFile, onFailedBeforeRerun}) async {
@@ -106,6 +107,7 @@ ReleaseTrainRunner runner({
     return readingTheApp(check, folder);
   },
   resolveDependencies: resolveDependencies ?? (folder) async => true,
+  formatDartFiles: formatDartFiles ?? (folder, files) async {},
   deploy:
       deploy ??
       (appId, platform) async {
@@ -197,6 +199,30 @@ void main() {
     });
   });
   tearDown(() => workspace.delete());
+
+  test('the Dart files a rider changes land formatted, in its own '
+      'commit', () async {
+    await copies.make(first);
+    // Real `dart format`, so that what lands is what it would leave alone.
+    workspace.write(
+      inCopy(first, 'Flutter/app/lib/new.dart'),
+      'void  main( ) {}\n',
+    );
+    workspace.commit(inCopy(first, 'Flutter/app'), 'unformatted');
+    final String before = workspace.git('Flutter/app', ['rev-parse', 'HEAD']);
+
+    final outcome = await runner(
+      formatDartFiles: CheckRunner(workspace.root).formatDartFiles,
+    ).ship(first);
+
+    expect(outcome.isLanded, isTrue);
+    expect(workspace.read('Flutter/app/lib/new.dart'), 'void main() {}\n');
+    expect(
+      workspace.git('Flutter/app', ['log', '--format=%s', '$before..HEAD']),
+      'unformatted',
+    );
+    await copies.check(first);
+  });
 
   test('everything queued is checked once, landed together and deployed '
       'once', () async {
@@ -1149,6 +1175,7 @@ void main() {
           return failingAppTest;
         },
         resolveDependencies: (folder) async => true,
+        formatDartFiles: (folder, files) async {},
         deploy: (appId, platform) async => null,
         fileFlakyTests: (tests) async {},
         fileFailedSuite: ({

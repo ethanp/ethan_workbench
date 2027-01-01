@@ -144,7 +144,7 @@ A session that takes over another item's work records it, and Feedback brackets 
 
 An item's row and its heading say how big its change is and, once fixed, show the fix:
 
-- **Lines added and removed**, while a session is at work too. Select them, or **Changes** in the heading, for the code. Until it is resolved that includes what the session has not put on main, uncommitted edits too. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+- **Lines added and removed**, while a session is at work too. The totals leave out whitespace-only changes and `zz_*` scratch files, which the code and each file's own counts still show. Select them, or **Changes** in the heading, for the code. Until it is resolved that includes what the session has not put on main, uncommitted edits too. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
 - **Before and after**, when the fix shows on screen: two miniatures on the row, the fixed one outlined green, and **Before / after** in the heading. Either fills the window with the two side by side, with a button to fade or drag a divider between them. Before is the picture the session took of the problem, or else your screenshot.
 
 A message longer than six lines is folded, with **Show all** under it. **Session** beside the status chip opens the item's [Claude Code session](PRODUCT.md#an-agent-is-going-the-wrong-way).

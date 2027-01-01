@@ -164,6 +164,11 @@ class ReleaseTrainRunner(
   /// file. False when pub could not.
   required final Future<bool> Function(String folder) resolveDependencies,
 
+  /// Runs `dart format` on [files], by their paths under [folder]. One that
+  /// does not parse is left for the checks to fail.
+  required final Future<void> Function(String folder, List<String> files)
+  formatDartFiles,
+
   /// Puts one app in Workbench's deploy queue and resolves to the job's id.
   required final Future<String?> Function(String appId, String platform) deploy,
   required final Future<void> Function(List<FlakyTest> tests) fileFlakyTests,
@@ -888,6 +893,7 @@ class ReleaseTrainRunner(
         await git.run(['reset', '--quiet', '--hard', before]);
         return _Picked(conflictsIn: repo);
       }
+      await _foldInFormatting(git, since: before);
       ranges.add((
         range: CommitRange(
           repo: repo,
@@ -900,6 +906,39 @@ class ReleaseTrainRunner(
     return _Picked(
       stacked: _Stacked(rider: rider, ranges: ranges),
     );
+  }
+
+  /// Amends the last commit with the formatting of the Dart files changed
+  /// [since], so that none lands unformatted: whoever formatted one next would
+  /// count every re-wrapped line as their own work.
+  Future<void> _foldInFormatting(
+    GitCheckout git, {
+    required String since,
+  }) async {
+    final List<String> dartFiles = await git.paths([
+      'diff',
+      '--name-only',
+      '-z',
+      '--diff-filter=d',
+      since,
+      'HEAD',
+      '--',
+      '*.dart',
+    ]);
+    if (dartFiles.isEmpty) return;
+    await formatDartFiles(git.folder, dartFiles);
+    if ((await git.run(['status', '--porcelain', '--untracked-files=no']))
+        .isEmpty) {
+      return;
+    }
+    await git.run([
+      'commit',
+      '--quiet',
+      '--all',
+      '--amend',
+      '--no-edit',
+      '--allow-empty',
+    ]);
   }
 
   Future<List<String>> _filesBetween(String repo, String base, String head) =>
