@@ -597,6 +597,12 @@ tool of project threads), `UserPromptSubmit` and
 `SessionEnd`, with `FEEDBACK_URLS` and `FEEDBACK_PASSWORD` set. Give the first
 two a long `timeout`: the answer can take hours.
 
+## The Dashboard's copy
+
+The Mac's daemon leaves its latest Dashboard report here every 5 minutes, with
+`PUT /dashboard-snapshot`, so the phone can show it while the Mac is asleep.
+`GET /dashboard-snapshot` returns it as `report`. Only the latest is kept.
+
 ## Send feedback from an app
 
 ```

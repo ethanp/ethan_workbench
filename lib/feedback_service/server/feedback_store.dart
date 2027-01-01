@@ -80,6 +80,23 @@ class FeedbackStore(final String root) {
   /// Settles when the latest change has been written.
   Future<void> _changes = Future.value();
 
+  File get _dashboardSnapshot =>
+      File(path.join(root, 'dashboard-snapshot.json'));
+
+  /// Replaces the Dashboard as the Mac last saw it.
+  Future<void> saveDashboardSnapshot(Map<String, dynamic> report) async {
+    await Directory(root).create(recursive: true);
+    await File('${_dashboardSnapshot.path}.writing')
+        .writeAsString(jsonEncode(report));
+    await File('${_dashboardSnapshot.path}.writing')
+        .rename(_dashboardSnapshot.path);
+  }
+
+  /// Null before the Mac has left one.
+  Future<Object?> dashboardSnapshot() async => await _dashboardSnapshot.exists()
+      ? jsonDecode(await _dashboardSnapshot.readAsString())
+      : null;
+
   /// Keeps the first save of an id, so a sender that missed the reply can send
   /// again.
   Future<void> save(

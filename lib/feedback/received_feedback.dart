@@ -295,6 +295,9 @@ class const ReceivedFeedback({
   /// Whether the session that has it was at work on something else and has yet
   /// to read it, so that it can be taken back without stopping that session.
   /// The note on each mark, in order; empty for a mark without one.
+  /// What a list calls the item: its summary, or its first line.
+  String get listName => summary ?? message.split('\n').first;
+
   List<String> get markNotes => [for (final mark in marks) mark.note];
 
   bool get isUnreadBySession => sharedSession?.isUnread ?? false;

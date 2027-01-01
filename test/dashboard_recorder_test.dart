@@ -1,0 +1,221 @@
+import 'dart:io';
+
+import 'package:clock/clock.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as path;
+import 'package:workbench/agents/agent_work.dart';
+import 'package:workbench/backups/backup_report.dart';
+import 'package:workbench/checks/test_run_log.dart';
+import 'package:workbench/dashboard/dashboard_history.dart';
+import 'package:workbench/dashboard/dashboard_recorder.dart';
+import 'package:workbench/dashboard/dashboard_report.dart';
+import 'package:workbench/dashboard/installed_app_readings.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/factory/factory_report.dart';
+import 'package:workbench/feedback/feedback_status.dart';
+import 'package:workbench/feedback/received_feedback.dart';
+import 'package:workbench/feedback/session_progress.dart';
+import 'package:workbench/power/mac_power_reading.dart';
+import 'package:workbench/release_train/mac_load.dart';
+
+void main() {
+  final now = DateTime(2027, 1, 10, 15);
+  late Directory scratch;
+
+  /// What the sources answer, which each test changes.
+  late List<DeployRunRecord> deploys;
+  late List<ReceivedFeedback> feedback;
+  late bool isFeedbackReachable;
+  late double launchSeconds;
+
+  setUp(() {
+    scratch = Directory.systemTemp.createTempSync('dashboard');
+    deploys = [];
+    feedback = [];
+    isFeedbackReachable = true;
+    launchSeconds = 1;
+  });
+  tearDown(() => scratch.deleteSync(recursive: true));
+
+  DeployRunRecord deploy(String runId, DeployJobStatus status, DateTime at) =>
+      DeployRunRecord(
+        runId: runId,
+        projectId: 'books',
+        projectName: 'books',
+        platform: DeployPlatform.ios,
+        force: false,
+        status: status,
+        startedAt: at,
+        finishedAt: at,
+        stageDurations: const {
+          'checking': Duration(seconds: 1),
+          'installing': Duration(seconds: 9),
+        },
+      );
+
+  DashboardRecorder recorder() {
+    File(path.join(scratch.path, 'limits.json'))
+        .writeAsStringSync('{"appStartup": {"workouts": 1.5}}');
+    File(path.join(scratch.path, 'Workouts.jsonl')).writeAsStringSync(
+      '{"at":${now.millisecondsSinceEpoch},"ms":${(launchSeconds * 1000).round()}}\n',
+    );
+    return DashboardRecorder(
+      history: DashboardHistory(File(path.join(scratch.path, 'history.json'))),
+      limitsFile: File(path.join(scratch.path, 'limits.json')),
+      appReadings: _LaunchNotesOnly(scratch.path),
+      fetchFeedback: () async => isFeedbackReachable
+          ? feedback
+          : throw const SocketException('no route'),
+      listDeploys: () async => deploys,
+      fetchOpenAgents: () async => const OpenAgents(agents: []),
+      fetchBackups: () async => const BackupReport(apps: []),
+      listProjects: () async => [],
+      testRunLog: TestRunLog(Directory(path.join(scratch.path, 'tests'))),
+      readTrains: () => [],
+      readVitals: (_) => [
+        MachineReading(
+          at: now,
+          load: 4,
+          memoryUsedGB: 9,
+          swapUsedGB: 0,
+          freeDiskGB: 100,
+        ),
+      ],
+      readPower: () => const MacPowerReading(),
+      readMacLoad: () =>
+          const MacLoad(oneMinute: 1, cores: 8, memoryPressure: 1),
+    );
+  }
+
+  Future<DashboardReport> reportAt(DateTime at) =>
+      withClock(Clock.fixed(at), () => recorder().report(at));
+
+  ReceivedFeedback working({required DateTime stepStartedAt}) =>
+      ReceivedFeedback(
+        id: 'abcdef00-0000-0000-0000-000000000000',
+        app: 'books',
+        message: 'Make it quicker',
+        sentAt: now.subtract(const Duration(hours: 2)),
+        platform: 'ios',
+        status: FeedbackStatus.working,
+        hasScreenshot: false,
+        progress: FeedbackProgress(
+          step: 'Running tests',
+          updatedAt: stepStartedAt,
+          stepStartedAt: stepStartedAt,
+        ),
+      );
+
+  test('a quiet fleet raises no alert', () async {
+    final DashboardReport report = await reportAt(now);
+
+    expect(report.alerts, isEmpty);
+  });
+
+  test('a failed deploy raises one alert until a later one succeeds', () async {
+    final DateTime hourAgo = now.subtract(const Duration(hours: 1));
+    deploys = [
+      deploy('b', DeployJobStatus.failed, hourAgo),
+      deploy('a', DeployJobStatus.failed, hourAgo),
+    ];
+    final DashboardReport failing = await reportAt(now);
+    expect(failing.alerts.single.kind, AlertKind.failed);
+    expect(failing.redAlertCount, 1);
+
+    deploys = [deploy('c', DeployJobStatus.succeeded, now), ...deploys];
+    expect((await reportAt(now)).alerts, isEmpty);
+  });
+
+  test('a stuck session raises one alert until it moves', () async {
+    feedback = [
+      working(stepStartedAt: now.subtract(const Duration(minutes: 40))),
+    ];
+    final DashboardReport stuck = await reportAt(now);
+    expect(stuck.alerts.single.kind, AlertKind.stuck);
+    expect(stuck.sessionCount('stuck'), 1);
+
+    feedback = [working(stepStartedAt: now)];
+    expect((await reportAt(now)).alerts, isEmpty);
+  });
+
+  test('a passed limit raises one alert until back under it', () async {
+    launchSeconds = 1.9;
+    final DashboardReport over = await reportAt(now);
+    expect(over.alerts.single.kind, AlertKind.overLimit);
+    expect(over.alerts.single.detail, '1.90 s, limit 1.50 s');
+
+    launchSeconds = 1.2;
+    expect((await reportAt(now)).alerts, isEmpty);
+  });
+
+  test('a silent reporter raises one alert until it answers', () async {
+    isFeedbackReachable = false;
+    final DashboardReport blind = await reportAt(now);
+    expect(blind.alerts.single.kind, AlertKind.blind);
+
+    isFeedbackReachable = true;
+    expect((await reportAt(now)).alerts, isEmpty);
+  });
+
+  test('daily figures match their records and outlast them', () async {
+    final DateTime yesterday = now.subtract(const Duration(days: 1));
+    deploys = [
+      deploy('b', DeployJobStatus.failed, yesterday),
+      deploy('a', DeployJobStatus.succeeded, yesterday),
+    ];
+    await reportAt(now);
+    deploys = [];
+    final DashboardReport report = await reportAt(now);
+
+    double latest(DashboardMeasure measure) =>
+        report.series.singleWhere((each) => each.measure == measure).latest!;
+    expect(latest(DashboardMeasure.deployFailures), 1);
+    expect(latest(DashboardMeasure.processor), 50);
+    // The same reading offered twice is counted once.
+    expect(latest(DashboardMeasure.memoryUsed), 9);
+    expect(latest(DashboardMeasure.appStartup), 1);
+    expect(DashboardReport.fromJson(report.toJson()).toJson(), report.toJson());
+  });
+
+  test('open apps are read with the helpers in their bundles', () {
+    final readings = InstalledAppReadings(startupFolder: scratch.path)
+        .runningIn(
+          '102400  1.5 /Applications/Books.app/Contents/MacOS/Books\n'
+          '102400  0.5 /Applications/Books.app/Contents/Helpers/helper\n'
+          '999999  9.0 /usr/bin/other\n',
+          {'Books.app': 'books'},
+          now,
+        );
+
+    expect(
+      [for (final reading in readings) (reading.measure, reading.value)],
+      [
+        (DashboardMeasure.appMemory, 200.0),
+        (DashboardMeasure.appProcessor, 2.0),
+      ],
+    );
+  });
+}
+
+/// The launches a test notes, with no processes or bundles read.
+class _LaunchNotesOnly(String startupFolder) extends InstalledAppReadings {
+  this : super(startupFolder: startupFolder);
+
+  @override
+  Future<List<MeasureObservation>> running(
+    Map<String, String> apps,
+    DateTime now,
+  ) async => [];
+
+  @override
+  Future<List<MeasureObservation>> sizes(
+    Map<String, String> apps,
+    DateTime now,
+  ) async => [];
+
+  @override
+  List<MeasureObservation> launches(Map<String, String> apps) =>
+      super.launches({'Workouts.app': 'workouts'});
+}

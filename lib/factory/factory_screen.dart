@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../agents/agent_work.dart';
 import '../app_identity.dart';
-import '../deploy/deploy_batch.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
@@ -18,13 +17,10 @@ import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
 import '../projects/workbench_project.dart';
 import 'factory_floor.dart';
-import 'factory_gantt.dart';
 import 'factory_pipeline.dart';
-import 'factory_processes_screen.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
 import 'factory_timeline_record.dart';
-import 'factory_vitals_strip.dart';
 import 'release_train.dart';
 import 'release_train_card.dart';
 import 'release_train_panel.dart';
@@ -41,9 +37,8 @@ class const FactoryScreen({
   required final DeployTrigger trigger,
   required final ReceivedFeedbackFeed feed,
 
-  /// Called when the count on the Factory tab changes: warnings, an overloaded
-  /// processor and failed deploys in the latest batch, or with none of these,
-  /// the deploys ongoing and waiting.
+  /// Called when the count on the Factory tab changes: the deploys ongoing and
+  /// waiting.
   final ValueChanged<ETabBadge>? onTabBadgeChanged,
 
   /// Opens the page of a piece of feedback over this one.
@@ -71,7 +66,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   /// The last one read.
   FactoryTimelineRecord _timelineRecord = FactoryTimelineRecord.empty;
-  bool _isTimelineUnread = false;
 
   /// Also what the release train's own screen redraws from.
   final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
@@ -178,7 +172,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     }
     if (!mounted) return;
     setState(() {
-      _isTimelineUnread = timelineRecord == null;
       _timelineRecord = timelineRecord ?? _timelineRecord;
       _readPipeline();
     });
@@ -243,27 +236,12 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _trainBoards.value = _pipelineReadings.value!.trainBoard;
   }
 
-  int get _failedDeployCount =>
-      DeployBatch.newestFirst(_history).firstOrNull?.failedRuns.length ?? 0;
-
   void _reportTabBadge() {
-    final int needsAttention =
-        (_report?.warnings.length ?? 0) +
-        (_report?.utilizationZone == UtilizationZone.overloaded ? 1 : 0) +
-        _failedDeployCount;
-    final tabBadge = needsAttention > 0
-        ? ETabBadge(
-            count: needsAttention,
-            meaning: ETabBadgeMeaning.needsAttention,
-          )
-        : ETabBadge(
-            count: _activeDeploy.jobsInQueue,
-            meaning: ETabBadgeMeaning.inProgress,
-          );
-    if (tabBadge.count == _tabBadge.count &&
-        tabBadge.meaning == _tabBadge.meaning) {
-      return;
-    }
+    final tabBadge = ETabBadge(
+      count: _activeDeploy.jobsInQueue,
+      meaning: ETabBadgeMeaning.inProgress,
+    );
+    if (tabBadge.count == _tabBadge.count) return;
     _tabBadge = tabBadge;
     widget.onTabBadgeChanged?.call(tabBadge);
   }
@@ -330,14 +308,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _isTrainScreenOpen = false;
   }
 
-  void _showProcessesScreen() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => FactoryProcessesScreen(trigger: widget.trigger),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -378,8 +348,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ..._headline(pipeline, report, isCompact: isCompact),
-            ELayout.vSpace.sm,
-            FactoryVitalsStrip(report: report),
             ELayout.vSpace.md,
             FactoryFloor(
               pipeline: pipeline,
@@ -398,36 +366,14 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               else
                 ReleaseTrainPanel(pipeline: pipeline),
             ],
-            if (_isTimelineUnread) ...[
-              ELayout.vSpace.lg,
-              Text(
-                'Could not read what the bays did in the past 24 hours.',
-                style: FactoryText.note,
-              ),
-            ],
-            if (!pipeline.timeline.isEmpty) ...[
-              ELayout.vSpace.lg,
-              FactoryGantt(
-                timeline: pipeline.timeline,
-                bayLimit: report.feedbackSessionLimit,
-                stageOf: pipeline.stageOf,
-                service: widget.feed.service,
-                sourceRepos: widget.trigger.sourceRepos,
-                listProjects: widget.trigger.listProjects,
-                onFeedbackSelected: widget.onFeedbackSelected,
-                onReleaseTrainSelected: () =>
-                    unawaited(_showReleaseTrainScreen()),
-                onDeploysSelected: _showDeploysScreen,
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  /// When it will all be resolved and what stops it. The phone has its way to
-  /// the processes here, its top bar being full.
+  /// When it will all be resolved and what stops it. What is wrong is told on
+  /// the Dashboard.
   List<Widget> _headline(
     FactoryPipeline pipeline,
     FactoryReport report, {
@@ -441,24 +387,18 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         pipeline.headline,
         style: isCompact ? FactoryText.lineHeadline : FactoryText.headline,
       ),
-      Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final holdup in pipeline.holdups)
-                  Text(
-                    '${holdup.title}: ${holdup.caption}',
-                    style: detailStyle,
-                  ),
-                ..._problems(report, style: detailStyle),
-              ],
-            ),
-          ),
-          if (isCompact) _processesLink(),
-        ],
-      ),
+      for (final holdup in pipeline.holdups)
+        Text('${holdup.title}: ${holdup.caption}', style: detailStyle),
+      if (report.isPaused)
+        Text(
+          'Intake is closed: nothing new starts',
+          style: detailStyle.copyWith(color: EColors.warning),
+        ),
+      if (_loadError != null)
+        Text(
+          'Out of date: the last refresh failed',
+          style: detailStyle.copyWith(color: EColors.warning),
+        ),
     ];
   }
 
@@ -466,7 +406,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   List<Widget> _controls(FactoryReport report, bool isCompact) {
     final String intake = report.isPaused ? 'closed' : 'open';
     return [
-      if (!isCompact) ...[_processesLink(), ELayout.hSpace.md],
       Text(
         isCompact ? 'Intake' : 'Intake $intake',
         style: FactoryText.control.copyWith(
@@ -520,42 +459,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     return ended.isEmpty
         ? 'Nothing is running to end.'
         : 'Ends ${ended.join(', ')}. Asks first.';
-  }
-
-  Widget _processesLink() {
-    return TextButton(
-      style: TextButton.styleFrom(
-        textStyle: FactoryText.control,
-        // No taller than the line of text it shares on the phone.
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        minimumSize: Size.zero,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      ),
-      onPressed: _showProcessesScreen,
-      child: const Text('Processes ›'),
-    );
-  }
-
-  List<Widget> _problems(FactoryReport report, {required TextStyle style}) {
-    return [
-      for (final problem in [
-        ...report.warnings,
-        if (report.isPaused) 'Intake is closed: nothing new starts',
-        if (widget.feed.loadError != null)
-          'Feedback is missing: its service cannot be read',
-        if (_loadError != null) 'Out of date: the last refresh failed',
-      ])
-        Text(problem, style: style.copyWith(color: EColors.danger)),
-      if (_failedDeployCount > 0)
-        InkWell(
-          onTap: _showDeploysScreen,
-          child: Text(
-            '$_failedDeployCount '
-            '${_failedDeployCount == 1 ? 'deploy' : 'deploys'} failed ›',
-            style: style.copyWith(color: EColors.danger),
-          ),
-        ),
-    ];
   }
 
   Future<void> _togglePause(FactoryReport report) => _act(

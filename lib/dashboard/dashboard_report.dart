@@ -1,0 +1,326 @@
+/// What the Dashboard shows, as the daemon decides it. Free of Flutter: the
+/// daemon builds it, and the phone may read a copy of it from the home server.
+library;
+
+/// The levels things are watched at, coarsest first.
+enum DashboardGrain({required final String title}) {
+  tasks(title: 'Tasks'),
+  apps(title: 'Apps'),
+  agents(title: 'Agents'),
+  factory(title: 'Factory'),
+  mac(title: 'Mac'),
+}
+
+/// What raises an alert. Red kinds are counted on the tab.
+enum AlertKind({required final String label, final bool isRed = false}) {
+  failed(label: 'Failed', isRed: true),
+  needsYou(label: 'Needs you', isRed: true),
+  stuck(label: 'Stuck'),
+  overLimit(label: 'Over limit'),
+  capacity(label: 'Capacity'),
+  blind(label: 'Blind'),
+}
+
+/// Where an alert's evidence is.
+enum AlertEvidence() {
+  feedback,
+  deploys,
+  backups,
+  grain,
+}
+
+class const DashboardAlert({
+  /// Names the condition, so that one cause is one alert.
+  required final String cause,
+  required final AlertKind kind,
+  required final String title,
+  required final String detail,
+  required final DashboardGrain grain,
+  final DateTime? since,
+  final AlertEvidence evidence = AlertEvidence.grain,
+
+  /// The item to open, for [AlertEvidence.feedback].
+  final String? feedbackId,
+}) {
+  factory fromJson(Map<String, dynamic> json) => DashboardAlert(
+    cause: json['cause'] as String,
+    kind: AlertKind.values.byName(json['kind'] as String),
+    title: json['title'] as String,
+    detail: json['detail'] as String,
+    grain: DashboardGrain.values.byName(json['grain'] as String),
+    since: DateTime.tryParse(json['since'] as String? ?? '')?.toLocal(),
+    evidence: AlertEvidence.values.byName(json['evidence'] as String),
+    feedbackId: json['feedbackId'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'cause': cause,
+    'kind': kind.name,
+    'title': title,
+    'detail': detail,
+    'grain': grain.name,
+    'since': since?.toUtc().toIso8601String(),
+    'evidence': evidence.name,
+    'feedbackId': feedbackId,
+  };
+}
+
+/// How the readings in one hour or day make its figure.
+enum MeasureAggregation() {
+  mean,
+  median,
+  sum,
+  highest,
+  lowest,
+}
+
+/// One thing with a daily figure. Lower is better for all but [freeDisk].
+enum DashboardMeasure({
+  required final DashboardGrain grain,
+  required final String title,
+  required final String unit,
+  required final MeasureAggregation aggregation,
+  final int decimals = 0,
+}) {
+  appStartup(
+    grain: DashboardGrain.apps,
+    title: 'Startup',
+    unit: 's',
+    aggregation: MeasureAggregation.median,
+    decimals: 2,
+  ),
+  appMemory(
+    grain: DashboardGrain.apps,
+    title: 'Memory',
+    unit: 'MB',
+    aggregation: MeasureAggregation.mean,
+  ),
+  appProcessor(
+    grain: DashboardGrain.apps,
+    title: 'Processor',
+    unit: '%',
+    aggregation: MeasureAggregation.mean,
+    decimals: 1,
+  ),
+  appSize(
+    grain: DashboardGrain.apps,
+    title: 'Size on disk',
+    unit: 'MB',
+    aggregation: MeasureAggregation.highest,
+  ),
+  tokensPerItem(
+    grain: DashboardGrain.agents,
+    title: 'Tokens per shipped item',
+    unit: 'M',
+    aggregation: MeasureAggregation.median,
+    decimals: 2,
+  ),
+  messageToInstalled(
+    grain: DashboardGrain.factory,
+    title: 'Message to installed',
+    unit: 'min',
+    aggregation: MeasureAggregation.median,
+  ),
+  testTime(
+    grain: DashboardGrain.factory,
+    title: 'Test time a day',
+    unit: 'h',
+    aggregation: MeasureAggregation.sum,
+    decimals: 1,
+  ),
+  testQueueWait(
+    grain: DashboardGrain.factory,
+    title: 'Wait for a test slot',
+    unit: 's',
+    aggregation: MeasureAggregation.median,
+  ),
+  trainTime(
+    grain: DashboardGrain.factory,
+    title: 'Release train',
+    unit: 'min',
+    aggregation: MeasureAggregation.median,
+    decimals: 1,
+  ),
+  deployFailures(
+    grain: DashboardGrain.factory,
+    title: 'Deploy failures a day',
+    unit: '',
+    aggregation: MeasureAggregation.sum,
+  ),
+  processor(
+    grain: DashboardGrain.mac,
+    title: 'Processor',
+    unit: '%',
+    aggregation: MeasureAggregation.mean,
+  ),
+  memoryUsed(
+    grain: DashboardGrain.mac,
+    title: 'Memory used',
+    unit: 'GB',
+    aggregation: MeasureAggregation.mean,
+    decimals: 1,
+  ),
+  swap(
+    grain: DashboardGrain.mac,
+    title: 'Swap',
+    unit: 'GB',
+    aggregation: MeasureAggregation.highest,
+    decimals: 1,
+  ),
+  freeDisk(
+    grain: DashboardGrain.mac,
+    title: 'Disk free',
+    unit: 'GB',
+    aggregation: MeasureAggregation.lowest,
+  );
+
+  /// Such as `1.9 s`.
+  String figure(double value) {
+    final String number = value.toStringAsFixed(decimals);
+    if (unit.isEmpty) return number;
+    return unit == '%' || unit == 'M' ? '$number$unit' : '$number $unit';
+  }
+}
+
+/// A figure over one hour or day, which [start] begins.
+class const MeasurePoint(final DateTime start, final double value);
+
+/// One record behind a figure.
+class const MeasureEvidence({
+  required final DateTime at,
+  required final String label,
+  required final double value,
+  final String? feedbackId,
+});
+
+/// A [DashboardMeasure] over time, for one app where it is measured per app.
+class const MeasureSeries({
+  required final DashboardMeasure measure,
+  required final List<MeasurePoint> hours,
+  required final List<MeasurePoint> days,
+  final String? subject,
+  final double? limit,
+
+  /// Newest first.
+  final List<MeasureEvidence> evidence = const [],
+}) {
+  double? get latest => days.lastOrNull?.value;
+
+  bool get isOverLimit => limit != null && latest != null && latest! > limit!;
+
+  factory fromJson(Map<String, dynamic> json) {
+    List<MeasurePoint> points(String key) => [
+      for (final point in json[key] as List<dynamic>)
+        MeasurePoint(
+          DateTime.parse((point as List<dynamic>)[0] as String).toLocal(),
+          (point[1] as num).toDouble(),
+        ),
+    ];
+    return MeasureSeries(
+      measure: DashboardMeasure.values.byName(json['measure'] as String),
+      subject: json['subject'] as String?,
+      limit: (json['limit'] as num?)?.toDouble(),
+      hours: points('hours'),
+      days: points('days'),
+      evidence: [
+        for (final record in json['evidence'] as List<dynamic>)
+          MeasureEvidence(
+            at: DateTime.parse((record as Map<String, dynamic>)['at'] as String)
+                .toLocal(),
+            label: record['label'] as String,
+            value: (record['value'] as num).toDouble(),
+            feedbackId: record['feedbackId'] as String?,
+          ),
+      ],
+    );
+  }
+
+  Map<String, Object?> toJson() {
+    List<Object> points(List<MeasurePoint> points) => [
+      for (final point in points)
+        [point.start.toUtc().toIso8601String(), point.value],
+    ];
+    return {
+      'measure': measure.name,
+      'subject': subject,
+      'limit': limit,
+      'hours': points(hours),
+      'days': points(days),
+      'evidence': [
+        for (final record in evidence)
+          {
+            'at': record.at.toUtc().toIso8601String(),
+            'label': record.label,
+            'value': record.value,
+            'feedbackId': record.feedbackId,
+          },
+      ],
+    };
+  }
+}
+
+/// One session, as the Agents grain lists it.
+class const DashboardSession({
+  required final String name,
+
+  /// `working`, `waiting` or `stuck`.
+  required final String state,
+  required final String detail,
+  final String? feedbackId,
+}) {
+  factory fromJson(Map<String, dynamic> json) => DashboardSession(
+    name: json['name'] as String,
+    state: json['state'] as String,
+    detail: json['detail'] as String,
+    feedbackId: json['feedbackId'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'name': name,
+    'state': state,
+    'detail': detail,
+    'feedbackId': feedbackId,
+  };
+}
+
+class const DashboardReport({
+  required final DateTime readAt,
+
+  /// Red first, then newest.
+  required final List<DashboardAlert> alerts,
+  required final List<MeasureSeries> series,
+  required final List<DashboardSession> sessions,
+}) {
+  int get redAlertCount => alerts.where((alert) => alert.kind.isRed).length;
+
+  List<MeasureSeries> seriesOf(DashboardGrain grain) => [
+    for (final each in series)
+      if (each.measure.grain == grain) each,
+  ];
+
+  int sessionCount(String state) =>
+      sessions.where((session) => session.state == state).length;
+
+  factory fromJson(Map<String, dynamic> json) => DashboardReport(
+    readAt: DateTime.parse(json['readAt'] as String).toLocal(),
+    alerts: [
+      for (final alert in json['alerts'] as List<dynamic>)
+        DashboardAlert.fromJson(alert as Map<String, dynamic>),
+    ],
+    series: [
+      for (final each in json['series'] as List<dynamic>)
+        MeasureSeries.fromJson(each as Map<String, dynamic>),
+    ],
+    sessions: [
+      for (final session in json['sessions'] as List<dynamic>)
+        DashboardSession.fromJson(session as Map<String, dynamic>),
+    ],
+  );
+
+  Map<String, Object?> toJson() => {
+    'readAt': readAt.toUtc().toIso8601String(),
+    'alerts': [for (final alert in alerts) alert.toJson()],
+    'series': [for (final each in series) each.toJson()],
+    'sessions': [for (final session in sessions) session.toJson()],
+  };
+}

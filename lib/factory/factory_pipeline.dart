@@ -775,15 +775,12 @@ class _PipelineReading({
   /// The item is past the time its first estimate gave it.
   static const String _runningLong = 'running long';
 
-  /// A session on one action for longer than this may be stuck.
-  static const _longestUnremarkedAction = Duration(minutes: 15);
-
   ClaudeAction _actionSince(String step, DateTime startedAt) {
     final Duration length = now.difference(startedAt);
     return ClaudeAction(
       step: step,
       duration: 'for ${FactoryPipeline.lengthCaption(length)}',
-      isLikelyStuck: length > _longestUnremarkedAction,
+      isLikelyStuck: length > FeedbackProgress.longestUnremarkedStep,
     );
   }
 

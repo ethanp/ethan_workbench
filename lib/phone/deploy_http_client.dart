@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../dashboard/dashboard_report.dart';
 import '../factory/factory_report.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
@@ -592,6 +593,9 @@ class DeployServerClient({
   ];
   Future<FactoryTimelineRecord> fetchFactoryTimeline() async =>
       FactoryTimelineRecord.fromJson(await getJson('/factory/timeline'));
+
+  Future<DashboardReport> fetchDashboard() async =>
+      DashboardReport.fromJson(await getJson('/dashboard'));
 
   Future<List<HeldCheckout>> fetchHeldCheckouts() async => [
     for (final checkout

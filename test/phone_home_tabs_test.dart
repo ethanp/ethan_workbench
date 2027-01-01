@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:workbench/dashboard/dashboard_alerts.dart';
+import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
@@ -100,6 +102,15 @@ void main() {
       },
       '/backups': backupReport.toJson(),
       '/agents': const OpenAgents(agents: []).toJson(),
+      '/dashboard': DashboardReport(
+        readAt: screenshotMoment,
+        alerts: DashboardCircumstances(
+          now: screenshotMoment,
+          deploys: history,
+        ).alerts,
+        series: const [],
+        sessions: const [],
+      ).toJson(),
     };
     final session = PhoneSession(
       serverClient: DeployServerClient(
@@ -161,7 +172,7 @@ void main() {
   );
 
   testWidgetsAtScreenshotMoment(
-    'failures come before the queue on the Factory tab, which '
+    'a failed deploy is counted on the Dashboard tab, whose alert '
     'opens the deploys',
     (tester) async {
       await openPhoneHome(
@@ -172,12 +183,11 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(badgeColor(tester, '1'), EColors.danger);
-      expect(inTabBar(find.byType(Badge)), findsOneWidget);
 
       expect(inTabBar(find.text('Deploys')), findsNothing);
-      await tester.tap(inTabBar(find.text('Factory')));
+      await tester.tap(inTabBar(find.text('Dashboard')));
       await tester.pump(const Duration(seconds: 1));
-      await tester.tap(find.text('1 deploy failed ›'));
+      await tester.tap(find.text('health iOS install'));
       for (var frame = 0; frame < 10; frame++) {
         await tester.pump(const Duration(milliseconds: 100));
       }

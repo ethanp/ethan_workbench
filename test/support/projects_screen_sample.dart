@@ -7,6 +7,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/hand_over/held_checkout.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
@@ -439,6 +440,7 @@ DeployTrigger sampleDeployTrigger(
   FactoryReport? factoryReport,
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
+  Future<DashboardReport> Function()? fetchDashboard,
   List<HeldCheckout> heldCheckouts = const [],
   Future<void> Function(HeldCheckout checkout)? handOverCheckout,
   bool isMacAsleep = false,
@@ -527,6 +529,7 @@ DeployTrigger sampleDeployTrigger(
     fetchReleaseTrain: () async => report.releaseTrain,
     fetchTestRuns: () async => report.testRuns,
     fetchFactoryTimeline: () async => factoryTimeline,
+    fetchDashboard: fetchDashboard,
     fetchHeldCheckouts: () async => heldCheckouts,
     handOverCheckout: handOverCheckout,
     pauseFactory: () async {},

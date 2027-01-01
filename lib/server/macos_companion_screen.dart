@@ -11,6 +11,8 @@ import '../app_identity.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
+import '../dashboard/dashboard_feed.dart';
+import '../dashboard/dashboard_screen.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_page_opener.dart';
 import '../feedback/feedback_screen.dart';
@@ -57,6 +59,9 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   int _backupProblems = 0;
   ETabBadge? _factoryBadge;
 
+  /// Made on first build, once there is a server to ask.
+  DashboardFeed? _dashboard;
+
   static const _feedbackTab = 2;
 
   late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
@@ -97,6 +102,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     unawaited(_inProcessServer?.dispose());
     unawaited(_syncedDeployLedger?.dispose());
     _receivedFeedback.dispose();
+    _dashboard?.dispose();
     super.dispose();
   }
 
@@ -259,6 +265,15 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               onTabBadgeChanged: (badge) =>
                   setState(() => _factoryBadge = badge),
             ),
+            DashboardScreen(
+              dashboard: _dashboard ??= DashboardFeed(
+                trigger: _deployTrigger,
+                homeServer: widget.feedbackService,
+              )..addListener(() => setState(() {})),
+              trigger: _deployTrigger,
+              feedback: _receivedFeedback,
+              onFeedbackSelected: _feedbackPages.openPage,
+            ),
             _serverTab(),
           ].indexed)
             TickerMode(enabled: tabIndex == _tabIndex, child: tab),
@@ -294,6 +309,14 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
               icon: Icons.factory_rounded,
               label: 'Factory',
               badge: _factoryBadge,
+            ),
+            ESegment(
+              icon: Icons.monitor_heart_rounded,
+              label: 'Dashboard',
+              badge: ETabBadge(
+                count: _dashboard!.redAlertCount,
+                meaning: ETabBadgeMeaning.needsAttention,
+              ),
             ),
             const ESegment(icon: Icons.dns_rounded, label: 'Server'),
           ],

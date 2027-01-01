@@ -1,3 +1,4 @@
+import '../dashboard/dashboard_report.dart';
 import '../agents/agent_work.dart';
 import '../backups/backup_report.dart';
 import '../checks/slow_checks.dart';
@@ -45,6 +46,7 @@ class const DeployTrigger({
   required final Future<ReleaseTrain> Function() fetchReleaseTrain,
   required final Future<List<TestRun>> Function() fetchTestRuns,
   required final Future<FactoryTimelineRecord> Function() fetchFactoryTimeline,
+  final Future<DashboardReport> Function()? fetchDashboard,
 
   /// The checkouts whose uncommitted files the release train waits on, and
   /// handing one's files over to it. Absent where neither is offered.

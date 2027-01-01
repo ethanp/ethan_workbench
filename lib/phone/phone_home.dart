@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../agents/agents_screen.dart';
 import '../deploy/deploy_trigger.dart';
+import '../dashboard/dashboard_feed.dart';
+import '../dashboard/dashboard_screen.dart';
 import '../factory/factory_screen.dart';
 import '../feedback/feedback_page_opener.dart';
 import '../feedback/feedback_screen.dart';
@@ -39,6 +41,9 @@ class _PhoneHomeState() extends State<PhoneHome> {
   int _backupProblems = 0;
   ETabBadge? _factoryBadge;
 
+  /// Made on first build, once there is a server to ask.
+  DashboardFeed? _dashboard;
+
   @override
   void initState() {
     super.initState();
@@ -49,6 +54,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
   void dispose() {
     _session.close();
     _receivedFeedback.dispose();
+    _dashboard?.dispose();
     super.dispose();
   }
 
@@ -68,6 +74,8 @@ class _PhoneHomeState() extends State<PhoneHome> {
       _tabIndex = 0;
       _factoryBadge = null;
       _agentsBadge = null;
+      _dashboard?.dispose();
+      _dashboard = null;
     });
   }
 
@@ -122,6 +130,15 @@ class _PhoneHomeState() extends State<PhoneHome> {
               onTabBadgeChanged: (badge) =>
                   setState(() => _factoryBadge = badge),
             ),
+            DashboardScreen(
+              dashboard: _dashboard ??= DashboardFeed(
+                trigger: trigger,
+                homeServer: widget.feedbackService,
+              )..addListener(() => setState(() {})),
+              trigger: trigger,
+              feedback: _receivedFeedback,
+              onFeedbackSelected: _feedbackPages.openPage,
+            ),
           ].indexed)
             TickerMode(enabled: tabIndex == _tabIndex, child: tab),
         ],
@@ -155,6 +172,14 @@ class _PhoneHomeState() extends State<PhoneHome> {
             icon: Icons.factory_rounded,
             label: 'Factory',
             badge: _factoryBadge,
+          ),
+          ETab(
+            icon: Icons.monitor_heart_rounded,
+            label: 'Dashboard',
+            badge: ETabBadge(
+              count: _dashboard!.redAlertCount,
+              meaning: ETabBadgeMeaning.needsAttention,
+            ),
           ),
         ],
       ),

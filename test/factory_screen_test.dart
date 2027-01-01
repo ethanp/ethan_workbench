@@ -6,6 +6,10 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/dashboard/factory_lanes.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/factory/factory_processes_screen.dart';
+import 'package:workbench/factory/factory_vitals_strip.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -442,6 +446,9 @@ void main() {
     ValueChanged<String>? onFeedbackSelected,
     List<AgentWork> agents = const [],
     bool isTrainRunning = true,
+
+    /// Shown in the Factory's place, over the same factory.
+    Widget Function(DeployTrigger trigger, ReceivedFeedbackFeed feed)? instead,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -458,30 +465,37 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
-        home: FactoryScreen(
-          onFeedbackSelected: onFeedbackSelected ?? (_) {},
-          trigger: sampleDeployTrigger(
-            projects,
-            factoryReport: reportWith(
-              testRuns,
-              usualRunningTrain: usualRunningTrain,
-              trainProgress: trainProgress,
-              isTrainRunning: isTrainRunning,
-            ),
-            deployHistory: deployHistory ?? history,
-            deployQueue: deployQueue ?? queue,
-            stoppedOwnerIds: stoppedOwnerIds,
-            factoryTimeline: timeline ?? pastDay,
-            openAgents: OpenAgents(agents: agents),
-          ),
-          feed: ReceivedFeedbackFeed(
-            sampleFeedbackService(
-              received: feedback ?? [...resolved, ...inFlight],
-              isReachable: isReachable,
-            ),
-          ),
-          onTabBadgeChanged: onTabBadgeChanged,
-          clock: () => now,
+        home: Builder(
+          builder: (_) {
+            final DeployTrigger trigger = sampleDeployTrigger(
+              projects,
+              factoryReport: reportWith(
+                testRuns,
+                usualRunningTrain: usualRunningTrain,
+                trainProgress: trainProgress,
+                isTrainRunning: isTrainRunning,
+              ),
+              deployHistory: deployHistory ?? history,
+              deployQueue: deployQueue ?? queue,
+              stoppedOwnerIds: stoppedOwnerIds,
+              factoryTimeline: timeline ?? pastDay,
+              openAgents: OpenAgents(agents: agents),
+            );
+            final feed = ReceivedFeedbackFeed(
+              sampleFeedbackService(
+                received: feedback ?? [...resolved, ...inFlight],
+                isReachable: isReachable,
+              ),
+            );
+            if (instead != null) return instead(trigger, feed);
+            return FactoryScreen(
+              onFeedbackSelected: onFeedbackSelected ?? (_) {},
+              trigger: trigger,
+              feed: feed,
+              onTabBadgeChanged: onTabBadgeChanged,
+              clock: () => now,
+            );
+          },
         ),
       ),
     );
@@ -719,7 +733,17 @@ void main() {
     testWidgetsAtScreenshotMoment(
       'the vitals strip reads the Mac and charts the one selected on the $size',
       (tester) async {
-        await openFactory(tester, screen: screen);
+        await openFactory(
+          tester,
+          screen: screen,
+          instead: (_, _) => Scaffold(
+            body: SingleChildScrollView(
+              child: FactoryVitalsStrip(
+                report: reportWith(const [testingFireChart]),
+              ),
+            ),
+          ),
+        );
         for (final reading in [
           '183%',
           '4.8 GB',
@@ -820,7 +844,6 @@ void main() {
         greaterThan(tester.getTopLeft(find.text('In line')).dy),
       );
       expect(find.text('iPhone · now · ~3m'), findsOneWidget);
-      expect(find.text('183%'), findsOneWidget);
     },
   );
 
@@ -1094,7 +1117,7 @@ void main() {
   });
 
   testWidgetsAtScreenshotMoment(
-    'the tab counts the deploys in the queue, and failed ones first',
+    'the tab counts the deploys in the queue, a failed one left to alerts',
     (tester) async {
       final badges = <ETabBadge>[];
       await openFactory(
@@ -1125,8 +1148,8 @@ void main() {
         ],
       );
       expect(badges.last.count, 1);
-      expect(badges.last.meaning, ETabBadgeMeaning.needsAttention);
-      expect(find.text('1 deploy failed ›'), findsOneWidget);
+      expect(badges.last.meaning, ETabBadgeMeaning.inProgress);
+      expect(find.textContaining('deploy failed'), findsNothing);
     },
   );
 
@@ -1216,8 +1239,7 @@ void main() {
   );
 
   testWidgetsAtScreenshotMoment(
-    'an unreadable feedback service is said, with deploys still '
-    'shown',
+    'with the feedback service unreadable, deploys still show',
     (tester) async {
       await openFactory(
         tester,
@@ -1225,7 +1247,6 @@ void main() {
         isReachable: () => false,
       );
 
-      expect(find.textContaining('Feedback is missing'), findsOneWidget);
       expect(find.text('Deploy health'), findsOneWidget);
     },
   );
@@ -1259,7 +1280,16 @@ void main() {
       await openFactory(
         tester,
         screen: EScreenFixture.macWindow(width: 1384, height: 1221),
-        onFeedbackSelected: opened.add,
+        instead: (trigger, feed) => Scaffold(
+          body: SingleChildScrollView(
+            child: FactoryLanes(
+              trigger: trigger,
+              feedback: feed,
+              onFeedbackSelected: opened.add,
+              readNow: () => now,
+            ),
+          ),
+        ),
         deployHistory: [
           DeployRunRecord(
             runId: 'run-health',
@@ -1452,9 +1482,8 @@ void main() {
       final List<String?> stoppedOwnerIds = await openFactory(
         tester,
         screen: EScreenFixture.ethansIphone,
+        instead: (trigger, _) => FactoryProcessesScreen(trigger: trigger),
       );
-      await tester.tap(find.text('Processes ›'));
-      await tester.pumpAndSettle();
       expect(find.widgetWithText(TextButton, 'Stop'), findsOneWidget);
 
       await tester.tap(find.widgetWithText(TextButton, 'Stop'));

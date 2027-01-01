@@ -17,6 +17,7 @@
 
 - **One Deploys screen holds ongoing, waiting and past deploys, the same on the Mac and the phone.** The phone had separate Queue and History tabs and the Mac had a queue panel beside the project list. The owner merged them, and the project list became **Actions**.
 - **Deploys are part of Factory, not a tab of their own.** Deploying is the pipeline's last stage, so the owner had the Deploys tab removed. The Deploys screen keeps its queue, history, verdicts and buttons, and opens from Factory, whose tab count took over its count.
+- **Health is on the Dashboard tab, and nothing shows in both.** The Factory tab keeps the work under way; the machine tiles, bay and train lanes and failure warnings moved, so there is one place to see whether everything runs smoothly. A failed deploy is a Dashboard alert and no longer counts on the Factory tab. [The Dashboard](SCREENS.md#dashboard)
 - **Past deploys answer whether the recent ones succeeded.** So they lead with a verdict on a batch rather than a list of jobs.
 - **Backups leads with ongoing problems, then the last round, then what each table holds.** Those are the three things the owner wants from it.
 - **Backups is a view of the project list, between Deploy and Run.** The owner asked for it to move from the bottom bar to the selector and to match the other views there.

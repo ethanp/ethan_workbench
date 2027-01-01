@@ -7,7 +7,7 @@
 | Actions: the project list, backups included | Yes, with the run panel beside it | Yes, on its own |
 | Agents: the Claude sessions Feedback does not show | Yes | Yes |
 | Deploys: the queue and past deploys | Yes, with the selected batch or log beside them | Yes, one screen at a time |
-| Feedback, Factory | Yes | Yes |
+| Feedback, Factory, Dashboard | Yes | Yes |
 | Server | Yes | No |
 | Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
 | Sign in and out | Not needed | Shared password |
@@ -78,7 +78,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
-| See what the Mac has left | Open **Factory**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
+| See what the Mac has left | **Dashboard**, **Mac**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
 
 ## Outside the app
 

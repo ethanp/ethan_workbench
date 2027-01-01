@@ -131,7 +131,7 @@ You changed a shared package and several apps now differ from what is installed.
 1. On **Actions**, each affected cell reads **Changed**. The header says how many, such as `Deploy 5 changed`. An app that has never been deployed is not in that count ([what counts as changed](RULES.md#is-an-app-changed)).
 2. Press it. Deploys run one at a time and the rest wait in order ([deploy a changed fleet](WORKFLOWS.md#deploy-a-changed-fleet)).
 3. Leave. Closing the app does not stop the queue while the daemon owns it.
-4. Come back to **Factory**; its tab counts the failures. **Deploys ›** says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
+4. Come back to the **Dashboard**; each failure is an alert and its tab counts it. **Deploys ›** says `2 of 14 deploys failed`, names both, and gives one line of reason for each ([one verdict per batch](RULES.md#one-verdict-per-batch)).
 5. One reads **Install failed**, with the install's own error. Press **Install again**, which skips the build ([recover a failed deploy](WORKFLOWS.md#recover-a-failed-deploy)). An iPhone that is away from home is not a failure: it reads **Away**.
 6. The retry counts in the same batch if it starts within 10 minutes of the last deploy finishing. The verdict then drops to one failure.
 
@@ -163,7 +163,7 @@ The factory is the point of the rest: an idea that comes to you while using an a
 
 ## Watch and stop the software factory
 
-The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) as a line of steps: which step each change is at, how many session bays are held, which step is holding work up, when each should be resolved, and what each session bay and the release train did over the past day. It says when something waits for you, and what the Mac has left: processor, memory, swap, disk, power and heat.
+The **Factory** tab, on the Mac and the phone, is the [pipeline](PIPELINE.md) as a line of steps: which step each change is at, how many session bays are held, which step is holding work up, and when each should be resolved. The **Dashboard** tab says what is not running smoothly, which way things are heading, what each session bay and the release train did over the past day and what the Mac has left.
 
 Closing **Intake** starts nothing new and lets work finish. **Emergency stop** (**Stop all** on the phone), beside it in the top bar, ends everything but interactive sessions and Workbench itself. **Processes** lists who holds the Mac's processor and memory, with a **Stop** for each owner. In a terminal, `scripts/factory status --disk` also says what takes the disk, and `scripts/factory stop --all` turns Workbench off too; both work while the daemon is down. [Limits and owners](RULES.md#what-the-factory-runs)
 

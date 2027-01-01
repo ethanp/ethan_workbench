@@ -182,9 +182,26 @@ As the window narrows, the list first changes shape, from table to card to tall 
 
 One repo sends at most 4,000 lines at first. The files past that open with **Show all**. All of them are committed, however much is shown.
 
+## Dashboard alerts
+
+| Alert | Raised when | Red |
+|---|---|---|
+| **Failed** | The newest deploy of an app to a platform failed in the past 14 days, the factory cannot ship, or a backup or restore check has a problem | Yes |
+| **Needs you** | An item waits for your review or has stopped, or a session waits for an answer | Yes |
+| **Stuck** | A feedback session is on one action for over 15 minutes | |
+| **Over limit** | A day's figure is above its limit in `dashboard_limits.json` | |
+| **Capacity** | Intake is closed, disk is under 20 GB, memory is short or the Mac is hot | |
+| **Blind** | The feedback service, deploy history, sessions, backups, change recording or the power reading does not answer | |
+
+One cause is one alert, and it goes when the condition ends.
+
+## Dashboard figures
+
+The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history.json`: a figure an hour for 2 days and a figure a day for a year. Memory and processor are of the apps open from Applications, their helpers included; size is of the installed app; startup is from `main` to the first frame on screen, which each installed Mac app notes. The phone's apps are not measured. Message to installed, tokens, test time, trains and deploy failures come from the records of those, as far back as they reach.
+
 ## Machine vitals
 
-The strip at the top of **Factory** reads the Mac under the factory. Selecting a tile charts its past 3 hours; selecting it again, or the close button, puts the chart away.
+The strip on the **Dashboard**'s Mac grain reads the Mac under the factory. Selecting a tile charts its past 3 hours; selecting it again, or the close button, puts the chart away.
 
 | Tile | What it says |
 |---|---|
@@ -409,7 +426,7 @@ The train's `timings.jsonl` notes load and memory pressure beside each step's ti
 
 ## Utilization
 
-The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn, test times count for nothing and the Factory tab counts it.
+The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn and test times count for nothing.
 
 The **Processor** tile charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The chart ends with the load as just read.
 

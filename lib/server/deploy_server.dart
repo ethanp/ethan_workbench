@@ -1,7 +1,9 @@
 import '../checks/test_run_log.dart';
 
 import 'dart:async';
+import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/headless.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +23,16 @@ import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
 import '../backups/mac_backups_folder.dart';
 import '../build/build_locks.dart';
+import '../dashboard/dashboard_history.dart';
+import '../dashboard/dashboard_recorder.dart';
+import '../dashboard/dashboard_report.dart';
+import '../dashboard/installed_app_readings.dart';
+import '../factory/factory_hold.dart';
+import '../factory/machine_vitals_history.dart';
+import '../release_train/feedback_copies.dart';
+import '../release_train/json_lines.dart';
+import '../release_train/recorded_train.dart';
+import '../release_train/train_queue.dart';
 import '../commit/repo_commit_submissions.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
@@ -65,21 +77,11 @@ class DeployServer({
       onBecameIdle: () => _restartAfterQueue?.becameIdle(),
       changesSinceInstall: ChangesSinceInstall(
         agentsAtWork: _agentsAtWork,
-        fetchFeedback: () async => [
-          for (final feedback
-              in (await _feedbackService.get(
-                    '/feedback?status=all',
-                  ))['feedback']
-                  as List<dynamic>)
-            ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
-        ],
+        fetchFeedback: _fetchAllFeedback,
       ),
       deployHolds: DeployHolds(agentsAtWork: _agentsAtWork),
       reasonNotToStart: _factoryCommand.reasonNotToStart,
-      // `Active/`, two above Workbench.
-      owedServerSteps: OwedServerSteps(
-        path.dirname(path.dirname(path.dirname(_config.deployRbPath))),
-      ),
+      owedServerSteps: OwedServerSteps(_codeRoot),
     );
     final restartAfterQueue = DaemonRestartAfterQueue(
       isIdle: () =>
@@ -118,11 +120,13 @@ class DeployServer({
       ),
       agentRoutes: _agentRoutes,
       factoryCommand: _factoryCommand,
+      dashboardRecorder: _dashboardRecorder,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
 
   final ServerConfig _config = config ?? ServerConfig();
+  final MacPowerReading Function()? _readPower = readPower;
   final BuildLocks _buildLocks = BuildLocks();
   late final _factoryCommand = FactoryCommand(
     path.dirname(_config.deployRbPath),
@@ -130,6 +134,49 @@ class DeployServer({
     fetchOpenItemApps: _fetchOpenItemApps,
     readPower: readPower,
   );
+  late final _dashboardRecorder = DashboardRecorder(
+    history: DashboardHistory(
+      File(path.join(FactoryHold.onThisMac().folder, 'dashboard-history.json')),
+    ),
+    limitsFile: File(
+      path.join(path.dirname(_config.deployRbPath), 'dashboard_limits.json'),
+    ),
+    appReadings: InstalledAppReadings(),
+    fetchFeedback: _fetchAllFeedback,
+    listDeploys: listDeployHistory,
+    fetchOpenAgents: () => _agentRoutes.readOpenAgents(),
+    fetchBackups: fetchBackupReport,
+    listProjects: listProjects,
+    testRunLog: TestRunLog.onThisMac(),
+    readTrains: _readTrains,
+    readVitals: MachineVitalsHistory(
+      File(path.join(FactoryHold.onThisMac().folder, 'vitals-history.json')),
+    ).read,
+    readPower: () => _readPower?.call() ?? const MacPowerReading(),
+    hold: FactoryHold.onThisMac(),
+    coreCount: Platform.numberOfProcessors,
+  );
+
+  /// `Active/`, two above Workbench.
+  String get _codeRoot =>
+      path.dirname(path.dirname(path.dirname(_config.deployRbPath)));
+
+  List<RecordedTrain> _readTrains() => RecordedTrain.finishedIn(
+    JsonLines(
+      path.join(
+        TrainQueue(FeedbackCopies(_codeRoot).root).folder,
+        'timings.jsonl',
+      ),
+    ).read(),
+  );
+
+  Future<List<ReceivedFeedback>> _fetchAllFeedback() async => [
+    for (final feedback
+        in (await _feedbackService.get('/feedback?status=all'))['feedback']
+            as List<dynamic>)
+      ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
+  ];
+
   late final _feedbackService = FeedbackServiceClient(
     urls: [
       for (final host in HomeServerEnv.hostCandidates()) 'http://$host:3005',
@@ -183,6 +230,7 @@ class DeployServer({
     fetchReleaseTrain: _factoryCommand.releaseTrain,
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,
+    fetchDashboard: fetchDashboard,
     fetchHeldCheckouts: _factoryCommand.heldCheckouts,
     handOverCheckout: _factoryCommand.handOver,
     pauseFactory: _factoryCommand.pause,
@@ -243,6 +291,9 @@ class DeployServer({
   Future<List<DeployRunRecord>> listDeployHistory({DateTime? startedBefore}) =>
       _deployPipeline.listHistoryPage(startedBefore: startedBefore);
 
+  Future<DashboardReport> fetchDashboard() =>
+      _dashboardRecorder.report(clock.now());
+
   Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 
   Future<DeployQueue> fetchDeployQueue() async => DeployQueue(
@@ -292,6 +343,7 @@ class DeployServer({
   }
 
   Timer? _vitalsSampling;
+  Timer? _dashboardRecording;
 
   /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
@@ -300,11 +352,31 @@ class DeployServer({
       const Duration(minutes: 1),
       (_) => unawaited(_recordVitals()),
     );
+    _dashboardRecording ??= Timer.periodic(
+      const Duration(minutes: 5),
+      (_) => unawaited(_recordDashboard()),
+    );
+  }
+
+  /// Records the day's figures and leaves the home server a copy, which the
+  /// phone reads while the Mac sleeps.
+  Future<void> _recordDashboard() async {
+    try {
+      await _dashboardRecorder.record(clock.now());
+      await _feedbackService.put(
+        '/dashboard-snapshot',
+        (await fetchDashboard()).toJson(),
+      );
+    } on Exception catch (error, stackTrace) {
+      _log.warn('Could not record the Dashboard', error, stackTrace);
+    }
   }
 
   Future<void> stop() {
     _vitalsSampling?.cancel();
     _vitalsSampling = null;
+    _dashboardRecording?.cancel();
+    _dashboardRecording = null;
     return _httpServer.stop();
   }
 

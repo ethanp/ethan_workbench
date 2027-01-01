@@ -118,6 +118,12 @@ class const FeedbackProgress({
   final DateTime? landedAt,
   final Map<String, String> landedInputs = const {},
 }) {
+  /// A session on one action for longer than this may be stuck.
+  static const longestUnremarkedStep = Duration(minutes: 15);
+
+  bool isLikelyStuckAt(DateTime now) =>
+      now.difference(stepStartedAt ?? updatedAt) > longestUnremarkedStep;
+
   /// Whether what it last did was commit, push or install.
   bool get isInShippingCommand =>
       spans.lastOrNull?.activity == SessionActivity.shipping;

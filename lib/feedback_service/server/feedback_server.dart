@@ -1039,6 +1039,16 @@ class FeedbackServer({
       });
     }
 
+    if (path == '/dashboard-snapshot') {
+      if (method == 'PUT') {
+        await store.saveDashboardSnapshot(await _readJson(request));
+        return _sendJson(request, {'ok': true});
+      }
+      if (method == 'GET') {
+        return _sendJson(request, {'report': await store.dashboardSnapshot()});
+      }
+    }
+
     final RegExpMatch? questionPicture = _questionPath.firstMatch(path);
     if (method == 'GET' && questionPicture?.group(3) != null) {
       final Uint8List? bytes = await _questionPicture(

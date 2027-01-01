@@ -9,12 +9,14 @@ import 'package:shelf/shelf_io.dart' as shelf_io;
 import 'package:shelf_router/shelf_router.dart';
 
 import '../backups/backup_report_reader.dart';
+import '../dashboard/dashboard_recorder.dart';
 import '../factory/factory_command.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../run/local_run_registry.dart';
 import 'agent_http_routes.dart';
 import 'backups_http_routes.dart';
+import 'dashboard_http_routes.dart';
 import 'factory_http_routes.dart';
 import 'build_lock_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
@@ -37,6 +39,7 @@ class DeployHttpServer({
   required final BuildLocks buildLocks,
   required final BackupReportReader backupReportReader,
   required final FactoryCommand factoryCommand,
+  required final DashboardRecorder dashboardRecorder,
   required final DaemonRestartAfterQueue restartAfterQueue,
   required final RepoHttpRoutes repoRoutes,
   required final AgentHttpRoutes agentRoutes,
@@ -62,6 +65,7 @@ class DeployHttpServer({
     BuildLockHttpRoutes(buildLocks: buildLocks).mount(router);
     BackupsHttpRoutes(backupReportReader: backupReportReader).mount(router);
     FactoryHttpRoutes(factoryCommand: factoryCommand).mount(router);
+    DashboardHttpRoutes(recorder: dashboardRecorder).mount(router);
     ChecksHttpRoutes(testRunLog: TestRunLog.onThisMac()).mount(router);
     repoRoutes.mount(router);
     agentRoutes.mount(router);
