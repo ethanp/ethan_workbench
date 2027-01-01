@@ -21,6 +21,31 @@ import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
 
+/// The card [FactoryGantt] is drawn on, which also holds what stands in for it.
+class const FactoryGanttCard({super.key, required final Widget child})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      // Sideways as the cards around it, so that their titles line up.
+      padding: const EdgeInsets.symmetric(
+        horizontal: ELayout.spaceMd,
+        vertical: ELayout.spaceLg,
+      ),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF282A49), Color(0xFF1F2038)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// A card with a lane per session bay over the past day, so idle capacity shows
 /// as gaps, one for the release train and one per device installed on. Threads
 /// run from a session to the train that carried it and on to each install.
@@ -45,6 +70,10 @@ class _FactoryGanttState() extends State<FactoryGantt> {
   static const _labelWidth = 56.0;
   static const _hourWidth = 260.0;
   static const _popoverWidth = 340.0;
+
+  /// The most of the chart's view left to what is still to come as it opens, so
+  /// that a narrow one shows what has happened.
+  static const _mostShownAhead = 0.25;
   static const _barFill = Color(0xFF232540);
   static const _onBar = Color(0xFF15162A);
   static const _trainFill = Color(0xFFD5D8EE);
@@ -61,6 +90,9 @@ class _FactoryGanttState() extends State<FactoryGantt> {
   /// The key of the bar or mark whose popover is open.
   String? _selectedKey;
 
+  /// Made once the chart's width is known.
+  ScrollController? _chartScroll;
+
   FactoryTimeline get _timeline => widget.timeline;
 
   @override
@@ -73,6 +105,12 @@ class _FactoryGanttState() extends State<FactoryGantt> {
   void didUpdateWidget(FactoryGantt oldWidget) {
     super.didUpdateWidget(oldWidget);
     _sampleTints();
+  }
+
+  @override
+  void dispose() {
+    _chartScroll?.dispose();
+    super.dispose();
   }
 
   void _sampleTints() {
@@ -145,17 +183,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(ELayout.spaceLg),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF282A49), Color(0xFF1F2038)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-      ),
+    return FactoryGanttCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: ELayout.spaceSm,
@@ -223,6 +251,13 @@ class _FactoryGanttState() extends State<FactoryGantt> {
         _hourWidth * _timeline.to.difference(_timeline.from).inMinutes / 60,
       ),
     );
+    // The chart is scrolled from its right end.
+    _chartScroll ??= ScrollController(
+      initialScrollOffset: max(
+        0,
+        layout.width - layout.x(_timeline.now) - available * _mostShownAhead,
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -230,7 +265,8 @@ class _FactoryGanttState() extends State<FactoryGantt> {
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            // Opens on now, at the right.
+            controller: _chartScroll,
+            // Opens on now, toward the right.
             reverse: true,
             child: SizedBox(
               width: layout.width,

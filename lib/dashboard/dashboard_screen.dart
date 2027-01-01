@@ -15,10 +15,12 @@ import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
 import 'dashboard_report.dart';
 import 'dashboard_style.dart';
+import 'factory_lanes.dart';
 import 'measure_chart.dart';
 
-/// Whether everything is running smoothly: the alerts, then each grain's
-/// headline figures, which open into its charts.
+/// Whether everything is running smoothly: the alerts, the factory's lanes
+/// over the past day, then each grain's headline figures, which open into its
+/// charts.
 class const DashboardScreen({
   super.key,
   required final DashboardFeed dashboard,
@@ -37,6 +39,9 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   static const _narrowestWide = 600.0;
 
   DashboardRange _range = DashboardRange.week;
+
+  /// Keeps the lanes, and where they are scrolled to, as the layout changes.
+  final _lanes = GlobalKey<FactoryLanesState>();
 
   @override
   void didChangeDependencies() {
@@ -80,7 +85,9 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       );
     }
     return EPullToRefresh(
-      onRefresh: widget.dashboard.load,
+      onRefresh: () async {
+        await (widget.dashboard.load(), _lanes.currentState!.read()).wait;
+      },
       child: EPageScrollView(
         selectable: false,
         child: LayoutBuilder(
@@ -99,6 +106,12 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                     ),
                   ),
                 _alerts(report, isCompact: isCompact),
+                FactoryLanes(
+                  key: _lanes,
+                  trigger: widget.trigger,
+                  feedback: widget.feedback,
+                  onFeedbackSelected: widget.onFeedbackSelected,
+                ),
                 if (isCompact)
                   _grainLines(report)
                 else
@@ -419,7 +432,6 @@ class _DashboardScreenState() extends State<DashboardScreen> {
           range: _range,
           dashboard: widget.dashboard,
           trigger: widget.trigger,
-          feedback: widget.feedback,
           onFeedbackSelected: widget.onFeedbackSelected,
         ),
       ),

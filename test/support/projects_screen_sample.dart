@@ -441,6 +441,9 @@ DeployTrigger sampleDeployTrigger(
   FactoryReport? factoryReport,
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
+
+  /// Called as each read of the timeline is asked for, which it then waits on.
+  Future<void> Function()? onTimelineRead,
   Future<DashboardReport> Function()? fetchDashboard,
   List<HeldCheckout> heldCheckouts = const [],
   Future<void> Function(HeldCheckout checkout)? handOverCheckout,
@@ -530,7 +533,10 @@ DeployTrigger sampleDeployTrigger(
     fetchFactoryReport: () async => report,
     fetchReleaseTrain: () async => report.releaseTrain,
     fetchTestRuns: () async => report.testRuns,
-    fetchFactoryTimeline: () async => factoryTimeline,
+    fetchFactoryTimeline: () async {
+      await onTimelineRead?.call();
+      return factoryTimeline;
+    },
     fetchDashboard: fetchDashboard,
     fetchHeldCheckouts: () async => heldCheckouts,
     handOverCheckout: handOverCheckout,

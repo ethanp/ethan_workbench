@@ -62,7 +62,7 @@ Your choice, January 1, 2027: the Dashboard takes health.
 | From Factory | To |
 | --- | --- |
 | Machine vitals strip and its charts | Dashboard, Mac |
-| Session bay and train lanes over the past day | Dashboard, Factory grain |
+| Session bay and train lanes over the past day | Dashboard, directly under the alerts |
 | Failed-deploy line and warnings in the tab badge | Dashboard alerts |
 
 **Factory** keeps the live line of changes, its headline, Intake, Emergency stop, Release train and Campaigns. Nothing is shown in both places.

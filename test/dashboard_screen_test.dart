@@ -1,10 +1,23 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/dashboard/dashboard_feed.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/dashboard/dashboard_screen.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/deploy/deploy_run_record.dart';
+import 'package:workbench/deploy/deploy_trigger.dart';
+import 'package:workbench/factory/factory_gantt.dart';
+import 'package:workbench/factory/factory_timeline_record.dart';
+import 'package:workbench/feedback/feedback_status.dart';
+import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
+import 'package:workbench/projects/project_app_icon_tile.dart';
+import 'package:workbench/projects/workbench_project.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
@@ -95,50 +108,286 @@ void main() {
     ],
   );
 
+  DateTime ago(int minutes) =>
+      screenshotMoment.subtract(Duration(minutes: minutes));
+
+  // Each stretch of work: its bay, item, app, what was asked, and the minutes
+  // ago it began and ended.
+  const work = [
+    (0, 'lane0001', 'workouts', 'Rest timer under the sets', 260, 205),
+    (1, 'lane0002', 'books', 'Shelf by series', 240, 190),
+    (2, 'lane0003', 'finances', 'FIRE age on the header', 215, 130),
+    (0, 'lane0004', 'health', 'Trend line for sleep', 180, 118),
+    (3, 'lane0005', 'workbench', 'Deploy log filter', 150, 96),
+    (1, 'lane0006', 'workouts', 'Hang grip in the log', 140, 84),
+    (2, 'lane0007', 'books', 'Sort by last read', 100, 52),
+    (0, 'lane0008', 'finances', 'Rule from a payee', 74, null),
+    (1, 'lane0009', 'health', 'Note tags', 46, null),
+  ];
+
+  // Each release train: when it left and got back, and the apps it installed.
+  const trains = [
+    (196, 172, ['workouts', 'books']),
+    (112, 88, ['finances', 'health']),
+    (48, 30, ['workbench', 'workouts']),
+  ];
+
+  final List<WorkbenchProject> projects = [
+    for (final app in ['books', 'finances', 'health', 'workbench', 'workouts'])
+      WorkbenchProject(
+        projectId: app,
+        name: app,
+        path: '/code/Flutter/$app',
+        platforms: const {DeployPlatform.ios, DeployPlatform.macos},
+        iconPngBytes: File('test/support/app_icons/$app.png').readAsBytesSync(),
+      ),
+  ];
+
+  final installs = [
+    for (final (departed, returned, apps) in trains)
+      for (final (index, app) in apps.indexed)
+        for (final platform in [DeployPlatform.ios, DeployPlatform.macos])
+          DeployRunRecord(
+            runId: '$app-${platform.name}-$departed',
+            projectId: app,
+            projectName: app,
+            platform: platform,
+            force: false,
+            status: DeployJobStatus.succeeded,
+            startedAt: ago(returned - 2 - index * 9),
+            finishedAt: ago(returned - 8 - index * 9),
+          ),
+  ];
+
+  final timeline = FactoryTimelineRecord(
+    sessions: [
+      for (final (bay, id, _, _, from, to) in work)
+        SessionRun(
+          bay: bay,
+          itemIds: ['$id-0000-0000-0000'],
+          startedAt: ago(from),
+          endedAt: to == null ? null : ago(to),
+          testRuns: [TimelineSpan(from: ago(from - 12), to: ago(from - 22))],
+        ),
+    ],
+    trains: [
+      for (final (departed, returned, apps) in trains)
+        TrainRun(
+          startedAt: ago(departed),
+          endedAt: ago(returned),
+          itemIdStarts: [
+            for (final (_, id, app, _, _, to) in work)
+              if (apps.contains(app) && to != null && to > departed) id,
+          ],
+          deployJobIds: [
+            for (final app in apps)
+              for (final platform in ['ios', 'macos'])
+                '$app-$platform-$departed',
+          ],
+          testRuns: [
+            TimelineSpan(from: ago(departed - 2), to: ago(returned + 4)),
+          ],
+        ),
+    ],
+  );
+
+  final received = [
+    for (final (_, id, app, asked, from, to) in work)
+      ReceivedFeedback(
+        id: '$id-0000-0000-0000',
+        app: app,
+        message: asked,
+        summary: asked,
+        sentAt: ago(from + 1),
+        platform: 'iOS 430x932',
+        status: to == null ? FeedbackStatus.working : FeedbackStatus.resolved,
+        hasScreenshot: false,
+        startedAt: ago(from),
+        resolvedAt: to == null ? null : ago(to - 10),
+      ),
+  ];
+
+  /// A factory with a busy past few hours, read by the Dashboard's lanes.
+  DeployTrigger busyFactory({Future<void> Function()? onTimelineRead}) =>
+      sampleDeployTrigger(
+        projects,
+        fetchDashboard: () async => report,
+        factoryTimeline: timeline,
+        deployHistory: installs,
+        onTimelineRead: onTimelineRead,
+      );
+
+  Future<void> showDashboard(
+    WidgetTester tester, {
+    required DeployTrigger trigger,
+    required Future<void> Function(ERenderedScreen rendered) body,
+    EScreenFixture screen = EScreenFixture.ethansIphone,
+    ValueNotifier<bool>? isOnScreen,
+  }) async {
+    final feedbackService = sampleFeedbackService(received: received);
+    final dashboard = DashboardFeed(
+      trigger: trigger,
+      homeServer: feedbackService,
+    );
+    final feedback = ReceivedFeedbackFeed(feedbackService);
+    // The app colors are read from the icons in real time.
+    await tester.runAsync(
+      () => Future.wait([
+        for (final project in projects)
+          ProjectAppIconTile.titleColor(project.iconPngBytes!),
+      ]),
+    );
+    final screenShown = DashboardScreen(
+      dashboard: dashboard,
+      trigger: trigger,
+      feedback: feedback,
+      onFeedbackSelected: (_) {},
+    );
+    await ERenderedScreen.show(
+      tester,
+      screen: screen,
+      home: isOnScreen == null
+          ? screenShown
+          : ValueListenableBuilder(
+              valueListenable: isOnScreen,
+              builder: (_, isEnabled, _) =>
+                  TickerMode(enabled: isEnabled, child: screenShown),
+            ),
+      body: body,
+    );
+    await tester.pumpWidget(const SizedBox());
+    dashboard.dispose();
+    feedback.dispose();
+  }
+
   for (final (name, screen) in [
     ('phone', EScreenFixture.ethansIphone),
     ('narrow', EScreenFixture.macWindow(width: 760, height: 700)),
     ('wide', EScreenFixture.macWindow(width: 1400, height: 800)),
   ]) {
-    testWidgetsAtScreenshotMoment('alerts, then each grain, on the $name', (
+    testWidgetsAtScreenshotMoment('alerts, lanes, then grains, on the $name', (
       tester,
     ) async {
-      final trigger = sampleDeployTrigger(
-        const [],
-        fetchDashboard: () async => report,
-      );
-      final feedbackService = sampleFeedbackService(received: const []);
-      final dashboard = DashboardFeed(
-        trigger: trigger,
-        homeServer: feedbackService,
-      );
-      await ERenderedScreen.show(
+      await showDashboard(
         tester,
         screen: screen,
-        home: DashboardScreen(
-          dashboard: dashboard,
-          trigger: trigger,
-          feedback: ReceivedFeedbackFeed(feedbackService),
-          onFeedbackSelected: (_) {},
-        ),
+        trigger: busyFactory(),
         body: (rendered) async {
-          expect(find.text('2 alerts'), findsOneWidget);
-          await rendered.capture('dashboard_$name');
+          final double alertsBottom = tester
+              .getBottomLeft(find.text('Send to iPhone', skipOffstage: false))
+              .dy;
+          final Rect lanes = tester.getRect(find.byType(FactoryGantt));
+          expect(lanes.top, greaterThan(alertsBottom));
+          expect(
+            tester.getTopLeft(find.text('Factory')).dy,
+            greaterThan(lanes.bottom),
+          );
+          expect(tester.takeException(), isNull);
+          await rendered.captureScrolled('dashboard_$name');
 
-          await tester.tap(find.text('Apps'));
-          await rendered.settle();
+          Future<void> open(String grain) async {
+            // A lane for the Mac's installs is labeled like the Mac grain.
+            await tester.ensureVisible(find.text(grain).last);
+            await rendered.settle();
+            await tester.tap(find.text(grain).last);
+            await rendered.settle();
+          }
+
+          await open('Apps');
           expect(find.text('Workouts'), findsOneWidget);
           await rendered.capture('dashboard_apps_$name');
-          for (final grain in ['Mac', 'Agents']) {
+          for (final grain in ['Mac', 'Agents', 'Factory']) {
             tester.state<NavigatorState>(find.byType(Navigator)).pop();
             await rendered.settle();
-            await tester.tap(find.text(grain));
-            await rendered.settle();
+            await open(grain);
+            expect(find.byType(FactoryGantt), findsNothing);
             await rendered.capture('dashboard_${grain.toLowerCase()}_$name');
           }
         },
       );
-      dashboard.dispose();
     });
   }
+
+  testWidgetsAtScreenshotMoment(
+    'the alerts and cards show while the lanes are still being read',
+    (tester) async {
+      final answered = Completer<void>();
+      await showDashboard(
+        tester,
+        trigger: busyFactory(onTimelineRead: () => answered.future),
+        body: (rendered) async {
+          expect(find.text('2 alerts'), findsOneWidget);
+          expect(find.text('Factory'), findsOneWidget);
+          expect(find.text('Reading the past 24 hours'), findsOneWidget);
+          await rendered.capture('dashboard_reading_phone');
+
+          answered.complete();
+          await rendered.settle();
+          expect(find.byType(FactoryGantt), findsOneWidget);
+        },
+      );
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'the lanes are read only while the Dashboard is on screen',
+    (tester) async {
+      var reads = 0;
+      final isOnScreen = ValueNotifier(false);
+      await showDashboard(
+        tester,
+        isOnScreen: isOnScreen,
+        trigger: busyFactory(onTimelineRead: () async => reads++),
+        body: (rendered) async {
+          await tester.pump(const Duration(minutes: 20));
+          expect(reads, 0);
+
+          isOnScreen.value = true;
+          await rendered.settle();
+          expect(reads, 1);
+          await tester.pump(const Duration(minutes: 5));
+          await rendered.settle();
+          expect(reads, 2);
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.hidden,
+          );
+          await tester.pump(const Duration(minutes: 20));
+          expect(reads, 2);
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+
+          isOnScreen.value = false;
+          await tester.pump();
+          await tester.pump(const Duration(minutes: 20));
+          expect(reads, 2);
+        },
+      );
+    },
+  );
+
+  testWidgetsAtScreenshotMoment('a later read that fails keeps the lanes', (
+    tester,
+  ) async {
+    var isAnswering = true;
+    await showDashboard(
+      tester,
+      trigger: busyFactory(
+        onTimelineRead: () async {
+          if (!isAnswering) throw const SocketException('asleep');
+        },
+      ),
+      body: (rendered) async {
+        isAnswering = false;
+        await tester.pump(const Duration(minutes: 5));
+        await rendered.settle();
+        expect(
+          find.textContaining('Could not read the bays again'),
+          findsOneWidget,
+        );
+        expect(find.byType(FactoryGantt), findsOneWidget);
+      },
+    );
+  });
 }

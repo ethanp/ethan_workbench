@@ -9,12 +9,10 @@ import 'package:material_ui/material_ui.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../factory/factory_processes_screen.dart';
-import '../feedback/received_feedback_feed.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_report.dart';
 import 'dashboard_screen.dart';
 import 'dashboard_style.dart';
-import 'factory_lanes.dart';
 import 'mac_vitals.dart';
 import 'measure_chart.dart';
 
@@ -26,7 +24,6 @@ class const DashboardGrainScreen({
   required final DashboardRange range,
   required final DashboardFeed dashboard,
   required final DeployTrigger trigger,
-  required final ReceivedFeedbackFeed feedback,
   required final ValueChanged<String> onFeedbackSelected,
 }) extends StatefulWidget {
   @override
@@ -78,11 +75,6 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
     DashboardGrain.apps => const [],
     DashboardGrain.agents => [_sessions(report)],
     DashboardGrain.factory => [
-      FactoryLanes(
-        trigger: widget.trigger,
-        feedback: widget.feedback,
-        onFeedbackSelected: widget.onFeedbackSelected,
-      ),
       _link('Deploys ›', () => DeploysScreen(trigger: widget.trigger)),
     ],
     DashboardGrain.mac => [
