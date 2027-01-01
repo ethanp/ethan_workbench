@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
+import 'package:workbench/factory/bay_hold.dart';
 import 'package:workbench/factory/factory_hold.dart';
 import 'package:workbench/session_starter/claude_session.dart';
 import 'package:workbench/session_starter/session_starter.dart';
@@ -124,6 +125,33 @@ void main() {
     expect(await statusOf(waiting), 'waiting');
     expect(steps.stopped, isEmpty);
     expect(steps.sessions.length, FactoryHold.workingFeedbackSessionLimit);
+  });
+
+  test('what the factory ships keeps the next bay to free up from new work, '
+      'and stops no session', () async {
+    steps.shippingHolds = const [
+      BayHold(BayHoldCause.releaseTrain, 'the release train'),
+    ];
+    await fillBays([0, 0]);
+    final waiting = await send('Third');
+    expect(await startAll(), isEmpty);
+    expect(await statusOf(waiting), 'waiting');
+    expect(steps.stopped, isEmpty);
+
+    steps.shippingHolds = const [];
+    expect((await startAll()).single.feedbackId, waiting);
+  });
+
+  test('an urgent item takes a bay kept for what the factory ships, without '
+      'stopping a session', () async {
+    steps.shippingHolds = const [
+      BayHold(BayHoldCause.releaseTrain, 'the release train'),
+      BayHold(BayHoldCause.deployQueue, 'the Books deploy'),
+    ];
+    await fillBays([0]);
+    final urgent = await send('Factory is slow', isUrgent: true);
+    expect((await startAll()).single.feedbackId, urgent);
+    expect(steps.stopped, isEmpty);
   });
 
   test('an urgent item stops the session least far along, which goes on first '

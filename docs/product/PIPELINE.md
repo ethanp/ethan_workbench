@@ -56,7 +56,7 @@ from one copy of the code are the exception, and are delivered together.
 
 | Stage | What moves it on | What can hold it | How many at once |
 | --- | --- | --- | --- |
-| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | 3 bays held, factory paused, under 20 GB free, a question about which session takes it, or a [block on other items](../../feedback_service/README.md#an-item-blocked-on-another) | |
+| Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | No open bay (3, less one each while a [release train or deploys run](RULES.md#bays-held-while-the-factory-ships)), factory paused, under 20 GB free, a question about which session takes it, or a [block on other items](../../feedback_service/README.md#an-item-blocked-on-another) | |
 | Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs, 1 while [memory is short](RULES.md#an-overloaded-mac) (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued, analyzes and tests what the change reaches and [builds what its native code needs](RULES.md#what-a-train-builds) | A train already under way; main failing its own checks | 1 train |
@@ -163,7 +163,7 @@ Items worked as one share one card, named with each of them.
 | --- | --- |
 | Waits for you | Above the bays, one row per change. Nothing there holds a bay |
 | Session bays | One tile per bay: **Working**, **Waiting to test** while its run through the timing script waits for a test slot, or **Testing** once a run holds one. Your own sessions' rows and the feedback status chips say the same. It has the changes its session holds, what Claude is doing and the plan step. The heading counts every test slot taken, sessions you opened yourself included |
-| A free bay | The first holds the change it takes next |
+| A free bay | The first holds the change it takes next. One [held while the factory ships](RULES.md#bays-held-while-the-factory-ships) says for what, and holds none |
 | Your sessions | Sessions you opened yourself in Claude, until their turn ends; they hold no bay |
 | In line | Feedback no session has begun, besides what the free bay holds |
 | Next train, On the train | Shipped changes not yet on main: waiting for a train, or carried by the running one |

@@ -11,6 +11,8 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:workbench/checks/test_time_report.dart';
 import 'package:workbench/checks/timed_test.dart';
+import 'package:workbench/cli/workbench_daemon_client.dart';
+import 'package:workbench/cli/workbench_package.dart';
 import 'package:workbench/factory/build_sweep.dart';
 import 'package:workbench/factory/factory_control.dart';
 import 'package:workbench/factory/factory_hold.dart';
@@ -111,6 +113,10 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     environment: Platform.environment,
     copies: copies,
     factoryHold: factoryHold,
+    daemonClient: WorkbenchDaemonClient(
+      workbenchPackage: WorkbenchPackage(Directory(workbenchRoot)),
+      httpClient: httpClient,
+    ),
     unreportedStarts: unreportedStarts,
     log: stdout.writeln,
   );

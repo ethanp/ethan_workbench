@@ -1,8 +1,10 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'bay_hold.dart';
 import 'factory_change_cards.dart';
 import 'factory_pipeline.dart';
 import 'factory_report.dart';
@@ -93,7 +95,10 @@ class const FactoryFloor({
   /// What a free bay takes next; null while nothing can start.
   PipelineCard? get _nextInLine {
     if (report.isPaused || report.holdReason != null) return null;
-    if (pipeline.bayCount >= report.feedbackSessionLimit) return null;
+    if (pipeline.bayCount >=
+        report.feedbackSessionLimit - pipeline.bayHolds.length) {
+      return null;
+    }
     return pipeline
         .cardsAt(PipelineStage.waiting)
         .where((card) => card.queuePosition >= 0)
@@ -108,7 +113,8 @@ class const FactoryFloor({
       message:
           'A session holds a bay until it ships, asks you something or stops. '
           'New work starts while fewer than ${report.feedbackSessionLimit} '
-          'are held; what you answer goes on at once. '
+          'are in use; a running release train and a busy deploy queue each '
+          'count as one. What you answer and urgent items go on at once. '
           'One session can hold several changes.',
       child: Text(
         [
@@ -129,6 +135,11 @@ class const FactoryFloor({
 
   PipelineCard? _cardInBay(int bay) =>
       pipeline.cards.where((card) => card.bay == bay).firstOrNull;
+
+  /// What keeps the free [bay] from new work, or null. The last bays are held,
+  /// so that the first free one still shows what it takes next.
+  BayHold? _holdOn(int bay) =>
+      pipeline.bayHolds.elementAtOrNull(report.feedbackSessionLimit - bay);
 
   Widget _bayTiles(PipelineCard? nextInLine) {
     final int firstFreeBay = pipeline.bayCount + 1;
@@ -178,7 +189,11 @@ class const FactoryFloor({
         mainAxisSize: MainAxisSize.min,
         spacing: ELayout.spaceSm,
         children: [
-          Text('Bay $bay · free', style: FactoryText.sectionTitle),
+          Text(
+            'Bay $bay · ${_holdOn(bay)?.caption ?? 'free'}',
+            textAlign: TextAlign.center,
+            style: FactoryText.sectionTitle,
+          ),
           if (nextInLine != null) ...[
             Text('Takes the next in line', style: FactoryText.note),
             _open(nextInLine, ChangeCard.new),
@@ -193,6 +208,10 @@ class const FactoryFloor({
       for (var bay = 1; bay <= _shownBayCount; bay++)
         if (_cardInBay(bay) == null) bay,
     ];
+    final List<int> openBays = [
+      for (final bay in freeBays)
+        if (_holdOn(bay) == null) bay,
+    ];
     return [
       for (var bay = 1; bay <= _shownBayCount; bay++)
         if (_cardInBay(bay) case final PipelineCard card)
@@ -202,11 +221,18 @@ class const FactoryFloor({
           onActivated: nextInLine == null ? null : _activationOf(nextInLine),
           child: Text(
             [
-              freeBays.length == 1
-                  ? 'Bay ${freeBays.single} free'
-                  : '${freeBays.length} bays free',
-              if (nextInLine != null) 'takes “${nextInLine.titles.first}” next',
-            ].join(' · '),
+              if (openBays.isNotEmpty)
+                [
+                  openBays.length == 1
+                      ? 'Bay ${openBays.single} free'
+                      : '${openBays.length} bays free',
+                  if (nextInLine != null)
+                    'takes “${nextInLine.titles.first}” next',
+                ].join(' · '),
+              for (final bay in freeBays)
+                if (_holdOn(bay) case final BayHold hold)
+                  'Bay $bay ${hold.caption}',
+            ].join('\n'),
             textAlign: TextAlign.center,
             style: FactoryText.note,
           ),

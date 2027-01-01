@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
 import '../feedback_service/feedback_service_client.dart';
@@ -49,6 +50,9 @@ abstract interface class StarterSteps {
   /// Why the factory lets no session start or go on now, however many work, or
   /// null.
   Future<String?> holdReason();
+
+  /// The bays kept from new work while the factory ships.
+  Future<List<BayHold>> bayHolds();
 }
 
 /// What one start came to. With [isAsked] the user was asked which session
@@ -136,7 +140,7 @@ class SessionStarter({
 
   /// Why [next] cannot start now, or null. The limit on sessions at work is on
   /// taking up new work: what goes on from the user's answer does not wait for a
-  /// place.
+  /// place. An urgent item does not leave a bay to what the factory ships.
   Future<String?> _reasonNotToStart(
     ServedFeedback next,
     List<ServedFeedback> open,
@@ -148,8 +152,15 @@ class SessionStarter({
         open,
         now,
       ).length;
-      if (working >= FactoryHold.workingFeedbackSessionLimit) {
-        return '$working feedback sessions are already working.';
+      final List<BayHold> bayHolds = next.isUrgent
+          ? const []
+          : await steps.bayHolds();
+      if (working >=
+          FactoryHold.workingFeedbackSessionLimit - bayHolds.length) {
+        return [
+          '$working feedback sessions are already working.',
+          for (final hold in bayHolds) 'A bay is ${hold.caption}.',
+        ].join(' ');
       }
     }
     return steps.holdReason();

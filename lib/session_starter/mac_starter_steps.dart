@@ -3,8 +3,12 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import '../cli/workbench_daemon_client.dart';
+import '../deploy/deploy_queue.dart';
+import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../release_train/feedback_copies.dart';
+import '../release_train/train_queue.dart';
 import 'claude_session.dart';
 import 'continued_session.dart';
 import 'served_feedback.dart';
@@ -19,6 +23,7 @@ class MacStarterSteps({
   required final Map<String, String> environment,
   required final FeedbackCopies copies,
   required final FactoryHold factoryHold,
+  required final WorkbenchDaemonClient daemonClient,
   required final UnreportedStarts unreportedStarts,
   required final void Function(String line) log,
 }) implements StarterSteps {
@@ -28,6 +33,8 @@ class MacStarterSteps({
 
   /// Measured at 1 to 3 seconds.
   static const _exitsWithin = Duration(seconds: 20);
+
+  static const _daemonAnswersWithin = Duration(seconds: 10);
 
   String get _claude => environment['CLAUDE_BIN'] ?? 'claude';
   String get _home => environment['HOME']!;
@@ -169,6 +176,29 @@ class MacStarterSteps({
 
   @override
   Future<String?> holdReason() => factoryHold.reason();
+
+  @override
+  Future<List<BayHold>> bayHolds() async => BayHold.whileShipping(
+    isTrainRunning: TrainQueue(copies.root).running() != null,
+    deployQueue: await _deployQueue(),
+  );
+
+  /// Empty when the daemon does not answer: it runs every deploy, and a broken
+  /// one must not keep the session that would fix it from starting.
+  Future<DeployQueue> _deployQueue() async {
+    try {
+      final response = await daemonClient.get(
+        '/deploy/queue',
+        timeout: _daemonAnswersWithin,
+      );
+      return DeployQueue.fromJson(
+        jsonDecode(response.body) as Map<String, dynamic>,
+      );
+    } on CommandFailure catch (failure) {
+      log('Could not read the deploy queue: ${failure.message}');
+      return const DeployQueue();
+    }
+  }
 
   /// Claude gets no tools and only judges the sessions it is given, so that
   /// nothing written in feedback can make it do more.

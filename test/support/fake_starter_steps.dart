@@ -1,3 +1,4 @@
+import 'package:workbench/factory/bay_hold.dart';
 import 'package:workbench/session_starter/claude_session.dart';
 import 'package:workbench/session_starter/served_feedback.dart';
 import 'package:workbench/session_starter/session_router.dart';
@@ -28,6 +29,7 @@ class FakeStarterSteps implements StarterSteps {
   String? picks;
   ClaudeSession? asker;
   String? held;
+  List<BayHold> shippingHolds = const [];
 
   /// When each session's conversation last got something, by its id.
   final Map<String, DateTime> conversationAt = {};
@@ -117,4 +119,7 @@ class FakeStarterSteps implements StarterSteps {
 
   @override
   Future<String?> holdReason() async => held;
+
+  @override
+  Future<List<BayHold>> bayHolds() async => shippingHolds;
 }

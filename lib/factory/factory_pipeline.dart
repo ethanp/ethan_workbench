@@ -18,6 +18,7 @@ import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';
+import 'bay_hold.dart';
 import 'change_forecast.dart';
 import 'factory_report.dart';
 import 'feedback_stages.dart';
@@ -157,6 +158,9 @@ class const FactoryPipeline({
 
   /// Session bays in use: one [PipelineCard] stands for each.
   required final int bayCount,
+
+  /// The bays kept from new work while the factory ships.
+  required final List<BayHold> bayHolds,
 
   /// How long the running release train has been going; null while none runs.
   required final Duration? runningTrainLength,
@@ -328,6 +332,7 @@ class _PipelineReading({
         now: now,
       ),
       bayCount: _bays.length,
+      bayHolds: _bayHolds,
       runningTrainLength: _trainLength,
       usualTrainLength: _usualShownTrain,
       releaseTrain: report.releaseTrain,
@@ -350,6 +355,23 @@ class _PipelineReading({
     return bySession.values.toList();
   }();
 
+  late final List<BayHold> _bayHolds = BayHold.whileShipping(
+    isTrainRunning: report.releaseTrain.startedAt != null,
+    deployQueue: queue,
+  );
+
+  /// When [hold] should end, as far as that can be said.
+  DateTime _openAgainBy(BayHold hold) => switch (hold.cause) {
+    BayHoldCause.releaseTrain => _later(
+      report.releaseTrain.startedAt!.add(_usualRunningTrain ?? Duration.zero),
+      now,
+    ),
+    BayHoldCause.deployQueue => _deploys.fold(
+      now,
+      (latest, deploy) => _later(latest, deploy.doneBy ?? now),
+    ),
+  };
+
   /// Why no session starts on anything waiting; null while one can.
   late final String? _reasonNoSessionStarts = report.isPaused
       ? 'intake is closed'
@@ -357,6 +379,8 @@ class _PipelineReading({
       ? 'disk is nearly full'
       : _bays.length >= report.feedbackSessionLimit
       ? '${_bays.length} of ${report.feedbackSessionLimit} bays busy'
+      : _bays.length >= report.feedbackSessionLimit - _bayHolds.length
+      ? 'the free bay is ${_bayHolds.first.caption}'
       : null;
 
   /// When each item in line should be resolved: the bays are filled in queue
@@ -376,6 +400,11 @@ class _PipelineReading({
     ]..sort();
     // With more sessions at work than bays, the first to end open none.
     baysFreeAt.removeRange(0, baysFreeAt.length - report.feedbackSessionLimit);
+    // What the factory ships keeps the first of them to free up.
+    for (final (index, hold) in _bayHolds.indexed) {
+      baysFreeAt[index] = _later(baysFreeAt[index], _openAgainBy(hold));
+    }
+    baysFreeAt.sort();
     final List<ReceivedFeedback> inLine =
         [
           for (final item in feedback)

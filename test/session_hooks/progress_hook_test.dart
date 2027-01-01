@@ -119,7 +119,7 @@ void main() {
       ).summarize(said, at: asked.single.at, feedbackIds: asked.single.ids);
 
       final kept = await session.service.item('$id/work');
-    expect(kept['sessions'].single['progress']['diary'].single, {
+      expect(kept['sessions'].single['progress']['diary'].single, {
         'at': '2026-12-24T18:00:00Z',
         'text': said,
         'summary': 'Found why it jumps.',

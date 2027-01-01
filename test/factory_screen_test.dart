@@ -258,6 +258,7 @@ void main() {
     List<TestRun> testRuns, {
     Duration? usualRunningTrain,
     TrainProgress? trainProgress,
+    bool isTrainRunning = true,
   }) => FactoryReport(
     feedbackSessionLimit: 4,
     isPaused: false,
@@ -320,7 +321,7 @@ void main() {
       usual: const Duration(minutes: 3),
       usualRunning: usualRunningTrain,
       progress: trainProgress,
-      startedAt: ago(4),
+      startedAt: isTrainRunning ? ago(4) : null,
       riders: [
         TrainRider(
           feedbackIds: const ['ship0001'],
@@ -434,6 +435,7 @@ void main() {
     FactoryTimelineRecord? timeline,
     ValueChanged<String>? onFeedbackSelected,
     List<AgentWork> agents = const [],
+    bool isTrainRunning = true,
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -458,6 +460,7 @@ void main() {
               testRuns,
               usualRunningTrain: usualRunningTrain,
               trainProgress: trainProgress,
+              isTrainRunning: isTrainRunning,
             ),
             deployHistory: deployHistory ?? history,
             deployQueue: deployQueue ?? queue,
@@ -506,6 +509,11 @@ void main() {
     ) async {
       await openFactory(tester, screen: screen);
       expect(tester.takeException(), isNull);
+      // Three of four bays are at work and a train runs, so none takes more.
+      expect(
+        find.textContaining(RegExp('Bay 4 (· )?held for the release train')),
+        findsOneWidget,
+      );
       if (!autoUpdateGoldenFiles) return;
       await expectLater(
         find.byType(MaterialApp),
@@ -770,7 +778,7 @@ void main() {
         'FIRE age chart',
         'Series grouping',
         'Deploy log search',
-        'Bay 4 · free',
+        'Bay 4 · held for the release train',
       ];
       expect(
         bays.map((title) => at(title).dx),
@@ -778,10 +786,10 @@ void main() {
       );
       expect(find.text('+ Deploy filter chips'), findsOneWidget);
       expect(find.text('Step 3 of 5 · Step 2'), findsWidgets);
-      // The free bay holds what it takes next.
+      // The held bay takes nothing, so the next in line waits below the bays.
       expect(
-        at('Watch haptics for a free session').dx,
-        greaterThan(at('Deploy log search').dx),
+        at('Watch haptics for a free session').dy,
+        greaterThan(at('Bay 4 · held for the release train').dy),
       );
 
       final List<String> belt = [
@@ -813,9 +821,14 @@ void main() {
         find.text('Merging: 1 stopped · one train at a time'),
         findsOneWidget,
       );
-      // Three sessions hold bays, so the shipped changes keep none from what
-      // waits.
-      expect(find.textContaining('Waiting: '), findsNothing);
+      // Shipped changes hold no bay of their own, but the train they ride keeps
+      // the fourth from what waits.
+      expect(
+        find.text(
+          'Waiting: 1 stopped · the free bay is held for the release train',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('Next train · waits for this one'), findsOneWidget);
       expect(find.text('On the train · 4m, usual 3m'), findsOneWidget);
       expect(
@@ -1065,6 +1078,24 @@ void main() {
     },
   );
 
+  for (final (screen, freeBay) in [
+    (EScreenFixture.ethansIphone, 'Bay 4 free · takes'),
+    (EScreenFixture.macWindow(width: 1066, height: 1021), 'Bay 4 · free'),
+  ]) {
+    testWidgetsAtScreenshotMoment('with nothing shipping, $freeBay', (
+      tester,
+    ) async {
+      await openFactory(
+        tester,
+        screen: screen,
+        deployQueue: const DeployQueue(),
+        isTrainRunning: false,
+      );
+      expect(find.textContaining(freeBay), findsOneWidget);
+      expect(find.textContaining('held for the'), findsNothing);
+    });
+  }
+
   testWidgetsAtScreenshotMoment(
     'on the phone the bays and the belt stack down the screen',
     (tester) async {
@@ -1080,7 +1111,7 @@ void main() {
         'FIRE age chart',
         'Series grouping',
         'Deploy log search',
-        'Bay 4 free · takes',
+        'Bay 4 held for the release train',
         'Factory · no session',
         'Hang grip log',
         'On the train · 4m, usual 3m',
@@ -1145,6 +1176,8 @@ void main() {
       'the deploy queue and past deploys open from the $size',
       (tester) async {
         await openFactory(tester, screen: screen);
+        await tester.ensureVisible(find.text(link));
+        await tester.pump();
         await tester.tap(find.text(link));
         await tester.pump();
         await tester.pump(const Duration(seconds: 1));

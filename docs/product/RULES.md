@@ -380,11 +380,20 @@ Every process has one owner: a Claude session, the deploys and local runs under 
 
 Stop ends background sessions, deploys, local runs, unowned processes and, for all work, booted simulators. It never ends an interactive session or the process that asked. It names anything that survives.
 
-No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while 3 hold a bay, and a test run while 2 are under way (1 while memory is short).
+No new deploy, feedback session or timed test run starts while the factory is paused or under 20 GB of disk is free. A new feedback session also waits while no bay is open ([3, less what the factory ships](#bays-held-while-the-factory-ships)), and a test run while 2 are under way (1 while memory is short).
 
-An [urgent item](../../feedback_service/README.md#urgent-items) does not wait for a bay: when all 3 are held, the session on other than urgent work that is least far along is stopped, and goes on once a bay is free.
+An [urgent item](../../feedback_service/README.md#urgent-items) does not wait for a bay: when sessions hold all 3, the session on other than urgent work that is least far along is stopped, and goes on once a bay is free.
 
-The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops; landing and installing take none. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish. New feedback waits until fewer than 3 are. The deploy queue already bounds builds.
+The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish.
+
+### Bays held while the factory ships
+
+So that a release train and deploys do not run on top of a full set of sessions, each keeps one bay from new work:
+
+- one while a release train runs;
+- one while the deploy queue has any deploy running or waiting, your own included, until the queue is empty. A deploy [held](#when-a-deploy-is-held) for another session's changes does not count, so it can neither keep a bay for hours nor keep the session it waits for from starting.
+
+With both, new feedback starts only while sessions hold no bay or one does. No session or test run is stopped for it: where all 3 are at work, the next bay to free up stays closed. An urgent item takes a held bay at once, and an answer goes on as ever. The Factory's free bay says what it is held for. A daemon that does not answer holds no bay, so a broken one cannot keep the session that would fix it from starting.
 
 ## An overloaded Mac
 
@@ -466,7 +475,7 @@ Factory names a stage under its headline only where a change cannot move on unti
 
 | Stage | When | It says |
 | --- | --- | --- |
-| Waiting | Every session bay is held, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
+| Waiting | Every session bay is in use or held while the factory ships, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `the free bay is held for the release train`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
 | Waiting to test | A session's test run, yours included, waits for a slot and none of its runs holds one | `2 of 2 test slots taken` or `the release train is testing` |
 | Merging | A change waits for the next train while one is under way | `one train at a time` |
 | Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
