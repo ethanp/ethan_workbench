@@ -165,6 +165,18 @@ void main() {
               ],
             ),
             factoryReport: FactoryReport(
+              memoryTotalGB: 16,
+              swapTotalGB: 2,
+              diskTotalGB: 460,
+              vitalsHistory: [
+                MachineReading(
+                  at: DateTime(2026),
+                  load: 1,
+                  memoryUsedGB: 8,
+                  swapUsedGB: 0,
+                  freeDiskGB: 100,
+                ),
+              ],
               isPaused: false,
               holdReason: null,
               warnings: const [],

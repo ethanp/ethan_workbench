@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:ethan_utils/ethan_utils.dart';
-import 'package:flutter/foundation.dart';
+import 'package:ethan_utils/headless.dart';
 
 import 'mac_power_reading.dart';
 import 'process_ending_with_app.dart';
@@ -13,7 +12,7 @@ const _log = ELogger('MacPowerMonitor');
 /// Streams `powermetrics` sampled every 15 seconds (each reading is the
 /// average over that window) and publishes the latest reading, with the
 /// CPU speed limit from `pmset -g therm` polled on the same interval.
-/// `powermetrics` ends when this app does, however it ends.
+/// `powermetrics` ends when this program (the daemon) does, however it ends.
 ///
 /// Needs the sudoers entry from `scripts/install_powermetrics_sudoers.sh`;
 /// without it `sudo -n` exits at once and [reading] carries the reason.
@@ -43,9 +42,8 @@ class MacPowerMonitor() {
     ];
   }
 
-  final ValueNotifier<MacPowerReading> reading = ValueNotifier(
-    const MacPowerReading(),
-  );
+  MacPowerReading get latestReading => _latestReading;
+  var _latestReading = const MacPowerReading();
   Process? _samplerShell;
   Timer? _speedLimitTimer;
   var _isDisposed = false;
@@ -73,7 +71,7 @@ class MacPowerMonitor() {
         .transform(const LineSplitter())
         .listen((line) {
           if (_isDisposed) return;
-          reading.value = reading.value.afterLine(line);
+          _latestReading = _latestReading.afterLine(line);
         });
     final int exitCode = await samplerShell.exitCode;
     if (_isDisposed) return;
@@ -82,7 +80,7 @@ class MacPowerMonitor() {
         'powermetrics exited ($exitCode): ${errorOutput.toString().trim()}';
     _log.log(reason);
     _speedLimitTimer?.cancel();
-    reading.value = MacPowerReading(unavailableReason: reason);
+    _latestReading = MacPowerReading(unavailableReason: reason);
   }
 
   /// Samplers left by an app that did not end them. No `sudo` is needed: its
@@ -106,7 +104,7 @@ class MacPowerMonitor() {
       'therm',
     ]);
     if (_isDisposed) return;
-    reading.value = reading.value.afterPmsetOutput(
+    _latestReading = _latestReading.afterPmsetOutput(
       pmsetResult.stdout as String,
     );
   }
@@ -115,6 +113,5 @@ class MacPowerMonitor() {
     _isDisposed = true;
     _speedLimitTimer?.cancel();
     unawaited(_samplerShell?.stdin.close());
-    reading.dispose();
   }
 }

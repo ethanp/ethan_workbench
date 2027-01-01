@@ -19,12 +19,12 @@ import '../projects/active_deploy_watch.dart';
 import '../projects/workbench_project.dart';
 import 'factory_floor.dart';
 import 'factory_gantt.dart';
-import 'factory_machine_band.dart';
 import 'factory_pipeline.dart';
 import 'factory_processes_screen.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
 import 'factory_timeline_record.dart';
+import 'factory_vitals_strip.dart';
 import 'release_train.dart';
 import 'release_train_card.dart';
 import 'release_train_panel.dart';
@@ -349,7 +349,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
           appBar: EAppHeader(
             eyebrow: AppIdentity.displayName,
             title: 'Factory',
-            actions: [if (isCompact && _report != null) _processesLink()],
+            actions: [
+              if (_report case final report?) ..._controls(report, isCompact),
+            ],
           ),
           body: _body(isCompact: isCompact),
         );
@@ -376,10 +378,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isCompact)
-              ..._narrowTop(pipeline, report)
-            else
-              ..._wideTop(pipeline, report),
+            ..._headline(pipeline, report, isCompact: isCompact),
+            ELayout.vSpace.sm,
+            FactoryVitalsStrip(report: report),
+            ELayout.vSpace.md,
             FactoryFloor(
               pipeline: pipeline,
               report: report,
@@ -397,11 +399,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               else
                 ReleaseTrainPanel(pipeline: pipeline),
             ],
-            ELayout.vSpace.md,
-            FactoryMachineBand(
-              report: report,
-              onStopSelected: _isActing ? null : _stopAllWork,
-            ),
             if (_isTimelineUnread) ...[
               ELayout.vSpace.lg,
               Text(
@@ -422,86 +419,111 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     );
   }
 
-  List<Widget> _narrowTop(FactoryPipeline pipeline, FactoryReport report) => [
-    Text(pipeline.headline, style: FactoryText.lineHeadline),
-    for (final holdup in pipeline.holdups)
+  /// When it will all be resolved and what stops it. The phone has its way to
+  /// the processes here, its top bar being full.
+  List<Widget> _headline(
+    FactoryPipeline pipeline,
+    FactoryReport report, {
+    required bool isCompact,
+  }) {
+    final TextStyle detailStyle = isCompact
+        ? FactoryText.lineSummary
+        : FactoryText.summary;
+    return [
       Text(
-        '${holdup.stage.title}: ${holdup.caption}',
-        style: FactoryText.lineSummary,
+        pipeline.headline,
+        style: isCompact ? FactoryText.lineHeadline : FactoryText.headline,
       ),
-    ..._problems(report, style: FactoryText.lineSummary),
-    Row(
-      children: [
-        Expanded(
-          child: Text(
-            report.isPaused
-                ? 'Intake closed: nothing new starts'
-                : 'Intake open: closing it starts nothing new',
-            style: FactoryText.summary,
+      Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final holdup in pipeline.holdups)
+                  Text(
+                    '${holdup.stage.title}: ${holdup.caption}',
+                    style: detailStyle,
+                  ),
+                ..._problems(report, style: detailStyle),
+              ],
+            ),
           ),
+          if (isCompact) _processesLink(),
+        ],
+      ),
+    ];
+  }
+
+  /// Closing intake and the emergency stop, side by side in the top bar.
+  List<Widget> _controls(FactoryReport report, bool isCompact) {
+    final String intake = report.isPaused ? 'closed' : 'open';
+    return [
+      if (!isCompact) ...[_processesLink(), ELayout.hSpace.md],
+      Text(
+        isCompact ? 'Intake' : 'Intake $intake',
+        style: FactoryText.control.copyWith(
+          color: report.isPaused ? EColors.warning : EColors.success,
         ),
-        Switch(
+      ),
+      Tooltip(
+        message: report.isPaused
+            ? 'Nothing new starts until you open it.'
+            : 'Close it and nothing new starts: no session, test run or '
+                  'deploy. Work under way finishes.',
+        child: Switch(
           value: !report.isPaused,
           activeTrackColor: EColors.success,
           onChanged: _isActing ? null : (_) => unawaited(_togglePause(report)),
         ),
-      ],
-    ),
-  ];
-
-  List<Widget> _wideTop(FactoryPipeline pipeline, FactoryReport report) => [
-    Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(pipeline.headline, style: FactoryText.headline),
-              for (final holdup in pipeline.holdups)
-                Text(
-                  '${holdup.stage.title}: ${holdup.caption}',
-                  style: FactoryText.summary,
-                ),
-              ..._problems(report, style: FactoryText.summary),
-            ],
+      ),
+      ELayout.hSpace.sm,
+      Tooltip(
+        message: _whatStopEnds(report),
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: EColors.danger,
+            backgroundColor: EColors.danger.withValues(alpha: 0.14),
+            side: BorderSide(color: EColors.danger.withValues(alpha: 0.5)),
+            textStyle: FactoryText.control,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            visualDensity: VisualDensity.compact,
           ),
+          onPressed: _isActing ? null : _stopAllWork,
+          icon: const Icon(Icons.dangerous, size: 15),
+          label: Text(isCompact ? 'Stop all' : 'Emergency stop'),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: ELayout.spaceSm,
-          children: [
-            Text(
-              report.isPaused ? 'Intake closed' : 'Intake open',
-              style: FactoryText.control.copyWith(
-                color: report.isPaused ? EColors.warning : EColors.success,
-              ),
-            ),
-            Tooltip(
-              message: report.isPaused
-                  ? 'Nothing new starts until you open it.'
-                  : 'Close it and nothing new starts: no session, test run or '
-                        'deploy. Work under way finishes.',
-              child: Switch(
-                value: !report.isPaused,
-                activeTrackColor: EColors.success,
-                onChanged: _isActing
-                    ? null
-                    : (_) => unawaited(_togglePause(report)),
-              ),
-            ),
-          ],
-        ),
-        ELayout.hSpace.md,
-        _processesLink(),
-      ],
-    ),
-    ELayout.vSpace.md,
-  ];
+      ),
+    ];
+  }
+
+  String _whatStopEnds(FactoryReport report) {
+    final int sessionCount = report.owners
+        .where((owner) => owner.isStoppable && owner.id.startsWith('session:'))
+        .length;
+    final int simulatorCount = report.bootedSimulators.length;
+    final List<String> ended = [
+      if (sessionCount > 0)
+        '$sessionCount ${sessionCount == 1 ? 'session' : 'sessions'}',
+      if (report.owners.any((owner) => owner.id == 'jobs'))
+        'deploys and local runs',
+      if (simulatorCount > 0)
+        '$simulatorCount ${simulatorCount == 1 ? 'simulator' : 'simulators'}',
+    ];
+    return ended.isEmpty
+        ? 'Nothing is running to end.'
+        : 'Ends ${ended.join(', ')}. Asks first.';
+  }
 
   Widget _processesLink() {
     return TextButton(
-      style: TextButton.styleFrom(textStyle: FactoryText.control),
+      style: TextButton.styleFrom(
+        textStyle: FactoryText.control,
+        // No taller than the line of text it shares on the phone.
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: Size.zero,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      ),
       onPressed: _showProcessesScreen,
       child: const Text('Processes ›'),
     );

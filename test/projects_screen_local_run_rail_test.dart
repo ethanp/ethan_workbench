@@ -51,7 +51,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([_macosProject('books')]),
           localRunRegistry: registry,
         ),
@@ -85,7 +84,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([
             _macosProject('books'),
             _macosProject('finances'),
@@ -121,7 +119,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([_macosProject('books')]),
           localRunRegistry: registry,
         ),
@@ -151,7 +148,6 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([
             _iosProject('books'),
             _macosProject('weather'),
@@ -206,7 +202,6 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([
             _macosProject('books'),
           ], activeJob: _runningIosJob('weather')),
@@ -250,7 +245,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([
             _macosProject('books'),
             _macosProject('finances'),
@@ -280,7 +274,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: _trigger([
             _iosProject('books'),
           ], activeJob: _runningIosJob('books')),
@@ -309,7 +302,6 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             home: ProjectsScreen(
-              monitorsMacPower: false,
               trigger: _trigger([
                 _iosProject('books'),
               ], startedJob: _runningIosJob('books')),

@@ -31,6 +31,7 @@ import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
 import '../factory/factory_command.dart';
+import '../power/mac_power_reading.dart';
 import '../projects/checkout_source_repos.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
@@ -51,6 +52,9 @@ class DeployServer({
   final void Function()? onExitRequested,
   Future<String?> Function()? daemonCompileProblem,
   AgentsAtWork? agentsAtWork,
+
+  /// The daemon's chip sampler, for the Factory report.
+  final MacPowerReading Function()? readPower,
 }) {
   this {
     _deployPipeline = DeployPipeline(
@@ -124,6 +128,7 @@ class DeployServer({
     path.dirname(_config.deployRbPath),
     fetchBayStints: _fetchBayStints,
     fetchOpenItemApps: _fetchOpenItemApps,
+    readPower: readPower,
   );
   late final _feedbackService = FeedbackServiceClient(
     urls: [
@@ -286,28 +291,28 @@ class DeployServer({
     );
   }
 
-  Timer? _loadSampling;
+  Timer? _vitalsSampling;
 
-  /// Also records the processor's load each minute while serving.
+  /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
     await _httpServer.start(takeOverOccupiedPort: takeOverOccupiedPort);
-    _loadSampling ??= Timer.periodic(
+    _vitalsSampling ??= Timer.periodic(
       const Duration(minutes: 1),
-      (_) => unawaited(_recordLoad()),
+      (_) => unawaited(_recordVitals()),
     );
   }
 
   Future<void> stop() {
-    _loadSampling?.cancel();
-    _loadSampling = null;
+    _vitalsSampling?.cancel();
+    _vitalsSampling = null;
     return _httpServer.stop();
   }
 
-  Future<void> _recordLoad() async {
+  Future<void> _recordVitals() async {
     try {
-      await _factoryCommand.recordLoad();
+      await _factoryCommand.recordVitals();
     } on Exception catch (error, stackTrace) {
-      _log.warn('Could not record the processor load', error, stackTrace);
+      _log.warn("Could not record the Mac's vitals", error, stackTrace);
     }
   }
 

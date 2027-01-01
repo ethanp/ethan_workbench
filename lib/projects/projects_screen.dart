@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -22,8 +21,6 @@ import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_screen.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
-import '../power/mac_power_gauge.dart';
-import '../power/mac_power_monitor.dart';
 import '../ui/workbench_action_accents.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_controls.dart';
@@ -65,10 +62,6 @@ class const ProjectsScreen({
   /// Called when the number of backup problems changes, for the count on the
   /// Actions tab.
   final ValueChanged<int>? onBackupProblemCountChanged,
-
-  /// Starts the Mac power gauge's `powermetrics` process. Widget tests turn it
-  /// off so no real process or timer outlives them.
-  final bool monitorsMacPower = true,
 }) extends StatefulWidget {
   @override
   State<ProjectsScreen> createState() => _ProjectsScreenState();
@@ -83,7 +76,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectLocalRunFlow _localRunFlow;
   late final SourceRepos _sourceRepos = widget.trigger.sourceRepos;
   late final RunSidePanelSelection _runPanel;
-  MacPowerMonitor? _macPowerMonitor;
 
   /// What a compact list shows.
   var _verb = WorkbenchVerb.deploy;
@@ -100,10 +92,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   @override
   void initState() {
     super.initState();
-    if (Platform.isMacOS && widget.monitorsMacPower) {
-      _macPowerMonitor = MacPowerMonitor();
-      unawaited(_macPowerMonitor!.start());
-    }
     _runPanel = RunSidePanelSelection(
       onChanged: () {
         if (mounted) setState(() {});
@@ -167,7 +155,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     unawaited(_activeDeploy.dispose());
     _backupWatch.dispose();
     _catalog.dispose();
-    _macPowerMonitor?.dispose();
     super.dispose();
   }
 
@@ -510,8 +497,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         actions: [
           if (_catalog.hasProjects && !compact)
             WorkbenchHeaderActions(actions: _listActions),
-          if (_macPowerMonitor != null)
-            MacPowerGauge(monitor: _macPowerMonitor!),
           if (widget.trigger.showSignOut)
             IconButton(
               tooltip: 'Sign out',

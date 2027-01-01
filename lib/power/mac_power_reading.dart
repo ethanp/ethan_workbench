@@ -1,42 +1,16 @@
-import 'package:ethan_ui/ethan_ui.dart';
-import 'package:material_ui/material_ui.dart';
-
-/// macOS thermal pressure level as printed by `powermetrics --samplers thermal`.
+/// macOS thermal pressure level as printed by `powermetrics --samplers thermal`,
+/// coolest first.
 enum ThermalPressure({
-  required final EStatusTone tone,
   required final String label,
-  required final IconData icon,
-}) {
-  nominal(
-    tone: EStatusTone.success,
-    label: 'No throttling',
-    icon: Icons.ac_unit,
-  ),
-  moderate(
-    tone: EStatusTone.warning,
-    label: 'Light throttling',
-    icon: Icons.local_fire_department,
-  ),
-  heavy(
-    tone: EStatusTone.danger,
-    label: 'Heavy throttling',
-    icon: Icons.local_fire_department,
-  ),
-  trapping(
-    tone: EStatusTone.danger,
-    label: 'Severe throttling',
-    icon: Icons.local_fire_department,
-  ),
-  sleeping(
-    tone: EStatusTone.danger,
-    label: 'Sleeping to cool',
-    icon: Icons.local_fire_department,
-  );
 
-  /// Light blue snowflake when the chip is not throttled at all; otherwise
-  /// the severity tone.
-  Color get color =>
-      this == nominal ? const Color(0xFF7DD3FC) : tone.foreground;
+  /// The level in one word, for a figure.
+  required final String heatWord,
+}) {
+  nominal(label: 'No throttling', heatWord: 'Cool'),
+  moderate(label: 'Light throttling', heatWord: 'Warm'),
+  heavy(label: 'Heavy throttling', heatWord: 'Hot'),
+  trapping(label: 'Severe throttling', heatWord: 'Very hot'),
+  sleeping(label: 'Sleeping to cool', heatWord: 'Too hot'),
 }
 
 /// Latest Mac power and thermal state, built up one `powermetrics` line at a
@@ -51,6 +25,23 @@ class const MacPowerReading({
   final int? cpuSpeedLimitPercent,
   final String? unavailableReason,
 }) {
+  factory fromJson(Map<String, dynamic> json) => MacPowerReading(
+    packageWatts: (json['packageWatts'] as num?)?.toDouble(),
+    thermalPressure: switch (json['thermalPressure']) {
+      final String name => ThermalPressure.values.byName(name),
+      _ => null,
+    },
+    cpuSpeedLimitPercent: json['cpuSpeedLimitPercent'] as int?,
+    unavailableReason: json['unavailableReason'] as String?,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'packageWatts': packageWatts,
+    'thermalPressure': thermalPressure?.name,
+    'cpuSpeedLimitPercent': cpuSpeedLimitPercent,
+    'unavailableReason': unavailableReason,
+  };
+
   static final RegExp _combinedPowerLine = RegExp(
     r'^Combined Power \(CPU \+ GPU \+ ANE\):\s*([\d.]+) mW',
   );

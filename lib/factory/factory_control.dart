@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
+import '../power/mac_power_reading.dart';
 import '../release_train/mac_load.dart';
 import 'factory_hold.dart';
 import 'factory_inventory.dart';
 import 'factory_machine.dart';
 import 'factory_report.dart';
-import 'load_history.dart';
+import 'mac_memory.dart';
+import 'machine_vitals_history.dart';
 import 'test_run_slot.dart';
 
 /// Lists and stops what the software factory runs on this Mac, for the daemon
@@ -18,19 +20,53 @@ class const FactoryControl(
   final String workbenchRoot,
   final FactoryHold hold, {
   final FactoryMachine machine = const FactoryMachine(),
+
+  /// The chip sample of whoever runs a sampler; only the daemon does.
+  final MacPowerReading Function() readPower = _unsampledPower,
 }) {
+  static MacPowerReading _unsampledPower() => const MacPowerReading();
+
   String get activeRoot => path.dirname(path.dirname(workbenchRoot));
 
-  LoadHistory get _loadHistory =>
-      LoadHistory(File(path.join(hold.folder, 'load-history.json')));
+  MachineVitalsHistory get _vitalsHistory =>
+      MachineVitalsHistory(File(path.join(hold.folder, 'vitals-history.json')));
 
-  Future<double> _roundedLoad() async =>
-      (await machine.load() * 10).round() / 10;
+  MachineReading _readingNow({
+    required double load,
+    required MacMemory memory,
+    required double freeDiskGB,
+    required MacPowerReading power,
+  }) {
+    double tenths(double amount) => (amount * 10).round() / 10;
+    return MachineReading(
+      at: DateTime.now(),
+      load: tenths(load),
+      memoryUsedGB: tenths(memory.usedGB),
+      swapUsedGB: tenths(memory.swapUsedGB),
+      freeDiskGB: tenths(freeDiskGB),
+      chipWatts: power.packageWatts == null
+          ? null
+          : tenths(power.packageWatts!),
+      thermalPressure: power.thermalPressure,
+    );
+  }
 
-  /// Adds the processor's load now to the history [status] carries.
-  Future<void> recordLoad() async => _loadHistory.record(
-    LoadReading(at: DateTime.now(), load: await _roundedLoad()),
-  );
+  /// Adds the Mac's vitals now to the history [status] carries.
+  Future<void> recordVitals() async {
+    final (load, memory, freeDiskGB) = await (
+      machine.load(),
+      machine.memory(),
+      FactoryHold.freeDiskGB(),
+    ).wait;
+    _vitalsHistory.record(
+      _readingNow(
+        load: load,
+        memory: memory,
+        freeDiskGB: freeDiskGB,
+        power: readPower(),
+      ),
+    );
+  }
 
   File get _stoppedServices =>
       File(path.join(hold.folder, 'stopped-services.json'));
@@ -69,30 +105,40 @@ class const FactoryControl(
 
   /// What `factory status --json` prints.
   Future<Map<String, dynamic>> status({bool withDisk = false}) async {
-    final (inventory, simulators, gpu, free, holdReason) = await (
+    final (inventory, simulators, gpu, volume, holdReason) = await (
       _takeInventory(),
       machine.bootedSimulators(),
       machine.gpu(),
-      FactoryHold.freeDiskGB(),
+      FactoryHold.dataVolume(),
       hold.reason(),
     ).wait;
-    final double load = await _roundedLoad();
-    final now = DateTime.now();
+    // Read after the rest, whose own work would otherwise count as load.
+    final (load, memory) = await (machine.load(), machine.memory()).wait;
+    final MacPowerReading power = readPower();
+    final MachineReading reading = _readingNow(
+      load: load,
+      memory: memory,
+      freeDiskGB: volume.freeGB,
+      power: power,
+    );
     return {
       'isPaused': hold.isPaused,
       'holdReason': holdReason,
-      'warnings': [if (free < FactoryHold.leastFreeDiskGB) 'Disk nearly full'],
-      'load': load,
-      // Ends with the reading above, so the chart ends where the figure does.
-      'loadHistory': [
-        for (final reading in [
-          ..._loadHistory.read(now),
-          LoadReading(at: now, load: load),
-        ])
-          reading.toJson(),
+      'warnings': [
+        if (volume.freeGB < FactoryHold.leastFreeDiskGB) 'Disk nearly full',
       ],
+      'load': reading.load,
+      // Ends with the reading above, so the charts end where the figures do.
+      'vitalsHistory': [
+        for (final each in [..._vitalsHistory.read(reading.at), reading])
+          each.toJson(),
+      ],
+      'memoryTotalGB': memory.totalGB,
+      'swapTotalGB': memory.swapTotalGB,
+      'diskTotalGB': volume.totalGB,
+      'power': power.toJson(),
       'coreCount': Platform.numberOfProcessors,
-      'freeDiskGB': free.round(),
+      'freeDiskGB': volume.freeGB.round(),
       'gpu': gpu,
       'services': inventory.services.loaded,
       'owners': [for (final owned in inventory.owners) owned.owner.toJson()],

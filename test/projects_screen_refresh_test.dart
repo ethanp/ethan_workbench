@@ -59,9 +59,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: ProjectsScreen(trigger: trigger, monitorsMacPower: false),
-      ),
+      MaterialApp(home: ProjectsScreen(trigger: trigger)),
     );
     await tester.pump();
     expect(sourceChangeEvaluations, 1);

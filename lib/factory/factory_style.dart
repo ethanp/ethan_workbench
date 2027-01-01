@@ -43,7 +43,7 @@ const needsUserColor = Color(0xFFE88BB8);
 abstract final class FactoryText() {
   static TextStyle get headline => EText.serifTitle(24);
   static TextStyle get sectionTitle => EText.serifTitle(15);
-  static TextStyle get utilization => EText.serifTitle(26);
+  static TextStyle get vitalFigure => EText.serifTitle(17);
   static TextStyle get control => _emphasized(13);
   static TextStyle get changeTitle => _emphasized(12);
   static TextStyle get cardTitle => _emphasized(13);

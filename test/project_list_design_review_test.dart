@@ -86,7 +86,6 @@ void main() {
             theme: ETheme.material3Dark,
             debugShowCheckedModeBanner: false,
             home: ProjectsScreen(
-              monitorsMacPower: false,
               trigger:
                   (activity.deploy
                   ? SampleFleetActivity.trigger

@@ -1,3 +1,4 @@
+import '../power/mac_power_reading.dart';
 import 'change_forecast.dart';
 import 'factory_hold.dart';
 import 'release_train.dart';
@@ -60,21 +61,43 @@ enum UtilizationZone({required final int abovePercent}) {
   overloaded(abovePercent: 200),
 }
 
-/// The processor's load [at] one moment.
-class const LoadReading({
+/// What the Mac had to give [at] one moment. Sizes are in binary gigabytes.
+class const MachineReading({
   required final DateTime at,
 
   /// Processes running or waiting for a core, averaged over the past minute.
   required final double load,
+
+  /// App, wired and compressed memory, as Activity Monitor counts it.
+  required final double memoryUsedGB,
+  required final double swapUsedGB,
+  required final double freeDiskGB,
+
+  /// Null when nothing was sampling the chip.
+  final double? chipWatts,
+  final ThermalPressure? thermalPressure,
 }) {
-  factory fromJson(Map<String, dynamic> json) => LoadReading(
+  factory fromJson(Map<String, dynamic> json) => MachineReading(
     at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
     load: (json['load'] as num).toDouble(),
+    memoryUsedGB: (json['memoryUsedGB'] as num).toDouble(),
+    swapUsedGB: (json['swapUsedGB'] as num).toDouble(),
+    freeDiskGB: (json['freeDiskGB'] as num).toDouble(),
+    chipWatts: (json['chipWatts'] as num?)?.toDouble(),
+    thermalPressure: switch (json['thermalPressure']) {
+      final String name => ThermalPressure.values.byName(name),
+      _ => null,
+    },
   );
 
   Map<String, dynamic> toJson() => {
     'at': at.millisecondsSinceEpoch,
     'load': load,
+    'memoryUsedGB': memoryUsedGB,
+    'swapUsedGB': swapUsedGB,
+    'freeDiskGB': freeDiskGB,
+    'chipWatts': chipWatts,
+    'thermalPressure': thermalPressure?.name,
   };
 }
 
@@ -98,9 +121,15 @@ class const FactoryReport({
   final List<TestRun> testRuns = const [],
   final List<ChangeForecast> changeForecasts = const [],
 
-  /// The past 3 hours, oldest first, ending with [load]. Sparse while the Mac
-  /// slept or nothing was recording.
-  final List<LoadReading> loadHistory = const [],
+  /// The past 3 hours, oldest first, ending with the reading taken for this
+  /// report. Sparse while the Mac slept or nothing was recording.
+  required final List<MachineReading> vitalsHistory,
+  required final double memoryTotalGB,
+  required final double swapTotalGB,
+  required final double diskTotalGB,
+
+  /// The daemon's latest chip sample; empty when read without the daemon.
+  final MacPowerReading power = const MacPowerReading(),
   final int feedbackSessionLimit = FactoryHold.workingFeedbackSessionLimit,
   final int testSlotCount = FactoryHold.testRunsAtOnce,
 }) {
@@ -119,10 +148,16 @@ class const FactoryReport({
     releaseTrain: releaseTrain,
     testRuns: testRuns,
     changeForecasts: changeForecasts,
-    loadHistory: loadHistory,
+    vitalsHistory: vitalsHistory,
+    memoryTotalGB: memoryTotalGB,
+    swapTotalGB: swapTotalGB,
+    diskTotalGB: diskTotalGB,
+    power: power,
     feedbackSessionLimit: feedbackSessionLimit,
     testSlotCount: testSlotCount,
   );
+
+  MachineReading get latestReading => vitalsHistory.last;
 
   /// The processor's load as a percentage of its cores: 100 is every core busy
   /// with nothing waiting.
@@ -157,11 +192,16 @@ class const FactoryReport({
       testRuns: (json['testRuns'] as List<dynamic>)
           .map((testRun) => TestRun.fromJson(testRun as Map<String, dynamic>))
           .toList(),
-      loadHistory: (json['loadHistory'] as List<dynamic>)
+      vitalsHistory: (json['vitalsHistory'] as List<dynamic>)
           .map(
-            (reading) => LoadReading.fromJson(reading as Map<String, dynamic>),
+            (reading) =>
+                MachineReading.fromJson(reading as Map<String, dynamic>),
           )
           .toList(),
+      memoryTotalGB: (json['memoryTotalGB'] as num).toDouble(),
+      swapTotalGB: (json['swapTotalGB'] as num).toDouble(),
+      diskTotalGB: (json['diskTotalGB'] as num).toDouble(),
+      power: MacPowerReading.fromJson(json['power'] as Map<String, dynamic>),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
       freeDiskGB: json['freeDiskGB'] as int,

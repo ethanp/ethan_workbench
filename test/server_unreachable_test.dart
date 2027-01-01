@@ -459,7 +459,19 @@ void main() {
                   'isPaused': false,
                   'warnings': <String>[],
                   'load': 1,
-                  'loadHistory': const <dynamic>[],
+                  'vitalsHistory': [
+                    {
+                      'at': 0,
+                      'load': 1,
+                      'memoryUsedGB': 8,
+                      'swapUsedGB': 0,
+                      'freeDiskGB': 100,
+                    },
+                  ],
+                  'memoryTotalGB': 16,
+                  'swapTotalGB': 2,
+                  'diskTotalGB': 460,
+                  'power': <String, Object?>{},
                   'coreCount': 8,
                   'freeDiskGB': 100,
                   'gpu': {'devicePercent': 0, 'apps': <Object>[]},
@@ -669,10 +681,7 @@ void main() {
           child: MaterialApp(
             theme: ETheme.material3Dark,
             debugShowCheckedModeBanner: false,
-            home: ProjectsScreen(
-              trigger: session.deployTrigger(),
-              monitorsMacPower: false,
-            ),
+            home: ProjectsScreen(trigger: session.deployTrigger()),
           ),
         ),
       );

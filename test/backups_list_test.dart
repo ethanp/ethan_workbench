@@ -122,7 +122,6 @@ void main() {
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
         home: ProjectsScreen(
-          monitorsMacPower: false,
           localRunRegistry: registry,
           trigger: sampleDeployTrigger(
             checkouts.projects,

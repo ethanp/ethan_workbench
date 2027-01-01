@@ -21,14 +21,21 @@ class const FactoryHold(
 
   bool get isPaused => pauseFile.existsSync();
 
-  static Future<double> freeDiskGB() async {
+  /// The size of the volume holding the home folder, and what is free on it.
+  static Future<({double totalGB, double freeGB})> dataVolume() async {
     final ProcessResult volume = await Process.run('/bin/df', [
       '-k',
       Platform.environment['HOME']!,
     ]);
     final String row = (volume.stdout as String).trim().split('\n').last;
-    return int.parse(row.split(RegExp(r'\s+'))[3]) / (1024 * 1024);
+    final List<String> columns = row.split(RegExp(r'\s+'));
+    return (
+      totalGB: int.parse(columns[1]) / (1024 * 1024),
+      freeGB: int.parse(columns[3]) / (1024 * 1024),
+    );
   }
+
+  static Future<double> freeDiskGB() async => (await dataVolume()).freeGB;
 
   /// Why no new work may start, or null.
   Future<String?> reason({double? freeGB}) async {

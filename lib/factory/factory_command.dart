@@ -9,6 +9,7 @@ import '../agents/agent_change_log.dart';
 import '../agents/open_agent_sessions.dart';
 import '../hand_over/held_checkout.dart';
 import '../hand_over/held_checkout_reader.dart';
+import '../power/mac_power_reading.dart';
 import '../release_train/change_forecast_reader.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/release_train_state.dart';
@@ -32,9 +33,15 @@ class FactoryCommand(
   /// The feedback service's answer to `GET /bay-stints?since=`.
   required final Future<Map<String, dynamic>> Function(DateTime since)
   fetchBayStints,
+  final MacPowerReading Function()? readPower,
 }) {
-  FactoryControl get _control =>
-      FactoryControl(workbenchRoot, FactoryHold.onThisMac());
+  FactoryControl get _control => readPower == null
+      ? FactoryControl(workbenchRoot, FactoryHold.onThisMac())
+      : FactoryControl(
+          workbenchRoot,
+          FactoryHold.onThisMac(),
+          readPower: readPower!,
+        );
 
   /// Why no new work may start, or null.
   Future<String?> reasonNotToStart() => FactoryHold.onThisMac().reason();
@@ -117,8 +124,8 @@ class FactoryCommand(
   Future<ReleaseTrain> releaseTrain() async =>
       ReleaseTrain.fromJson(await rawReleaseTrain());
 
-  /// Adds the processor's load now to the history the report carries.
-  Future<void> recordLoad() => _control.recordLoad();
+  /// Adds the Mac's vitals now to the history the report carries.
+  Future<void> recordVitals() => _control.recordVitals();
 
   /// The sessions' test runs alone, far cheaper than a whole [report].
   Future<List<TestRun>> testRuns() async =>

@@ -5,6 +5,7 @@ import 'package:ethan_utils/headless.dart';
 
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_cache_persistence.dart';
+import '../power/mac_power_monitor.dart';
 import '../run/simulator_runtime_cleanup.dart';
 import '../server/deploy_server.dart';
 import '../server/listening_tcp_port.dart';
@@ -28,9 +29,11 @@ class WorkbenchDaemonProcess() {
     final stopped = Completer<void>();
     SyncedDeployLedger? syncedDeployLedger;
     late final DeployServer deployServer;
+    final powerMonitor = MacPowerMonitor();
     Future<void> requestStop() async {
       if (stopped.isCompleted) return;
       stdout.writeln('Stopping workbench daemon…');
+      powerMonitor.dispose();
       await deployServer.dispose();
       await syncedDeployLedger?.dispose();
       stopped.complete();
@@ -38,6 +41,7 @@ class WorkbenchDaemonProcess() {
 
     deployServer = DeployServer(
       onExitRequested: () => unawaited(requestStop()),
+      readPower: () => powerMonitor.latestReading,
     );
     LineAgeCache.instance.persistIn(LineAgeCachePersistence.ofThisMac);
     try {
@@ -69,6 +73,7 @@ class WorkbenchDaemonProcess() {
     }
 
     const SimulatorRuntimeCleanup().runDaily();
+    unawaited(powerMonitor.start());
     _log.log('Listening on $loopbackServerBaseUrl');
     stdout.writeln('Workbench daemon listening on $loopbackServerBaseUrl');
 

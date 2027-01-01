@@ -56,7 +56,6 @@ void main() {
             debugShowCheckedModeBanner: false,
             theme: ETheme.material3Dark,
             home: ProjectsScreen(
-              monitorsMacPower: false,
               trigger: sampleDeployTrigger(
                 checkouts.projects,
                 onPhone: windowWidth == null,

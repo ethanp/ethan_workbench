@@ -436,18 +436,7 @@ DeployTrigger sampleDeployTrigger(
   void Function(DateTime? startedBefore)? onHistoryPageRequested,
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
-  FactoryReport factoryReport = const FactoryReport(
-    isPaused: false,
-    holdReason: null,
-    warnings: [],
-    load: 1,
-    coreCount: 8,
-    freeDiskGB: 100,
-    gpuPercent: 0,
-    gpuApps: [],
-    owners: [],
-    bootedSimulators: [],
-  ),
+  FactoryReport? factoryReport,
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
   List<HeldCheckout> heldCheckouts = const [],
@@ -461,6 +450,32 @@ DeployTrigger sampleDeployTrigger(
   })?
   startDeploy,
 }) {
+  final FactoryReport report =
+      factoryReport ??
+      FactoryReport(
+        memoryTotalGB: 16,
+        swapTotalGB: 2,
+        diskTotalGB: 460,
+        vitalsHistory: [
+          MachineReading(
+            at: DateTime(2026),
+            load: 1,
+            memoryUsedGB: 8,
+            swapUsedGB: 0,
+            freeDiskGB: 100,
+          ),
+        ],
+        isPaused: false,
+        holdReason: null,
+        warnings: [],
+        load: 1,
+        coreCount: 8,
+        freeDiskGB: 100,
+        gpuPercent: 0,
+        gpuApps: [],
+        owners: [],
+        bootedSimulators: [],
+      );
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(
       flutterRoots: const [],
@@ -508,9 +523,9 @@ DeployTrigger sampleDeployTrigger(
           .toList();
     },
     fetchBackupReport: () async => backupReport,
-    fetchFactoryReport: () async => factoryReport,
-    fetchReleaseTrain: () async => factoryReport.releaseTrain,
-    fetchTestRuns: () async => factoryReport.testRuns,
+    fetchFactoryReport: () async => report,
+    fetchReleaseTrain: () async => report.releaseTrain,
+    fetchTestRuns: () async => report.testRuns,
     fetchFactoryTimeline: () async => factoryTimeline,
     fetchHeldCheckouts: () async => heldCheckouts,
     handOverCheckout: handOverCheckout,

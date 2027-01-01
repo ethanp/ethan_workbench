@@ -30,6 +30,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | resolved | Installed and its feedback closed: the end of a change's time in the factory |
 | shipment | What a session hands the factory for one item. It owns the apps that item reaches and their deploys, and is installed when those succeed ([shipments](docs/product/DOMAIN.md#shipments)) |
 | utilization | The processor's load as a percentage of its cores |
+| machine vitals | What the Mac under the factory has and draws: processor, memory, swap, disk, chip power and heat |
 | held deploy | A waiting job a Claude session asked for, kept back while another unfinished session has uncommitted changes in what it builds. **Deploy anyway** or `--anyway` lets it go |
 | job | Queue record of one deploy |
 | deploy | A project on a platform, including its install step |

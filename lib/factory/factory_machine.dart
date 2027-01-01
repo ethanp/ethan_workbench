@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:path/path.dart' as path;
 
 import 'build_sweep.dart';
+import 'mac_memory.dart';
 
 /// A process as `ps` lists it.
 class const MacProcess({
@@ -135,6 +136,14 @@ class const FactoryMachine() {
       daemonPid: pids['daemon'],
       launcherPid: pids['launcher'],
     );
+  }
+
+  Future<MacMemory> memory() async {
+    final (vmStat, sysctl) = await (
+      printed('/usr/bin/vm_stat', []),
+      printed('/usr/sbin/sysctl', ['-n', 'hw.memsize', 'vm.swapusage']),
+    ).wait;
+    return MacMemory.fromSystemOutput(vmStat: vmStat, sysctl: sysctl);
   }
 
   Future<int?> appPid() async => int.tryParse(

@@ -182,11 +182,22 @@ As the window narrows, the list first changes shape, from table to card to tall 
 
 One repo sends at most 4,000 lines at first. The files past that open with **Show all**. All of them are committed, however much is shown.
 
-## Mac power
+## Machine vitals
 
-The gauge averages chip power over 15 seconds and is full at 20 W. **No throttling** means the Mac is not being slowed. Light, Heavy, Severe and Sleeping to cool are rising limits, and `Throttling 30%` means speed is capped at 70%. `power n/a` means the reading failed, often because the one-time permission script was not run.
+The strip at the top of **Factory** reads the Mac under the factory. Selecting a tile charts its past 3 hours; selecting it again, or the close button, puts the chart away.
 
-The sampler behind the gauge ends when Workbench does, however it ends. Opening Workbench also ends any sampler left behind earlier.
+| Tile | What it says |
+|---|---|
+| **Processor** | [Utilization](#utilization) now: room to spare, on target or overloaded |
+| **Memory free** | What a new process could use: everything but app, wired and compressed memory, as Activity Monitor counts those |
+| **Swap** | Swap in use, of what macOS has set aside |
+| **Disk free** | Free on the volume with your home folder. Red under 20 GB, when new work waits |
+| **Chip power** | CPU, GPU and Neural Engine together, averaged over 15 seconds, and the average of the past 3 hours |
+| **Heat** | **Cool** means the Mac is not being slowed. Warm, Hot, Very hot and Too hot are rising limits, and `Throttling 30%` means speed is capped at 70% |
+
+Gigabytes are binary. The daemon records every vital each minute (kept in `~/.workbench-factory/vitals-history.json`). Nothing is filled in: time the Mac slept or the daemon was off stays empty, and a silence over 3 minutes breaks the line.
+
+The daemon samples power and heat for the Mac and the phone alike. `n/a` means the reading failed, often because the one-time permission script (`scripts/install_powermetrics_sudoers.sh`) was not run. The sampler ends when the daemon does, however it ends; starting the daemon also ends any sampler left behind.
 
 ## Defaults
 
@@ -388,7 +399,7 @@ The train's `timings.jsonl` notes load and memory pressure beside each step's ti
 
 The processor's load, averaged over the past minute, as a percentage of its cores: 100 is every core busy with nothing waiting. Under 100 there is room to send more, 100 to 200 is the target, and over 200 is overloaded: work waits its turn, test times count for nothing and the Factory tab counts it.
 
-**The machine under it** charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The daemon records the load each minute (kept in `~/.workbench-factory/load-history.json`) and the chart ends with the load as just read. Nothing is filled in: time the Mac slept or the daemon was off stays empty, and a silence over 3 minutes breaks the line.
+The **Processor** tile charts the past 3 hours over those three zones, with the average and the peak. The line is lightly smoothed (two passes of a 5-minute centered average, within each unbroken stretch), so its peak and its end can read lower or higher than a single minute did; the big figure is the load as read. The chart ends with the load as just read.
 
 ## Session bays
 

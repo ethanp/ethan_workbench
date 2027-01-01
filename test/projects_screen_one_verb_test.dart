@@ -21,7 +21,6 @@ void main() {
       MaterialApp(
         theme: ETheme.material3Dark,
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: sampleDeployTrigger(checkouts.projects, onPhone: true),
           localRunRegistry: registry,
         ),

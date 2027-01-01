@@ -13,7 +13,9 @@ import '../test/support/projects_screen_sample.dart';
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
-  testWidgetsAtScreenshotMoment('writes projects homescreen for README', (tester) async {
+  testWidgetsAtScreenshotMoment('writes projects homescreen for README', (
+    tester,
+  ) async {
     EScreenFixture.macWindow(
       width: 1600,
       height: 900,
@@ -32,7 +34,6 @@ void main() {
         theme: ETheme.material3Dark,
         debugShowCheckedModeBanner: false,
         home: ProjectsScreen(
-          monitorsMacPower: false,
           trigger: sampleDeployTrigger(
             checkouts.projects,
             activeJob: DeployJob(

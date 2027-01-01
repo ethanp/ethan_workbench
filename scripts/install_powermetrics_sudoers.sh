@@ -1,6 +1,6 @@
 #!/bin/bash
 # Lets the current user run exactly the powermetrics command the workbench
-# power gauge streams, without a password. Run once: sudo scripts/install_powermetrics_sudoers.sh
+# daemon streams for the Factory's chip power and heat, without a password. Run once: sudo scripts/install_powermetrics_sudoers.sh
 set -euo pipefail
 
 if [ "$(id -u)" -ne 0 ]; then

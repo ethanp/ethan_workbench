@@ -16,6 +16,8 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
 import 'package:workbench/factory/factory_utilization_chart.dart';
+import 'package:workbench/factory/factory_vital_chart.dart';
+import 'package:workbench/power/mac_power_reading.dart';
 import 'package:workbench/factory/factory_timeline.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/feedback/feedback_status.dart';
@@ -260,11 +262,11 @@ void main() {
     holdReason: null,
     warnings: const [],
     load: 14.6,
-    loadHistory: [
+    vitalsHistory: [
       // Quiet, a spike past 300%, and 20 minutes asleep before now.
       for (var minute = 179; minute >= 0; minute--)
         if (minute < 50 || minute > 70)
-          LoadReading(
+          MachineReading(
             at: ago(minute),
             load: minute == 0
                 ? 14.6
@@ -273,8 +275,22 @@ void main() {
                 : 4 +
                       (minute % 60 - 30).abs() * 0.45 +
                       Random(minute).nextDouble() * 6,
+            memoryUsedGB: 11.2 + sin(minute / 23) * 1.3,
+            swapUsedGB: 0.7 + sin(minute / 31) * 0.2,
+            freeDiskGB: 79 + minute / 40,
+            chipWatts: 11.4 + sin(minute / 17) * 4,
+            thermalPressure: minute > 110 && minute < 125
+                ? ThermalPressure.moderate
+                : ThermalPressure.nominal,
           ),
     ],
+    memoryTotalGB: 16,
+    swapTotalGB: 2,
+    diskTotalGB: 460,
+    power: const MacPowerReading(
+      packageWatts: 11.4,
+      thermalPressure: ThermalPressure.nominal,
+    ),
     coreCount: 8,
     freeDiskGB: 79,
     gpuPercent: 7,
@@ -669,20 +685,55 @@ void main() {
     (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
   ]) {
     testWidgetsAtScreenshotMoment(
-      'the machine card charts utilization on the $size',
+      'the vitals strip reads the Mac and charts the one selected on the $size',
       (tester) async {
         await openFactory(tester, screen: screen);
-        await tester.ensureVisible(find.text('Emergency stop'));
-        await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
-        expect(find.byType(FactoryUtilizationChart), findsOneWidget);
+        for (final reading in [
+          '183%',
+          '4.8 GB',
+          '11.2 of 16 used',
+          '0.7 GB',
+          '79 GB',
+          'of 460 GB',
+          '11.4 W',
+          'Cool',
+        ]) {
+          expect(find.text(reading), findsOneWidget, reason: reading);
+        }
+        expect(find.byType(FactoryUtilizationChart), findsNothing);
+        expect(find.byType(FactoryVitalChart), findsNothing);
+
         final String? renderDir = Platform.environment['RENDER_DIR'];
-        if (renderDir != null && autoUpdateGoldenFiles) {
+        Future<void> capture(String name) async {
+          if (renderDir == null || !autoUpdateGoldenFiles) return;
           await expectLater(
             find.byType(MaterialApp),
-            matchesGoldenFile('$renderDir/machine_$size.png'),
+            matchesGoldenFile('$renderDir/${name}_$size.png'),
           );
         }
+
+        await capture('strip');
+        await tester.tap(find.text('Processor'));
+        await tester.pumpAndSettle();
+        expect(find.byType(FactoryUtilizationChart), findsOneWidget);
+        await capture('processor');
+        for (final vital in [
+          'Memory free',
+          'Swap',
+          'Disk free',
+          'Chip power',
+          'Heat',
+        ]) {
+          await tester.tap(find.text(vital));
+          await tester.pumpAndSettle();
+          expect(find.byType(FactoryVitalChart), findsOneWidget, reason: vital);
+          expect(find.byType(FactoryUtilizationChart), findsNothing);
+          await capture(vital.split(' ').first.toLowerCase());
+        }
+        await tester.tap(find.byTooltip('Close history'));
+        await tester.pumpAndSettle();
+        expect(find.byType(FactoryVitalChart), findsNothing);
+        expect(tester.takeException(), isNull);
       },
     );
   }
@@ -1232,7 +1283,26 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Emergency stop'));
+      // Side by side in the top bar.
+      final Finder topBar = find.byType(EAppHeader);
+      final Finder intake = find.descendant(
+        of: topBar,
+        matching: find.byType(Switch),
+      );
+      final Finder stop = find.descendant(
+        of: topBar,
+        matching: find.text('Emergency stop'),
+      );
+      expect(
+        tester.getCenter(intake).dy,
+        closeTo(tester.getCenter(stop).dy, 2),
+      );
+      expect(
+        tester.getTopLeft(stop).dx - tester.getTopRight(intake).dx,
+        inInclusiveRange(0, 60),
+      );
+
+      await tester.tap(stop);
       await tester.pumpAndSettle();
       expect(find.text('Emergency stop?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
