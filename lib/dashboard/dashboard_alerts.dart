@@ -1,6 +1,7 @@
 import 'package:collection/collection.dart';
 
 import '../agents/agent_work.dart';
+import '../backups/backup_problem_labels.dart';
 import '../backups/backup_report.dart';
 import '../deploy/deploy_run_record.dart';
 import '../feedback/received_feedback.dart';
@@ -168,7 +169,7 @@ class const DashboardCircumstances({
   Iterable<DashboardAlert> get _backupFailures sync* {
     for (final problem in backups?.problems ?? const <BackupProblem>[]) {
       yield DashboardAlert(
-        cause: 'backup:${problem.databaseName}:${problem.label}',
+        cause: backupAlertCause(problem.databaseName, problem.label),
         kind: AlertKind.failed,
         title: problem.databaseName == null
             ? 'Backups'

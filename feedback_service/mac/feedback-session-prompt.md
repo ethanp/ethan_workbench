@@ -101,6 +101,11 @@ sessions work in them, and unfinished work of yours must not end up in theirs. T
 copy stays when you hand over a review, and the session that goes on finds it as
 you left it. It is removed after the item is resolved.
 
+The rules that deny edits under `Active/Flutter`, `Active/chrome-extensions` and
+`Active/infra` protect those shared checkouts, not your copy. Editing any repo in
+your copy, `infra` included, is the normal way to change it: the factory lands it
+on main. Do not leave part of an item undone, or ask me, on account of them.
+
 - It is on no branch. Do not make one, and do not push from it.
 - Workbench runs and deploys only what is under `Active/`. Before shipping, check
   your work with the analyzer, tests and test renders in the copy.

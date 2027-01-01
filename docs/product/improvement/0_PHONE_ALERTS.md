@@ -25,12 +25,6 @@ A switch on the Dashboard turns each kind off: Failed, Needs you.
 - The service sends through Apple's push service (APNs). The message holds no code, no diff and no personal data.
 - The service also notices that the Mac has stopped reporting, and raises **Blind**.
 
-## Not built yet
-
-The home server does not read its own backup status, which its container
-cannot see: a failed backup reaches the phone through the Mac's report, so not
-while the Mac is asleep.
-
 ## Needs from you
 
 An APNs key from your Apple Developer account, placed on the home server. It is a credential: the session asks and never creates or reads it beyond using it. Push needs a paid developer membership, which I have not checked. Without one, the session stops and asks.

@@ -139,6 +139,7 @@ import 'arrivals.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
 import 'feedback_store.dart';
+import 'home_server_backups.dart';
 import 'phone_alerts.dart';
 import 'question_board.dart';
 import 'questions_of_feedback.dart';
@@ -154,6 +155,9 @@ class FeedbackServer({
   QuestionBoard? questions,
   final DateTime Function() now = DateTime.now,
   PhoneAlerts? phoneAlerts,
+
+  /// Null where there are no backup runs to watch.
+  final HomeServerBackups? backups,
   final Duration arrivalHold = const Duration(seconds: 25),
 
   /// Where it says what arrived and what failed.
@@ -205,28 +209,49 @@ class FeedbackServer({
     '^/questions/($_uuid)(?:(/answer)|/pictures/(\\d{1,2}))?\$',
   );
 
-  /// The Mac's last report, saying so once the Mac has stopped reporting.
+  /// Pushes what is new of all that is raised, and returns why the phone cannot
+  /// be reached, or null.
+  Future<String?> deliverPhoneAlerts() async => _phoneAlerts.deliver(
+    await _raisedAlerts(await store.dashboardSnapshot()),
+  );
+
+  /// What the Mac last reported, and what this server sees for itself.
+  Future<List<DashboardAlert>> _raisedAlerts(Object? snapshot) async {
+    final Map<String, DashboardAlert> byCause = {
+      if (snapshot case {'alerts': final List<dynamic> reported})
+        for (final alert in reported)
+          (alert as Map<String, dynamic>)['cause'] as String:
+              DashboardAlert.fromJson(alert),
+    };
+    for (final alert in await backups?.alerts(now()) ?? const []) {
+      byCause.putIfAbsent(alert.cause, () => alert);
+    }
+    return [...byCause.values];
+  }
+
+  /// The Mac's last report, with what has come up since: this server's own
+  /// alerts, and that the Mac has stopped reporting.
   Future<Object?> _dashboardCopy() async {
     final Object? saved = await store.dashboardSnapshot();
     if (saved is! Map<String, dynamic>) return saved;
     final DateTime? readAt = DateTime.tryParse(
       saved['readAt'] as String? ?? '',
     );
-    if (readAt == null || now().difference(readAt) < _macSilentAfter) {
-      return saved;
-    }
+    final bool isMacSilent =
+        readAt != null && now().difference(readAt) >= _macSilentAfter;
     return {
       ...saved,
       'alerts': [
-        ...saved['alerts'] as List<dynamic>,
-        DashboardAlert(
-          cause: 'blind:mac',
-          kind: AlertKind.blind,
-          title: 'The Mac',
-          detail: 'It has stopped reporting, so alerts are not being raised',
-          grain: DashboardGrain.mac,
-          since: readAt,
-        ).toJson(),
+        for (final alert in await _raisedAlerts(saved)) alert.toJson(),
+        if (isMacSilent)
+          DashboardAlert(
+            cause: 'blind:mac',
+            kind: AlertKind.blind,
+            title: 'The Mac',
+            detail: 'It has stopped reporting, so alerts are not being raised',
+            grain: DashboardGrain.mac,
+            since: readAt,
+          ).toJson(),
       ],
     };
   }
@@ -1105,13 +1130,9 @@ class FeedbackServer({
 
     if (path == '/dashboard-snapshot') {
       if (method == 'PUT') {
-        final Map<String, dynamic> report = await _readJson(request);
-        await store.saveDashboardSnapshot(report);
+        await store.saveDashboardSnapshot(await _readJson(request));
         return _sendJson(request, {
-          'phoneAlertsProblem': await _phoneAlerts.deliver([
-            for (final alert in report['alerts'] as List<dynamic>? ?? const [])
-              DashboardAlert.fromJson(alert as Map<String, dynamic>),
-          ]),
+          'phoneAlertsProblem': await deliverPhoneAlerts(),
         });
       }
       if (method == 'GET') {

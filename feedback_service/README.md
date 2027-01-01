@@ -613,6 +613,11 @@ at once as one notification, withdrawn once they clear. The answer to the
 /phone-alerts` read and change the Dashboard's switches (`{muted: [kind]}`) and
 register the iPhone (`{deviceToken}`).
 
+The service also reads how the home server's own nightly backup and weekly
+restore check went (`BACKUP_STATUS_DIR`, the two status files, read-only), and
+looks every 15 minutes, so a failed backup reaches the phone while the Mac
+sleeps.
+
 Pushing needs an APNs key from the Apple Developer account, kept on the home
 server as `apns/AuthKey_<key id>.p8` in the service's volume:
 

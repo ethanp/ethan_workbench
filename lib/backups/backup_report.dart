@@ -1,3 +1,5 @@
+import 'backup_problem_labels.dart';
+
 import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 
@@ -112,7 +114,7 @@ class const BackupReport({
       ?_whyNoNewBackups,
       ?_restoreCheckOverdue,
       for (final warning in homeServerWarnings)
-        BackupProblem(label: 'Home server warning', detail: warning),
+        BackupProblem(label: homeServerWarning, detail: warning),
       for (final app in apps) ...problemsOf(app),
     ];
   }
@@ -142,7 +144,7 @@ class const BackupReport({
     }
     if (!_isOlderThan(lastRoundAt!, roundStaleAfter)) return null;
     return BackupProblem(
-      label: 'Nightly backups have stopped',
+      label: nightlyBackupsStopped,
       detail:
           'The home server last ran a round '
           '${lastRoundAt!.relativeTimeAgo()}.',
@@ -159,7 +161,7 @@ class const BackupReport({
     }
     if (!_isOlderThan(lastRestoreCheckAt!, restoreCheckStaleAfter)) return null;
     return BackupProblem(
-      label: 'Restore check overdue',
+      label: restoreCheckOverdue,
       detail:
           'It runs on Sundays and last ran '
           '${lastRestoreCheckAt!.relativeTimeAgo()}.',
@@ -182,7 +184,7 @@ class const BackupReport({
     return [
       for (final dumpRunProblem in database.dumpRunProblems)
         problem(
-          'Last backup failed',
+          lastBackupFailed,
           // The server's plain "dump failed" adds nothing to the label.
           dumpRunProblem.endsWith(': dump failed')
               ? newestBackup
@@ -203,9 +205,9 @@ class const BackupReport({
         problem('Backup cannot be read', '${app.unreadableReason}.'),
       if (database.restoreCheck != null && !database.restoreCheck!.passed)
         problem(
-          'Restore check failed',
+          restoreCheckFailed,
           '${database.restoreCheck!.outcome.capitalize}, '
-              '${database.restoreCheck!.checkedAt.relativeTimeAgo()}.',
+          '${database.restoreCheck!.checkedAt.relativeTimeAgo()}.',
         ),
     ];
   }

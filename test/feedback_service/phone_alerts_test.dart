@@ -2,8 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workbench/backups/backup_problem_labels.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/feedback_service/server/apple_push.dart';
+import 'package:workbench/feedback_service/server/home_server_backups.dart';
 import 'package:workbench/feedback_service/server/phone_alerts.dart';
 
 class const _SentPush(
@@ -158,6 +160,26 @@ void main() {
         ApnsEnvironment.sandbox.host,
         ApnsEnvironment.production.host,
         ApnsEnvironment.production.host,
+      ]);
+    },
+  );
+
+  test(
+    "the home server's failed backup has the cause the Mac gives it",
+    () async {
+      await File('${folder.path}/last_dump_status.json').writeAsString(
+        jsonEncode({
+          'finishedAt': '2027-01-01T09:30:00+00:00',
+          'warnings': ['books: dump failed', 'globals: dump failed'],
+        }),
+      );
+
+      final List<DashboardAlert> alerts = await HomeServerBackups(folder.path)
+          .alerts(DateTime.utc(2027, 1, 1, 10));
+
+      expect(alerts.map((alert) => alert.cause), [
+        backupAlertCause('books', lastBackupFailed),
+        backupAlertCause(null, homeServerWarning),
       ]);
     },
   );
