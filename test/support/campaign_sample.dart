@@ -145,3 +145,143 @@ const sampleImprovingCampaign = <String, Object?>{
     },
   ],
 };
+
+/// A campaign of rounds that met its objective, with a design still to pick.
+const sampleEndedCampaign = <String, Object?>{
+  'id': 'ended',
+  'objective': 'Make diagnosing a failed deploy effortless',
+  'app': 'workbench',
+  'level': 'campaign',
+  'createdAt': '2026-12-23T18:00:00Z',
+  'itemId': 'investigation-ended',
+  'state': 'done',
+  'ending': 'met',
+  'limits': {'rounds': 3, 'hours': 8},
+  'minutesWorked': 312,
+  'shippedCount': 3,
+  'tokens': 41900000,
+  'rounds': 2,
+  'learned': 'The deploy log on the phone was not looked at.',
+  'account': [
+    {
+      'kind': 'met',
+      'text': 'failed_deploy and recover_deploy both end on the first screen.',
+    },
+    {
+      'kind': 'measured',
+      'text': 'failed deploy, phone: 9 actions → 3, right both times',
+      'opportunityId': 'retry',
+      'isNew': true,
+    },
+    {
+      'kind': 'judged',
+      'text':
+          'Open the log at the first error: the reason was below the fold → '
+          'it is the first line',
+      'opportunityId': 'log',
+      'isNew': true,
+    },
+    {
+      'kind': 'didNotWork',
+      'text':
+          'Name what a queued deploy is waiting on: The longer caption wraps '
+          'the row at the narrow size. Revert it?',
+      'opportunityId': 'queued',
+    },
+    {
+      'kind': 'resources',
+      'text':
+          'Within their limits before each change to the app landed. The '
+          'installed app was not measured.',
+    },
+    {
+      'kind': 'leftOut',
+      'text': '1 not worth its cost',
+      'opportunityId': 'row-retry',
+    },
+    {
+      'kind': 'waitsForUser',
+      'text': 'Should the Dashboard be where a failed deploy is diagnosed?',
+      'opportunityId': 'first-look',
+    },
+  ],
+  'opportunities': [
+    {
+      'id': 'first-look',
+      'kind': 'designQuestion',
+      'title': 'Should the Dashboard be where a failed deploy is diagnosed?',
+      'problem': 'The failure, its log and the retry are on three screens.',
+      'filedItemId': 'change-first-look',
+      'progress': 'building',
+    },
+    {
+      'id': 'retry',
+      'kind': 'fix',
+      'title': 'Link a failed deploy to the retry that fixed it',
+      'problem': 'A failure that was later fixed still reads as failed.',
+      'filedItemId': 'change-retry',
+      'progress': 'worked',
+      'evidence': ['DeploysScreen shows no retry'],
+      'runs': [
+        {
+          'journey': 'failed_deploy',
+          'size': 'phone',
+          'at': '2026-12-23T19:00:00Z',
+          'actions': 9,
+          'screens': 4,
+          'estimatedPersonSeconds': 41,
+          'right': true,
+        },
+      ],
+      'outcome': {
+        'worked': true,
+        'why': 'The answer is on the first screen.',
+        'before': '9 actions',
+        'after': '3 actions',
+        'runs': [
+          {
+            'journey': 'failed_deploy',
+            'size': 'phone',
+            'at': '2026-12-24T06:30:00Z',
+            'actions': 3,
+            'screens': 1,
+            'estimatedPersonSeconds': 12,
+            'right': true,
+          },
+        ],
+      },
+    },
+    {
+      'id': 'log',
+      'kind': 'fix',
+      'title': 'Open the log at the first error',
+      'problem': 'The log opens at its end.',
+      'filedItemId': 'change-log',
+      'progress': 'worked',
+      'outcome': {
+        'worked': true,
+        'why': 'The reason is easier to find.',
+        'before': 'the reason was below the fold',
+        'after': 'it is the first line',
+      },
+    },
+    {
+      'id': 'queued',
+      'kind': 'fix',
+      'title': 'Name what a queued deploy is waiting on',
+      'problem': 'It only says that it waits.',
+      'filedItemId': 'change-queued',
+      'progress': 'didNotWork',
+      'outcome': {
+        'worked': false,
+        'why': 'The longer caption wraps the row at the narrow size.',
+      },
+    },
+    {
+      'id': 'row-retry',
+      'kind': 'notWorthDoing',
+      'title': 'A retry button on the alert line',
+      'problem': 'It saves seconds, about twice a month.',
+    },
+  ],
+};

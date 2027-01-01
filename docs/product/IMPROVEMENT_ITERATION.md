@@ -1,6 +1,6 @@
 # Autonomous product improvement
 
-Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md), the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) and iterations [1](improvement/1_FIRST_IMPROVEMENTS.md) and [2](improvement/2_OBSERVE.md) are built. This page holds what all six iterations share; each iteration has its own design.
+Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md), the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) and iterations [1](improvement/1_FIRST_IMPROVEMENTS.md) to [4](improvement/4_CAMPAIGN.md) are built. This page holds what all six iterations share; each iteration has its own design.
 
 ## Outcome
 
@@ -269,7 +269,7 @@ An illustrative morning account (real ones use only real figures):
 | Apps and repos in scope | Named per campaign; Workbench first | Factory, at commission and ship |
 | Session bays | At most 1 of 3, only when no feedback of mine waits | Session starter |
 | Rounds | 3 | Campaign record |
-| Elapsed time | 8 hours | Factory |
+| Time | 8 hours of session work, waiting left out | Feedback service |
 | Tokens | Set after measuring recent items | Factory, before each new session, and it stops a step that passes its own limit |
 | Priority | Behind my feedback, urgent items and interactive work | Queue order |
 

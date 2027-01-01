@@ -243,23 +243,39 @@ The item carries the figure, its evidence, the limits on the change and what was
 |---|---|
 | Observe | One feedback item investigates and reports at most 30 opportunities, and changes no code |
 | Improve | Also files what it found as changes, which are built and shipped, and evaluates each. Workbench and the factory only: other apps have no journeys to check a change with |
+| Campaign | Improves over [several rounds](#a-campaign-of-rounds) and ends with a short account. Workbench and the factory only |
 
 Starting one is your go-ahead for the items of that campaign.
 
 | Rule | Meaning |
 |---|---|
-| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work, and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
+| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work (one asking you something does not count), and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
 | Cost | A session past its tokens, rereads included, is stopped and the campaign paused: 8 million for an investigation or evaluation, 30 million for a change |
 | Filing | When the investigation resolves, and again as changes finish: in its ranking, at most 3 changes under way, 1 of them a design choice. Never one any campaign on the app filed or dismissed, or that an open item already says |
 | Evaluation | Filed with its change and blocked on it, so it starts after the install. It reruns the journeys the change affects and records **worked** or **Did not work**, with why, before and after. It changes no code |
 | What ships without you | What reverting its commits undoes. A design choice is filed design first. One that is irreversible, security or personal data, a migration or server change, or visible outside your devices asks you first |
 | Pause, Resume | Paused, no session starts and nothing is filed; one at work finishes. Resume also takes up a stopped one |
 | Stop | Ends it for good. Sessions at work are stopped and unshipped items dropped; what the factory already has finishes |
-| A note | Sent as a follow-up on the investigation. On a finished campaign it starts another round |
-| File it | Observe, and a finished Improve: files that opportunity as your feedback, once |
+| A note | Sent as a follow-up on the investigation. On a finished campaign it starts another round. At level Campaign, between investigations, the steps after it read it, nothing more is filed in the round, and another round hears it before the campaign can end |
+| File it | Observe, and a finished Improve or Campaign: files that opportunity as your feedback, once |
 | Dismiss | With your reason. A change not yet shipped is stopped. Later campaigns on the app do not file or report it again |
 | Revert | On a shipped one: files feedback of yours to revert its commits |
 | When the investigation is done | One line under **Since you looked**: how many it found, and the objective |
+
+### A campaign of rounds
+
+A round investigates afresh, builds the best 3 of what it found, and evaluates each. Every step is a new session that reads the campaign's record. What waits for you, a design or a question, holds up nothing else, and goes on when you answer, also after the campaign has ended.
+
+| It ends | When |
+|---|---|
+| Met | An investigation or evaluation says the journeys show the objective is met |
+| Not worth more | A round finds nothing whose benefit clears its cost |
+| Not working | Two rounds in a row improved nothing, measured or judged |
+| Limit reached | 3 rounds, or 8 hours of its sessions' work. Time spent waiting for Claude's limits, your feedback or you does not count. What is being built when the hours run out is finished |
+
+Only you raise the limits, on its page: one that had run out of them then goes on. Short Claude limits hold it and do not end it. A step whose session dies is taken up again by itself, twice at most, then it waits for you.
+
+**The account** is written by plain code from the record. **Measured** compares a journey run with the campaign's run of that journey and size before it, with figures read from the runs themselves; anything without both is **Judged**. It also lists what did not work, what was left out or dismissed, what the guide says differently and what waits for you. **Resources** says only that the release train held each change to the limits. Lines that came since you last opened the page are marked **new**, and the card counts them. The Dashboard has one line once the campaign ends, under **Since you looked**.
 
 ### What the release train checks
 

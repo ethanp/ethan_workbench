@@ -56,6 +56,7 @@ FeedbackService sampleFeedbackService({
         ? http.Response.bytes(
             utf8.encode(jsonEncode({'campaigns': campaigns})),
             200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
           )
         : request.url.path.startsWith('/campaigns/')
         ? http.Response.bytes(
@@ -67,6 +68,7 @@ FeedbackService sampleFeedbackService({
               ),
             ),
             200,
+            headers: const {'content-type': 'application/json; charset=utf-8'},
           )
         : request.url.path == '/dashboard-look'
         ? http.Response(jsonEncode({'mark': _utcOrNull(dashboardMark)}), 200)

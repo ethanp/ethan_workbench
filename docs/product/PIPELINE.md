@@ -51,7 +51,9 @@ What the factory files to [improve itself](RULES.md#improve-itself) goes the
 other way: it waits behind every item you sent. So does a
 [campaign](RULES.md#campaigns)'s steps, ahead of the former. Its changes ship
 as any item does, after the train's [campaign checks](RULES.md#what-the-release-train-checks);
-its investigation and evaluations ship nothing.
+its investigation and evaluations ship nothing. At level Campaign the service
+itself [starts the next round or ends it](RULES.md#a-campaign-of-rounds) as steps
+finish.
 
 The unit is one piece of feedback. A session can hold several, each still
 its own item. The release train only carries and lands: what travels on it is

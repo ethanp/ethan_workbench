@@ -40,7 +40,22 @@ the investigation.
    `approvalReason`. Only changes to `Flutter/workbench` can land: leave what
    needs another repo out, and say so in `learned`. What is not worth its cost
    is `notWorthDoing`, never a low-ranked fix.
-6. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
+6. At level **Campaign** you look afresh each round, and the best 3 of what you
+   report are built before the next one. What item 5 says of `approval` holds.
+   - Read in `get_campaign` what I said to it, what worked, what did not and
+     why. Do not report again what was filed or did not work; go on from it.
+   - **Is the objective met?** When its journeys show that it is, say so in
+     `objectiveMet`, and report nothing more to build. When nothing left clears
+     its cost, report it as `notWorthDoing`: either ends the campaign, and
+     ending early is a good result.
+   - Give each opportunity the `runFolders` of the journeys it rests on. The
+     account compares later runs with those.
+   - **Research** when it would change what you propose: how a product known for
+     the task solves it, at most 3 of them. Search in general terms. Put what is
+     worth taking, its tradeoff and the page you read in `evidence`.
+   - Choices that touch one part of what the app is for are **one**
+     `designQuestion`, so that I do not settle them piecemeal.
+7. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
    was found. Pictures only when one is evidence; never of Viant or Tagger.
 
 Use little: read what the objective needs, run no tests, builds or deploys, and

@@ -645,9 +645,13 @@ class const FeedbackQueue._({
     /// Campaign items that may not have a session now.
     Set<String> heldCampaignItemIds = const {},
   }) {
-    // One campaign session at a time.
-    final bool isInvestigating = all.any(
-      (feedback) => feedback.campaignId != null && feedback.holdsBay(now),
+    // One campaign session at a time. One that asks the user something holds the
+    // rest of its campaign up no more than a review does.
+    final bool isCampaignAtWork = all.any(
+      (feedback) =>
+          feedback.campaignId != null &&
+          feedback.holdsBay(now) &&
+          !feedback.isAskingUser,
     );
     // One the user is being asked about waits for that, and holds nothing up.
     final List<StoredFeedback> waiting = [
@@ -655,7 +659,8 @@ class const FeedbackQueue._({
         if (feedback.statusAt(now) == FeedbackStatus.waiting &&
             feedback.openRouting(now) == null &&
             !(feedback.campaignId != null &&
-                (isInvestigating || heldCampaignItemIds.contains(feedback.id))))
+                (isCampaignAtWork ||
+                    heldCampaignItemIds.contains(feedback.id))))
           feedback,
     ];
     // Urgent items first. Then work the user has looked at, then work a session

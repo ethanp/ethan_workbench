@@ -55,8 +55,7 @@ class _CampaignsCardState() extends State<CampaignsCard> {
             )
           else if (widget.campaigns?.isEmpty == true)
             Text(
-              'None yet. New takes an objective and lists what is worth doing; '
-              'no app changes.',
+              'None yet. New takes an objective and finds what is worth doing.',
               style: CampaignText.note,
             ),
           for (final campaign in shown) _row(campaign),
@@ -94,12 +93,16 @@ class _CampaignsCardState() extends State<CampaignsCard> {
   /// On a phone the standing goes under the objective, which keeps its width.
   Widget _row(Campaign campaign) {
     final Widget objective = Text(campaign.objective, style: CampaignText.name);
+    final int newCount = campaign.account.where((line) => line.isNew).length;
     final Widget standing = Text(
-      campaign.standing,
-      style: CampaignText.note.copyWith(color: campaign.standingColor),
+      [campaign.standing, if (newCount > 0) '$newCount new'].join(' · '),
+      textAlign: TextAlign.end,
+      style: CampaignText.note.copyWith(
+        color: newCount > 0 ? EColors.accentGlow : campaign.standingColor,
+      ),
     );
     final Widget subject = Text(
-      '${campaign.appCaption} · Observe',
+      '${campaign.appCaption} · ${campaign.level.said}',
       style: CampaignText.note,
     );
     return InkWell(
@@ -125,7 +128,7 @@ class _CampaignsCardState() extends State<CampaignsCard> {
                   ELayout.hSpace.md,
                   SizedBox(width: 160, child: subject),
                   SizedBox(
-                    width: 110,
+                    width: 130,
                     child: Align(
                       alignment: Alignment.centerRight,
                       child: standing,

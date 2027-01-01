@@ -7,7 +7,10 @@ extension CampaignStandingColor on Campaign {
   /// Bright only where something waits to be read or is at work.
   Color get standingColor => switch (state) {
     CampaignState.running when workingStep != null => EColors.accentGlow,
+    CampaignState.running when isWaitingForUser => EColors.warning,
     CampaignState.paused => EColors.warning,
+    CampaignState.done when ending == CampaignEnding.met => EColors.success,
+    CampaignState.done when ending != null => EColors.textMuted,
     CampaignState.done when openOpportunities.isNotEmpty => EColors.success,
     _ => EColors.textMuted,
   };

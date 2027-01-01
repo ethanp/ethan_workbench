@@ -120,6 +120,12 @@ Below the line and the release train, the **Campaigns** card lists [campaigns](R
 
 Pressing one opens its page: the objective, its level and what it cost, **Pause**, **Stop** and **Session ›**, then **Design questions**, **Smaller** and **Not worth doing**, each with **Dismiss** and its evidence (**File it** where the campaign does not file by itself), and a field to redirect it. One an Improve campaign filed shows where it stands instead: under way, shipped and being evaluated, worked or **Did not work** with before and after, each with **The change ›**, which holds its before and after pictures, and **Revert** once shipped. Dashboard lines about its investigation open this page too.
 
+At level Campaign the page starts with [the account](RULES.md#a-campaign-of-rounds): rounds, changes, tokens and hours, then a line for each result, whose press goes to the opportunity that holds its evidence, and the limits with **One more round** and **4 more hours**.
+
+![The account of a campaign on the Mac](../../screenshots/campaign-account-mac.png)
+
+<img src="../../screenshots/campaign-account-phone.png" alt="The account of a campaign on iPhone" width="300">
+
 ![A campaign on the Mac](../../screenshots/campaign-mac.png)
 
 <img src="../../screenshots/campaign-phone.png" alt="A campaign on iPhone" width="300">

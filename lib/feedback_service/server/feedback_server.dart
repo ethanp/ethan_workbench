@@ -217,7 +217,7 @@ class FeedbackServer({
   late final Campaigns _campaigns = Campaigns(store: store, now: now);
   static final _campaignPath = RegExp(
     '^/campaigns/($_uuid)'
-    '(?:/(pause|resume|stop|opportunities)'
+    '(?:/(pause|resume|stop|note|limits|seen|opportunities)'
     '(?:/($_uuid)/(dismiss|file|revert|outcome))?)?\$',
   );
   late final DashboardLooks _dashboardLooks = DashboardLooks(
@@ -339,6 +339,12 @@ class FeedbackServer({
   Future<HttpServer> listen(Object address, int port) async {
     final HttpServer server = await HttpServer.bind(address, port);
     server.listen((request) => unawaited(_serve(request)));
+    unawaited(
+      _campaigns.advanceAll().onError<Object>(
+        (error, stackTrace) =>
+            log('Could not go on with the campaigns: $error\n$stackTrace'),
+      ),
+    );
     return server;
   }
 
@@ -1322,6 +1328,20 @@ class FeedbackServer({
         await _campaigns.resume(id);
       case ('POST', 'stop', _):
         await _campaigns.stop(id);
+      case ('POST', 'limits', _):
+        await _campaigns.setLimits(id, await _readJson(request));
+      case ('POST', 'seen', _):
+        await _campaigns.noteSeen(id);
+      case ('POST', 'note', _):
+        final Map<String, dynamic> body = await _readJson(request);
+        final (Object? messageId, Object? text) = (body['id'], body['text']);
+        if (messageId is! String ||
+            !RegExp('^$_uuid\$').hasMatch(messageId) ||
+            !_isText(text) ||
+            (text as String).length > _maxMessageLength) {
+          throw const FeedbackRefusal(400, 'A note needs an id and its text');
+        }
+        await _campaigns.note(id, messageId, text.trim());
       case ('PUT', 'opportunities', null):
         await _campaigns.report(id, await _readJson(request));
       case ('POST', 'opportunities', 'dismiss'):
@@ -1349,7 +1369,8 @@ class FeedbackServer({
       default:
         throw const FeedbackRefusal(404, 'Not found');
     }
-    if (request.method != 'GET') _arrivals.note();
+    // Nothing waits for what the user has seen.
+    if (request.method != 'GET' && part != 'seen') _arrivals.note();
     return _campaigns.servedWithId(id);
   }
 
@@ -1507,6 +1528,7 @@ class FeedbackServer({
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
         await _capCampaignStep(id);
+        await _followCampaignStep(id);
       case 'said-summary':
         final Map<String, dynamic> body = await _readJson(request);
         final Object? at = body['at'];
@@ -1537,6 +1559,7 @@ class FeedbackServer({
       case 'stopped':
         await store.stopped(id);
         await _campaigns.dropIfEnded(feedback);
+        await _campaigns.followStep(id);
       case 'interrupt':
         if ((await _servedWithId(id))?['canInterrupt'] != true ||
             unreadFollowUpsIn(feedback.json).isEmpty) {
@@ -1556,6 +1579,7 @@ class FeedbackServer({
         await _keepSaid(request, id);
       case 'review':
         await _askReview(request, feedback);
+        await _campaigns.followStep(id);
       case 'ship':
         await _ship(request, feedback);
       case 'landed':
@@ -1609,6 +1633,19 @@ class FeedbackServer({
       reason: 'Its session passed the token cap for one step and was stopped.',
     );
     await store.requestStop(id);
+    _arrivals.note();
+  }
+
+  /// Lets a campaign go on once its step has stopped or asks the user something,
+  /// which are the only reports it can act on.
+  Future<void> _followCampaignStep(String id) async {
+    final StoredFeedback? feedback = await store.find(id);
+    if (feedback?.campaignId == null ||
+        !feedback!.isAskingUser &&
+            feedback.statusAt(now()) != FeedbackStatus.stopped) {
+      return;
+    }
+    await _campaigns.followStep(id);
     _arrivals.note();
   }
 
@@ -1977,6 +2014,10 @@ class FeedbackServer({
     final String? campaignId = feedback.campaignId;
     final bool isInvestigation =
         feedback.campaignStep == CampaignStep.investigate;
+    if (campaignId != null && !isDropped) {
+      final String? hold = await _campaigns.resolveHold(feedback);
+      if (hold != null) throw FeedbackRefusal(409, hold);
+    }
     await store.resolve(
       feedback.id,
       said.resolution,

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as path;
+
 import '../feedback_service/campaign.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../feedback_service/random_id.dart';
@@ -36,6 +38,19 @@ class FeedbackMcpServer({
   static const _idProperty = {
     'type': 'string',
     'description': 'Id from list_feedback.',
+  };
+  static const _runFoldersProperty = {
+    'type': 'array',
+    'items': {'type': 'string'},
+    'description':
+        'The folder of each journey run it rests on, as `journeys run` and '
+        '`journeys replay` print them. Their figures are read from there.',
+  };
+  static const _objectiveMetProperty = {
+    'type': 'string',
+    'description':
+        'Only once the journeys show the campaign\'s whole objective is met: '
+        'which ones, and how. It ends a campaign at level Campaign.',
   };
   static const _textProperty = {'type': 'string'};
 
@@ -141,10 +156,14 @@ class FeedbackMcpServer({
           : opportunity.dismissedAt != null
           ? ' (dismissed by the user'
                 '${opportunity.dismissedReason.isEmpty ? '' : ': ${opportunity.dismissedReason}'})'
+          : opportunity.outcome != null
+          ? ' (worked: ${opportunity.outcome!.why})'
           : opportunity.filedItemId != null
-          ? ' (filed as ${opportunity.filedItemId})'
+          ? ' (filed as ${opportunity.filedItemId}'
+                '${opportunity.progress == null ? '' : ', ${opportunity.progress!.said.toLowerCase()}'})'
           : '';
-      return '- ${opportunity.kind.name}: ${opportunity.title}$decided';
+      return '- ${opportunity.kind.name}: ${opportunity.title}$decided '
+          '[${opportunity.id}]';
     }
 
     return McpToolResult.text(
@@ -152,7 +171,22 @@ class FeedbackMcpServer({
         'Objective: ${campaign.objective}',
         'Level: ${campaign.level.said}',
         'App: ${campaign.appCaption}',
-        'Round: ${campaign.rounds}',
+        if (campaign.level == CampaignLevel.campaign)
+          'Round: ${campaign.rounds} of ${campaign.limits.rounds}; '
+              '${campaign.timeWorked.inMinutes} minutes of '
+              '${campaign.limits.hours} hours of work used'
+        else
+          'Round: ${campaign.rounds}',
+        if (campaign.notes.isNotEmpty) ...[
+          'What the user said to it, the latest last. It wins over the '
+              'objective:',
+          for (final note in campaign.notes) '- $note',
+        ],
+        if (campaign.account.isNotEmpty) ...[
+          'Results so far:',
+          for (final line in campaign.account)
+            '- ${line.kind.said}: ${line.text}',
+        ],
         if (campaign.opportunities.isNotEmpty) ...[
           'Found so far:',
           ...campaign.opportunities.map(line),
@@ -175,11 +209,32 @@ class FeedbackMcpServer({
     Map<String, dynamic> arguments,
   ) async {
     await feedbackService.put('/campaigns/${arguments['id']}/opportunities', {
-      'opportunities': arguments['opportunities'],
+      'opportunities': [
+        for (final opportunity
+            in (arguments['opportunities'] as List<dynamic>)
+                .cast<Map<String, dynamic>>())
+          {
+            ...opportunity,
+            if (opportunity['runFolders'] case final List<dynamic> folders)
+              'runs': await _journeyRuns(folders),
+          }..remove('runFolders'),
+      ],
       'learned': ?arguments['learned'],
+      'objectiveMet': ?arguments['objectiveMet'],
     });
     return McpToolResult.text('Recorded.');
   }
+
+  /// What the journey runs in [folders] recorded. Read here rather than told by
+  /// the session, so that a campaign's figures are the runs' own.
+  Future<List<Object?>> _journeyRuns(List<dynamic> folders) => Future.wait([
+    for (final folder in folders)
+      () async {
+        return jsonDecode(
+          await File(path.join(folder as String, 'run.json')).readAsString(),
+        );
+      }(),
+  ]);
 
   Future<McpToolResult> _reportOutcome(Map<String, dynamic> arguments) async {
     await feedbackService.post(
@@ -190,6 +245,10 @@ class FeedbackMcpServer({
         'why': arguments['why'],
         'before': ?arguments['before'],
         'after': ?arguments['after'],
+        'guide': ?arguments['guide'],
+        'objectiveMet': ?arguments['objectiveMet'],
+        if (arguments['runFolders'] case final List<dynamic> folders)
+          'runs': await _journeyRuns(folders),
       },
     );
     return McpToolResult.text('Recorded.');
@@ -550,9 +609,9 @@ class FeedbackMcpServer({
     ),
     _tool(
       'get_campaign',
-      'For a campaign investigation: its objective, what was found before, and '
-          'what the user dismissed or filed from earlier campaigns on the same '
-          'app.',
+      'For a campaign step: its objective, what the user said to it, what was '
+          'found and came of it so far, and what they dismissed or filed from '
+          'earlier campaigns on the same app.',
       isReadOnly: true,
       run: _getCampaign,
     ),
@@ -570,6 +629,7 @@ class FeedbackMcpServer({
               'was looked at, what was not checked, whether efforts are '
               'measured or estimated.',
         },
+        'objectiveMet': _objectiveMetProperty,
         'opportunities': {
           'type': 'array',
           'maxItems': 30,
@@ -643,6 +703,7 @@ class FeedbackMcpServer({
                 'description':
                     'Journey runs, record figures, file and line, guide text.',
               },
+              'runFolders': _runFoldersProperty,
             },
             'required': ['kind', 'title', 'problem'],
             'additionalProperties': false,
@@ -672,6 +733,14 @@ class FeedbackMcpServer({
               'What was measured or judged before, such as "9 actions".',
         },
         'after': {'type': 'string'},
+        'runFolders': _runFoldersProperty,
+        'guide': {
+          'type': 'string',
+          'description':
+              'What the section What this app is for says differently since the '
+              'change, in a sentence. Leave it out when it is as it was.',
+        },
+        'objectiveMet': _objectiveMetProperty,
       },
       required: ['id', 'opportunityId', 'worked', 'why'],
       run: _reportOutcome,

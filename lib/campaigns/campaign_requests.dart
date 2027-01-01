@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 
 import '../feedback_service/campaign.dart';
@@ -66,16 +65,22 @@ extension CampaignRequests on FeedbackService {
         '/campaigns/$id/opportunities/$opportunityId/file',
       );
 
-  /// A follow-up on its investigation: a session at work reads it, and a
-  /// finished investigation takes another round.
-  Future<void> redirectCampaign(Campaign campaign, String note) => request(
-    'PUT',
-    '/feedback/${campaign.itemId}/follow-ups/${randomId()}',
-    body: jsonEncode({
-      'text': note,
-      'sentAt': clock.now().toUtc().toIso8601String(),
-    }),
+  /// What the user says to it: a session at work on the investigation reads it,
+  /// a finished campaign takes another round, and one under way at level
+  /// Campaign keeps it for its next step.
+  Future<Campaign> redirectCampaign(String id, String note) => _campaignAnswer(
+    'POST',
+    '/campaigns/$id/note',
+    {'id': randomId(), 'text': note},
   );
+
+  /// One that had run out of them goes on.
+  Future<Campaign> limitCampaign(String id, CampaignLimits limits) =>
+      _campaignAnswer('POST', '/campaigns/$id/limits', limits.toJson());
+
+  /// What its account says now is no longer new.
+  Future<void> markCampaignSeen(String id) =>
+      request('POST', '/campaigns/$id/seen');
 
   Future<Campaign> _campaignAnswer(
     String method,

@@ -1,4 +1,5 @@
 import 'package:ethan_ui/ethan_ui.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback_service/campaign.dart';
@@ -85,6 +86,7 @@ class _OpportunityCardState() extends State<OpportunityCard> {
           ),
         Text(outcome.why, style: CampaignText.note),
       ],
+      if (_showsEvidence) ..._evidenceLines,
       Wrap(
         spacing: 4,
         children: [
@@ -105,6 +107,7 @@ class _OpportunityCardState() extends State<OpportunityCard> {
               'Revert filed ›',
               () => widget.onFiledItemSelected(revertItemId),
             ),
+          if (_evidence.isNotEmpty) _evidenceToggle,
         ],
       ),
     ];
@@ -141,9 +144,7 @@ class _OpportunityCardState() extends State<OpportunityCard> {
           style: CampaignText.note,
         ),
       ],
-      if (_showsEvidence)
-        for (final evidence in opportunity.evidence)
-          Text('• $evidence', style: CampaignText.note),
+      if (_showsEvidence) ..._evidenceLines,
       Wrap(
         spacing: 4,
         children: [
@@ -152,24 +153,39 @@ class _OpportunityCardState() extends State<OpportunityCard> {
               _action('File it', onFileSelected),
             _dismissAction,
           ],
-          if (opportunity.evidence.isNotEmpty)
-            TextButton(
-              style: _actionStyle.copyWith(
-                foregroundColor: const WidgetStatePropertyAll(
-                  EColors.textMuted,
-                ),
-              ),
-              onPressed: () => setState(() => _showsEvidence = !_showsEvidence),
-              child: Text(
-                _showsEvidence
-                    ? 'Hide evidence'
-                    : 'Evidence (${opportunity.evidence.length})',
-              ),
-            ),
+          if (_evidence.isNotEmpty) _evidenceToggle,
         ],
       ),
     ];
   }
+
+  /// What it rests on, and the journey runs its figures come from.
+  List<String> get _evidence {
+    String dated(String when, JourneyRun run) =>
+        '$when, ${DateFormat.MMMd().add_jm().format(run.at)}: ${run.caption}';
+    return [
+      ...widget.opportunity.evidence,
+      for (final run in widget.opportunity.runs) dated('Found', run),
+      for (final run
+          in widget.opportunity.outcome?.runs ?? const <JourneyRun>[])
+        dated('Checked', run),
+    ];
+  }
+
+  Iterable<Widget> get _evidenceLines => [
+    for (final evidence in _evidence)
+      Text('• $evidence', style: CampaignText.note),
+  ];
+
+  Widget get _evidenceToggle => TextButton(
+    style: _actionStyle.copyWith(
+      foregroundColor: const WidgetStatePropertyAll(EColors.textMuted),
+    ),
+    onPressed: () => setState(() => _showsEvidence = !_showsEvidence),
+    child: Text(
+      _showsEvidence ? 'Hide evidence' : 'Evidence (${_evidence.length})',
+    ),
+  );
 
   Widget get _dismissAction =>
       _action('Dismiss', () => setState(() => _isDismissing = true));

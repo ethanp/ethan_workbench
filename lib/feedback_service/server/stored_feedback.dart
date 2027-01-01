@@ -150,6 +150,14 @@ extension type const StoredFeedback(Map<String, dynamic> json)
         !(message['question'] as String).startsWith('Proposed this plan:'),
   );
 
+  /// Whether its session has a dialog open for the user to answer.
+  bool get isAskingUser =>
+      !isResolved &&
+      currentRound.shipment == null &&
+      openSession?.stoppedAt == null &&
+      openSession?.progress?.objects('spans').lastOrNull?['activity'] ==
+          'waiting';
+
   bool get isDropped => currentRound.result?['isDropped'] == true;
 
   /// The tokens every session on it used, what they reread included.

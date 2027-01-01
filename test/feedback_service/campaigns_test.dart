@@ -283,13 +283,263 @@ void main() {
       expect(shipped.body, contains('ask'));
     });
 
-    test('is only for Workbench and the factory', () async {
+    test('only Workbench and the factory can be changed', () async {
       final response = await service.call('PUT', '/campaigns/$_campaign', {
         'objective': 'Make spending clearer',
         'app': 'finances',
         'level': 'improve',
       });
       expect(response.statusCode, 400);
+    });
+  });
+
+  group('a campaign of rounds', () {
+    Map<String, Object> fix(String title) => {..._fix, 'title': title};
+
+    Future<String> commissionRounds() async => Campaign.fromJson(
+      await post('/campaigns/$_campaign', {
+        'objective': 'Make a failed deploy easy to diagnose',
+        'app': 'workbench',
+        'level': 'campaign',
+      }, 'PUT'),
+    ).itemId;
+
+    Future<void> resolve(String itemId) => post('/feedback/$itemId/resolve', {
+      'resolution': 'Done.',
+      'changeSummary': 'Done.',
+    });
+
+    Future<Campaign> report(
+      List<Map<String, Object>> opportunities, {
+      String? objectiveMet,
+    }) async {
+      await post('/campaigns/$_campaign/opportunities', {
+        'opportunities': opportunities,
+        'objectiveMet': ?objectiveMet,
+      }, 'PUT');
+      final String itemId = (await campaign()).itemId;
+      // As a session does before it may resolve.
+      await post('/feedback/$itemId/read', {
+        'messageIds': [
+          for (final message
+              in (await service.item(itemId))['conversation'] as List? ??
+                  const [])
+            if (message['kind'] == 'followUp') message['id'],
+        ],
+      });
+      await resolve(itemId);
+      return campaign();
+    }
+
+    Map<String, Object> run(int actions, {required int minute}) => {
+      'journey': 'failed_deploy',
+      'size': 'phone',
+      'at': DateTime.utc(2027, 1, 1, 12, minute).toIso8601String(),
+      'actions': actions,
+      'screens': 2,
+      'estimatedPersonSeconds': 20,
+      'right': true,
+      'answer': 'left out of the record',
+    };
+
+    /// Ships the change called [title] and evaluates it.
+    Future<void> shipAndEvaluate(
+      String title, {
+      bool worked = true,
+      Map<String, Object> also = const {},
+    }) async {
+      final Opportunity opportunity = (await campaign()).opportunities
+          .singleWhere((each) => each.title == title);
+      await resolve(opportunity.filedItemId!);
+      await post(
+        '/campaigns/$_campaign/opportunities/${opportunity.id}/outcome',
+        {'worked': worked, 'why': 'Seen on the phone.', ...also},
+      );
+      await resolve(
+        (await service.listed()).singleWhere(
+              (item) =>
+                  item['campaignStep'] == 'evaluate' &&
+                  (item['message'] as String).contains('evaluate: $title\n'),
+            )['id']
+            as String,
+      );
+    }
+
+    List<String> accountOf(Campaign campaign) => [
+      for (final line in campaign.account) '${line.kind.said}: ${line.text}',
+    ];
+
+    test('builds the best three, then looks again', () async {
+      await commissionRounds();
+      await report([for (final name in 'abcd'.split('')) fix(name)]);
+      for (final title in ['a', 'b']) {
+        await shipAndEvaluate(title);
+      }
+      expect((await campaign()).rounds, 1);
+      await shipAndEvaluate('c');
+
+      final Campaign second = await campaign();
+      expect(second.rounds, 2);
+      expect(second.state, CampaignState.running);
+      expect(second.opportunities.last.filedItemId, isNull);
+      expect((await service.item(second.itemId))['status'], 'waiting');
+    });
+
+    test('ends as met, with figures that are the runs\' own', () async {
+      await commissionRounds();
+      await report([
+        {
+          ...fix('a'),
+          'runs': [run(9, minute: 0)],
+        },
+      ]);
+      await shipAndEvaluate(
+        'a',
+        also: {
+          'runs': [run(3, minute: 30)],
+          'objectiveMet': 'failed_deploy takes 3 actions.',
+        },
+      );
+
+      final Campaign met = await campaign();
+      expect(met.ending, CampaignEnding.met);
+      expect(met.state, CampaignState.done);
+      expect(
+        accountOf(met),
+        containsAll([
+          'Met: failed_deploy takes 3 actions.',
+          'Measured: failed deploy, phone: 9 actions → 3, right both times',
+        ]),
+      );
+      expect(
+        (await service.item(met.itemId))['changeSummary'],
+        startsWith('Campaign over, met:'),
+      );
+    });
+
+    test('ends when nothing is worth its cost', () async {
+      await commissionRounds();
+      final Campaign over = await report([
+        {'kind': 'notWorthDoing', 'title': 'a', 'problem': 'Saves seconds.'},
+      ]);
+      expect(over.ending, CampaignEnding.notWorthMore);
+      expect(accountOf(over), ['Left out: 1 not worth its cost']);
+    });
+
+    test('ends after two rounds that improved nothing', () async {
+      await commissionRounds();
+      await report([fix('a')]);
+      await shipAndEvaluate('a', worked: false);
+      expect((await campaign()).rounds, 2);
+      await report([fix('b')]);
+      await shipAndEvaluate('b', worked: false);
+      expect((await campaign()).ending, CampaignEnding.notWorking);
+    });
+
+    test('ends after its rounds, until I allow one more', () async {
+      await commissionRounds();
+      for (final title in ['a', 'b', 'c']) {
+        await report([fix(title)]);
+        await shipAndEvaluate(title);
+      }
+      expect((await campaign()).ending, CampaignEnding.limitReached);
+
+      await post('/campaigns/$_campaign/limits', {'rounds': 4, 'hours': 8});
+      final Campaign raised = await campaign();
+      expect(raised.ending, isNull);
+      expect(raised.rounds, 4);
+    });
+
+    test('a design waiting for me stops nothing else', () async {
+      await commissionRounds();
+      await report([
+        {
+          ...fix('design'),
+          'kind': 'designQuestion',
+          'serves': 'one verdict',
+          'strains': 'the project list as home',
+        },
+        fix('a'),
+      ]);
+      final String design = (await campaign()).opportunities.first.filedItemId!;
+      await post('/feedback/$design/start', {'claudeSession': 's-1'});
+      final review = await service.call('POST', '/feedback/$design/review', {
+        'kind': 'design',
+        'question': 'Which one?',
+        'options': [
+          for (var number = 1; number <= 5; number++) {'label': '$number'},
+        ],
+        'pictures': [
+          for (var number = 1; number <= 5; number++)
+            {
+              'label': '$number',
+              'option': '$number',
+              'data': FeedbackServiceProcess.png,
+            },
+        ],
+      });
+      expect(review.statusCode, 200, reason: review.body);
+
+      await shipAndEvaluate('a');
+      expect((await campaign()).rounds, 2);
+      final Campaign over = await report([]);
+      expect(over.ending, CampaignEnding.notWorthMore);
+      expect(over.state, CampaignState.done);
+      expect(accountOf(over), contains('Waits for you: design'));
+    });
+
+    test('what I say midway is heard by the next round', () async {
+      await commissionRounds();
+      await report([fix('a')]);
+      final Map<String, Object> note = {
+        'id': _mine,
+        'text': 'Look at the phone first.',
+      };
+      await post('/campaigns/$_campaign/note', note);
+      await post('/campaigns/$_campaign/note', note);
+      expect((await campaign()).rounds, 1);
+      expect((await campaign()).notes, ['Look at the phone first.']);
+
+      await shipAndEvaluate('a', also: {'objectiveMet': 'It is met.'});
+      expect((await campaign()).ending, isNull);
+      expect((await campaign()).rounds, 2);
+    });
+
+    test('a step whose session dies is taken up again, filed once', () async {
+      final String itemId = await commissionRounds();
+      await post('/feedback/$itemId/start', {'claudeSession': 's-1'});
+      await post('/feedback/$itemId/progress', {
+        'step': 'Its session ended without finishing',
+        'hasStopped': true,
+      });
+      service.setClockAhead(const Duration(minutes: 5));
+      expect((await service.item(itemId))['status'], 'waiting');
+
+      await report([fix('a')]);
+      await report([fix('a')]);
+      expect(await service.listed(), hasLength(2));
+    });
+
+    test('a step cannot end without saying what it found', () async {
+      final String itemId = await commissionRounds();
+      final refused = await service.call('POST', '/feedback/$itemId/resolve', {
+        'resolution': 'Done.',
+        'changeSummary': 'Done.',
+      });
+      expect(refused.statusCode, 409);
+      expect(refused.body, contains('report_opportunities'));
+    });
+
+    test('only what came since I opened it is new', () async {
+      await commissionRounds();
+      await report([fix('a')]);
+      await post('/campaigns/$_campaign/seen');
+      await shipAndEvaluate('a');
+      final Campaign changed = await campaign();
+      expect(changed.account, isNotEmpty);
+      expect(changed.account.every((line) => line.isNew), isTrue);
+      await post('/campaigns/$_campaign/seen');
+      expect((await campaign()).account.any((line) => line.isNew), isFalse);
     });
   });
 }

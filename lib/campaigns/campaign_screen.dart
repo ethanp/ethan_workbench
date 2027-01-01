@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../feedback/received_feedback_feed.dart';
 import '../feedback_service/campaign.dart';
+import 'campaign_account_card.dart';
 import 'campaign_requests.dart';
 import 'campaign_style.dart';
 import 'opportunity_card.dart';
@@ -32,6 +33,15 @@ class _CampaignScreenState() extends State<CampaignScreen> {
   Campaign? _campaign;
   Object? _loadError;
   bool _isActing = false;
+
+  /// The account lines that were new when this page was opened or came since.
+  /// Kept here, as the service no longer calls them new once they are seen.
+  final Set<String> _newLines = {};
+
+  /// Whether the service knows that the account as shown was seen.
+  bool _isSeenNoted = false;
+
+  final Map<String, GlobalKey> _opportunityKeys = {};
 
   /// How the feed last had its steps: the campaign is read again only when
   /// that moves.
@@ -72,10 +82,43 @@ class _CampaignScreenState() extends State<CampaignScreen> {
         _campaign = campaign;
         _loadError = null;
       });
+      await _noteSeen(campaign);
     } catch (error, stackTrace) {
       _log.warn('Could not read the campaign', error, stackTrace);
       if (mounted) setState(() => _loadError = error);
     }
+  }
+
+  Future<void> _noteSeen(Campaign campaign) async {
+    final Iterable<String> newLines = [
+      for (final line in campaign.account)
+        if (line.isNew) line.text,
+    ];
+    if (campaign.level != CampaignLevel.campaign ||
+        _isSeenNoted && newLines.isEmpty) {
+      return;
+    }
+    setState(() => _newLines.addAll(newLines));
+    try {
+      await _service.markCampaignSeen(campaign.id);
+      _isSeenNoted = true;
+    } catch (error, stackTrace) {
+      // They read as new once more on the next visit.
+      _log.warn('Could not note the campaign as seen', error, stackTrace);
+    }
+  }
+
+  void _scrollToOpportunity(String opportunityId) {
+    final BuildContext? card = _opportunityKeys[opportunityId]?.currentContext;
+    if (card == null) return;
+    unawaited(
+      Scrollable.ensureVisible(
+        card,
+        // Clear of the header, with what comes before it still in sight.
+        alignment: 0.3,
+        duration: const Duration(milliseconds: 200),
+      ),
+    );
   }
 
   Future<void> _act(String name, Future<void> Function() action) async {
@@ -121,7 +164,7 @@ class _CampaignScreenState() extends State<CampaignScreen> {
     final String note = _note.text.trim();
     if (note.isEmpty) return;
     await _act('Redirect campaign', () async {
-      await _service.redirectCampaign(campaign, note);
+      await _service.redirectCampaign(campaign.id, note);
       _note.clear();
     });
   }
@@ -156,6 +199,21 @@ class _CampaignScreenState() extends State<CampaignScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ..._heading(campaign),
+            if (campaign.level == CampaignLevel.campaign) ...[
+              ELayout.vSpace.md,
+              CampaignAccountCard(
+                campaign: campaign,
+                newLines: _newLines,
+                isActing: _isActing,
+                onLimitsRaised: (limits) => unawaited(
+                  _act(
+                    'Raise campaign limits',
+                    () => _service.limitCampaign(campaign.id, limits),
+                  ),
+                ),
+                onOpportunitySelected: _scrollToOpportunity,
+              ),
+            ],
             ..._found(campaign),
             if (campaign.state != CampaignState.stopped) ...[
               ELayout.vSpace.md,
@@ -172,6 +230,8 @@ class _CampaignScreenState() extends State<CampaignScreen> {
         .where((each) => each.kind != OpportunityKind.notWorthDoing)
         .length;
     final String status = switch (campaign.state) {
+      CampaignState.done when campaign.ending != null =>
+        'Done: ${campaign.standing}',
       CampaignState.done when opportunityCount == 0 =>
         'Done: nothing worth changing',
       CampaignState.done =>
@@ -185,8 +245,10 @@ class _CampaignScreenState() extends State<CampaignScreen> {
         [
           campaign.appCaption,
           campaign.level.said,
-          if (campaign.rounds > 1) 'round ${campaign.rounds}',
-          if (campaign.tokens > 0)
+          if (campaign.rounds > 1 && campaign.level != CampaignLevel.campaign)
+            'round ${campaign.rounds}',
+          // The account of a campaign of rounds says it.
+          if (campaign.tokens > 0 && campaign.level != CampaignLevel.campaign)
             '${NumberFormat.compact(locale: 'en_US').format(campaign.tokens)} '
                 'tokens',
         ].join(' · '),
@@ -263,11 +325,12 @@ class _CampaignScreenState() extends State<CampaignScreen> {
           if (opportunity.kind == kind) ...[
             ELayout.vSpace.sm,
             OpportunityCard(
+              key: _opportunityKeys.putIfAbsent(opportunity.id, GlobalKey.new),
               opportunity: opportunity,
               isActing: _isActing,
-              // An improving campaign files by itself until it is done.
+              // One that ships changes files by itself until it is done.
               onFileSelected:
-                  campaign.level == CampaignLevel.improve &&
+                  campaign.level.isShipping &&
                       campaign.state != CampaignState.done
                   ? null
                   : () => unawaited(
@@ -313,6 +376,8 @@ class _CampaignScreenState() extends State<CampaignScreen> {
             isDense: true,
             hintText: campaign.state == CampaignState.done
                 ? 'Redirect: starts another round'
+                : campaign.level == CampaignLevel.campaign
+                ? 'Redirect: the next step reads it'
                 : 'Redirect: the investigation reads it',
           ),
           onSubmitted: (_) => unawaited(_redirect(campaign)),

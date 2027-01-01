@@ -44,7 +44,8 @@ extension ToldFeedback on Map<String, dynamic> {
           '${pictureCount == null ? '' : ', with $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}'}',
       message.isEmpty ? '(no message)' : message,
       if (this['campaignId'] != null)
-        "A campaign's investigation, campaign ${this['campaignId']}",
+        "A campaign's step ${this['campaignStep'] ?? 'investigate'}, campaign "
+            "${this['campaignId']}",
       if (this['designFirstStep'] != null && this['status'] != 'resolved')
         'Design first, at the step: ${this['designFirstStep']}',
       if (this['urgent'] == true && this['status'] != 'resolved') 'Urgent',

@@ -115,7 +115,7 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
                       visualDensity: VisualDensity.compact,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       selected: _level == level,
-                      onSelected: level == CampaignLevel.improve && !_canImprove
+                      onSelected: level.isShipping && !_canImprove
                           ? null
                           : (_) => setState(() => _chosenLevel = level),
                     ),
@@ -130,14 +130,22 @@ class _NewCampaignDialogState() extends State<NewCampaignDialog> {
                   'It also files what it finds, ships what reverting can '
                       'undo without asking, and checks each result. Design '
                       'choices and irreversible changes wait for you.',
+                CampaignLevel.campaign =>
+                  'It improves over several rounds: each looks afresh, builds '
+                      'the best 3 changes and checks them. It ends when the '
+                      'objective is met, nothing more is worth it, or after '
+                      '${const CampaignLimits().rounds} rounds or '
+                      '${const CampaignLimits().hours} hours of work, with a '
+                      'short account. Design choices and irreversible changes '
+                      'wait for you.',
               }, style: CampaignText.note),
               Text(
                 [
                   "It starts when Claude's limits have room and none of your "
                       'feedback waits.',
                   if (!_canImprove)
-                    'Improve is only for Workbench and the factory: other apps '
-                        'have no journeys to check a change with.',
+                    'Improve and Campaign are only for Workbench and the '
+                        'factory: other apps have no journeys to check a change with.',
                 ].join(' '),
                 style: CampaignText.note,
               ),

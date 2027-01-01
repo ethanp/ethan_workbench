@@ -91,6 +91,43 @@ void main() {
     });
   }
 
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 640, height: 1000), 'narrow'),
+    (EScreenFixture.macWindow(width: 1384, height: 1000), 'mac'),
+  ]) {
+    testWidgetsAtScreenshotMoment('the account of a campaign fits the $size', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        screen,
+        CampaignScreen(
+          campaignId: 'ended',
+          feed: ReceivedFeedbackFeed(
+            sampleFeedbackService(campaigns: [sampleEndedCampaign]),
+          ),
+          onFeedbackSelected: (_) {},
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(find.text('Done: met'), findsOneWidget);
+      if (autoUpdateGoldenFiles) {
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('../screenshots/campaign-account-$size.png'),
+        );
+      }
+
+      await tester.tap(find.textContaining('failed deploy, phone:'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Evidence (3)'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('3 actions, 1 screen,'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgetsAtScreenshotMoment('a new campaign needs an objective', (
     tester,
   ) async {

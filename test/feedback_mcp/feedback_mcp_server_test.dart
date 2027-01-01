@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -396,5 +397,48 @@ void main() {
       ],
       [true, true],
     );
+  });
+
+  test('a campaign\'s figures are read from the runs, not told', () async {
+    const campaign = '22222222-2222-4222-8222-222222222222';
+    await session.service.call('PUT', '/campaigns/$campaign', {
+      'objective': 'Make a failed deploy easy to diagnose',
+      'app': 'workbench',
+      'level': 'campaign',
+    });
+    final String runFile = session.file(
+      'runs/one/run.json',
+      utf8.encode(
+        jsonEncode({
+          'journey': 'failed_deploy',
+          'size': 'phone',
+          'at': '2027-01-01T12:00:00.000Z',
+          'actions': 9,
+          'screens': 2,
+          'estimatedPersonSeconds': 20,
+          'right': true,
+        }),
+      ),
+    );
+    final reported = await session.tool('report_opportunities', {
+      'id': campaign,
+      'opportunities': [
+        {
+          'kind': 'notWorthDoing',
+          'title': 'A retry button',
+          'problem': 'It saves seconds.',
+          'runFolders': [File(runFile).parent.path],
+        },
+      ],
+    });
+    expect(reported.isError, isFalse, reason: reported.text);
+
+    final Map<String, dynamic> kept = await session.service.served(
+      '/campaigns/$campaign',
+    );
+    expect(kept['opportunities'][0]['runs'][0]['actions'], 9);
+    final described = await session.tool('get_campaign', {'id': campaign});
+    expect(described.text, contains('Round: 1 of 3'));
+    expect(described.text, contains('Left out: 1 not worth its cost'));
   });
 }

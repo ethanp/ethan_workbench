@@ -1,53 +1,31 @@
 # Iteration 4: Campaign
 
-[Overview](../IMPROVEMENT_ITERATION.md). Blocked on [iteration 3](3_IMPROVE.md).
-
-**Before building**, re-evaluate this design against what iteration 3 shipped and what it taught: update this page, and ask me where the change is consequential (your rule, January 1, 2027).
+[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, on [iteration 3](3_IMPROVE.md); how it behaves is in the [rules](../RULES.md#a-campaign-of-rounds).
 
 ## You get
 
 One objective pursued over several rounds, with research and design choices, and a short account at the end.
 
-## A round
+## What changed in building it
 
-`investigate` (may include research and several alternatives) → `choose` → `change` items → `evaluate` → decide.
-
-Each step is a fresh session that reads the record: objective, your notes, opportunities with their status and why, results so far. Nothing depends on an earlier session's memory.
-
-## When it stops
-
-| Condition | Account says |
-| --- | --- |
-| Objective met by its journeys | Met, with the runs |
-| No opportunity whose benefit clears its cost | Not worth more |
-| 3 rounds or 8 hours | Limit reached, and what is left |
-| Two rounds in a row with no measured improvement | Not working |
-| [Claude's limits](../IMPROVEMENT_ITERATION.md#token-budget) are short | Held, not stopped: it goes on when they have room |
-| A question or design waits for you | Nothing stops: other work in scope goes on |
-
-Rounds and hours are raised only by you, on the campaign's page.
+| Designed | Built | Why | Who chose |
+| --- | --- | --- | --- |
+| 8 hours | 8 hours of session work | Each step waits for Claude's limits and your feedback, so a clock would mostly count waiting | You, January 1 |
+| A round builds what was chosen | The best 3, then it looks again | A finding may not hold once the first changes ship | You, January 1 |
+| Stops after two rounds with no measured improvement | With none measured or judged | Looks are judged, and worth doing for their own sake | You, January 1 |
+| A `choose` step | The service files from the investigation's ranking | As in iteration 3 | |
+| Any app | Workbench and the factory | As in iteration 3: only they have journeys | |
+| Only an investigation says the objective is met | An evaluation can too | It has just run the journeys, so another investigation would repeat them | |
+| Resources before and after | The account says each change passed the train's limits, and that the installed app was not measured | That is all the train measures | |
+| Each step told apart in the account | Measured lines are computed from the runs' own records | A session cannot state a figure no run shows | |
 
 ## Design choices
 
-This is where a campaign spends most of its thought. A consequential choice is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each shown at phone, narrow and wide sizes with its steps for the affected tasks, scored on them and argued from [the gestalt](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt), with the guide text it would change and a recommendation. Choices that touch one part of the gestalt are put to you as one question, so that you do not settle them piecemeal. They arrive in **Needs you** on the [Dashboard](0_DASHBOARD.md) as design reviews do now, and what a campaign changed shows under **Since you looked** there.
-
-## The account
-
-```text
-Deploy recovery: met. 2 rounds, 3 changes, 1.9M tokens, 5 h.
-Resources  memory, startup, idle CPU: within limits, none up
-Measured   journey 1: 9 actions -> 3, right answer both runs
-Judged     failure reason easier to find (plausible)
-Dismissed  6, as not worth their cost
-Guide      Factory now described as where you look first (you approved)
-Open       1 design waits for you
-```
-
-Measured and judged are never mixed. Each line opens its evidence. The card marks what changed since you last opened it.
+A consequential choice is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each pictured at phone, narrow and wide size with its steps for the affected tasks, argued from [the gestalt](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt), with the guide text it would change and a recommendation. Choices that touch one part of the gestalt are one question. The sessions are told this; only the count of five is checked by the service.
 
 ## Acceptance
 
-- Killing the session of any step, and restarting the Mac, ends in the same account with no item filed twice.
-- Each stop condition has a test.
-- A note added midway shows in the next step's plan.
-- The account's figures match the runs it links to.
+- Each way to end, a raised limit, a note midway, a dead session, a design that waits and the account's figures have a test on the service.
+- The service refuses to end an investigation or evaluation that reported nothing.
+- The account was looked at on rendered screens at phone, narrow and wide size.
+- **Not yet verified:** a real campaign from start to finish, and what one costs.
