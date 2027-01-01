@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -747,6 +748,51 @@ void main() {
     );
     expect(await service.listed(), hasLength(3));
   });
+
+  test(
+    'a dismissed alert is listed until a report of the Mac shows it ended',
+    () async {
+      final Map<String, Object?> alert = const DashboardAlert(
+        cause: 'capacity:Disk is short',
+        kind: AlertKind.capacity,
+        title: 'New work is held',
+        detail: 'Disk is short',
+        grain: DashboardGrain.mac,
+      ).toJson();
+      Future<Map<String, dynamic>> send(
+        String method,
+        String route, [
+        Map<String, Object?>? body,
+      ]) async {
+        final request = http.Request(method, Uri.parse('${service.url}$route'))
+          ..headers['Authorization'] =
+              'Bearer ${FeedbackServiceProcess.password}';
+        if (body != null) request.body = jsonEncode(body);
+        final http.Response response = await http.Response.fromStream(
+          await request.send(),
+        );
+        expect(response.statusCode, 200, reason: response.body);
+        return jsonDecode(response.body) as Map<String, dynamic>;
+      }
+
+      Future<int> dismissedAfterReportOf(List<Object?> alerts) async {
+        await send('PUT', '/dashboard-snapshot', {
+          'readAt': DateTime.now()
+              .add(const Duration(minutes: 1))
+              .toUtc()
+              .toIso8601String(),
+          'alerts': alerts,
+        });
+        return ((await send('GET', '/dashboard-dismissals'))['dismissals']
+                as List)
+            .length;
+      }
+
+      await send('PUT', '/dashboard-dismissals', {'dismiss': alert});
+      expect(await dismissedAfterReportOf([alert]), 1);
+      expect(await dismissedAfterReportOf([]), 0);
+    },
+  );
 
   test('nothing but health answers without the password', () async {
     final String id = _newId();
