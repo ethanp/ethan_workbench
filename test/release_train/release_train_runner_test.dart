@@ -176,16 +176,10 @@ Future<String> landedHead(String id) async =>
         as String;
 
 void main() {
-  setUp(() {
-    workspace = GitWorkspace();
-    copies = FeedbackCopies(workspace.root);
-    deployed = [];
-    checked = [];
-    filed = [];
-    failedSuites = [];
-    said = [];
-    urgentIds = {};
-    workspace.repo('Flutter/app', {
+  // The two repos every test starts from, made by git once and then copied.
+  final template = GitWorkspace();
+  setUpAll(() {
+    template.repo('Flutter/app', {
       'pubspec.yaml': 'dependencies:\n  shared:\n    path: ../shared\n',
       'a.txt': 'one\n',
       'b.txt': 'one\n',
@@ -193,10 +187,22 @@ void main() {
       'macos/keep': '',
       'ios/keep': '',
     });
-    workspace.repo('Flutter/shared', {
+    template.repo('Flutter/shared', {
       'pubspec.yaml': 'name: shared\n',
       'shared.txt': 'one\n',
     });
+  });
+  tearDownAll(template.delete);
+
+  setUp(() {
+    workspace = GitWorkspace()..copyFrom(template);
+    copies = FeedbackCopies(workspace.root);
+    deployed = [];
+    checked = [];
+    filed = [];
+    failedSuites = [];
+    said = [];
+    urgentIds = {};
   });
   tearDown(() => workspace.delete());
 
@@ -400,8 +406,11 @@ void main() {
     final outcome = await runner(
       runCheck: (check, folder) async {
         runs += 1;
-        // Long enough that a commit picked again gets another id.
-        await Future<void>.delayed(const Duration(milliseconds: 1100));
+        // Into the next second of git's clock, so that a commit picked again
+        // gets another id.
+        await Future<void>.delayed(
+          Duration(milliseconds: 1001 - DateTime.now().millisecond),
+        );
         return runs > 1 ? readingTheApp(check, folder) : unnamedFailure;
       },
     ).ship(first);
@@ -760,17 +769,20 @@ void main() {
       'back', () async {
     await commitInCopy(first, 'a.txt', 'first\n');
     bool hasEdited = false;
+    bool hasWaited = false;
     final outcome = await runner(
+      writeLine: (line) {
+        if (hasWaited || !line.contains('unfinished edits')) return;
+        hasWaited = true;
+        workspace.git('Flutter/app', ['checkout', '-q', 'a.txt']);
+      },
       beforeEachCheck: () async {
         if (hasEdited) return;
         hasEdited = true;
         workspace.write('Flutter/app/a.txt', 'someone at work\n');
-        Timer(
-          const Duration(milliseconds: 1500),
-          () => workspace.git('Flutter/app', ['checkout', '-q', 'a.txt']),
-        );
       },
     ).ship(first);
+    expect(hasWaited, isTrue);
     expect(outcome.isLanded, isTrue);
   });
 

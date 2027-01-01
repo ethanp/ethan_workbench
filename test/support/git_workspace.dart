@@ -41,12 +41,27 @@ class GitWorkspace {
   void repo(String folder, Map<String, String> files) {
     Directory(at(folder)).createSync(recursive: true);
     git(folder, ['init', '-q', '-b', 'main']);
-    git(folder, ['config', 'user.name', 'Test']);
-    git(folder, ['config', 'user.email', 'test@example.com']);
+    // Without the last, every commit, rebase and merge starts another git to
+    // tidy a repo that is thrown away in seconds.
+    File(at(path.join(folder, '.git', 'config'))).writeAsStringSync(
+      '[user]\n\tname = Test\n\temail = test@example.com\n'
+      '[maintenance]\n\tauto = false\n',
+      mode: FileMode.append,
+    );
     for (final MapEntry(key: file, value: text) in files.entries) {
       write(path.join(folder, file), text);
     }
     commit(folder, 'first');
+  }
+
+  /// Everything in [other], repos and their history included.
+  void copyFrom(GitWorkspace other) {
+    final ProcessResult copied = Process.runSync('/bin/cp', [
+      '-Rc',
+      '${other.root}/.',
+      root,
+    ]);
+    if (copied.exitCode != 0) throw StateError('cp: ${copied.stderr}');
   }
 
   /// The names in a folder, sorted.
