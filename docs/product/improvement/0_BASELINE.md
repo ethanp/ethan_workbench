@@ -4,7 +4,7 @@
 
 ## You get
 
-Workbench journeys you can run again at any time, each with a recorded first result, and a ranked list of what to fix.
+Workbench journeys you can run again at any time, each with a recorded first result, a ranked list of what to fix, and the [Dashboard tab](0_DASHBOARD.md) that shows them and everything else being watched.
 
 ## Behavior
 
@@ -61,4 +61,4 @@ Measure here: median and 90th percentile tokens per resolved feedback item. Camp
 
 ## Not in this iteration
 
-Campaigns, any product change, and journeys for other apps.
+Campaigns, product changes other than the [Dashboard](0_DASHBOARD.md), and journeys for other apps.

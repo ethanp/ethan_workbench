@@ -219,7 +219,7 @@ An idle pass may: read recent evidence, group recurring problems, drop those alr
 
 From Mac and iPhone: describe an objective, pick app and level, set a budget, review opportunities, see what is being investigated and why work was chosen, compare before and after, approve consequential decisions, dismiss an opportunity, redirect, pause, resume, stop, and review what was completed.
 
-It should be part of the existing tabs, short by default with evidence on demand, and not one more dashboard to watch.
+Observability lives in a [Dashboard tab](improvement/0_DASHBOARD.md): alerts first, then metrics by task, app, agent and factory. It is quiet when all is well. Commissioning and reviewing campaigns stays in Factory.
 
 An illustrative morning account (real ones use only real figures):
 
@@ -278,7 +278,7 @@ Each ships alone, is useful alone and is blocked on the one before.
 
 | # | Design | I get |
 | --- | --- | --- |
-| 0 | [Baseline and evaluator](improvement/0_BASELINE.md) | Repeatable journeys and ranked findings |
+| 0 | [Baseline and evaluator](improvement/0_BASELINE.md), with the [Dashboard](improvement/0_DASHBOARD.md) | Repeatable journeys, ranked findings, and alerts and charts in one tab |
 | 1 | [Since you looked](improvement/1_FIRST_IMPROVEMENTS.md) | The first fix, from [what a first look found](improvement/FINDINGS_2027-01-01.md) |
 | 2 | [Observe](improvement/2_OBSERVE.md) | Commission an objective, read ranked opportunities |
 | 3 | [Improve](improvement/3_IMPROVE.md) | Chosen work ships, then is re-evaluated |

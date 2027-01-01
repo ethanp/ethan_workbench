@@ -1,0 +1,85 @@
+# Iteration 0: the Dashboard tab
+
+Part of the [baseline](0_BASELINE.md). [Overview](../IMPROVEMENT_ITERATION.md).
+
+## You get
+
+A **Dashboard** tab in the bottom bar, on the Mac and the phone, that says whether everything is running smoothly, what is not, and which way things are heading.
+
+## Screen
+
+Alerts first, then one card per grain. Figures here are made up.
+
+```text
+                                           Day  [Week]  Month
+2 alerts                                          all else normal
+  Failed      books iPhone install, phone timed out   12 min ago ›
+  Over limit  workouts startup 1.9 s, limit 1.5 s      since Tue ›
+
+Tasks                          ›   Apps                            ›
+  Log a set, taps      ╲__    3      workouts startup    __╱   1.9 s
+  Find a failure       ‾‾╲_   4      books memory        ───  180 MB
+Agents                         ›   Factory and Mac                 ›
+  Working, waiting, stuck  2·1·0     Message to installed  ╲  38 min
+  Tokens per shipped item  ╲ 1.2M    Test time a day       ╲_  6.1 h
+```
+
+The phone shows the alerts, then one line per grain with its headline state; pressing it opens its charts. A wide window puts the cards side by side.
+
+## Grains
+
+Each opens into the next finer one, and every figure opens its evidence.
+
+| Grain | Then | Shows | Source today |
+| --- | --- | --- | --- |
+| Tasks | App, task, one run | Done right, actions, time, over builds | Journey runs, new here |
+| Apps | App, measure, build | Memory, startup, CPU, disk against limits | Not recorded; measured by this baseline |
+| Agents | Session, plan step | Working, waiting, stuck; tokens; sent back and reopened | Feedback service, work record, session states |
+| Factory | Stage, change, job | Message to installed, queue waits, test and train time, deploy failures, bays | Test, train and deploy records |
+| Mac and home server | Tile, process | The machine tiles, backups, server health | Machine vitals, backup report |
+
+A chart covers only what is kept. Where a Week or Month view needs history that is not kept today, it says from when it has data and this iteration starts keeping it, as one daily figure per measure.
+
+## Alerts
+
+| Alert | Raised when | Level |
+| --- | --- | --- |
+| Failed | A deploy, train, backup or restore check failed and is not fixed | Red |
+| Needs you | A question, permission or plan waits | Red |
+| Stuck | A session or step runs far past its usual time | Amber |
+| Over limit | An app or the factory passes a [resource limit](../IMPROVEMENT_ITERATION.md#performance-and-resources) | Amber |
+| Capacity | Disk, memory, heat or intake stops new work | Amber |
+| Blind | Something that should be reporting is not | Amber |
+
+- One cause is one alert. It clears itself when the condition ends.
+- The tab badge counts red alerts. With none, nothing is red.
+- Alerts show in the app only. I found no push notifications in Workbench; adding them is not designed here.
+
+## What moves
+
+Your choice, January 1, 2027: the Dashboard takes health.
+
+| From Factory | To |
+| --- | --- |
+| Machine vitals strip and its charts | Dashboard, Mac |
+| Session bay and train lanes over the past day | Dashboard, Factory grain |
+| Failed-deploy line and warnings in the tab badge | Dashboard alerts |
+
+**Factory** keeps the live line of changes, its headline, Intake, Emergency stop, Release train and Campaigns. Nothing is shown in both places.
+
+## Rules
+
+- Bottom bar: Actions, Agents, Feedback, Factory, Dashboard, and Server on the Mac.
+- It reads records that already exist and computes daily figures in plain code. No model runs for it.
+- Nothing animates, and it reads only while it is on screen.
+- Charts are `ethan_ui`'s. One measure per chart; a limit is a dashed line; a state is an icon and a word, never color alone.
+- With the Mac asleep, the phone shows what the home server has, and says how old the rest is.
+
+## Acceptance
+
+- A failed deploy, a stuck session, a passed limit and a silent reporter each raise exactly one alert, and clear.
+- A quiet fleet shows no alerts and nothing red.
+- Each figure matches its source records.
+- Machine tiles and bay lanes appear on Dashboard and no longer on Factory.
+- Rendered and inspected at phone, narrow and wide sizes.
+- Open and idle, it adds no measurable processor use.
