@@ -54,19 +54,15 @@ void main() {
       readSeries: (_) async => const <MeasureSeries>[],
       readTestRuns: (_) async => const [],
       listTrackedFiles: (appFolder) async => [
-        for (final entry
-            in Directory(appFolder).listSync(recursive: true).whereType<File>())
+        for (final entry in Directory(
+          appFolder,
+        ).listSync(recursive: true).whereType<File>())
           path.relative(entry.path, from: appFolder),
       ],
     ),
     fetchFeedback: () async => feedback,
     fileFeedback:
-        ({
-          required id,
-          required app,
-          required message,
-          required sentAt,
-        }) async {
+        ({required id, required app, required message, required sentAt}) async {
           filed.add((id: id, app: app, message: message));
           feedback.add(_item(id, FeedbackStatus.working));
         },
@@ -144,32 +140,35 @@ void main() {
     expect((first.before, first.after, first.hasShipped), (1, 1, true));
   });
 
-  test('two passes that ship nothing halve the pace and four turn it off', () async {
-    usage = _usage.replaceFirst('Jan 15', 'Jan 30');
-    final passes = improvement()..switchTo(isOn: true, now: _start);
-    // The limits are read as of a week that has long to run.
-    usage = _usage;
-    var at = _start;
-    for (var pass = 0; pass < 2; pass++) {
-      usage = _usage.replaceFirst('Jan 15', 'Jan ${at.day + 2}');
+  test(
+    'two passes that ship nothing halve the pace and four turn it off',
+    () async {
+      usage = _usage.replaceFirst('Jan 15', 'Jan 30');
+      final passes = improvement()..switchTo(isOn: true, now: _start);
+      // The limits are read as of a week that has long to run.
+      usage = _usage;
+      var at = _start;
+      for (var pass = 0; pass < 2; pass++) {
+        usage = _usage.replaceFirst('Jan 15', 'Jan ${at.day + 2}');
+        await passes.tick(at);
+        resolveNewest(at, hasShipped: false);
+        at = at.add(const Duration(days: 1));
+      }
       await passes.tick(at);
-      resolveNewest(at, hasShipped: false);
-      at = at.add(const Duration(days: 1));
-    }
-    await passes.tick(at);
-    expect(filed, hasLength(2));
-    expect(passes.status.holdingBack, contains('Every other day'));
-    for (var pass = 2; pass < 4; pass++) {
-      at = at.add(const Duration(days: 2));
-      usage = _usage.replaceFirst('Jan 15', 'Jan ${at.day + 2}');
-      await passes.tick(at);
-      resolveNewest(at, hasShipped: false);
-    }
-    await passes.tick(at.add(const Duration(days: 2)));
-    expect(filed, hasLength(4));
-    expect(passes.status.isOn, isFalse);
-    expect(passes.status.holdingBack, contains('Turned itself off'));
-  });
+      expect(filed, hasLength(2));
+      expect(passes.status.holdingBack, contains('Every other day'));
+      for (var pass = 2; pass < 4; pass++) {
+        at = at.add(const Duration(days: 2));
+        usage = _usage.replaceFirst('Jan 15', 'Jan ${at.day + 2}');
+        await passes.tick(at);
+        resolveNewest(at, hasShipped: false);
+      }
+      await passes.tick(at.add(const Duration(days: 2)));
+      expect(filed, hasLength(4));
+      expect(passes.status.isOn, isFalse);
+      expect(passes.status.holdingBack, contains('Turned itself off'));
+    },
+  );
 
   test('a week reset without a date, and one past the new year, are read as '
       'still to come', () {

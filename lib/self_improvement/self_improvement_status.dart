@@ -6,7 +6,7 @@ enum ImprovementArea({required final String title}) {
   performance(title: 'Performance'),
   domainDesign(title: 'Domain design'),
   testValue(title: 'Test value'),
-  uiCleanliness(title: 'UI cleanliness');
+  uiCleanliness(title: 'UI cleanliness'),
 }
 
 /// Claude's own plan limits, as `claude -p /usage` prints them.
@@ -75,10 +75,7 @@ class const ClaudePlanLimits({
 
   /// How much of the limit's week is gone by at [now], in percent.
   double weekGone(DateTime now) =>
-      (100 -
-              weeklyResetsAt.difference(now).inMinutes *
-                  100 /
-                  _week.inMinutes)
+      (100 - weeklyResetsAt.difference(now).inMinutes * 100 / _week.inMinutes)
           .clamp(0, 100)
           .toDouble();
 
@@ -169,9 +166,8 @@ class const ImprovementPass({
     before: (json['before'] as num).toDouble(),
     after: (json['after'] as num?)?.toDouble(),
     filedAt: DateTime.parse(json['filedAt'] as String).toLocal(),
-    resolvedAt: DateTime.tryParse(
-      json['resolvedAt'] as String? ?? '',
-    )?.toLocal(),
+    resolvedAt: DateTime.tryParse(json['resolvedAt'] as String? ?? '')
+        ?.toLocal(),
     hasShipped: json['hasShipped'] as bool? ?? false,
     changeSummary: json['changeSummary'] as String?,
     tokens: json['tokens'] as int?,
@@ -209,9 +205,8 @@ class const SelfImprovementStatus({
 }) {
   factory fromJson(Map<String, dynamic> json) => SelfImprovementStatus(
     isOn: json['isOn'] as bool? ?? false,
-    turnedOnAt: DateTime.tryParse(
-      json['turnedOnAt'] as String? ?? '',
-    )?.toLocal(),
+    turnedOnAt: DateTime.tryParse(json['turnedOnAt'] as String? ?? '')
+        ?.toLocal(),
     holdingBack: json['holdingBack'] as String?,
     limits: json['limits'] == null
         ? null

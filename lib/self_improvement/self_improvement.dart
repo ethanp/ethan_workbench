@@ -93,9 +93,8 @@ class SelfImprovement({
     if (readAt != null && now.difference(readAt) < _limitsHoldFor) {
       return Future.value();
     }
-    return _readingLimits ??= _readLimits(
-      now,
-    ).whenComplete(() => _readingLimits = null);
+    return _readingLimits ??= _readLimits(now)
+        .whenComplete(() => _readingLimits = null);
   }
 
   Future<void> _readLimits(DateTime now) async {
@@ -146,8 +145,7 @@ class SelfImprovement({
   }
 
   bool _isSettling(ImprovementPass pass, DateTime now) =>
-      pass.hasShipped &&
-      now.difference(pass.resolvedAt!) < _settlesWithin;
+      pass.hasShipped && now.difference(pass.resolvedAt!) < _settlesWithin;
 
   int get _emptyPassesInARow => _status.passes
       .takeWhile(
@@ -218,13 +216,14 @@ class SelfImprovement({
         (isCount || now.difference(resolvedAt) >= _settlesWithin)) {
       return pass.after;
     }
-    final ImprovementFigure? figure = (await figures.of(
-      pass.area,
-      now: now,
-      since: resolvedAt,
-    )).firstWhereOrNull(
-      (each) => each.app == pass.app && each.measure == pass.measure,
-    );
+    final ImprovementFigure? figure =
+        (await figures.of(
+          pass.area,
+          now: now,
+          since: resolvedAt,
+        )).firstWhereOrNull(
+          (each) => each.app == pass.app && each.measure == pass.measure,
+        );
     // A count of none is left out of the figures.
     return figure?.value ?? (isCount ? 0 : null);
   }
@@ -254,7 +253,9 @@ class SelfImprovement({
     if (feedback.any((item) => item.status == FeedbackStatus.waiting)) {
       return 'Your feedback goes first: some is waiting.';
     }
-    if (feedback.where((item) => item.status == FeedbackStatus.working).length >=
+    if (feedback
+            .where((item) => item.status == FeedbackStatus.working)
+            .length >=
         FactoryHold.workingFeedbackSessionLimit) {
       return 'Every session bay is taken.';
     }
@@ -306,15 +307,14 @@ class SelfImprovement({
   /// figure, of another app than that area's last pass where there is one.
   Future<ImprovementFigure?> _worstFigure(DateTime now) async {
     DateTime lastPicked(ImprovementArea area) =>
-        _status.passes
-            .firstWhereOrNull((pass) => pass.area == area)
-            ?.filedAt ??
+        _status.passes.firstWhereOrNull((pass) => pass.area == area)?.filedAt ??
         DateTime(0);
-    final List<ImprovementArea> longestAgoFirst = ImprovementArea.values
-        .sorted((a, b) {
-          final int byDate = lastPicked(a).compareTo(lastPicked(b));
-          return byDate != 0 ? byDate : a.index - b.index;
-        });
+    final List<ImprovementArea> longestAgoFirst = ImprovementArea.values.sorted(
+      (a, b) {
+        final int byDate = lastPicked(a).compareTo(lastPicked(b));
+        return byDate != 0 ? byDate : a.index - b.index;
+      },
+    );
     for (final area in longestAgoFirst) {
       final List<ImprovementFigure> worstFirst = (await figures.of(
         area,

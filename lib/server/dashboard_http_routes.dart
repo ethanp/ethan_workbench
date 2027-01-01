@@ -35,7 +35,8 @@ class DashboardHttpRoutes({
     final Object? isOn = (jsonDecode(
       await request.readAsString(),
     ) as Map<String, dynamic>)['isOn'];
-    if (isOn is! bool) return jsonError('isOn must be true or false', status: 400);
+    if (isOn is! bool)
+      return jsonError('isOn must be true or false', status: 400);
     selfImprovement.switchTo(isOn: isOn, now: clock.now());
     return jsonOk(selfImprovement.status.toJson());
   }

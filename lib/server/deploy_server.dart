@@ -164,7 +164,7 @@ class DeployServer({
     listProjects: listProjects,
     readSeries: (now) async => (await _dashboardRecorder.report(now)).series,
     fetchFeedback: _fetchAllFeedback,
-    feedbackService: _feedbackService,
+    feedbackService: () => _feedbackService,
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
   ).selfImprovement;
 

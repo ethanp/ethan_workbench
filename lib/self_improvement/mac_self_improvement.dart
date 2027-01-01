@@ -23,7 +23,10 @@ class MacSelfImprovement({
   required final Future<List<WorkbenchProject>> Function() listProjects,
   required final Future<List<MeasureSeries>> Function(DateTime now) readSeries,
   required final Future<List<ReceivedFeedback>> Function() fetchFeedback,
-  required final FeedbackServiceClient feedbackService,
+
+  /// Asked for only when a pass is filed: making the client needs the home
+  /// server's addresses, which a server may be built without.
+  required final FeedbackServiceClient Function() feedbackService,
 
   /// The daemon's chip sample.
   required final MacPowerReading Function() readPower,
@@ -59,7 +62,7 @@ class MacSelfImprovement({
     required String app,
     required String message,
     required DateTime sentAt,
-  }) => feedbackService.put('/feedback/$id', {
+  }) => feedbackService().put('/feedback/$id', {
     'app': app,
     'message': message,
     'sentAt': sentAt.toUtc().toIso8601String(),

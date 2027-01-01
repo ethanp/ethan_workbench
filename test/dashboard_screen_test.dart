@@ -238,15 +238,14 @@ void main() {
   DeployTrigger busyFactory({
     Future<void> Function()? onTimelineRead,
     Future<void> Function(bool isOn)? switchSelfImprovement,
-  }) =>
-      sampleDeployTrigger(
-        projects,
-        fetchDashboard: () async => report,
-        factoryTimeline: timeline,
-        deployHistory: installs,
-        onTimelineRead: onTimelineRead,
-        switchSelfImprovement: switchSelfImprovement,
-      );
+  }) => sampleDeployTrigger(
+    projects,
+    fetchDashboard: () async => report,
+    factoryTimeline: timeline,
+    deployHistory: installs,
+    onTimelineRead: onTimelineRead,
+    switchSelfImprovement: switchSelfImprovement,
+  );
 
   Future<void> showDashboard(
     WidgetTester tester, {
@@ -311,9 +310,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text(
-            'test time a day: 12.4 → 9 min · shipped · 1.2M tokens',
-          ),
+          find.text('test time a day: 12.4 → 9 min · shipped · 1.2M tokens'),
           findsOneWidget,
         );
         await tester.tap(find.byType(Switch));

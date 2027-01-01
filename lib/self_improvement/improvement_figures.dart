@@ -71,7 +71,10 @@ class ImprovementFigures({
       'ls-files',
       '*.dart',
     ]);
-    return '${listed.stdout}'.split('\n').where((file) => file.isNotEmpty).toList();
+    return '${listed.stdout}'
+        .split('\n')
+        .where((file) => file.isNotEmpty)
+        .toList();
   }
 
   /// The figures of [area] at [now]. With [since], each is read only from what
@@ -83,8 +86,8 @@ class ImprovementFigures({
   }) async => switch (area) {
     ImprovementArea.performance => await _performance(now, since),
     ImprovementArea.testValue => await _testTime(now, since),
-    ImprovementArea.domainDesign || ImprovementArea.uiCleanliness =>
-      await _countedInCode(area),
+    ImprovementArea.domainDesign ||
+    ImprovementArea.uiCleanliness => await _countedInCode(area),
   };
 
   /// Each series against its limit, or else against its own earlier days.
@@ -104,9 +107,9 @@ class ImprovementFigures({
       double? against = series.limit;
       if (against == null && since == null) {
         if (days.length < 4) continue;
-        final List<double> earlier = days.sublist(0, days.length - 1).sorted(
-          (left, right) => left.compareTo(right),
-        );
+        final List<double> earlier = days
+            .sublist(0, days.length - 1)
+            .sorted((left, right) => left.compareTo(right));
         against = earlier[earlier.length ~/ 2];
       }
       if (since == null && (against == null || against <= 0)) continue;
@@ -151,8 +154,7 @@ class ImprovementFigures({
     );
     return [
       for (final MapEntry(key: app, value: runs) in runsByApp.entries)
-        if (apps.contains(app))
-          _testFigure(app, runs, days),
+        if (apps.contains(app)) _testFigure(app, runs, days),
     ];
   }
 
