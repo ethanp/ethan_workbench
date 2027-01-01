@@ -46,17 +46,15 @@ abstract final class FactoryText() {
   static TextStyle get utilization => EText.serifTitle(26);
   static TextStyle get control => _emphasized(13);
   static TextStyle get changeTitle => _emphasized(12);
+  static TextStyle get cardTitle => _emphasized(13);
+  static TextStyle get tileTitle => EText.serifTitle(16.5);
   static TextStyle get summary => _detail(13);
   static TextStyle get note => _detail(11.5);
   static TextStyle get trainTime =>
       _detail(12.5).copyWith(color: EColors.warning);
 
   static TextStyle get lineHeadline => EText.serifTitle(23.5);
-  static TextStyle get lineStage => EText.serifTitle(17.5);
   static TextStyle get lineSummary => _detail(13);
-  static TextStyle get lineTitle =>
-      EText.body.small.copyWith(fontSize: 13.5, color: EColors.textPrimary);
-  static TextStyle get lineBrief => _detail(12.5);
 
   static TextStyle _emphasized(double size) => EText.body.small.copyWith(
     fontSize: size,

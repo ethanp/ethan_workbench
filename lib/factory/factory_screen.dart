@@ -19,7 +19,6 @@ import '../projects/active_deploy_watch.dart';
 import '../projects/workbench_project.dart';
 import 'factory_floor.dart';
 import 'factory_gantt.dart';
-import 'factory_line.dart';
 import 'factory_machine_band.dart';
 import 'factory_pipeline.dart';
 import 'factory_processes_screen.dart';
@@ -46,6 +45,9 @@ class const FactoryScreen({
   /// processor and failed deploys in the latest batch, or with none of these,
   /// the deploys ongoing and waiting.
   final ValueChanged<ETabBadge>? onTabBadgeChanged,
+
+  /// Opens the page of a piece of feedback over this one.
+  required final ValueChanged<String> onFeedbackSelected,
   final DateTime Function() clock = _currentTime,
 }) extends StatefulWidget {
   static DateTime _currentTime() => system.clock.now();
@@ -55,9 +57,9 @@ class const FactoryScreen({
 }
 
 class _FactoryScreenState() extends State<FactoryScreen> {
-  /// Narrower than this, a station per stage is too narrow for a change's name,
-  /// and the pipeline is one line down the screen.
-  static const _narrowestForFloor = 920.0;
+  /// Narrower than this, the bays and the belt side by side are too narrow for
+  /// a change's name, and they stack as rows.
+  static const _narrowestForTiles = 920.0;
 
   /// Each report costs the Mac a couple of seconds of work.
   static const _timeBetweenLoads = Duration(seconds: 30);
@@ -341,21 +343,21 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final bool isOneLine = constraints.maxWidth < _narrowestForFloor;
+        final bool isCompact = constraints.maxWidth < _narrowestForTiles;
         return EScaffoldShell(
           contentMaxWidth: 1200,
           appBar: EAppHeader(
             eyebrow: AppIdentity.displayName,
             title: 'Factory',
-            actions: [if (isOneLine && _report != null) _processesLink()],
+            actions: [if (isCompact && _report != null) _processesLink()],
           ),
-          body: _body(isOneLine: isOneLine),
+          body: _body(isCompact: isCompact),
         );
       },
     );
   }
 
-  Widget _body({required bool isOneLine}) {
+  Widget _body({required bool isCompact}) {
     final FactoryReport? report = _report;
     if (report == null) {
       if (_loadError == null) {
@@ -374,10 +376,27 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isOneLine)
-              ..._line(pipeline, report)
+            if (isCompact)
+              ..._narrowTop(pipeline, report)
             else
-              ..._floor(pipeline, report),
+              ..._wideTop(pipeline, report),
+            FactoryFloor(
+              pipeline: pipeline,
+              report: report,
+              isCompact: isCompact,
+              onDeploysSelected: _showDeploysScreen,
+              onFeedbackSelected: widget.onFeedbackSelected,
+            ),
+            if (pipeline.releaseTrain.isUnderWay) ...[
+              ELayout.vSpace.md,
+              if (isCompact)
+                ReleaseTrainCard(
+                  pipeline: pipeline,
+                  onSelected: () => unawaited(_showReleaseTrainScreen()),
+                )
+              else
+                ReleaseTrainPanel(pipeline: pipeline),
+            ],
             ELayout.vSpace.md,
             FactoryMachineBand(
               report: report,
@@ -403,8 +422,13 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     );
   }
 
-  List<Widget> _line(FactoryPipeline pipeline, FactoryReport report) => [
+  List<Widget> _narrowTop(FactoryPipeline pipeline, FactoryReport report) => [
     Text(pipeline.headline, style: FactoryText.lineHeadline),
+    for (final holdup in pipeline.holdups)
+      Text(
+        '${holdup.stage.title}: ${holdup.caption}',
+        style: FactoryText.lineSummary,
+      ),
     ..._problems(report, style: FactoryText.lineSummary),
     Row(
       children: [
@@ -423,21 +447,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         ),
       ],
     ),
-    if (pipeline.releaseTrain.isUnderWay) ...[
-      ReleaseTrainCard(
-        pipeline: pipeline,
-        onSelected: () => unawaited(_showReleaseTrainScreen()),
-      ),
-      ELayout.vSpace.md,
-    ],
-    FactoryLine(
-      pipeline: pipeline,
-      bayLimit: report.feedbackSessionLimit,
-      onDeploysSelected: _showDeploysScreen,
-    ),
   ];
 
-  List<Widget> _floor(FactoryPipeline pipeline, FactoryReport report) => [
+  List<Widget> _wideTop(FactoryPipeline pipeline, FactoryReport report) => [
     Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -485,15 +497,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       ],
     ),
     ELayout.vSpace.md,
-    FactoryFloor(
-      pipeline: pipeline,
-      report: report,
-      onDeploysSelected: _showDeploysScreen,
-    ),
-    if (pipeline.releaseTrain.isUnderWay) ...[
-      ELayout.vSpace.md,
-      ReleaseTrainPanel(pipeline: pipeline),
-    ],
   ];
 
   Widget _processesLink() {

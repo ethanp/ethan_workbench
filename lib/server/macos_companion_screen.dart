@@ -12,6 +12,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import '../factory/factory_screen.dart';
+import '../feedback/feedback_page_opener.dart';
 import '../feedback/feedback_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
@@ -52,6 +53,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   int _tabIndex = 0;
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
+  final FeedbackPageOpener _feedbackPages = FeedbackPageOpener();
   int _backupProblems = 0;
   ETabBadge? _factoryBadge;
 
@@ -243,6 +245,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
                   setState(() => _tabIndex = _feedbackTab),
             ),
             FeedbackScreen(
+              pageOpener: _feedbackPages,
               feed: _receivedFeedback,
               trigger: _deployTrigger,
               onReopenSelected: InstalledMacApp.running?.reopen,
@@ -250,6 +253,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
                   setState(() => _openFeedback = openCount),
             ),
             FactoryScreen(
+              onFeedbackSelected: _feedbackPages.openPage,
               trigger: _deployTrigger,
               feed: _receivedFeedback,
               onTabBadgeChanged: (badge) =>

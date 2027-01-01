@@ -25,6 +25,7 @@ import 'feedback_before_after.dart';
 import 'feedback_changes_dialog.dart';
 import 'feedback_deploy_evidence.dart';
 import 'feedback_detail.dart';
+import 'feedback_page_opener.dart';
 import 'feedback_queue.dart';
 import 'feedback_reading.dart';
 import 'feedback_status.dart';
@@ -61,6 +62,9 @@ class const FeedbackScreen({
   /// Called when the number of things needing the user or Claude Code changes,
   /// for the count on the Feedback tab.
   final ValueChanged<int>? onOpenCountChanged,
+
+  /// Lets another tab open a piece of feedback's page over itself.
+  final FeedbackPageOpener? pageOpener,
 }) extends StatefulWidget {
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -130,6 +134,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     unawaited(_loadTestRuns());
     unawaited(_loadHeldCheckouts());
     widget.feed.addListener(_showReceived);
+    widget.pageOpener?.onPageRequested = _showItemScreen;
     // The feed tells only of later answers, and may already hold one.
     if (widget.feed.received != null) scheduleMicrotask(_showReceived);
     unawaited(_recallApps());
@@ -139,6 +144,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   void dispose() {
     _questionPoll?.cancel();
     widget.feed.removeListener(_showReceived);
+    widget.pageOpener?.onPageRequested = null;
     _latestQueue.dispose();
     _shippingReading.dispose();
     _trainBoards.dispose();
@@ -553,7 +559,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                 ? _heldCheckoutDetail(checkout)
                 : feedback == null
                 ? const SizedBox.shrink()
-                : _feedbackDetail(feedback),
+                : _feedbackDetail(feedback, onFeedbackSelected: _showItem),
           ),
         ),
       ),
@@ -608,7 +614,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     );
   }
 
-  Widget _feedbackDetail(ReceivedFeedback feedback) => FeedbackDetail(
+  Widget _feedbackDetail(
+    ReceivedFeedback feedback, {
+    required ValueChanged<String> onFeedbackSelected,
+  }) => FeedbackDetail(
     feedback: feedback,
     service: widget.feed.service,
     sourceRepos: widget.trigger.sourceRepos,
@@ -620,7 +629,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     blockCandidates: _queue?.blockCandidatesFor(feedback) ?? const [],
     sessionmate: _queue?.sessionmateOf(feedback),
     jointWork: _queue?.jointWorkOf(feedback),
-    onFeedbackSelected: _showItem,
+    onFeedbackSelected: onFeedbackSelected,
     deployEvidence: _evidenceFor(feedback),
     onDeploySelected: (jobId) => unawaited(_showDeploy(jobId)),
     beforeAfter: _beforeAfters.of(feedback),
@@ -671,18 +680,33 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// Opens a piece of feedback, or what it asks when it is asking: that is
   /// where it can be answered. Beside the list on a wide window, else a screen.
-  void _showItem(String feedbackId) {
-    final OpenQuestion? question = _questions
-        .where((open) => _queue?.askedAbout(open)?.id == feedbackId)
-        .firstOrNull;
-    _showEntry(question?.id ?? feedbackId);
-  }
+  void _showItem(String feedbackId) => _showEntry(_entryIdOf(feedbackId));
+
+  /// [_showItem] for a caller on another tab, where there is no list to show it
+  /// beside: always a screen.
+  void _showItemScreen(String feedbackId) =>
+      _showEntryOnScreen(_entryIdOf(feedbackId), onRelated: _showItemScreen);
+
+  String _entryIdOf(String feedbackId) =>
+      _questions
+          .where((open) => _queue?.askedAbout(open)?.id == feedbackId)
+          .firstOrNull
+          ?.id ??
+      feedbackId;
 
   void _showEntry(String id) {
     if (ESplitPanes.showsBothPanes(context)) {
       setState(() => _selectedId = id);
       return;
     }
+    _showEntryOnScreen(id, onRelated: _showItem);
+  }
+
+  /// [onRelated] opens an item the shown one names.
+  void _showEntryOnScreen(
+    String id, {
+    required ValueChanged<String> onRelated,
+  }) {
     final OpenQuestion? question = _questionWith(id);
     final ReceivedFeedback? feedback = _queue?.find(id);
     if (question != null) {
@@ -692,18 +716,28 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         ),
       );
     } else if (feedback != null) {
-      unawaited(_showEntryScreen(_liveFeedbackDetail(feedback)));
+      unawaited(
+        _showEntryScreen(
+          _liveFeedbackDetail(feedback, onFeedbackSelected: onRelated),
+        ),
+      );
     } else if (_heldCheckoutWith(id) != null) {
       unawaited(_showEntryScreen(_liveHeldCheckoutDetail(id)));
     }
   }
 
   /// Follows the polls, as the pane beside a wide list does.
-  Widget _liveFeedbackDetail(ReceivedFeedback opened) => ValueListenableBuilder(
+  Widget _liveFeedbackDetail(
+    ReceivedFeedback opened, {
+    required ValueChanged<String> onFeedbackSelected,
+  }) => ValueListenableBuilder(
     valueListenable: _latestQueue,
     builder: (_, queue, _) => ListenableBuilder(
       listenable: Listenable.merge([_deployEvidence, _shippingReading]),
-      builder: (_, _) => _feedbackDetail(queue?.find(opened.id) ?? opened),
+      builder: (_, _) => _feedbackDetail(
+        queue?.find(opened.id) ?? opened,
+        onFeedbackSelected: onFeedbackSelected,
+      ),
     ),
   );
 

@@ -7,6 +7,8 @@ import 'package:workbench/deploy/deploy_queue.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/release_train.dart';
+import 'package:workbench/feedback/feedback_detail.dart';
+import 'package:workbench/feedback/feedback_page_opener.dart';
 import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
@@ -238,4 +240,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('another tab opens an item as a page over itself', (
+    tester,
+  ) async {
+    final opener = FeedbackPageOpener();
+    await ERenderedScreen.show(
+      tester,
+      // Wide enough that a press on the list would show it beside the list.
+      screen: EScreenFixture.macWindow(width: 1280, height: 800),
+      home: FeedbackScreen(
+        feed: ReceivedFeedbackFeed(sampleFeedbackService(received: received)),
+        trigger: sampleDeployTrigger(const []),
+        pageOpener: opener,
+      ),
+      body: (rendered) async {
+        opener.openPage('cccccccc');
+        await rendered.settle();
+        expect(
+          tester
+              .widget<FeedbackDetail>(find.byType(FeedbackDetail).last)
+              .feedback
+              .id,
+          'cccccccc',
+        );
+        await rendered.capture('item_page_from_factory_mac');
+      },
+    );
+  });
 }

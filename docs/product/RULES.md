@@ -448,7 +448,7 @@ A session on one action for over 15 minutes has that action and its time in ambe
 
 ## Where changes are stopped
 
-Factory lights a stage only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.
+Factory names a stage under its headline only where a change cannot move on until a limit frees up, and says how many and which limit. Every such stage shows at once. A limit that is full with nothing wanting it holds nothing up.
 
 | Stage | When | It says |
 | --- | --- | --- |

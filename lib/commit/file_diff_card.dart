@@ -100,11 +100,14 @@ class const ChangedLineCounts({
   super.key,
   required final int added,
   required final int removed,
+
+  /// The type the counts are set in; the diff's own labels by default.
+  final TextStyle? style,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text.rich(
     TextSpan(
-      style: EText.label.small.copyWith(fontWeight: FontWeight.w700),
+      style: (style ?? EText.label.small).copyWith(fontWeight: FontWeight.w700),
       children: [
         TextSpan(
           text: '+$added ',
