@@ -52,6 +52,9 @@ class TestRunSlots(
   Future<TestRunSlot> take({
     required bool isForTrain,
     required String runFolder,
+
+    /// The Claude Code session the run is of, if one started it.
+    String? sessionId,
     void Function(String line) log = print,
   }) async {
     Directory(folder).createSync(recursive: true);
@@ -77,6 +80,7 @@ class TestRunSlots(
           jsonEncode({
             'pid': pid,
             'copy': copyOf(runFolder),
+            'session': sessionId,
             'isWaiting': isWaiting,
           }),
         )
@@ -133,6 +137,7 @@ class TestRunSlots(
               ? const []
               : feedbackIdsIn(path.join(activeRoot, '.feedback_copies'), copy),
           isWaiting: record['isWaiting'] as bool,
+          sessionId: record['session'] as String?,
         ),
       );
     }

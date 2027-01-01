@@ -25,7 +25,13 @@ void main() {
     TestRunSlots from, {
     bool isForTrain = false,
     String runFolder = '/none',
-  }) => from.take(isForTrain: isForTrain, runFolder: runFolder, log: (_) {});
+    String? sessionId,
+  }) => from.take(
+    isForTrain: isForTrain,
+    runFolder: runFolder,
+    sessionId: sessionId,
+    log: (_) {},
+  );
 
   Future<void> aMoment() =>
       Future<void>.delayed(const Duration(milliseconds: 50));
@@ -98,6 +104,14 @@ void main() {
     expect(underWay().toString(), '[([aaaa1111], false)]');
     await next.release();
     expect(underWay(), isEmpty);
+
+    final TestRunSlot yours = await take(
+      slots(1),
+      runFolder: activeRoot.path,
+      sessionId: 'mine',
+    );
+    expect(slots(1).underWay(activeRoot.path).single.sessionId, 'mine');
+    await yours.release();
 
     // What a killed run leaves behind.
     final Process gone = await Process.start('/usr/bin/true', []);

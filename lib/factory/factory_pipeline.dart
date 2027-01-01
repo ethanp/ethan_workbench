@@ -27,14 +27,17 @@ import '../feedback/design_first_step.dart';
 import 'factory_timeline_record.dart';
 
 /// Where a change is between being asked for and being installed, in order.
-enum PipelineStage() {
-  waiting,
-  working,
-  testing,
-  merging,
-  deploying;
+enum PipelineStage({final String? _title}) {
+  waiting(),
+  working(),
 
-  String get title => nameAsCapitalizedWords;
+  /// A test run that holds no test slot yet.
+  waitingToTest(title: 'Waiting to test'),
+  testing(),
+  merging(),
+  deploying();
+
+  String get title => _title ?? nameAsCapitalizedWords;
 
   /// Past its session: shipped, and the factory is finishing it.
   bool get isWithFactory => this == merging || this == deploying;
@@ -287,7 +290,11 @@ class _PipelineReading({
     cardsByStage[PipelineStage.deploying]!.sort(
       (left, right) => left.queuePosition.compareTo(right.queuePosition),
     );
-    for (final stage in [PipelineStage.working, PipelineStage.testing]) {
+    for (final stage in [
+      PipelineStage.working,
+      PipelineStage.waitingToTest,
+      PipelineStage.testing,
+    ]) {
       // By bay, and your own sessions after them.
       cardsByStage[stage]!.sort(
         (left, right) => (left.bay ?? _bays.length + 1).compareTo(
@@ -508,7 +515,7 @@ class _PipelineReading({
                 item.designFirstStep != DesignFirstStep.ship)
         ? null
         : _workResolvedBy(item, firstEstimate: firstEstimate);
-    final TestRun? testRun = items.map(_stages.testRunOf).nonNulls.firstOrNull;
+    final PipelineStage stage = _stages.stageOf(item)!;
     final bool isSlow = firstEstimate != null && now.isAfter(firstEstimate);
     final List<ReceivedFeedback> ofSession = items
         .expand(_workedAsOne)
@@ -524,7 +531,7 @@ class _PipelineReading({
       iconPngBytes: _iconOf(item.app),
       resolvedBy: resolvedBy,
       wasDueBy: _slippedFrom(firstEstimate, resolvedBy),
-      stage: _stages.stageOf(item)!,
+      stage: stage,
       titles: ofSession.map(_titleOf).toList(),
       feedbackIds: [for (final shared in ofSession) shared.id],
       sentAt: item.sentAt,
@@ -533,20 +540,19 @@ class _PipelineReading({
       linesRemoved: _linesRemoved(ofSession),
       isJointWork: items.any((shared) => _workedAsOne(shared).length > 1),
       bay: bay,
-      detail: [
-        if (testRun?.isWaiting ?? false) 'waiting for a test slot',
-        if (isSlow) _runningLong,
-      ].join(' · '),
-      brief: testRun?.isWaiting ?? false
-          ? 'waits for a slot'
+      detail: isSlow ? _runningLong : '',
+      brief: stage == PipelineStage.waitingToTest
+          ? stage.title
           : isSlow
           ? _runningLong
-          : bay == null
-          ? 'your session'
-          : 'bay $bay',
+          : bay != null
+          ? 'bay $bay'
+          : stage == PipelineStage.testing
+          ? stage.title
+          : 'your session',
       claudeAction: progress == null ? null : _sessionAction(progress),
       isSlow: isSlow,
-      isStopped: testRun?.isWaiting ?? false,
+      isStopped: stage == PipelineStage.waitingToTest,
       isUntimed: resolvedBy == null,
     );
   }
@@ -909,32 +915,38 @@ class _PipelineReading({
   ) => [
     ...itemCards.where((card) => card.app == app),
     for (final agent in _ownSessions)
-      if (_appsOf(agent).contains(app))
-        PipelineCard(
-          app: app,
-          iconPngBytes: _iconOf(app),
-          stage: PipelineStage.working,
-          titles: [agent.name],
-          detail: agent.state == AgentState.waitingForAnswer
-              ? 'your session: needs you'
-              : 'your session',
-          brief: agent.state == AgentState.waitingForAnswer
-              ? 'needs you'
-              : 'your session',
-          claudeAction: switch (agent.progress) {
-            AgentProgress(:final lastStep?, :final lastStepAt?)
-                when agent.state == AgentState.working =>
-              _actionSince(lastStep, lastStepAt),
-            _ => null,
-          },
-          needsUser: agent.state == AgentState.waitingForAnswer,
-          isUntimed: true,
-        ),
+      if (_appsOf(agent).contains(app)) _ownSessionCard(agent, app),
     ?_deployCard(app, landed.where((item) => item.app == app).toList(), [
       for (final deploy in _deploys)
         if (_appOf(deploy.job.projectId) == app) deploy,
     ]),
   ];
+
+  PipelineCard _ownSessionCard(AgentWork agent, String app) {
+    final PipelineStage stage = _stages.stageOfOwnSession(agent.sessionId);
+    final bool needsUser = agent.state == AgentState.waitingForAnswer;
+    return PipelineCard(
+      app: app,
+      iconPngBytes: _iconOf(app),
+      stage: stage,
+      titles: [agent.name],
+      detail: needsUser ? 'your session: needs you' : 'your session',
+      brief: needsUser
+          ? 'needs you'
+          : stage == PipelineStage.working
+          ? 'your session'
+          : stage.title,
+      isStopped: stage == PipelineStage.waitingToTest,
+      claudeAction: switch (agent.progress) {
+        AgentProgress(:final lastStep?, :final lastStepAt?)
+            when agent.state == AgentState.working =>
+          _actionSince(lastStep, lastStepAt),
+        _ => null,
+      },
+      needsUser: needsUser,
+      isUntimed: true,
+    );
+  }
 
   Uint8List? _iconOf(String app) => projects
       .where(
@@ -958,14 +970,13 @@ class _PipelineReading({
         ),
   ];
 
-  /// A test run that waits for a slot stands under Testing.
   String _reasonStoppedAt(PipelineStage stage) => switch (stage) {
     PipelineStage.waiting =>
       _reasonNoSessionStarts ??
           (feedback.any((item) => item.block?.isAwaitingReview ?? false)
               ? 'behind a build you have to review'
               : 'behind another item'),
-    PipelineStage.testing =>
+    PipelineStage.waitingToTest =>
       report.takenTestSlotCount >= report.testSlotCount
           ? '${report.testSlotCount} of ${report.testSlotCount} test slots taken'
           : 'the release train is testing',
@@ -974,7 +985,9 @@ class _PipelineReading({
       queue.waiting.every((job) => job.hold != null)
           ? 'held for another session'
           : 'one deploy at a time',
-    PipelineStage.working => throw StateError('No change stops in working'),
+    PipelineStage.working || PipelineStage.testing => throw StateError(
+      'No change stops in ${stage.title}',
+    ),
   };
 
   String _headline(List<PipelineCard> cards) {

@@ -6,6 +6,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
@@ -426,6 +427,7 @@ void main() {
     TrainProgress? trainProgress,
     FactoryTimelineRecord? timeline,
     ValueChanged<String>? onFeedbackSelected,
+    List<AgentWork> agents = const [],
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
@@ -446,6 +448,7 @@ void main() {
             deployQueue: deployQueue ?? queue,
             stoppedOwnerIds: stoppedOwnerIds,
             factoryTimeline: timeline ?? pastDay,
+            openAgents: OpenAgents(agents: agents),
           ),
           feed: ReceivedFeedbackFeed(
             sampleFeedbackService(
@@ -963,19 +966,66 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('Testing: 2 stopped · 2 of 2 test slots taken'),
+        find.text('Waiting to test: 2 stopped · 2 of 2 test slots taken'),
         findsOneWidget,
       );
-      expect(find.textContaining('waiting for a test slot'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.byType(BayTile),
-          matching: find.text('Testing'),
-        ),
-        findsNWidgets(2),
-      );
+      for (final label in ['Testing', 'Waiting to test']) {
+        expect(
+          find.descendant(of: find.byType(BayTile), matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
     },
   );
+
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 1066, height: 1021), 'mac'),
+  ]) {
+    testWidgetsAtScreenshotMoment(
+      'your own session says it waits to test, and a session with one run '
+      'going is testing, on the $size',
+      (tester) async {
+        await openFactory(
+          tester,
+          screen: screen,
+          testRuns: const [
+            TestRun(feedbackIds: ['work0001'], isWaiting: true),
+            TestRun(feedbackIds: ['work0001'], isWaiting: false),
+            TestRun(feedbackIds: [], isWaiting: true, sessionId: 'mine'),
+          ],
+          agents: const [
+            AgentWork(
+              sessionId: 'mine',
+              name: 'Tidy the shelf',
+              state: AgentState.working,
+              changedFiles: ['/code/Flutter/books/lib/shelf.dart'],
+            ),
+          ],
+        );
+
+        expect(
+          find.descendant(
+            of: find.widgetWithText(BeltRow, 'Tidy the shelf'),
+            matching: find.text('Waiting to test'),
+          ),
+          findsOneWidget,
+        );
+        final Finder bay = find.byType(size == 'phone' ? BayRow : BayTile);
+        expect(
+          find.descendant(of: bay, matching: find.text('Testing')),
+          findsOneWidget,
+        );
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        if (renderDir != null && autoUpdateGoldenFiles) {
+          await expectLater(
+            find.byType(MaterialApp),
+            matchesGoldenFile('$renderDir/waiting_to_test_$size.png'),
+          );
+        }
+      },
+    );
+  }
 
   testWidgetsAtScreenshotMoment(
     'the phone says which change waits for a test slot',
@@ -988,7 +1038,15 @@ void main() {
         ],
       );
 
-      expect(find.text('waiting for a test slot'), findsOneWidget);
+      final Finder bay = find.byType(BayRow);
+      expect(
+        find.descendant(of: bay, matching: find.text('Waiting to test')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: bay, matching: find.text('Testing')),
+        findsNothing,
+      );
     },
   );
 

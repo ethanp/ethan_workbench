@@ -827,6 +827,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                 // Work in progress leads, and what waits for a session follows.
                 for (final stage in const [
                   PipelineStage.working,
+                  PipelineStage.waitingToTest,
                   PipelineStage.testing,
                   PipelineStage.merging,
                   PipelineStage.deploying,

@@ -29,7 +29,11 @@ class const FactoryFloor({
   @override
   Widget build(BuildContext context) {
     final List<PipelineCard> ownSessions = [
-      for (final stage in [PipelineStage.working, PipelineStage.testing])
+      for (final stage in [
+        PipelineStage.working,
+        PipelineStage.waitingToTest,
+        PipelineStage.testing,
+      ])
         ...pipeline.cardsAt(stage).where((card) => card.bay == null),
     ];
     final PipelineCard? nextInLine = _nextInLine;

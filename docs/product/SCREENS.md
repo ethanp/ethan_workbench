@@ -120,7 +120,7 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 ![Feedback on the Mac](../../screenshots/feedback-mac.png)
 
-Each section is a card of rows: what is asked or wanted, the app and how long ago, and on the right why it waits for you, or a check once resolved. What a session or the factory has or will take is listed in a card per Factory stage (**Working**, **Testing**, **Merging**, **Deploying**, then **Waiting**), each headed with its name, color and count, so its rows carry no chip. A stage with nothing in it is left out. Everything reads in the serif; code, diffs and commands stay monospace.
+Each section is a card of rows: what is asked or wanted, the app and how long ago, and on the right why it waits for you, or a check once resolved. What a session or the factory has or will take is listed in a card per Factory stage (**Working**, **Waiting to test**, **Testing**, **Merging**, **Deploying**, then **Waiting**), each headed with its name, color and count, so its rows carry no chip. A stage with nothing in it is left out. Everything reads in the serif; code, diffs and commands stay monospace.
 
 **Needs you** also lists a checkout [whose uncommitted files hold the release train](RULES.md#when-uncommitted-files-hold-the-train). Its page names each file and who wrote it, warns while that session is still working, and has **Hand over to the train**.
 

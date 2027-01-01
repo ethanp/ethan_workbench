@@ -9,6 +9,7 @@ extension PipelineStageColor on PipelineStage {
   Color get color => switch (this) {
     PipelineStage.waiting => EColors.textMuted,
     PipelineStage.working => EColors.accentGlow,
+    PipelineStage.waitingToTest ||
     PipelineStage.testing => const Color(0xFF4DC4DD),
     PipelineStage.merging => EColors.warning,
     PipelineStage.deploying => EColors.success,

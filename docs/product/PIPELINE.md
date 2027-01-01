@@ -161,7 +161,7 @@ Items worked as one share one card, named with each of them.
 | Where | What stands there |
 | --- | --- |
 | Waits for you | Above the bays, one row per change. Nothing there holds a bay |
-| Session bays | One tile per bay: **Working**, or **Testing** while a run through the timing script holds a test slot or waits for one. It has the changes its session holds, what Claude is doing and the plan step. The heading counts every test slot taken, sessions you opened yourself included |
+| Session bays | One tile per bay: **Working**, **Waiting to test** while its run through the timing script waits for a test slot, or **Testing** once a run holds one. Your own sessions' rows and the feedback status chips say the same. It has the changes its session holds, what Claude is doing and the plan step. The heading counts every test slot taken, sessions you opened yourself included |
 | A free bay | The first holds the change it takes next |
 | Your sessions | Sessions you opened yourself in Claude, until their turn ends; they hold no bay |
 | In line | Feedback no session has begun, besides what the free bay holds |

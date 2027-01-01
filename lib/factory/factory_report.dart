@@ -38,8 +38,12 @@ class const TestRun({
   /// started.
   required final List<String> feedbackIds,
   required final bool isWaiting,
+
+  /// The Claude Code session that started it; null where none did.
+  final String? sessionId,
 }) {
   Map<String, dynamic> toJson() => {
+    'sessionId': sessionId,
     'feedbackIds': feedbackIds,
     'isWaiting': isWaiting,
   };
@@ -47,10 +51,11 @@ class const TestRun({
   factory fromJson(Map<String, dynamic> json) => TestRun(
     feedbackIds: (json['feedbackIds'] as List<dynamic>).cast<String>(),
     isWaiting: json['isWaiting'] as bool,
+    sessionId: json['sessionId'] as String?,
   );
 
   /// Equal for two readings that say the same.
-  String get signature => '${feedbackIds.join(',')} $isWaiting';
+  String get signature => '$sessionId ${feedbackIds.join(',')} $isWaiting';
 }
 
 /// What a [FactoryReport.utilizationPercent] means for the work. Over 200 is

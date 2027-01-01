@@ -464,7 +464,7 @@ Factory names a stage under its headline only where a change cannot move on unti
 | Stage | When | It says |
 | --- | --- | --- |
 | Waiting | Every session bay is held, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
-| Testing | A feedback session's test run waits for a slot | `2 of 2 test slots taken` or `the release train is testing` |
+| Waiting to test | A session's test run, yours included, waits for a slot and none of its runs holds one | `2 of 2 test slots taken` or `the release train is testing` |
 | Merging | A change waits for the next train while one is under way | `one train at a time` |
 | Deploying | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
 

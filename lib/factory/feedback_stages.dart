@@ -8,7 +8,8 @@ import 'factory_report.dart';
 class FeedbackStages({
   required final List<ReceivedFeedback> feedback,
 
-  /// Empty when the Mac cannot be reached: nothing then reads as testing.
+  /// Empty when the Mac cannot be reached: nothing then reads as testing, or
+  /// waiting to.
   required final List<TestRun> testRuns,
 }) {
   /// Null once resolved. What only the user can move is in
@@ -32,9 +33,25 @@ class FeedbackStages({
             (other) => other.holdsBay && other.baySession == item.baySession,
           )
         : [item];
-    return ofSession.any((shared) => testRunOf(shared) != null)
-        ? PipelineStage.testing
-        : PipelineStage.working;
+    return _stageWith([
+      for (final testRun in testRuns)
+        if (testRun.feedbackIds.any(
+          (start) => ofSession.any((shared) => shared.id.startsWith(start)),
+        ))
+          testRun,
+    ]);
+  }
+
+  /// The stage of a session you started on no feedback.
+  PipelineStage stageOfOwnSession(String sessionId) =>
+      _stageWith(testRuns.where((testRun) => testRun.sessionId == sessionId));
+
+  /// One run that holds a slot is testing, whatever else of the session waits.
+  static PipelineStage _stageWith(Iterable<TestRun> sessionRuns) {
+    if (sessionRuns.isEmpty) return PipelineStage.working;
+    return sessionRuns.every((testRun) => testRun.isWaiting)
+        ? PipelineStage.waitingToTest
+        : PipelineStage.testing;
   }
 
   /// The unresolved item [item] is worked as one under, whose card it is on.
@@ -45,15 +62,4 @@ class FeedbackStages({
             other.status != FeedbackStatus.resolved,
       )
       .firstOrNull;
-
-  /// The item's test run, one that holds a slot before one that waits.
-  TestRun? testRunOf(ReceivedFeedback item) {
-    final List<TestRun> ofItem = [
-      for (final testRun in testRuns)
-        if (testRun.feedbackIds.any((start) => item.id.startsWith(start)))
-          testRun,
-    ];
-    return ofItem.where((testRun) => !testRun.isWaiting).firstOrNull ??
-        ofItem.firstOrNull;
-  }
 }

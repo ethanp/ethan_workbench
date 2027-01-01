@@ -185,6 +185,7 @@ class TimedTest(
           ).take(
             isForTrain: _isForTrain,
             runFolder: _packageFolder,
+            sessionId: environment['CLAUDE_CODE_SESSION_ID'],
             log: stdout.writeln,
           );
     Directory(path.join(_folder, 'running')).createSync(recursive: true);
