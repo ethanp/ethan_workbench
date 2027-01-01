@@ -94,4 +94,13 @@ case "${1:-}" in
     ;;
   *) build_when_stale ;;
 esac
+
+# The release train and test runs, and all they start, use Apple's git: Homebrew's
+# starts more slowly, and tests start it thousands of times. This folder holds
+# only git's own programs, so nothing else on PATH is shadowed.
+case "${1:-}" in
+  ship | run-owed-full-suites | timed-test)
+    export PATH="/Applications/Xcode.app/Contents/Developer/usr/libexec/git-core:$PATH"
+    ;;
+esac
 exec "${program[@]}" "$@"

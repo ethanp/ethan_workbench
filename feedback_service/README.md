@@ -90,6 +90,9 @@ and builds it again once `bin/`, `lib/`, the pubspec or `ethan_utils` or
 like the scripts. A change that does not compile leaves the last
 build that did in use, and says so.
 
+Its `ship`, `run-owed-full-suites` and `timed-test` commands, and what they
+start, run Apple's git from Xcode, which starts faster than Homebrew's.
+
 Only one pass runs at a time on a machine, whoever started it: two at once would
 each start a session for the same item. A second one waits for the first. The
 lock is on `~/.feedback-start-sessions.lock` and goes with the process that holds
