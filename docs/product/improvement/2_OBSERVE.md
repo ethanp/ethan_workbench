@@ -51,7 +51,7 @@ Routes: `PUT` and `GET /campaigns`, `POST /campaigns/<id>/{pause,resume,stop,not
 
 ## The guide comes first
 
-The investigation reads the app's guide before the app, and judges it against **What this app is for** ([how](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)). This iteration gathers that section in the guides of Workbench, Finances and Workouts from what they already say, for you to approve. For an app with no guide, the step drafts one and asks you to confirm its purpose before it raises any design question.
+The investigation reads the app's guide before the app, and judges it against **What this app is for** ([how](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)). This iteration gathers that section in the guides of Workbench, Finances and Workouts from what they already say, adds each app's main [tasks](../IMPROVEMENT_ITERATION.md#tasks-are-the-measure) and how often you do them, for you to approve. For an app with no guide, the step drafts one and asks you to confirm its purpose before it raises any design question.
 
 ## A step is a feedback item
 
@@ -74,5 +74,6 @@ An investigation is an item carrying `campaignId` and `step: investigate`, with 
 - Restarting the daemon and the service midway leaves the same campaign, which finishes once.
 - An Observe step that commits anything cannot ship it: the release train refuses an item whose step is not `change`.
 - The card and page work on the phone with the Mac asleep.
+- Every opportunity names a task, its effort now and the expected effort after.
 - Every design question names what it serves and strains in the guide.
 - Given an app with a planted contradiction between its guide and a screen, the investigation reports it.

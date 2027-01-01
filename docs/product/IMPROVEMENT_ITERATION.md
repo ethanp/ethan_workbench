@@ -6,9 +6,11 @@ Proposed January 1, 2027. Nothing here is built. This page holds what all six it
 
 I spend five minutes describing a product objective, leave for several hours, and come back to improvements I can see demonstrated, having supervised very little.
 
+**The aim is that concrete, realistic tasks get done quickly and easily** in my apps: log this set between exercises, find why that deploy failed, see what I spent more on this month. [Tasks](#tasks-are-the-measure) are what a campaign looks for problems in, what its designs compete on and how it shows it helped.
+
 The measure is the expected long-term value of improvements per minute of my attention. Recurring benefits that compound count most. Value includes time saved in daily use, frustrations removed, new abilities, reliability, discoverability, visual and interaction quality, maintainability, development speed and less supervision, against compute, token, storage and upkeep costs.
 
-The focus is **consequential design choices**: what an app is, how its parts hang together, and what should go. Small fixes go ahead alongside, without taking the campaign over. Minutes saved do not capture whether an app still makes sense as one thing, so design choices are also judged by [its gestalt](#design-choices-and-the-gestalt).
+The focus is the **consequential design choices** that make those tasks quicker and easier: what is on the first screen, how parts connect, what the app does for me and what should go. Small fixes go ahead alongside, without taking the campaign over. [The app's gestalt](#design-choices-and-the-gestalt) keeps it one coherent thing while tasks get faster.
 
 Commits, lines, closed items and added features are not the measure. A good campaign may remove features, merge workflows or conclude that nothing is worth changing.
 
@@ -27,12 +29,28 @@ I keep product direction, taste, meaningful tradeoffs and consequential decision
 
 What stays: design first, the release train, deploy holds, build locks, intake, Emergency stop, and that only a session can allow its own permission prompt.
 
+## Tasks are the measure
+
+A task is something I really do, in my words, with a starting point and an end that can be checked. Each app's **What this app is for** lists its main tasks and roughly how often I do them. The campaign drafts that list and I correct it.
+
+| Measured for each task | How |
+| --- | --- |
+| Done, and done right | Checked against known state |
+| Effort | Taps, clicks and typing; screens visited; backtracks; choices I had to make |
+| Time | App waiting time, measured, plus an estimate of a person's time from the actions. The evaluator's own time says nothing about mine |
+| Ease | Where to start was obvious, the words were mine, nothing had to be remembered from another screen |
+
+- Phone and Mac are measured apart, and a task done while busy (mid-workout) is tried that way: one hand, no reading around.
+- Best is not having to do it: a default, doing it for me, or showing the answer before I ask.
+- Every opportunity names its task and the expected change, such as 9 actions to 3. It ranks by that change times how often I do the task. One that names no task is not a product opportunity.
+- No change may make another listed task worse without my approval.
+
 ## Design choices and the gestalt
 
 An app's gestalt is what it is for and how it hangs together. Its product guide holds it: `docs/product/PRODUCT.md` gives the purpose, intended outcomes and design principles, and the other pages give the words, screens and behavior. A campaign reads the guide before it looks at the app, and keeps it true.
 
-- **Design questions lead.** Each investigation looks for them first: a screen or feature that no longer fits the purpose, two ways of doing one thing, principles that pull against each other, an intended outcome the app serves badly. Its list shows them above small fixes, and says so when it found none worth asking.
-- **Each one is argued from the gestalt.** What it serves, what it strains, what it would remove, and the guide text that would read differently. Five alternatives differ in substance, each with its own answer to that.
+- **Design questions lead.** Each investigation looks for them first: a frequent task that takes too much effort, then what causes that, such as a screen that no longer fits the purpose, two ways of doing one thing, or principles that pull against each other. Its list shows them above small fixes, and says so when it found none worth asking.
+- **Each one is argued from the gestalt.** What it serves, what it strains, what it would remove, and the guide text that would read differently. Five alternatives differ in substance, each with its own answer to that, and each shows the steps the task takes in it.
 - **I decide.** Picking a design approves the guide change shown with it.
 - **Current behavior is maintained without asking.** What ships updates the guide's pages in the same change.
 - **Purpose, outcomes and principles change only with my approval.** They sit in one section of `PRODUCT.md`, **What this app is for**. A campaign proposes a change to it, and never rewrites it to fit what it built.

@@ -14,7 +14,7 @@ This page describes behavior we still want to implement.
 
 ## Requested
 
-- [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is to commission an outcome and have the factory find, build and check the work with little supervision. Six items, each after the one before, none started:
+- [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is that real tasks in your apps get done quickly and easily, with the factory finding, designing, building and checking that work with little supervision. Six items, each after the one before, none started:
   - [0. Baseline and evaluator](improvement/0_BASELINE.md): nothing shows whether a change made a task easier. Aim: journeys a fresh agent can try again.
   - [1. Since you looked](improvement/1_FIRST_IMPROVEMENTS.md): what needs you, what failed and what improved take several screens, and a repaired failure disappears. Aim: one card atop Factory.
   - [2. Observe](improvement/2_OBSERVE.md): only you find problems. Aim: commission an objective and read ranked opportunities.

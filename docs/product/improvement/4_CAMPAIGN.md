@@ -26,7 +26,7 @@ Budgets and rounds are raised only by you, on the campaign's page.
 
 ## Design choices
 
-This is where a campaign spends most of its thought. A consequential choice is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each scored on the affected journeys and argued from [the gestalt](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt), with the guide text it would change and a recommendation. Choices that touch one part of the gestalt are put to you as one question, so that you do not settle them piecemeal. They arrive in **Needs you** as design reviews do now.
+This is where a campaign spends most of its thought. A consequential choice is a design-first item: five alternatives that differ in substance, one of them removing steps or surface, each showing its steps for the affected tasks, scored on them and argued from [the gestalt](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt), with the guide text it would change and a recommendation. Choices that touch one part of the gestalt are put to you as one question, so that you do not settle them piecemeal. They arrive in **Needs you** as design reviews do now.
 
 ## The account
 
