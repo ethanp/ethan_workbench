@@ -20,7 +20,7 @@ A change is reversible when reverting its commits restores the behavior and the 
 
 ## Flow
 
-1. A `choose` step takes the highest opportunities that fit the remaining budget and files each as a `change` item with the opportunity's evidence in its message.
+1. A `choose` step takes the highest opportunities that are worth their cost and files each as a `change` item with the opportunity's evidence in its message.
 2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects.
 3. It missed its aim (less effort, or a better screen), or made another task, a size or a screen's looks worse: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
 
@@ -36,7 +36,7 @@ Items can be filed already blocked: `PUT /feedback/<id>` takes `blockedOn`, so a
 | Only repos in scope | Release train, from the change itself |
 | A design-first item without an approved build does not land | Release train |
 | **What this app is for** does not change without an approved build | Release train |
-| A campaign step cannot create a campaign or change a budget or scope | Service |
+| A campaign step cannot create a campaign or change its limits or scope | Service |
 | No change lands over an app's [resource limits](../IMPROVEMENT_ITERATION.md#performance-and-resources) | Release train, from measured before and after |
 | At most 3 open items per campaign | Service |
 | Not a repeat of an open item or a dismissed or failed opportunity | Service, on the opportunity's fingerprint; the choosing step also reads them |
@@ -47,7 +47,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 
 ## Rule change
 
-[Design here, then file feedback](../IMPROVEMENT_ITERATION.md#decided) gains one exception: a campaign you started may file items within its scope and budget. It is an `agent-rules` edit, which a feedback session cannot reach, so it is made in a session once you say.
+[Design here, then file feedback](../IMPROVEMENT_ITERATION.md#decided) gains one exception: a campaign you started may file items within its scope and limits. It is an `agent-rules` edit, which a feedback session cannot reach, so it is made in a session once you say.
 
 ## Dismiss and undo
 
@@ -64,4 +64,4 @@ These stop mistakes. A session set on evading them still could, having the servi
 - A visible change has before and after renders at phone, narrow and wide sizes, reviewed before it lands.
 - A planted overflow or misalignment at the narrow size fails that review.
 - An evaluation never starts before its change is installed.
-- With the budget spent, nothing new is filed and the account says so.
+- With Claude's limits short or unreadable, nothing new is filed and the campaign says so.
