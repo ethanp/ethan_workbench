@@ -223,8 +223,12 @@ void main() {
     required Future<void> Function(ERenderedScreen rendered) body,
     EScreenFixture screen = EScreenFixture.ethansIphone,
     ValueNotifier<bool>? isOnScreen,
+    List<Map<String, dynamic>>? dismissals,
   }) async {
-    final feedbackService = sampleFeedbackService(received: received);
+    final feedbackService = sampleFeedbackService(
+      received: received,
+      dismissals: dismissals ?? [],
+    );
     final dashboard = DashboardFeed(
       trigger: trigger,
       homeServer: feedbackService,
@@ -285,6 +289,18 @@ void main() {
           expect(tester.takeException(), isNull);
           await rendered.captureScrolled('dashboard_$name');
 
+          await tester.tap(find.byTooltip('Dismiss').first);
+          await rendered.settle();
+          expect(find.byTooltip('Dismiss'), findsOneWidget);
+          await tester.tap(find.text('1 dismissed'));
+          await rendered.settle();
+          expect(tester.takeException(), isNull);
+          await rendered.capture('dashboard_dismissed_$name');
+          await tester.tap(find.byTooltip('Restore'));
+          await rendered.settle();
+          expect(find.byTooltip('Dismiss'), findsNWidgets(2));
+          expect(find.textContaining('dismissed'), findsNothing);
+
           Future<void> open(String grain) async {
             // A lane for the Mac's installs is labeled like the Mac grain.
             await tester.ensureVisible(find.text(grain).last);
@@ -307,6 +323,49 @@ void main() {
       );
     });
   }
+
+  testWidgetsAtScreenshotMoment(
+    'a dismissal made elsewhere hides its alert until it happens again',
+    (tester) async {
+      final DashboardAlert failed = report.alerts.first;
+      var raised = report;
+      await showDashboard(
+        tester,
+        dismissals: [
+          {
+            'alert': failed.toJson(),
+            'dismissedAt': screenshotMoment.toUtc().toIso8601String(),
+          },
+        ],
+        trigger: sampleDeployTrigger(
+          projects,
+          fetchDashboard: () async => raised,
+          factoryTimeline: timeline,
+        ),
+        body: (rendered) async {
+          expect(find.byTooltip('Dismiss'), findsOneWidget);
+          expect(find.text('1 dismissed'), findsOneWidget);
+
+          raised = DashboardReport(
+            readAt: screenshotMoment,
+            alerts: [
+              DashboardAlert.fromJson({
+                ...failed.toJson(),
+                'occurrence': 'failed again',
+              }),
+              report.alerts.last,
+            ],
+            series: report.series,
+            sessions: report.sessions,
+          );
+          await tester.pump(const Duration(seconds: 30));
+          await rendered.settle();
+          expect(find.byTooltip('Dismiss'), findsNWidgets(2));
+          expect(find.textContaining('dismissed'), findsNothing);
+        },
+      );
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'the alerts and cards show while the lanes are still being read',

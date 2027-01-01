@@ -142,6 +142,7 @@ class const DashboardCircumstances({
         title: '${deploy.appName} ${deploy.platform.label} install',
         detail: deploy.failure?.reason ?? 'The deploy failed',
         since: failedAt,
+        occurrence: failedAt.toUtc().toIso8601String(),
         grain: DashboardGrain.factory,
         evidence: AlertEvidence.deploys,
       );
@@ -197,6 +198,10 @@ class const DashboardCircumstances({
         title: item.status.needsUserLabel ?? 'Question',
         detail: item.listName,
         since: isAsking ? agent!.stateSince : item.progress?.updatedAt,
+        // A new question, or a new thing it waits for, is a new happening.
+        occurrence: isAsking
+            ? agent!.stateSince?.toUtc().toIso8601String() ?? ''
+            : item.status.name,
         grain: DashboardGrain.agents,
         evidence: AlertEvidence.feedback,
         feedbackId: item.id,
@@ -213,6 +218,7 @@ class const DashboardCircumstances({
         title: 'Waiting for an answer',
         detail: agent.name,
         since: agent.stateSince,
+        occurrence: agent.stateSince?.toUtc().toIso8601String() ?? '',
         grain: DashboardGrain.agents,
       );
     }
@@ -230,6 +236,8 @@ class const DashboardCircumstances({
         title: session.name,
         detail: session.detail,
         since: item.progress!.stepStartedAt ?? item.progress!.updatedAt,
+        occurrence:
+            item.progress!.stepStartedAt?.toUtc().toIso8601String() ?? '',
         grain: DashboardGrain.agents,
         evidence: AlertEvidence.feedback,
         feedbackId: item.id,

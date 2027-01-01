@@ -39,6 +39,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   static const _narrowestWide = 600.0;
 
   DashboardRange _range = DashboardRange.week;
+  bool _showsDismissed = false;
 
   /// Keeps the lanes, and where they are scrolled to, as the layout changes.
   final _lanes = GlobalKey<FactoryLanesState>();
@@ -105,7 +106,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                       color: EColors.warning,
                     ),
                   ),
-                _alerts(report, isCompact: isCompact),
+                _alerts(isCompact: isCompact),
                 FactoryLanes(
                   key: _lanes,
                   trigger: widget.trigger,
@@ -130,8 +131,10 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     );
   }
 
-  Widget _alerts(DashboardReport report, {required bool isCompact}) {
-    final int count = report.alerts.length;
+  Widget _alerts({required bool isCompact}) {
+    final List<DashboardAlert> alerts = widget.dashboard.alerts;
+    final List<DashboardAlert> dismissed = widget.dashboard.dismissedAlerts;
+    final int count = alerts.length;
     return ECard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
       child: Column(
@@ -158,8 +161,13 @@ class _DashboardScreenState() extends State<DashboardScreen> {
               if (count > 0) Text('all else normal', style: DashboardText.note),
             ],
           ),
-          for (final alert in report.alerts)
-            _alert(alert, isCompact: isCompact),
+          for (final alert in alerts) _alert(alert, isCompact: isCompact),
+          if (dismissed.isNotEmpty) ...[
+            _dismissedToggle(dismissed.length),
+            if (_showsDismissed)
+              for (final alert in dismissed)
+                _alert(alert, isCompact: isCompact, isDismissed: true),
+          ],
           if (widget.dashboard.mutedOnPhone case final muted?)
             _phoneSwitches(muted),
         ],
@@ -210,10 +218,44 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     );
   }
 
-  Widget _alert(DashboardAlert alert, {required bool isCompact}) {
+  Widget _dismissedToggle(int count) {
+    return InkWell(
+      onTap: () => setState(() => _showsDismissed = !_showsDismissed),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Icon(
+              _showsDismissed
+                  ? Icons.expand_more_rounded
+                  : Icons.chevron_right_rounded,
+              size: 15,
+              color: EColors.textMuted,
+            ),
+            ELayout.hSpace.sm,
+            Text('$count dismissed', style: DashboardText.note),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A line that opens its evidence, with Dismiss, or Restore, at its end.
+  Widget _alert(
+    DashboardAlert alert, {
+    required bool isCompact,
+    bool isDismissed = false,
+  }) {
+    final Color kindColor = isDismissed ? EColors.textMuted : alert.kind.color;
+    final TextStyle name = isDismissed
+        ? DashboardText.name.copyWith(color: EColors.textMuted)
+        : DashboardText.name;
+    final TextStyle detail = isDismissed
+        ? DashboardText.detail.copyWith(color: EColors.textMuted)
+        : DashboardText.detail;
     final Widget kind = Text(
       alert.kind.label,
-      style: DashboardText.name.copyWith(color: alert.kind.color),
+      style: DashboardText.name.copyWith(color: kindColor),
     );
     final Widget age = Text(
       alert.since?.relativeTimeAgo() ?? '',
@@ -222,46 +264,87 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     final Widget firstLine = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(alert.kind.icon, size: 15, color: alert.kind.color),
+        Icon(alert.kind.icon, size: 15, color: kindColor),
         ELayout.hSpace.sm,
         SizedBox(width: 72, child: kind),
         ELayout.hSpace.sm,
         Expanded(
           child: isCompact
-              ? Text(alert.title, style: DashboardText.name)
-              : Text(
-                  '${alert.title}: ${alert.detail}',
-                  style: DashboardText.detail,
-                ),
+              ? Text(alert.title, style: name)
+              : Text('${alert.title}: ${alert.detail}', style: detail),
         ),
         ELayout.hSpace.sm,
         age,
-        ELayout.hSpace.sm,
-        Text('›', style: DashboardText.note),
       ],
     );
-    return InkWell(
-      onTap: () => _showEvidence(alert),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        // Where room is short the detail takes the whole width under its line.
-        child: isCompact
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  firstLine,
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      left: 15 + ELayout.spaceSm,
-                      top: 1,
-                    ),
-                    child: Text(alert.detail, style: DashboardText.detail),
-                  ),
-                ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: () => _showEvidence(alert),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              // Where room is short the detail takes the whole width under its
+              // line.
+              child: isCompact
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        firstLine,
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: 15 + ELayout.spaceSm,
+                            top: 1,
+                          ),
+                          child: Text(alert.detail, style: detail),
+                        ),
+                      ],
+                    )
+                  : firstLine,
+            ),
+          ),
+        ),
+        isDismissed
+            ? _alertAction(
+                'Restore',
+                Icons.undo_rounded,
+                () => widget.dashboard.restore(alert),
               )
-            : firstLine,
+            : _alertAction(
+                'Dismiss',
+                Icons.close_rounded,
+                () => widget.dashboard.dismiss(alert),
+              ),
+      ],
+    );
+  }
+
+  /// The one press at an alert line's end.
+  Widget _alertAction(
+    String name,
+    IconData icon,
+    Future<void> Function() change,
+  ) {
+    return Tooltip(
+      message: name,
+      child: InkWell(
+        onTap: () => _tellHomeServer(change()),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 5, 2, 5),
+          child: Icon(icon, size: 15, color: EColors.textMuted),
+        ),
       ),
     );
+  }
+
+  Future<void> _tellHomeServer(Future<void> change) async {
+    try {
+      await change;
+    } on Exception catch (error) {
+      if (!mounted) return;
+      context.showInfoOrErrorAlert('Not saved: $error', isError: true);
+    }
   }
 
   /// The phone's way: one line a grain, saying how it stands.
@@ -298,7 +381,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
 
   Widget _headlineState(DashboardReport report, DashboardGrain grain) {
     final List<DashboardAlert> alerts = [
-      for (final alert in report.alerts)
+      for (final alert in widget.dashboard.alerts)
         if (alert.grain == grain) alert,
     ];
     final (String state, Color? color) = alerts.isNotEmpty

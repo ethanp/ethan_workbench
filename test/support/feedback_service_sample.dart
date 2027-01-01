@@ -26,6 +26,10 @@ FeedbackService sampleFeedbackService({
   /// feedback with counts has them.
   Map<String, Object?>? changes,
   void Function(http.Request answer)? onAnswerPosted,
+
+  /// What is dismissed, changed by what is sent. Pass a growable list to keep
+  /// it.
+  List<Map<String, dynamic>>? dismissals,
   void Function(http.Request followUp)? onFollowUpSent,
   void Function(http.Request sent)? onFeedbackSent,
   void Function(http.Request cancel)? onFollowUpUnsent,
@@ -42,7 +46,9 @@ FeedbackService sampleFeedbackService({
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
-    (request) async => request.url.path == '/phone-alerts'
+    (request) async => request.url.path == '/dashboard-dismissals'
+        ? _keepDismissals(request, dismissals ?? [])
+        : request.url.path == '/phone-alerts'
         ? http.Response('{"muted": []}', 200)
         : request.method == 'PUT' &&
               request.url.pathSegments.length == 2 &&
@@ -265,6 +271,24 @@ FeedbackService sampleFeedbackService({
 String _utc(DateTime moment) => moment.toUtc().toIso8601String();
 
 String? _utcOrNull(DateTime? moment) => moment?.toUtc().toIso8601String();
+
+http.Response _keepDismissals(
+  http.Request request,
+  List<Map<String, dynamic>> dismissals,
+) {
+  if (request.method == 'PUT') {
+    final change = jsonDecode(request.body) as Map<String, dynamic>;
+    final Object? alert = change['dismiss'];
+    final Object? cause = alert is Map ? alert['cause'] : change['restore'];
+    dismissals.removeWhere(
+      (dismissal) => (dismissal['alert'] as Map)['cause'] == cause,
+    );
+    if (alert != null) {
+      dismissals.add({'alert': alert, 'dismissedAt': '2026-03-01T00:00:00Z'});
+    }
+  }
+  return http.Response(jsonEncode({'dismissals': dismissals}), 200);
+}
 
 http.Response _takeStop(
   http.Request request,

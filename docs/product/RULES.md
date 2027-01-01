@@ -197,6 +197,14 @@ One repo sends at most 4,000 lines at first. The files past that open with **Sho
 
 One cause is one alert, and it goes when the condition ends.
 
+### Dismissing an alert
+
+**×** at the end of any alert line dismisses that one happening. It leaves the list, the tab's count, its grain's count and the phone notification, on the Mac and the iPhone alike, because the home server keeps what is dismissed. While its condition lasts it stays under **N dismissed** at the foot of the alerts, where it still opens its evidence and the arrow brings it back.
+
+The same thing happening again is a new alert: a later failed deploy, a new question from a session, a new thing an item waits for, a new action a session is stuck on, or any condition that ends and starts again. The Mac reports to the home server every 5 minutes, so a break shorter than that can go unseen and the alert stays dismissed. Restoring does not send the phone notification again.
+
+A notification that told of several alerts is rewritten without the dismissed one, quietly, and withdrawn once none are left. Dismissing needs the home server; without it the line stays and an error says so.
+
 ## Dashboard figures
 
 The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history.json`: a figure an hour for 2 days and a figure a day for a year. Memory and processor are of the apps open from Applications, their helpers included; size is of the installed app; startup is from `main` to the first frame on screen, which each installed Mac app notes. The phone's apps are not measured. Message to installed, tokens, test time, trains and deploy failures come from the records of those, as far back as they reach.

@@ -41,6 +41,11 @@ class const DashboardAlert({
 
   /// The item to open, for [AlertEvidence.feedback].
   final String? feedbackId,
+
+  /// Tells apart two happenings of one cause that can follow each other with
+  /// the cause never seen to end, such as two failed deploys. Empty when the
+  /// cause ending is what separates them.
+  final String occurrence = '',
 }) {
   /// The alert that says pushing to the phone fails, which is not itself pushed.
   static const phonePushCause = 'phone-push';
@@ -54,6 +59,7 @@ class const DashboardAlert({
     since: DateTime.tryParse(json['since'] as String? ?? '')?.toLocal(),
     evidence: AlertEvidence.values.byName(json['evidence'] as String),
     feedbackId: json['feedbackId'] as String?,
+    occurrence: json['occurrence'] as String? ?? '',
   );
 
   Map<String, Object?> toJson() => {
@@ -65,6 +71,27 @@ class const DashboardAlert({
     'since': since?.toUtc().toIso8601String(),
     'evidence': evidence.name,
     'feedbackId': feedbackId,
+    'occurrence': occurrence,
+  };
+}
+
+/// An alert the user has put away, on every device, as it stood then.
+class const AlertDismissal({
+  required final DashboardAlert alert,
+  required final DateTime dismissedAt,
+}) {
+  /// Whether [raised] is the very happening that was dismissed.
+  bool hides(DashboardAlert raised) =>
+      raised.cause == alert.cause && raised.occurrence == alert.occurrence;
+
+  factory fromJson(Map<String, dynamic> json) => AlertDismissal(
+    alert: DashboardAlert.fromJson(json['alert'] as Map<String, dynamic>),
+    dismissedAt: DateTime.parse(json['dismissedAt'] as String).toLocal(),
+  );
+
+  Map<String, Object?> toJson() => {
+    'alert': alert.toJson(),
+    'dismissedAt': dismissedAt.toUtc().toIso8601String(),
   };
 }
 
@@ -293,9 +320,11 @@ class const DashboardReport({
   required final List<DashboardAlert> alerts,
   required final List<MeasureSeries> series,
   required final List<DashboardSession> sessions,
-}) {
-  int get redAlertCount => alerts.where((alert) => alert.kind.isRed).length;
 
+  /// How the causes begin whose records could not be read, so that their
+  /// missing from [alerts] does not mean they ended.
+  final List<String> unreadCauseStarts = const [],
+}) {
   List<MeasureSeries> seriesOf(DashboardGrain grain) => [
     for (final each in series)
       if (each.measure.grain == grain) each,
@@ -318,6 +347,10 @@ class const DashboardReport({
       for (final session in json['sessions'] as List<dynamic>)
         DashboardSession.fromJson(session as Map<String, dynamic>),
     ],
+    unreadCauseStarts: [
+      ...(json['unreadCauseStarts'] as List<dynamic>? ?? const [])
+          .cast<String>(),
+    ],
   );
 
   Map<String, Object?> toJson() => {
@@ -325,5 +358,6 @@ class const DashboardReport({
     'alerts': [for (final alert in alerts) alert.toJson()],
     'series': [for (final each in series) each.toJson()],
     'sessions': [for (final session in sessions) session.toJson()],
+    'unreadCauseStarts': unreadCauseStarts,
   };
 }

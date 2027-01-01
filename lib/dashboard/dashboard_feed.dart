@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
@@ -33,7 +34,86 @@ class DashboardFeed({
   Object? get macError => _macError;
   Object? _macError;
 
-  int get redAlertCount => _report?.redAlertCount ?? 0;
+  /// The alerts raised and not dismissed, as the report orders them.
+  List<DashboardAlert> get alerts => [
+    for (final alert in _report?.alerts ?? const <DashboardAlert>[])
+      if (!_isDismissed(alert)) alert,
+  ];
+
+  /// The alerts still raised that were dismissed.
+  List<DashboardAlert> get dismissedAlerts => [
+    for (final alert in _report?.alerts ?? const <DashboardAlert>[])
+      if (_isDismissed(alert)) alert,
+  ];
+
+  List<AlertDismissal> _dismissals = const [];
+
+  bool _isDismissed(DashboardAlert alert) =>
+      _dismissals.any((dismissal) => dismissal.hides(alert));
+
+  int get redAlertCount => alerts.where((alert) => alert.kind.isRed).length;
+
+  /// Puts [alert] away on every device. Throws, leaving it shown, when the
+  /// home server did not take it.
+  Future<void> dismiss(DashboardAlert alert) => _changeDismissals(
+    {'dismiss': alert.toJson()},
+    meanwhile: [
+      ..._dismissals,
+      AlertDismissal(alert: alert, dismissedAt: clock.now()),
+    ],
+  );
+
+  /// Brings a dismissed [alert] back. Throws, as [dismiss] does.
+  Future<void> restore(DashboardAlert alert) => _changeDismissals(
+    {'restore': alert.cause},
+    meanwhile: [
+      for (final dismissal in _dismissals)
+        if (dismissal.alert.cause != alert.cause) dismissal,
+    ],
+  );
+
+  /// Shows [meanwhile] at once, so the line moves under the press.
+  Future<void> _changeDismissals(
+    Map<String, Object?> change, {
+    required List<AlertDismissal> meanwhile,
+  }) async {
+    final List<AlertDismissal> before = _dismissals;
+    _dismissals = meanwhile;
+    notifyListeners();
+    try {
+      await _readDismissals(change);
+    } on Exception {
+      _dismissals = before;
+      if (!_isDisposed) notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Reads what is dismissed, first applying [change] if there is one.
+  Future<void> _readDismissals([Map<String, Object?>? change]) async {
+    final Object? answer = jsonDecode(
+      (await homeServer.request(
+        change == null ? 'GET' : 'PUT',
+        '/dashboard-dismissals',
+        body: change == null ? null : jsonEncode(change),
+      )).body,
+    );
+    _dismissals = [
+      for (final dismissal
+          in (answer as Map<String, dynamic>)['dismissals'] as List<dynamic>)
+        AlertDismissal.fromJson(dismissal as Map<String, dynamic>),
+    ];
+    if (!_isDisposed) notifyListeners();
+  }
+
+  /// Without the home server what is dismissed stays as last read.
+  Future<void> _refreshDismissals() async {
+    try {
+      await _readDismissals();
+    } on Exception catch (error, stackTrace) {
+      _log.warn('Could not read what is dismissed', error, stackTrace);
+    }
+  }
 
   /// The red kinds switched off for the phone; null until the home server says.
   Set<AlertKind>? get mutedOnPhone => _mutedOnPhone;
@@ -90,6 +170,8 @@ class DashboardFeed({
   Future<void> load() async {
     final Future<DashboardReport> Function()? fetch = trigger.fetchDashboard;
     if (fetch == null) return;
+    // Before the report, so that a dismissed alert is not shown for a moment.
+    await _refreshDismissals();
     try {
       _report = await fetch();
       _macError = null;

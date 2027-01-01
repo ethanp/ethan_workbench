@@ -604,11 +604,17 @@ The Mac's daemon leaves its latest Dashboard report here every 5 minutes, with
 `GET /dashboard-snapshot` returns it as `report`. Only the latest is kept. Once
 the Mac has been silent for 15 minutes, the copy says so (**Blind**).
 
+`GET /dashboard-dismissals` lists the alerts the user dismissed as
+`dismissals`, and `PUT` takes `{dismiss: <alert>}` or `{restore: <cause>}`.
+They are kept in `alert-dismissals.json`. A report the Mac leaves drops each
+one whose happening is over, except where the report could not read that
+cause's records (`unreadCauseStarts`).
+
 ## Phone alerts
 
 Each report the Mac leaves is also what the iPhone is told from
 (`lib/feedback_service/server/phone_alerts.dart`): each red alert once, several
-at once as one notification, withdrawn once they clear. The answer to the
+at once as one notification, withdrawn once they clear or are dismissed. The answer to the
 `PUT` says why pushing fails, which the Mac raises as an alert. `GET` and `PUT
 /phone-alerts` read and change the Dashboard's switches (`{muted: [kind]}`) and
 register the iPhone (`{deviceToken}`).

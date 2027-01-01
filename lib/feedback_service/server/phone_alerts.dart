@@ -13,7 +13,8 @@ class _PhoneAlertsRecord({
   required final Map<String, ApnsEnvironment?> devices,
   required final Set<AlertKind> mutedKinds,
 
-  /// The notification that told of each cause still raised.
+  /// The notification that told of each cause still raised; empty once it was
+  /// dismissed, so that bringing it back does not send it again.
   required final Map<String, String> notificationByCause,
 
   /// Why the newest send failed, and the key it was sent with.
@@ -76,12 +77,24 @@ class PhoneAlerts({
     record.devices.putIfAbsent(deviceToken, () => null);
   });
 
+  /// Has [causes] sent again if they are still raised, as a new happening of
+  /// each.
+  Future<void> forget(Set<String> causes) => _change((record) async {
+    record.notificationByCause.removeWhere(
+      (cause, _) => causes.contains(cause),
+    );
+  });
+
   /// Takes every alert now raised, pushes what is new and withdraws what has
-  /// cleared. Returns why the phone cannot be reached, or null.
-  Future<String?> deliver(List<DashboardAlert> alerts) async {
+  /// cleared or is [dismissed]. Returns why the phone cannot be reached, or
+  /// null.
+  Future<String?> deliver(
+    List<DashboardAlert> alerts, {
+    Set<String> dismissed = const {},
+  }) async {
     String? problem;
     await _change((record) async {
-      problem = await _deliver(record, alerts);
+      problem = await _deliver(record, alerts, dismissed);
     });
     return problem;
   }
@@ -89,17 +102,27 @@ class PhoneAlerts({
   Future<String?> _deliver(
     _PhoneAlertsRecord record,
     List<DashboardAlert> alerts,
+    Set<String> dismissed,
   ) async {
     final Set<String> raised = {for (final alert in alerts) alert.cause};
-    final Set<String> cleared = {
-      for (final MapEntry(key: cause, value: id)
-          in record.notificationByCause.entries)
-        if (!raised.contains(cause)) id,
-    };
-    record.notificationByCause.removeWhere(
-      (cause, _) => !raised.contains(cause),
-    );
-    cleared.removeAll(record.notificationByCause.values);
+    final Set<String> cleared = {};
+    // Notifications that told of something just dismissed.
+    final Set<String> thinned = {};
+    for (final MapEntry(key: cause, value: id) in [
+      ...record.notificationByCause.entries,
+    ]) {
+      if (!raised.contains(cause)) {
+        cleared.add(id);
+        record.notificationByCause.remove(cause);
+      } else if (dismissed.contains(cause) && id.isNotEmpty) {
+        cleared.add(id);
+        thinned.add(id);
+        record.notificationByCause[cause] = '';
+      }
+    }
+    cleared
+      ..remove('')
+      ..removeAll(record.notificationByCause.values);
 
     if (record.devices.isEmpty) return null;
     final ApnsKey? key = await applePush.key();
@@ -117,9 +140,32 @@ class PhoneAlerts({
         },
       );
     }
+    // One still telling of others is replaced, quietly, by one without what
+    // was dismissed.
+    for (final id in thinned.difference(cleared)) {
+      final List<DashboardAlert> left = [
+        for (final alert in alerts)
+          if (record.notificationByCause[alert.cause] == id) alert,
+      ];
+      if (left.isEmpty) continue;
+      await _push(
+        record,
+        key,
+        headers: {
+          'apns-push-type': 'alert',
+          'apns-priority': '5',
+          'apns-collapse-id': id,
+        },
+        payload: {
+          'aps': {'alert': _words(left)},
+          'cause': left.first.cause,
+        },
+      );
+    }
     final List<DashboardAlert> unsent = [
       for (final alert in alerts)
         if (alert.kind.isRed &&
+            !dismissed.contains(alert.cause) &&
             alert.cause != DashboardAlert.phonePushCause &&
             !record.mutedKinds.contains(alert.kind) &&
             !record.notificationByCause.containsKey(alert.cause))

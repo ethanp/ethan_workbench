@@ -142,7 +142,6 @@ void main() {
     ];
     final DashboardReport failing = await reportAt(now);
     expect(failing.alerts.single.kind, AlertKind.failed);
-    expect(failing.redAlertCount, 1);
 
     deploys = [deploy('c', DeployJobStatus.succeeded, now), ...deploys];
     expect((await reportAt(now)).alerts, isEmpty);

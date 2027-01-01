@@ -97,6 +97,34 @@ void main() {
     expect(pushes, hasLength(3));
   });
 
+  test('a dismissed cause leaves its notification, and does not come back by '
+      'being restored', () async {
+    await addKey();
+    final List<DashboardAlert> both = [alert('books'), alert('health')];
+    await service().deliver(both);
+    final String? id = pushes.single.headers['apns-collapse-id'];
+
+    await service().deliver(both, dismissed: {'books'});
+    expect(pushes, hasLength(2));
+    expect(pushes.last.headers['apns-collapse-id'], id);
+    expect(pushes.last.payload['aps'], {
+      'alert': {'title': 'Failed: health install', 'body': 'Timed out'},
+    });
+
+    await service().deliver(both, dismissed: {'books', 'health'});
+    expect(pushes, hasLength(3));
+    expect(pushes.last.payload['withdraw'], [id]);
+
+    await service().deliver(both, dismissed: {'books', 'health'});
+    await service().deliver(both);
+    expect(pushes, hasLength(3));
+
+    // A new happening of it is sent.
+    await service().forget({'books'});
+    await service().deliver(both);
+    expect(pushes, hasLength(4));
+  });
+
   test(
     'several at once are one notification, withdrawn when all clear',
     () async {

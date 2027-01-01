@@ -134,6 +134,7 @@ import '../../dashboard/dashboard_report.dart';
 import '../../feedback/feedback_review.dart';
 import '../../feedback/feedback_status.dart';
 import '../session_contract.dart';
+import 'alert_dismissals.dart';
 import 'apple_push.dart';
 import 'arrivals.dart';
 import 'feedback_refusal.dart';
@@ -209,11 +210,57 @@ class FeedbackServer({
     '^/questions/($_uuid)(?:(/answer)|/pictures/(\\d{1,2}))?\$',
   );
 
+  late final AlertDismissals _dismissals = AlertDismissals(folder: store.root);
+
   /// Pushes what is new of all that is raised, and returns why the phone cannot
   /// be reached, or null.
-  Future<String?> deliverPhoneAlerts() async => _phoneAlerts.deliver(
-    await _raisedAlerts(await store.dashboardSnapshot()),
-  );
+  Future<String?> deliverPhoneAlerts() async {
+    final List<DashboardAlert> raised = await _raisedAlerts(
+      await store.dashboardSnapshot(),
+    );
+    final List<AlertDismissal> dismissals = await _dismissals.all();
+    return _phoneAlerts.deliver(
+      raised,
+      dismissed: {
+        for (final alert in raised)
+          if (dismissals.any((dismissal) => dismissal.hides(alert)))
+            alert.cause,
+      },
+    );
+  }
+
+  /// Drops the dismissals whose happening is over as of [report], the Mac's
+  /// newest.
+  Future<void> _dropEndedDismissals(Map<String, dynamic> report) async {
+    final DateTime? readAt = DateTime.tryParse(
+      report['readAt'] as String? ?? '',
+    );
+    if (readAt == null) return;
+    await _phoneAlerts.forget(
+      await _dismissals.dropEnded(
+        raised: await _raisedAlerts(report),
+        readAt: readAt,
+        unreadCauseStarts: [
+          ...(report['unreadCauseStarts'] as List<dynamic>? ?? const [])
+              .cast<String>(),
+        ],
+      ),
+    );
+  }
+
+  /// `{dismiss: alert}` or `{restore: cause}`.
+  Future<void> _changeDismissals(Map<String, dynamic> body) async {
+    final Object? dismissed = body['dismiss'];
+    final Object? restored = body['restore'];
+    if (dismissed is Map<String, dynamic>) {
+      await _dismissals.dismiss(DashboardAlert.fromJson(dismissed), now());
+    } else if (restored is String) {
+      await _dismissals.restore(restored);
+    } else {
+      throw const FeedbackRefusal(400, 'Say what to dismiss or restore');
+    }
+    await deliverPhoneAlerts();
+  }
 
   /// What the Mac last reported, and what this server sees for itself.
   Future<List<DashboardAlert>> _raisedAlerts(Object? snapshot) async {
@@ -1130,7 +1177,9 @@ class FeedbackServer({
 
     if (path == '/dashboard-snapshot') {
       if (method == 'PUT') {
-        await store.saveDashboardSnapshot(await _readJson(request));
+        final Map<String, dynamic> report = await _readJson(request);
+        await store.saveDashboardSnapshot(report);
+        await _dropEndedDismissals(report);
         return _sendJson(request, {
           'phoneAlertsProblem': await deliverPhoneAlerts(),
         });
@@ -1138,6 +1187,14 @@ class FeedbackServer({
       if (method == 'GET') {
         return _sendJson(request, {'report': await _dashboardCopy()});
       }
+    }
+    if (path == '/dashboard-dismissals') {
+      if (method == 'PUT') await _changeDismissals(await _readJson(request));
+      return _sendJson(request, {
+        'dismissals': [
+          for (final dismissal in await _dismissals.all()) dismissal.toJson(),
+        ],
+      });
     }
     if (path == '/phone-alerts') {
       if (method == 'PUT') await _changePhoneAlerts(await _readJson(request));

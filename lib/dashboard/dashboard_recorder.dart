@@ -249,6 +249,12 @@ class DashboardRecorder({
       alerts: circumstances.alerts,
       series: series,
       sessions: circumstances.sessions,
+      unreadCauseStarts: [
+        if (feedback == null) ...['shipment:', 'item:', 'stuck:'],
+        if (deploys == null) 'deploy:',
+        if (agents == null) 'session:',
+        if (backups == null) 'backup:',
+      ],
     );
   }
 
