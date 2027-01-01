@@ -356,9 +356,33 @@ class GitWorkingTree.at(final String gitRoot) {
     return file.showingImage(DiffImagePreview(before: before, after: after));
   }
 
-  Future<Uint8List?> _bytesAt(String commit, String relativePath) async {
+  /// The two versions of a picture in a diff already made, by the ids git
+  /// gave their contents. Throws when this checkout no longer has one, or it
+  /// is too large to preview.
+  Future<DiffImagePreview> imageOfBlobs(DiffBlobs blobs) async {
+    Future<Uint8List?> read(String? id) async {
+      if (id == null) return null;
+      // Anything else could be read by git as a path or an option.
+      if (!_blobId.hasMatch(id)) throw StateError('Not a blob id: $id');
+      return await _bytesOf(['cat-file', 'blob', id]) ??
+          (throw StateError('This picture cannot be read from the Mac'));
+    }
+
+    return DiffImagePreview(
+      before: await read(blobs.before),
+      after: await read(blobs.after),
+    );
+  }
+
+  static final _blobId = RegExp(r'^[0-9a-f]{4,64}$');
+
+  Future<Uint8List?> _bytesAt(String commit, String relativePath) =>
+      _bytesOf(['show', '$commit:$relativePath']);
+
+  /// Null when git has no such object, or it is empty or too large to preview.
+  Future<Uint8List?> _bytesOf(List<String> arguments) async {
     final process = await GitProcess.run(
-      ['show', '$commit:$relativePath'],
+      arguments,
       workingDirectory: gitRoot,
       stdoutEncoding: null,
       stderrEncoding: utf8,

@@ -1,9 +1,12 @@
+import 'dart:ui';
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -123,6 +126,7 @@ void main() {
     WidgetTester tester, {
     required EScreenFixture screen,
     Map<String, Object?>? served,
+    _LandedSourceRepos? repos,
   }) async {
     screen.apply(tester);
     await tester.pumpWidget(
@@ -135,7 +139,7 @@ void main() {
               feedback: resolved,
               stage: null,
               service: sampleFeedbackService(changes: served),
-              sourceRepos: _LandedSourceRepos(),
+              sourceRepos: repos ?? _LandedSourceRepos(),
               listProjects: () async => [
                 WorkbenchProject(
                   projectId: 'workouts',
@@ -256,8 +260,15 @@ void main() {
 
       await tester.tap(find.text('rest_timer_test.dart'));
       await tester.pumpAndSettle();
+      // The file picked in the tree is scrolled to.
+      expect(
+        tester.getTopLeft(find.text('test/session/rest_timer_test.dart')).dy,
+        inInclusiveRange(0, 900),
+      );
       final Finder showAll = find.text('Show all 901 lines');
       await tester.ensureVisible(showAll);
+      // Slivers place their children at the next frame.
+      await tester.pump();
       await tester.tap(showAll);
       await tester.pumpAndSettle();
       // Picking another file leaves the long one whole.
@@ -293,7 +304,7 @@ void main() {
       await updateScreenshot(tester, 'feedback-changes-iphone');
 
       // A shared package nothing deploys says so by leaving the figure out.
-      await tester.tap(find.text('ethan_ui').last);
+      await tester.tap(find.widgetWithText(LandedHeaderButton, 'ethan_ui'));
       await tester.pumpAndSettle();
       expect(find.text('deployed'), findsNothing);
       await tester.tapAt(const Offset(5, 840));
@@ -304,6 +315,100 @@ void main() {
       await updateScreenshot(tester, 'feedback-changes-iphone-repo');
     },
   );
+
+  String pictureDiff(String path, String index) => [
+    'diff --git a/$path b/$path',
+    if (index.startsWith('0000000')) 'new file mode 100644',
+    'index $index',
+    'Binary files a/$path and b/$path differ',
+  ].join('\n');
+
+  final pictureChanges = <String, Object?>{
+    ...changes,
+    'repos': [
+      {
+        'repo': 'Flutter/workouts',
+        'diff': [
+          pictureDiff('screenshots/timeline.png', '1111111..2222222 100644'),
+          pictureDiff('screenshots/things.png', '3333333..4444444 100644'),
+          pictureDiff('screenshots/history.png', '0000000..5555555'),
+          fileDiff('lib/session/rest_timer_bar.dart', [
+            '@@ -1 +1 @@',
+            '-const restTimerSize = 32.0;',
+            '+const restTimerSize = 40.0;',
+          ]),
+        ].join('\n'),
+      },
+    ],
+  };
+
+  test('a changed picture keeps the ids of its versions, across runs too', () {
+    final FeedbackChanges read = FeedbackChanges.fromJson({
+      'commits': <Object?>[],
+      'repos': [
+        {
+          'repo': 'Flutter/workouts',
+          'diff': [
+            pictureDiff('a.png', '0000000..2222222'),
+            pictureDiff('a.png', '2222222..3333333 100644'),
+            pictureDiff('a.bin', '1111111..2222222 100644'),
+          ].join('\n'),
+        },
+      ],
+    });
+    final [picture, other] = read.repos.single.files;
+    expect(picture.imageChange, DiffImageChange.added);
+    expect((picture.blobs!.before, picture.blobs!.after), (null, '3333333'));
+    expect(other.imageChange, isNull);
+  });
+
+  for (final (name, screen) in [
+    ('iphone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgetsAtScreenshotMoment('changed pictures lead on $name and open in '
+        'full', (tester) async {
+      late final Map<String, Uint8List> versions;
+      await tester.runAsync(() async {
+        versions = {
+          for (final (index, id) in const [
+            '1111111',
+            '2222222',
+            '3333333',
+            '4444444',
+            '5555555',
+          ].indexed)
+            id: await _madeUpScreen(index),
+        };
+      });
+      final repos = _LandedSourceRepos(versions: versions, failingReads: 1);
+      await openChanges(
+        tester,
+        screen: screen,
+        served: pictureChanges,
+        repos: repos,
+      );
+      await tester.loadImages();
+      expect(find.text('3 pictures changed'), findsOneWidget);
+      expect(find.text('Code'), findsOneWidget);
+      expect(find.text('new image'), findsOneWidget);
+
+      await tester.tap(find.text('Could not load. Retry'));
+      await tester.pumpAndSettle();
+      await tester.loadImages();
+      expect(find.text('Could not load. Retry'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'feedback-changes-pictures-$name');
+
+      await tester.tap(find.byTooltip('screenshots/things.png').last);
+      await tester.pumpAndSettle();
+      await tester.loadImages();
+      expect(find.byType(EBeforeAfterImageCompare), findsOneWidget);
+      await updateScreenshot(tester, 'feedback-changes-compare-$name');
+      // Kept from the thumbnail: comparing reads nothing again.
+      expect(repos.reads, 4);
+    });
+  }
 
   testWidgetsAtScreenshotMoment(
     'a diff that cannot be read can be asked for again',
@@ -316,7 +421,25 @@ void main() {
 }
 
 /// A Mac whose checkouts are all on GitHub, clean and measured.
-class _LandedSourceRepos() implements SourceRepos {
+class _LandedSourceRepos({
+  final Map<String, Uint8List> versions = const {},
+  var int failingReads = 0,
+}) implements SourceRepos {
+  var reads = 0;
+
+  @override
+  Future<DiffImagePreview> landedImage(String repoPath, DiffBlobs blobs) async {
+    reads++;
+    if (failingReads > 0) {
+      failingReads--;
+      throw StateError('The Mac is asleep');
+    }
+    return DiffImagePreview(
+      before: versions[blobs.before],
+      after: versions[blobs.after],
+    );
+  }
+
   @override
   Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs) async {
     expect(runs, hasLength(1));
@@ -345,6 +468,37 @@ class _LandedSourceRepos() implements SourceRepos {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A phone screenshot of nothing real, different for each [variant].
+Future<Uint8List> _madeUpScreen(int variant) async {
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder);
+  void block(Rect rect, Color color) => canvas.drawRRect(
+    RRect.fromRectAndRadius(rect, const Radius.circular(14)),
+    Paint()..color = color,
+  );
+  block(const Rect.fromLTWH(0, 0, 390, 844), const Color(0xFF101522));
+  block(const Rect.fromLTWH(20, 40, 150, 34), const Color(0xFFE8EAF2));
+  for (var row = 0; row < 6; row++) {
+    final double top = 110 + row * (96.0 + variant * 6);
+    block(Rect.fromLTWH(16, top, 358, 80), const Color(0xFF232B3F));
+    block(
+      Rect.fromLTWH(34, top + 22, 36, 36),
+      const [
+        Color(0xFF7C8CFF),
+        Color(0xFF6FD08C),
+        Color(0xFFF2B45A),
+      ][(row + variant) % 3],
+    );
+    block(
+      Rect.fromLTWH(90, top + 28, 120.0 + (row * 37 + variant * 53) % 180, 20),
+      const Color(0xFF9AA3BA),
+    );
+  }
+  final image = await recorder.endRecording().toImage(390, 844);
+  final data = await image.toByteData(format: ImageByteFormat.png);
+  return data!.buffer.asUint8List();
 }
 
 class _MeasuredLineAge() extends LineAgeAnalysis {

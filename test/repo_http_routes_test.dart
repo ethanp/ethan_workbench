@@ -295,6 +295,44 @@ void main() {
     repos.dispose();
   });
 
+  test(
+    "reads the two versions a feedback's diff names for a picture",
+    () async {
+      String git(List<String> args) =>
+          (Process.runSync('git', args, workingDirectory: books.path).stdout
+                  as String)
+              .trim();
+      final picture = File(path.join(books.path, 'shot.png'));
+      picture.writeAsBytesSync([137, 80, 78, 71, 0, 1]);
+      git(['add', 'shot.png']);
+      final String before = git(['rev-parse', '--short', ':shot.png']);
+      // Not committed: a feedback session's snapshot stores such a version.
+      picture.writeAsBytesSync([137, 80, 78, 71, 0, 2]);
+      final String after = git(['hash-object', '-w', 'shot.png'])
+          .substring(0, 7);
+      final repos = RemoteSourceRepos(server: clientOver(reachService));
+
+      final DiffImagePreview image = await repos.landedImage(
+        'Flutter/books',
+        DiffBlobs(before: before, after: after),
+      );
+
+      expect(image.before, [137, 80, 78, 71, 0, 1]);
+      expect(image.after, [137, 80, 78, 71, 0, 2]);
+      for (final unreadable in ['HEAD:shot.png', '--all', 'ffffffff']) {
+        await expectLater(
+          repos.landedImage(
+            'Flutter/books',
+            DiffBlobs(before: unreadable, after: null),
+          ),
+          throwsA(anything),
+          reason: unreadable,
+        );
+      }
+      repos.dispose();
+    },
+  );
+
   test('commits what was reviewed and pushes it', () async {
     final Directory remote = _bareRemote(workspace, books);
     _edit(books);

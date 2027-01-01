@@ -46,6 +46,7 @@ class RepoHttpRoutes({
       ..post('/repos/push', _submitPush)
       ..get('/repos/submissions/<submissionId>', _submissionStatus)
       ..post('/repos/landed', _readLandedRepo)
+      ..post('/repos/landed/image', _readLandedImage)
       ..post('/repos/line-age/measure', _measureLineAge)
       ..get('/repos/line-age', _streamLineAge);
   }
@@ -160,6 +161,19 @@ class RepoHttpRoutes({
       [for (final run in runs) CommitRun.fromJson(run as Map<String, dynamic>)],
     );
     return jsonOk(repo.toJson());
+  });
+
+  /// A picture of a feedback's diff, which arrives at the phone as text.
+  Future<Response> _readLandedImage(Request request) => _answering(() async {
+    final Map<String, dynamic> body = await _jsonBody(request);
+    final DiffImagePreview image = await knownRepos.sourceRepos.landedImage(
+      _required(body, 'repo'),
+      DiffBlobs(
+        before: body['before'] as String?,
+        after: body['after'] as String?,
+      ),
+    );
+    return jsonOk(image.toJson());
   });
 
   /// Answers at once; sizes show up in later answers to [_recount].

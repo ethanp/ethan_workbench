@@ -1,4 +1,5 @@
 import '../agents/agent_work.dart';
+import '../commit/file_diff.dart';
 import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
@@ -62,6 +63,11 @@ abstract interface class SourceRepos() {
   /// shared package the project list does not show, and after it [lineAgeOf]
   /// does too. Throws when the Mac has no such checkout or cannot be reached.
   Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs);
+
+  /// The picture a feedback's diff names by [blobs], read from the Mac's
+  /// checkout of [repoPath] (as for [landedRepo]). Throws when the Mac no
+  /// longer has it or cannot be reached.
+  Future<DiffImagePreview> landedImage(String repoPath, DiffBlobs blobs);
 
   LineAgeAnalysis lineAgeOf(String gitRoot);
 

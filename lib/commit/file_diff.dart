@@ -4,6 +4,26 @@ import 'dart:typed_data';
 import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as p;
 
+/// The two versions of a file as git names their contents, so that their bytes
+/// can be read later. An id is null where there is no such version.
+class const DiffBlobs({
+  required final String? before,
+  required final String? after,
+}) {
+  /// From the ids of a patch's `index` line, where all zeros is no file.
+  factory fromIndexLine({required String before, required String after}) =>
+      DiffBlobs(before: _named(before), after: _named(after));
+
+  DiffImageChange get change {
+    if (before == null) return DiffImageChange.added;
+    if (after == null) return DiffImageChange.deleted;
+    return DiffImageChange.updated;
+  }
+
+  static String? _named(String id) =>
+      id.codeUnits.every((unit) => unit == 0x30) ? null : id;
+}
+
 enum DiffLineKind({
   /// What git puts before the line in a unified diff. A hunk header's text
   /// already holds its `@@`.
@@ -84,6 +104,9 @@ class const FileDiff({
   /// The image's bytes. Null while [imageChange] is set means they were left
   /// out of an excerpt and are still to be read.
   final DiffImagePreview? image,
+
+  /// Set on a file read from a patch that changed its contents.
+  final DiffBlobs? blobs,
 
   /// Diff lines an excerpt left out after [lines].
   final int omittedLineCount = 0,
@@ -201,6 +224,7 @@ class const FileDiff({
       pathAtHead: pathAtHead,
       imageChange: imageChange,
       image: withImage ? image : null,
+      blobs: blobs,
       omittedLineCount: mayHoldSecrets ? 0 : lines.length - sentLines.length,
       contentsStayOnMac: mayHoldSecrets,
     );
@@ -240,7 +264,32 @@ class const FileDiff({
     lines: [...lines, ...later.lines],
     isBinary: isBinary || later.isBinary,
     pathAtHead: pathAtHead,
+    blobs: _blobsThrough(later),
   );
+
+  DiffBlobs? _blobsThrough(FileDiff later) {
+    final DiffBlobs? first = blobs;
+    final DiffBlobs? last = later.blobs;
+    if (first == null || last == null) return first ?? last;
+    return DiffBlobs(before: first.before, after: last.after);
+  }
+
+  /// This file, marked as a picture whose bytes are still to be read, when it
+  /// is one the patch names both versions of.
+  FileDiff awaitingImage() {
+    final DiffBlobs? blobs = this.blobs;
+    if (blobs == null || !isBinary || !isRasterImage) return this;
+    return FileDiff(
+      path: path,
+      added: added,
+      removed: removed,
+      lines: lines,
+      isBinary: true,
+      pathAtHead: pathAtHead,
+      imageChange: blobs.change,
+      blobs: blobs,
+    );
+  }
 
   FileDiff showingImage(DiffImagePreview image) {
     return FileDiff(
@@ -253,6 +302,7 @@ class const FileDiff({
       pathAtHead: pathAtHead,
       imageChange: image.change,
       image: image,
+      blobs: blobs,
     );
   }
 }
@@ -283,9 +333,17 @@ class _FileDiffBuilder(String diffGitLine) {
   var _added = 0;
   var _removed = 0;
   var _isBinary = false;
+  DiffBlobs? _blobs;
+  static final _indexLine = RegExp(r'^index ([0-9a-f]+)\.\.([0-9a-f]+)');
   final lines = <DiffLine>[];
 
   void add(String line) {
+    if (lines.isEmpty) {
+      if (_indexLine.firstMatch(line) case final index?) {
+        _blobs = DiffBlobs.fromIndexLine(before: index[1]!, after: index[2]!);
+        return;
+      }
+    }
     if (line.startsWith('Binary files ') ||
         line.startsWith('GIT binary patch')) {
       _isBinary = true;
@@ -340,6 +398,7 @@ class _FileDiffBuilder(String diffGitLine) {
       isBinary: _isBinary,
       lines: lines,
       pathAtHead: pathAtHead,
+      blobs: _blobs,
     );
   }
 

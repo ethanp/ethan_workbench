@@ -54,7 +54,7 @@ class const RepoFeedbackChanges({
     }
     return RepoFeedbackChanges(
       path: json['repo'] as String,
-      files: filesByPath.values.toList(),
+      files: [for (final file in filesByPath.values) file.awaitingImage()],
       runs: runs,
     );
   }

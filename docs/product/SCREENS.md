@@ -145,6 +145,7 @@ A session that takes over another item's work records it, and Feedback brackets 
 An item's row and its heading say how big its change is and, once fixed, show the fix:
 
 - **Lines added and removed**, while a session is at work too. The totals leave out whitespace-only changes and `zz_*` scratch files, which the code and each file's own counts still show. Select them, or **Changes** in the heading, for the code. Until it is resolved that includes what the session has not put on main, uncommitted edits too. The files are an indented tree for each repo beside their diffs. On the phone the dialog fills the screen, and the diffs follow one another under each repo's name. A file longer than 600 lines is cut short until you ask for all of it.
+- **Changed pictures** come first, as small copies that are old on one side of the divider and new on the other. A new or deleted picture shows whole and says so. Select one, there or in the tree, to fill the window with it: drag the divider, or switch to side by side or fade. The other files follow under **Code**. Pictures are read from the Mac's checkouts, so on the phone they need the Mac awake, and one that could not be read offers **Retry**.
 - **Before and after**, when the fix shows on screen: two miniatures on the row, the fixed one outlined green, and **Before / after** in the heading. Either fills the window with the two side by side, with a button to fade or drag a divider between them. Before is the picture the session took of the problem, or else your screenshot.
 
 A message longer than six lines is folded, with **Show all** under it. **Session** beside the status chip opens the item's [Claude Code session](PRODUCT.md#an-agent-is-going-the-wrong-way).
@@ -159,6 +160,8 @@ Both are read from the Mac's checkouts, so on the phone they need the Mac awake.
 ![A repo's standing over the changes of a resolved item](../../screenshots/feedback-changes-mac-repo.png)
 
 ![The changes of a resolved item on the Mac](../../screenshots/feedback-changes-mac.png)
+
+<img src="../../screenshots/feedback-changes-pictures-iphone.png" alt="Changed pictures ahead of the code on iPhone" width="300"> <img src="../../screenshots/feedback-changes-compare-iphone.png" alt="One changed picture compared in full on iPhone" width="300">
 
 - The commits of one repo read as one diff, without what others committed in between. Where a later commit changed lines that someone else had changed since the earlier one, its part follows in the same file.
 - Items worked on in one session at the same time can share commits, so each shows them.

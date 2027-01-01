@@ -53,7 +53,12 @@ class const ChangedFileTree({
           color: EColors.textMuted,
         ),
         label: Text(p.url.basename(file.path), style: InboxText.rowTitle),
-        counts: ChangedLineCounts(added: file.added, removed: file.removed),
+        counts: file.isBinary
+            ? Text(
+                file.imageChange?.name ?? file.statCaption,
+                style: EText.caption,
+              )
+            : ChangedLineCounts(added: file.added, removed: file.removed),
       ),
     ),
   );

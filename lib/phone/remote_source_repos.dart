@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as path;
 
 import '../agents/agent_work.dart';
+import '../commit/file_diff.dart';
 import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_change_counts.dart';
@@ -146,6 +147,18 @@ class RemoteSourceRepos({required final DeployServerClient server})
     _landedRepoPathsByGitRoot[repo.gitRoot] = repoPath;
     return repo;
   }
+
+  @override
+  Future<DiffImagePreview> landedImage(
+    String repoPath,
+    DiffBlobs blobs,
+  ) async => DiffImagePreview.fromJson(
+    await server.postJson('/repos/landed/image', {
+      'repo': repoPath,
+      'before': blobs.before,
+      'after': blobs.after,
+    }),
+  );
 
   @override
   LineAgeAnalysis lineAgeOf(String gitRoot) => RemoteLineAge(

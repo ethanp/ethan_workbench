@@ -7,6 +7,7 @@ import '../agents/agents_at_work.dart';
 import '../app_identity.dart';
 import '../commit/checkout_working_tree.dart';
 import '../commit/commit_message_writer.dart';
+import '../commit/file_diff.dart';
 import '../commit/git_working_tree.dart';
 import '../commit/landed_repo.dart';
 import '../commit/repo_working_tree.dart';
@@ -155,6 +156,23 @@ class CheckoutSourceRepos({
 
   @override
   Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs) async {
+    final String gitRoot = _checkoutOf(repoPath);
+    final gitTree = GitWorkingTree.at(gitRoot);
+    return LandedRepo(
+      gitRoot: gitRoot,
+      gitHubPage: await gitTree.gitHubPage,
+      commits: [for (final run in runs) ...await gitTree.commitsOf(run)],
+      uncommitted: await UncommittedChangesCache.instance.countedNow(gitRoot),
+    );
+  }
+
+  // A feedback session's copy is a worktree of this checkout, so what it has
+  // not landed is here too.
+  @override
+  Future<DiffImagePreview> landedImage(String repoPath, DiffBlobs blobs) =>
+      GitWorkingTree.at(_checkoutOf(repoPath)).imageOfBlobs(blobs);
+
+  String _checkoutOf(String repoPath) {
     final String workspaceFolder = path.dirname(flutterRoots.first);
     final String gitRoot = path.normalize(path.join(workspaceFolder, repoPath));
     // Only a checkout Workbench would find itself: a request cannot name a
@@ -165,13 +183,7 @@ class CheckoutSourceRepos({
     if (!checkouts.gitRoots.contains(gitRoot)) {
       throw StateError('No checkout of $repoPath on this Mac');
     }
-    final gitTree = GitWorkingTree.at(gitRoot);
-    return LandedRepo(
-      gitRoot: gitRoot,
-      gitHubPage: await gitTree.gitHubPage,
-      commits: [for (final run in runs) ...await gitTree.commitsOf(run)],
-      uncommitted: await UncommittedChangesCache.instance.countedNow(gitRoot),
-    );
+    return gitRoot;
   }
 
   @override

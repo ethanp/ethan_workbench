@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import 'changed_file_tree.dart';
 import 'changed_folder.dart';
+import 'changed_pictures_shelf.dart';
 import 'feedback_changes.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
@@ -18,9 +21,9 @@ import 'landed_commits_panel.dart';
 import 'landed_header_button.dart';
 import 'landed_repo_panel.dart';
 
-/// The code of a piece of feedback: a tree of its files by repo beside their
-/// diffs, or on a narrow screen the diffs under a heading for each repo.
-/// The heading opens its commits and how each repo stands.
+/// The code of a piece of feedback: its changed pictures, then the diffs of the
+/// other files, beside a tree of all of them by repo, or on a narrow screen
+/// under a heading for each repo. The heading opens its commits and how each repo stands.
 Future<void> showFeedbackChangesDialog(
   BuildContext context, {
   required String feedbackId,
@@ -106,7 +109,11 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
               AsyncSnapshot(hasError: true) => _fetchFailed(),
               AsyncSnapshot(data: final FeedbackChanges changes)
                   when isFetched =>
-                _ChangedFiles(changes: changes, compact: compact),
+                _ChangedFiles(
+                  changes: changes,
+                  compact: compact,
+                  sourceRepos: widget.sourceRepos,
+                ),
               _ => const Center(child: CircularProgressIndicator()),
             },
           ),
@@ -201,6 +208,7 @@ class _FeedbackChangesDialogState() extends State<_FeedbackChangesDialog> {
 class const _ChangedFiles({
   required final FeedbackChanges changes,
   required final bool compact,
+  required final SourceRepos sourceRepos,
 }) extends StatefulWidget {
   @override
   State<_ChangedFiles> createState() => _ChangedFilesState();
@@ -221,10 +229,31 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
       repo: ChangedFolder.holding(repo.files),
   };
 
-  /// In the order the tree lists the files.
+  /// In the order the tree lists them.
+  late final Map<FileDiff, ChangedPicture> _pictures = {
+    for (final repo in widget.changes.repos)
+      for (final file in _folders[repo]!.filesInTreeOrder)
+        if (file.imageChange != null)
+          file: ChangedPicture(
+            file: file,
+            repoName: widget.changes.repos.length > 1 ? repo.name : null,
+            readImage: (blobs) =>
+                widget.sourceRepos.landedImage(repo.path, blobs),
+          ),
+  };
+
+  /// The files shown as diffs, in the order the tree lists them.
+  late final Map<RepoFeedbackChanges, List<FileDiff>> _diffedFiles = {
+    for (final repo in widget.changes.repos)
+      repo: [
+        for (final file in _folders[repo]!.filesInTreeOrder)
+          if (!_pictures.containsKey(file)) file,
+      ],
+  };
+
   late final Map<FileDiff, GlobalKey> _cardKeys = {
-    for (final folder in _folders.values)
-      for (final file in folder.filesInTreeOrder) file: GlobalKey(),
+    for (final files in _diffedFiles.values)
+      for (final file in files) file: GlobalKey(),
   };
 
   /// Made once: a card given a new file forgets that all of it was asked for.
@@ -233,7 +262,8 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
       file: file.excerpt(maxLines: _linesShownAtFirst, withImage: false),
   };
 
-  late FileDiff? _selectedFile = _cardKeys.keys.firstOrNull;
+  late FileDiff? _selectedFile =
+      _folders.values.firstOrNull?.filesInTreeOrder.firstOrNull;
 
   @override
   void dispose() {
@@ -245,6 +275,10 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
 
   void _showFile(RepoFeedbackChanges repo, FileDiff file) {
     setState(() => _selectedFile = file);
+    if (_pictures[file] case final picture?) {
+      unawaited(picture.showCompareDialog(context));
+      return;
+    }
     _expansions[repo]!.expand(file.path);
     // Once the opened card has its height.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -290,20 +324,45 @@ class _ChangedFilesState() extends State<_ChangedFiles> {
   Widget _repoHeading(RepoFeedbackChanges repo) =>
       Text(repo.name, style: InboxText.sectionLabel);
 
-  /// Not a lazy list: a file picked in the list must have a card to scroll to.
-  Widget _diffs({required bool repoHeadings}) => SingleChildScrollView(
-    padding: const EdgeInsets.all(ELayout.spaceMd),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: ELayout.spaceSm,
-      children: [
-        for (final repo in widget.changes.repos) ...[
+  /// The cards are not a lazy list: a file picked in the tree must have one to
+  /// scroll to. Nor are they in a [SliverMainAxisGroup], inside which
+  /// [Scrollable.ensureVisible] does not find its way.
+  Widget _diffs({required bool repoHeadings}) => CustomScrollView(
+    slivers: [
+      if (_pictures.isNotEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            ELayout.spaceMd,
+            ELayout.spaceMd,
+            ELayout.spaceMd,
+            0,
+          ),
+          sliver: ChangedPicturesShelf(pictures: _pictures.values.toList()),
+        ),
+      SliverPadding(
+        padding: const EdgeInsets.all(ELayout.spaceMd),
+        sliver: SliverToBoxAdapter(
+          child: _diffCards(repoHeadings: repoHeadings),
+        ),
+      ),
+    ],
+  );
+
+  Widget _diffCards({required bool repoHeadings}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: ELayout.spaceSm,
+    children: [
+      if (_pictures.isNotEmpty && _cardKeys.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: ELayout.spaceSm),
+          child: Text('Code', style: EText.sectionTitle),
+        ),
+      for (final repo in widget.changes.repos)
+        if (_diffedFiles[repo]!.isNotEmpty) ...[
           if (repoHeadings) _repoHeading(repo),
-          for (final file in _folders[repo]!.filesInTreeOrder)
-            _diffCard(repo, file),
+          for (final file in _diffedFiles[repo]!) _diffCard(repo, file),
         ],
-      ],
-    ),
+    ],
   );
 
   Widget _diffCard(RepoFeedbackChanges repo, FileDiff file) => FileDiffCard(

@@ -10,6 +10,7 @@ import '../projects/workbench_project.dart';
 import 'feedback_changes_dialog.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
+import 'picture_compare_dialog.dart';
 import 'received_feedback.dart';
 
 /// The pictures of a fix: what was wrong and the same view afterwards. Each is
@@ -181,75 +182,10 @@ class const FeedbackBeforeAfterThumbnails({
 Future<void> showFeedbackBeforeAfterDialog(
   BuildContext context, {
   required FeedbackBeforeAfter beforeAfter,
-}) => showDialog<void>(
-  context: context,
-  builder: (context) => Dialog.fullscreen(
-    backgroundColor: EColors.surface,
-    child: SafeArea(child: _BeforeAfterScreen(beforeAfter: beforeAfter)),
-  ),
+}) => showPictureCompareDialog(
+  context,
+  title: beforeAfter.label,
+  // Before first, without the one there is none of.
+  pictures: Future.wait([?beforeAfter.before, ?beforeAfter.after]),
+  mode: EBeforeAfterCompareMode.sideBySide,
 );
-
-class const _BeforeAfterScreen({required final FeedbackBeforeAfter beforeAfter})
-    extends StatefulWidget {
-  @override
-  State<_BeforeAfterScreen> createState() => _BeforeAfterScreenState();
-}
-
-class _BeforeAfterScreenState() extends State<_BeforeAfterScreen> {
-  /// Before first, without the one there is none of.
-  late final Future<List<Uint8List>> _pictures = Future.wait([
-    ?widget.beforeAfter.before,
-    ?widget.beforeAfter.after,
-  ])..ignore();
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(ELayout.spaceMd),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(widget.beforeAfter.label, style: EText.sectionTitle),
-            ),
-            IconButton(
-              tooltip: 'Close',
-              visualDensity: VisualDensity.compact,
-              onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(Icons.close),
-            ),
-          ],
-        ),
-        ELayout.vSpace.sm,
-        Expanded(
-          child: FutureBuilder(
-            future: _pictures,
-            builder: (context, fetch) {
-              if (fetch.hasError) {
-                return Center(
-                  child: Text(
-                    'The pictures could not be read.',
-                    style: InboxText.detail,
-                  ),
-                );
-              }
-              return switch (fetch.data) {
-                null => const Center(child: CircularProgressIndicator()),
-                [final before, final after] => EBeforeAfterImageCompare(
-                  beforeBytes: before,
-                  afterBytes: after,
-                  mode: EBeforeAfterCompareMode.sideBySide,
-                ),
-                final single => InteractiveViewer(
-                  maxScale: 8,
-                  child: Image.memory(single.single),
-                ),
-              };
-            },
-          ),
-        ),
-      ],
-    ),
-  );
-}
