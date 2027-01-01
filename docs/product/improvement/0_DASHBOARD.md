@@ -67,6 +67,24 @@ Your choice, January 1, 2027: the Dashboard takes health.
 
 **Factory** keeps the live line of changes, its headline, Intake, Emergency stop, Release train and Campaigns. Nothing is shown in both places.
 
+## It keeps improving
+
+The baseline builds the first version. After that the Dashboard is part of the ongoing improvement of the product, as both its evidence and its subject.
+
+| Iteration | What the Dashboard gains or gives |
+| --- | --- |
+| 0 | Alerts and metrics at each grain; the baseline figures |
+| 1 | What improved since you last looked |
+| 2 | Investigations start from its alerts and trends; campaign progress and cost |
+| 3 | Each shipped change marked on the trends it was meant to move, and whether it did |
+| 4 | Campaign results against their objective; rounds and stops |
+| 5 | Idle cycle cost against saving; drift and resource waste found |
+
+- Every iteration adds what it needs watched in the same change. Nothing ships unobserved.
+- A campaign may improve the Dashboard like any screen, judged by [tasks](../IMPROVEMENT_ITERATION.md#tasks-are-the-measure), [looks](../IMPROVEMENT_ITERATION.md#looks-and-responsive-layout) and [resources](../IMPROVEMENT_ITERATION.md#performance-and-resources).
+- A metric or alert that has never informed a decision is proposed for removal, so the tab does not grow without end.
+- A problem you find that it did not show is a gap in it, and is fixed along with the problem.
+
 ## Rules
 
 - Bottom bar: Actions, Agents, Feedback, Factory, Dashboard, and Server on the Mac.

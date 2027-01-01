@@ -219,7 +219,7 @@ An idle pass may: read recent evidence, group recurring problems, drop those alr
 
 From Mac and iPhone: describe an objective, pick app and level, set a budget, review opportunities, see what is being investigated and why work was chosen, compare before and after, approve consequential decisions, dismiss an opportunity, redirect, pause, resume, stop, and review what was completed.
 
-Observability lives in a [Dashboard tab](improvement/0_DASHBOARD.md): alerts first, then metrics by task, app, agent and factory. It is quiet when all is well. Commissioning and reviewing campaigns stays in Factory.
+Observability lives in a [Dashboard tab](improvement/0_DASHBOARD.md): alerts first, then metrics by task, app, agent and factory. It is quiet when all is well. The baseline builds it, and every later iteration feeds it, reads from it and may improve it. Commissioning and reviewing campaigns stays in Factory.
 
 An illustrative morning account (real ones use only real figures):
 
