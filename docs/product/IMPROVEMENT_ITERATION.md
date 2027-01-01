@@ -14,6 +14,17 @@ The focus is the **consequential design choices** that make those tasks quicker 
 
 Commits, lines, closed items and added features are not the measure. A good campaign may remove features, merge workflows or conclude that nothing is worth changing.
 
+**The app also starts improving itself**, without waiting for an objective from me:
+
+| Area | Better means | Measured by |
+| --- | --- | --- |
+| Performance | Faster and lighter | [Resource figures](#performance-and-resources) |
+| Domain design (DDD) | Behavior sits on the domain types, in the product's words, behind deep interfaces, with one owner per decision | Rules broken, copies of one policy, and files a typical change touches. A reviewer judges the rest |
+| Test value | More caught per second of testing | Failures caught against time run; [repeated and overlapping tests](#testing) |
+| UI cleanliness | Less clutter, consistent and aligned | The [looks reviewer](#looks-and-responsive-layout) on whole screens |
+
+The [idle cycle](improvement/5_IDLE_CYCLE.md) does this unprompted, and campaigns include it when it serves their objective. Each change shows its before and after. A refactor that moves none of these is not worth making.
+
 I keep product direction, taste, meaningful tradeoffs and consequential decisions. The factory takes increasing responsibility for the rest. These apps serve one person, so generality, configurability, onboarding, multi-user support and enterprise convention are all fair to give up.
 
 ## What changes

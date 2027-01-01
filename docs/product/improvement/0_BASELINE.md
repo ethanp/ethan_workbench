@@ -48,6 +48,10 @@ Measure how often tests run again on identical inputs, and which files cost the 
 
 Record each app's [resource figures](../IMPROVEMENT_ITERATION.md#performance-and-resources) on the sample world, Mac and phone, and set its limits from them. A journey records its path once an agent has found it; replaying it uses no model.
 
+## Starting figures for self-improvement
+
+Record today's figures for [domain design, test value and UI cleanliness](../IMPROVEMENT_ITERATION.md#outcome) beside the resource figures, counted by plain code where possible.
+
 ## Research and records
 
 The same item reads supervision and diagnosis patterns from public sources, with searches written in general terms, and mines feedback history, test times, train timings and the deploy ledger. It writes both into a findings file, measured and estimated marked apart.
