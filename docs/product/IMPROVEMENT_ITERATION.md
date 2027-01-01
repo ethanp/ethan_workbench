@@ -96,6 +96,18 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 - Do not ask what the guide, an earlier answer or the code already says. Record each answer so that it is asked once.
 - What must be asked (consequential, irreversible) stays a must. This adds the right to ask about anything else.
 
+## Token budget
+
+**There is no token budget for me to set. The factory reads Claude's own plan limits** (the 5-hour and weekly percentages and their reset times) before starting any work of its own: a self-improvement pass, an idle cycle or a campaign step.
+
+| It starts only when | Why |
+| --- | --- |
+| The weekly share used is below the share of the week gone by | It spends what would otherwise go unused, and does not run you out early |
+| The 5-hour limit is under half used | Your own work has room right now |
+| Limits could be read | Unknown means wait |
+
+Extra usage is never spent. Each step still has a token cap so one runaway session stops. Wherever an iteration's design says "token budget", it means this.
+
 ## Testing
 
 **No test or evaluation runs unless its result could differ from one already known, and could change a decision.** This covers tests, builds, checks, journeys and reviews, by sessions, the release train and campaigns, and it should get tighter over time.
@@ -345,6 +357,5 @@ January 1, 2027:
 
 ## Open
 
-- Token budgets have no figure until iteration 0 measures recent items.
 - One campaign session, only when nothing of mine waits, may be too slow to show results within hours. Revisit after iteration 3.
 - "Intervention" has no recorded measure, which the 50% objective needs: which of questions, follow-ups, stops, reviews and manual recoveries count?

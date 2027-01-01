@@ -19,7 +19,7 @@ A session that finds nothing worth changing says so and changes nothing.
 | Limit | Rule |
 | --- | --- |
 | When | No item of yours waits or can take the bay, the factory is not paused, on mains power, cool, memory not short |
-| How much | One pass at a time, at most one a day, within a weekly token budget |
+| How much | One pass at a time, at most one a day, and only while [Claude's own limits](../IMPROVEMENT_ITERATION.md#token-budget) have room |
 | Priority | Your feedback goes first |
 | What ships alone | Reversible changes, refactoring included. A consequential design choice [asks you](../IMPROVEMENT_ITERATION.md#ask-me-freely) |
 | Proof | The target figure improves and no other gets worse. Behavior is unchanged unless the item says how |
@@ -30,7 +30,9 @@ A session that finds nothing worth changing says so and changes nothing.
 
 ## Switch
 
-**Improve itself** on the Dashboard, off until you turn it on, with the weekly budget beside it. The budget is proposed from the baseline's tokens per item, and you set it.
+**Improve itself** on the Dashboard, off until you turn it on, with Claude's weekly and 5-hour use beside it and, when it is holding back, why. There is no budget to set.
+
+How Workbench reads those limits is the first thing to prove. This session's app can report them; that the daemon can is not verified. If it cannot, ask before estimating them from token counts.
 
 Turning it on is your standing go-ahead for the items it files. The workspace rule against filing without a go-ahead needs that exception first.
 
@@ -41,6 +43,6 @@ The limits above are enforced by the item's instructions and the release train's
 ## Acceptance
 
 - With your item waiting, no pass starts.
-- With the budget spent or the switch off, no pass starts.
+- With the switch off, or Claude's limits short or unreadable, no pass starts.
 - A shipped pass shows before and after on the Dashboard.
 - An idle Mac with nothing to do costs no tokens.
