@@ -42,6 +42,9 @@ class const DashboardAlert({
   /// The item to open, for [AlertEvidence.feedback].
   final String? feedbackId,
 }) {
+  /// The alert that says pushing to the phone fails, which is not itself pushed.
+  static const phonePushCause = 'phone-push';
+
   factory fromJson(Map<String, dynamic> json) => DashboardAlert(
     cause: json['cause'] as String,
     kind: AlertKind.values.byName(json['kind'] as String),

@@ -25,6 +25,9 @@ class const DashboardCircumstances({
   /// Reporters that are silent, by a name for the cause, with what to say.
   final Map<String, String> silentReporters = const {},
   final List<MeasureSeries> series = const [],
+
+  /// Why the home server cannot push to the phone.
+  final String? phonePushProblem,
 }) {
   /// A deploy that failed longer ago than this is history, not news.
   static const _failureStaysNews = Duration(days: 14);
@@ -39,6 +42,14 @@ class const DashboardCircumstances({
       ..._waitingOnUser,
       ..._stuckSessions,
       ..._passedLimits,
+      if (phonePushProblem != null)
+        DashboardAlert(
+          cause: DashboardAlert.phonePushCause,
+          kind: AlertKind.failed,
+          title: 'Phone alerts',
+          detail: phonePushProblem!,
+          grain: DashboardGrain.mac,
+        ),
       for (final reason in capacityReasons)
         DashboardAlert(
           cause: 'capacity:$reason',

@@ -130,13 +130,16 @@ import 'package:collection/collection.dart';
 import 'package:crypto/crypto.dart';
 
 import '../random_id.dart';
+import '../../dashboard/dashboard_report.dart';
 import '../../feedback/feedback_review.dart';
 import '../../feedback/feedback_status.dart';
 import '../session_contract.dart';
+import 'apple_push.dart';
 import 'arrivals.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
 import 'feedback_store.dart';
+import 'phone_alerts.dart';
 import 'question_board.dart';
 import 'questions_of_feedback.dart';
 import 'session_progress_record.dart';
@@ -150,6 +153,7 @@ class FeedbackServer({
   required final String password,
   QuestionBoard? questions,
   final DateTime Function() now = DateTime.now,
+  PhoneAlerts? phoneAlerts,
   final Duration arrivalHold = const Duration(seconds: 25),
 
   /// Where it says what arrived and what failed.
@@ -157,6 +161,19 @@ class FeedbackServer({
 }) {
   final QuestionBoard _questions = questions ?? QuestionBoard();
   final Arrivals _arrivals = Arrivals();
+  final PhoneAlerts _phoneAlerts =
+      phoneAlerts ??
+      PhoneAlerts(
+        folder: store.root,
+        applePush: ApplePush(
+          keyFolder: '${store.root}/apns',
+          now: DateTime.now,
+        ),
+        log: log,
+      );
+
+  /// A Mac silent this long has stopped reporting: it reports every 5 minutes.
+  static const _macSilentAfter = Duration(minutes: 15);
 
   // Marked-up pictures arrive twice, clean and marked, and one request can have
   // several.
@@ -187,6 +204,53 @@ class FeedbackServer({
   static final _questionPath = RegExp(
     '^/questions/($_uuid)(?:(/answer)|/pictures/(\\d{1,2}))?\$',
   );
+
+  /// The Mac's last report, saying so once the Mac has stopped reporting.
+  Future<Object?> _dashboardCopy() async {
+    final Object? saved = await store.dashboardSnapshot();
+    if (saved is! Map<String, dynamic>) return saved;
+    final DateTime? readAt = DateTime.tryParse(
+      saved['readAt'] as String? ?? '',
+    );
+    if (readAt == null || now().difference(readAt) < _macSilentAfter) {
+      return saved;
+    }
+    return {
+      ...saved,
+      'alerts': [
+        ...saved['alerts'] as List<dynamic>,
+        DashboardAlert(
+          cause: 'blind:mac',
+          kind: AlertKind.blind,
+          title: 'The Mac',
+          detail: 'It has stopped reporting, so alerts are not being raised',
+          grain: DashboardGrain.mac,
+          since: readAt,
+        ).toJson(),
+      ],
+    };
+  }
+
+  /// `{muted: [kind]}` from the Dashboard's switches, or `{deviceToken}` from
+  /// the iPhone.
+  Future<void> _changePhoneAlerts(Map<String, dynamic> body) async {
+    final Object? muted = body['muted'];
+    final Object? deviceToken = body['deviceToken'];
+    if (muted is List<dynamic>) {
+      final Map<String, AlertKind> kinds = AlertKind.values.asNameMap();
+      if (!muted.every(kinds.containsKey)) {
+        throw const FeedbackRefusal(400, 'Unknown alert kind');
+      }
+      await _phoneAlerts.mute({for (final name in muted) kinds[name]!});
+    }
+    if (deviceToken == null) return;
+    if (deviceToken is! String || !_deviceToken.hasMatch(deviceToken)) {
+      throw const FeedbackRefusal(400, 'deviceToken must be hexadecimal');
+    }
+    await _phoneAlerts.registerDevice(deviceToken);
+  }
+
+  static final _deviceToken = RegExp(r'^[0-9a-f]{32,200}$');
 
   Future<HttpServer> listen(Object address, int port) async {
     final HttpServer server = await HttpServer.bind(address, port);
@@ -1041,12 +1105,26 @@ class FeedbackServer({
 
     if (path == '/dashboard-snapshot') {
       if (method == 'PUT') {
-        await store.saveDashboardSnapshot(await _readJson(request));
-        return _sendJson(request, {'ok': true});
+        final Map<String, dynamic> report = await _readJson(request);
+        await store.saveDashboardSnapshot(report);
+        return _sendJson(request, {
+          'phoneAlertsProblem': await _phoneAlerts.deliver([
+            for (final alert in report['alerts'] as List<dynamic>? ?? const [])
+              DashboardAlert.fromJson(alert as Map<String, dynamic>),
+          ]),
+        });
       }
       if (method == 'GET') {
-        return _sendJson(request, {'report': await store.dashboardSnapshot()});
+        return _sendJson(request, {'report': await _dashboardCopy()});
       }
+    }
+    if (path == '/phone-alerts') {
+      if (method == 'PUT') await _changePhoneAlerts(await _readJson(request));
+      return _sendJson(request, {
+        'muted': [
+          for (final kind in await _phoneAlerts.mutedKinds()) kind.name,
+        ],
+      });
     }
 
     final RegExpMatch? questionPicture = _questionPath.firstMatch(path);

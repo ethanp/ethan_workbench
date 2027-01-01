@@ -41,7 +41,9 @@ FeedbackService sampleFeedbackService({
   resolveBaseUrl: () async =>
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
-    (request) async => request.url.path.startsWith('/questions')
+    (request) async => request.url.path == '/phone-alerts'
+        ? http.Response('{"muted": []}', 200)
+        : request.url.path.startsWith('/questions')
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
         : request.url.path.endsWith('/changes') && changes != null
         ? http.Response.bytes(utf8.encode(jsonEncode(changes)), 200)

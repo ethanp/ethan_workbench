@@ -363,10 +363,12 @@ class DeployServer({
   Future<void> _recordDashboard() async {
     try {
       await _dashboardRecorder.record(clock.now());
-      await _feedbackService.put(
+      final Map<String, dynamic> answer = await _feedbackService.put(
         '/dashboard-snapshot',
         (await fetchDashboard()).toJson(),
       );
+      _dashboardRecorder.phonePushProblem =
+          answer['phoneAlertsProblem'] as String?;
       // Errors too: one escaping this timer would end the daemon, and any
       // deploy it was running.
     } catch (error, stackTrace) {

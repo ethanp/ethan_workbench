@@ -60,6 +60,8 @@ dependencies:
   collection: ^1.19.1
   meta: ^1.0.0
   re_highlight: ^0.0.3
+  http2: ^3.2.1
+  dart_jsonwebtoken: ^3.4.2
 
 dev_dependencies:
   ffi: any

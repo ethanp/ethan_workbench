@@ -57,6 +57,9 @@ class DashboardRecorder({
   /// The records behind each series, newest first, as last read.
   Map<(DashboardMeasure, String?), List<MeasureEvidence>> _evidence = const {};
   bool _hasRecorded = false;
+
+  /// Why the home server could not push to the phone, as it last answered.
+  String? phonePushProblem;
   DashboardReport? _report;
   Future<void>? _recording;
 
@@ -239,6 +242,7 @@ class DashboardRecorder({
       ],
       silentReporters: silent,
       series: series,
+      phonePushProblem: phonePushProblem,
     );
     return _report = DashboardReport(
       readAt: now,

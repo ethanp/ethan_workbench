@@ -13,6 +13,7 @@ import '../feedback/feedback_page_opener.dart';
 import '../feedback/feedback_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
+import 'phone_notifications.dart';
 import 'phone_session.dart';
 import 'server_sign_in_screen.dart';
 
@@ -29,6 +30,9 @@ class const PhoneHome({
 
 class _PhoneHomeState() extends State<PhoneHome> {
   static const _feedbackTab = 2;
+  static const _dashboardTab = 4;
+
+  final PhoneNotifications _notifications = PhoneNotifications();
 
   late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
 
@@ -48,6 +52,28 @@ class _PhoneHomeState() extends State<PhoneHome> {
   void initState() {
     super.initState();
     unawaited(_restorePhoneSession());
+    unawaited(_notifications.listen(_showDashboard));
+  }
+
+  void _showDashboard() {
+    if (!mounted) return;
+    setState(() => _tabIndex = _dashboardTab);
+    unawaited(_dashboard?.load());
+  }
+
+  DashboardFeed _newDashboardFeed(DeployTrigger trigger) {
+    final dashboard = DashboardFeed(
+      trigger: trigger,
+      homeServer: widget.feedbackService,
+    )..addListener(() => setState(() {}));
+    unawaited(_registerForAlerts(dashboard));
+    return dashboard;
+  }
+
+  Future<void> _registerForAlerts(DashboardFeed dashboard) async {
+    final String? deviceToken = await _notifications.register();
+    if (deviceToken == null || !mounted) return;
+    await dashboard.registerPhone(deviceToken);
   }
 
   @override
@@ -131,10 +157,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
                   setState(() => _factoryBadge = badge),
             ),
             DashboardScreen(
-              dashboard: _dashboard ??= DashboardFeed(
-                trigger: trigger,
-                homeServer: widget.feedbackService,
-              )..addListener(() => setState(() {})),
+              dashboard: _dashboard ??= _newDashboardFeed(trigger),
               trigger: trigger,
               feedback: _receivedFeedback,
               onFeedbackSelected: _feedbackPages.openPage,

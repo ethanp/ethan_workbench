@@ -147,7 +147,52 @@ class _DashboardScreenState() extends State<DashboardScreen> {
           ),
           for (final alert in report.alerts)
             _alert(alert, isCompact: isCompact),
+          if (widget.dashboard.mutedOnPhone case final muted?)
+            _phoneSwitches(muted),
         ],
+      ),
+    );
+  }
+
+  /// Which red kinds reach the iPhone.
+  Widget _phoneSwitches(Set<AlertKind> muted) {
+    return Padding(
+      padding: const EdgeInsets.only(top: ELayout.spaceSm),
+      child: Wrap(
+        spacing: ELayout.spaceSm,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Send to iPhone', style: DashboardText.note),
+          for (final kind in AlertKind.values)
+            if (kind.isRed) _phoneSwitch(kind, isOn: !muted.contains(kind)),
+        ],
+      ),
+    );
+  }
+
+  Widget _phoneSwitch(AlertKind kind, {required bool isOn}) {
+    final Color color = isOn ? EColors.accentGlow : EColors.textMuted;
+    return InkWell(
+      onTap: () => widget.dashboard.switchPhoneAlerts(kind, isOn: !isOn),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            Icon(
+              isOn
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
+              size: 14,
+              color: color,
+            ),
+            Text(
+              kind.label,
+              style: DashboardText.detail.copyWith(color: color),
+            ),
+          ],
+        ),
       ),
     );
   }

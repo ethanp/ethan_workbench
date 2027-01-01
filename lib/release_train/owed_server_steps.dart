@@ -27,6 +27,7 @@ class OwedServerSteps(
     'bin/feedback_service.dart',
     'feedback_service/Dockerfile',
     'feedback_service/build-server.sh',
+    'lib/dashboard/dashboard_report.dart',
     'lib/feedback/design_first_step.dart',
     'lib/feedback/feedback_review.dart',
     'lib/feedback/feedback_status.dart',

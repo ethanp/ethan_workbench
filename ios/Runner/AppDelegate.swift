@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -7,12 +8,111 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Set before launch ends, so that a notification that launched the app is told.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     PictureClipboard.register(with: engineBridge.applicationRegistrar.messenger())
+    phoneAlerts.register(with: engineBridge.applicationRegistrar.messenger())
+  }
+
+  private let phoneAlerts = PhoneAlerts()
+
+  override func application(
+    _ application: UIApplication,
+    didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+  ) {
+    phoneAlerts.answerRegistration(deviceToken.map { String(format: "%02x", $0) }.joined())
+  }
+
+  override func application(
+    _ application: UIApplication,
+    didFailToRegisterForRemoteNotificationsWithError error: Error
+  ) {
+    NSLog("No push token: %@", error.localizedDescription)
+    phoneAlerts.answerRegistration(nil)
+  }
+
+  /// A background push naming the notifications whose alerts have cleared.
+  override func application(
+    _ application: UIApplication,
+    didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+    fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+  ) {
+    guard let cleared = userInfo["withdraw"] as? [String] else {
+      completionHandler(.noData)
+      return
+    }
+    UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: cleared)
+    completionHandler(.newData)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    completionHandler([.banner, .list, .sound])
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if let cause = response.notification.request.content.userInfo["cause"] as? String {
+      phoneAlerts.open(cause)
+    }
+    completionHandler()
+  }
+}
+
+/// Answers `PhoneNotifications`.
+private final class PhoneAlerts {
+  private var channel: FlutterMethodChannel?
+  private var awaitingToken: [FlutterResult] = []
+  private var openedCause: String?
+
+  func register(with messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "workbench/phone_alerts", binaryMessenger: messenger)
+    channel?.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "register":
+        self?.requestToken(result)
+      case "takeOpenedCause":
+        result(self?.openedCause)
+        self?.openedCause = nil
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  func open(_ cause: String) {
+    openedCause = cause
+    channel?.invokeMethod("alertOpened", arguments: nil)
+  }
+
+  func answerRegistration(_ token: String?) {
+    awaitingToken.forEach { $0(token) }
+    awaitingToken = []
+  }
+
+  private func requestToken(_ result: @escaping FlutterResult) {
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) {
+      isAllowed, _ in
+      DispatchQueue.main.async {
+        guard isAllowed else {
+          result(nil)
+          return
+        }
+        self.awaitingToken.append(result)
+        UIApplication.shared.registerForRemoteNotifications()
+      }
+    }
   }
 }
 

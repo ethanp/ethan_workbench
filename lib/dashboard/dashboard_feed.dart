@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ethan_sync/ethan_sync.dart';
+import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
 import 'dashboard_report.dart';
+
+const _log = ELogger('DashboardFeed');
 
 /// The newest [DashboardReport], from the Mac, or while it sleeps the copy it
 /// left on the home server. Read often only while the tab is on screen; hidden,
@@ -32,6 +35,45 @@ class DashboardFeed({
 
   int get redAlertCount => _report?.redAlertCount ?? 0;
 
+  /// The red kinds switched off for the phone; null until the home server says.
+  Set<AlertKind>? get mutedOnPhone => _mutedOnPhone;
+  Set<AlertKind>? _mutedOnPhone;
+
+  Future<void> switchPhoneAlerts(AlertKind kind, {required bool isOn}) async {
+    final Set<AlertKind> muted = {...?_mutedOnPhone};
+    isOn ? muted.remove(kind) : muted.add(kind);
+    await _phoneAlerts({
+      'muted': [for (final each in muted) each.name],
+    });
+  }
+
+  /// Has red alerts pushed to the iPhone that [deviceToken] reaches.
+  Future<void> registerPhone(String deviceToken) =>
+      _phoneAlerts({'deviceToken': deviceToken});
+
+  /// Reads the switches, first applying [change] if there is one. Without the
+  /// home server they stay as they were.
+  Future<void> _phoneAlerts([Map<String, Object?>? change]) async {
+    try {
+      final Object? answer = jsonDecode(
+        (await homeServer.request(
+          change == null ? 'GET' : 'PUT',
+          '/phone-alerts',
+          body: change == null ? null : jsonEncode(change),
+        )).body,
+      );
+      _mutedOnPhone = {
+        for (final name
+            in (answer as Map<String, dynamic>)['muted'] as List<dynamic>)
+          AlertKind.values.byName(name as String),
+      };
+    } on Exception catch (error, stackTrace) {
+      _log.warn('Could not reach the phone alerts', error, stackTrace);
+      return;
+    }
+    if (!_isDisposed) notifyListeners();
+  }
+
   set isOnScreen(bool isOnScreen) {
     if (isOnScreen == _isOnScreen && _poll != null) return;
     _isOnScreen = isOnScreen;
@@ -42,6 +84,7 @@ class DashboardFeed({
     );
     // A provider of a listener may be building, so nothing is told yet.
     if (isOnScreen || _report == null) unawaited(load());
+    if (isOnScreen) unawaited(_phoneAlerts());
   }
 
   Future<void> load() async {
@@ -71,7 +114,7 @@ class DashboardFeed({
       ) as Map<String, dynamic>)['report'];
       if (saved == null) return;
       final copy = DashboardReport.fromJson(saved as Map<String, dynamic>);
-      if (_report == null || copy.readAt.isAfter(_report!.readAt)) {
+      if (_report == null || !copy.readAt.isBefore(_report!.readAt)) {
         _report = copy;
       }
     } on Exception {

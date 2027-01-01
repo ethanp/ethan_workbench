@@ -601,7 +601,27 @@ two a long `timeout`: the answer can take hours.
 
 The Mac's daemon leaves its latest Dashboard report here every 5 minutes, with
 `PUT /dashboard-snapshot`, so the phone can show it while the Mac is asleep.
-`GET /dashboard-snapshot` returns it as `report`. Only the latest is kept.
+`GET /dashboard-snapshot` returns it as `report`. Only the latest is kept. Once
+the Mac has been silent for 15 minutes, the copy says so (**Blind**).
+
+## Phone alerts
+
+Each report the Mac leaves is also what the iPhone is told from
+(`lib/feedback_service/server/phone_alerts.dart`): each red alert once, several
+at once as one notification, withdrawn once they clear. The answer to the
+`PUT` says why pushing fails, which the Mac raises as an alert. `GET` and `PUT
+/phone-alerts` read and change the Dashboard's switches (`{muted: [kind]}`) and
+register the iPhone (`{deviceToken}`).
+
+Pushing needs an APNs key from the Apple Developer account, kept on the home
+server as `apns/AuthKey_<key id>.p8` in the service's volume:
+
+```bash
+docker exec infra-app-feedback-1 mkdir -p /data/apns
+docker cp AuthKey_<key id>.p8 infra-app-feedback-1:/data/apns/
+```
+
+The file must be readable by user 1000, the one the service runs as.
 
 ## Send feedback from an app
 
