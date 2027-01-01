@@ -314,7 +314,7 @@ Each ships alone, is useful alone and is blocked on the one before.
 | --- | --- | --- |
 | 0 | [Baseline and evaluator](improvement/0_BASELINE.md), with the [Dashboard](improvement/0_DASHBOARD.md) | Repeatable journeys, ranked findings, and alerts and charts in one tab |
 | 0 | [Self-improvement pass](improvement/0_SELF_IMPROVEMENT.md), after the baseline | One small self-chosen improvement at a time |
-| 1 | [Since you looked](improvement/1_FIRST_IMPROVEMENTS.md) | The first fix, from [what a first look found](improvement/FINDINGS_2027-01-01.md) |
+| 1 | [Now and since you looked](improvement/1_FIRST_IMPROVEMENTS.md) | The first fix, from [what a first look found](improvement/FINDINGS_2027-01-01.md) |
 | 2 | [Observe](improvement/2_OBSERVE.md) | Commission an objective, read ranked opportunities |
 | 3 | [Improve](improvement/3_IMPROVE.md) | Chosen work ships, then is re-evaluated |
 | 4 | [Campaign](improvement/4_CAMPAIGN.md) | Several rounds, design choices, the account |
