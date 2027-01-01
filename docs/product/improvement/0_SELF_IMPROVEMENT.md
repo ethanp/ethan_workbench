@@ -1,0 +1,46 @@
+# Iteration 0: self-improvement pass
+
+[Overview](../IMPROVEMENT_ITERATION.md). Blocked on the [baseline](0_BASELINE.md), whose figures it starts from.
+
+## You get
+
+The apps and the factory improve themselves without being asked: one small change at a time to [performance, domain design, test value or UI cleanliness](../IMPROVEMENT_ITERATION.md#outcome), each with its before and after.
+
+## A pass
+
+1. Plain code picks **one area in one app** (the factory counts as one): where the figures are worst against their limit or have slipped. It rotates, so none is starved.
+2. The factory files one feedback item saying the app, area, figures and evidence. Its session finds the change, makes it, measures again and ships.
+3. The result shows on the [Dashboard](0_DASHBOARD.md): what changed, before, after and tokens used.
+
+A session that finds nothing worth changing says so and changes nothing.
+
+## Limits
+
+| Limit | Rule |
+| --- | --- |
+| When | No item of yours waits or can take the bay, the factory is not paused, on mains power, cool, memory not short |
+| How much | One pass at a time, at most one a day, within a weekly token budget |
+| Priority | Your feedback goes first |
+| What ships alone | Reversible changes, refactoring included. A consequential design choice [asks you](../IMPROVEMENT_ITERATION.md#ask-me-freely) |
+| Proof | The target figure improves and no other gets worse. Behavior is unchanged unless the item says how |
+| Never | It cannot change its switch, budget or limits, and never touches Viant or Tagger screenshots |
+
+- Vetoed or reverted work is not tried again.
+- Two passes in a row that ship nothing halve the frequency. Four turn it off and say so.
+
+## Switch
+
+**Improve itself** on the Dashboard, off until you turn it on, with the weekly budget beside it. The budget is proposed from the baseline's tokens per item, and you set it.
+
+Turning it on is your standing go-ahead for the items it files. The workspace rule against filing without a go-ahead needs that exception first.
+
+## Until the later iterations
+
+The limits above are enforced by the item's instructions and the release train's existing checks, not by the stronger checks of [iteration 3](3_IMPROVE.md). The [idle cycle](5_IDLE_CYCLE.md) later takes this over, adding reading of the factory's records.
+
+## Acceptance
+
+- With your item waiting, no pass starts.
+- With the budget spent or the switch off, no pass starts.
+- A shipped pass shows before and after on the Dashboard.
+- An idle Mac with nothing to do costs no tokens.

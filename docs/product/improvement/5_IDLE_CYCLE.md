@@ -6,6 +6,8 @@
 
 While the factory is idle, the apps and the factory improve themselves: [performance, domain design, test value and UI cleanliness](../IMPROVEMENT_ITERATION.md#outcome), and waste its own records show, within a small budget you set.
 
+It takes over the earlier [self-improvement pass](0_SELF_IMPROVEMENT.md), its switch included.
+
 ## When it runs
 
 A switch on the **Campaigns** card, **Improve the factory when idle**, off until you turn it on. The session launcher's loop starts a cycle, beside owed full test suites, when all hold: no session is working, nothing of yours waits, no train or deploy runs, the factory is not paused, and 24 hours have passed since the last one.

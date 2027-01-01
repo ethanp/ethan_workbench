@@ -23,7 +23,7 @@ Commits, lines, closed items and added features are not the measure. A good camp
 | Test value | More caught per second of testing | Failures caught against time run; [repeated and overlapping tests](#testing) |
 | UI cleanliness | Less clutter, consistent and aligned | The [looks reviewer](#looks-and-responsive-layout) on whole screens |
 
-The [idle cycle](improvement/5_IDLE_CYCLE.md) does this unprompted, and campaigns include it when it serves their objective. Each change shows its before and after. A refactor that moves none of these is not worth making.
+A [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) does this unprompted from right after the baseline, the [idle cycle](improvement/5_IDLE_CYCLE.md) later takes it over, and campaigns include it when it serves their objective. Each change shows its before and after. A refactor that moves none of these is not worth making.
 
 I keep product direction, taste, meaningful tradeoffs and consequential decisions. The factory takes increasing responsibility for the rest. These apps serve one person, so generality, configurability, onboarding, multi-user support and enterprise convention are all fair to give up.
 
@@ -301,6 +301,7 @@ Each ships alone, is useful alone and is blocked on the one before.
 | # | Design | I get |
 | --- | --- | --- |
 | 0 | [Baseline and evaluator](improvement/0_BASELINE.md), with the [Dashboard](improvement/0_DASHBOARD.md) | Repeatable journeys, ranked findings, and alerts and charts in one tab |
+| 0 | [Self-improvement pass](improvement/0_SELF_IMPROVEMENT.md), after the baseline | One small self-chosen improvement at a time |
 | 1 | [Since you looked](improvement/1_FIRST_IMPROVEMENTS.md) | The first fix, from [what a first look found](improvement/FINDINGS_2027-01-01.md) |
 | 2 | [Observe](improvement/2_OBSERVE.md) | Commission an objective, read ranked opportunities |
 | 3 | [Improve](improvement/3_IMPROVE.md) | Chosen work ships, then is re-evaluated |
