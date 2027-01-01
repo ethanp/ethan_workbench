@@ -285,44 +285,47 @@ void main() {
       expect(client.whyMacIsUnreachable.value, isNull);
     });
 
-    for (final (situation, job, cause) in [
+    // Each job is made inside its test: its times count back from the clock,
+    // and a bundle runs the test minutes after loading this file.
+    for (final (situation, jobNow, cause) in [
       (
         'Workbench being installed on the Mac',
-        _deployJob(),
+        _deployJob,
         ServerUnreachableCause.workbenchRestarting,
       ),
       (
         'Workbench installed on the Mac a minute ago',
-        _deployJob(finishedMinutesAgo: 1),
+        () => _deployJob(finishedMinutesAgo: 1),
         ServerUnreachableCause.workbenchRestarting,
       ),
       (
         'Workbench installed on the Mac an hour ago',
-        _deployJob(finishedMinutesAgo: 60),
+        () => _deployJob(finishedMinutesAgo: 60),
         ServerUnreachableCause.workbenchNotRunning,
       ),
       (
         'a Workbench install still waiting its turn',
-        _deployJob(status: DeployJobStatus.waiting),
+        () => _deployJob(status: DeployJobStatus.waiting),
         ServerUnreachableCause.workbenchNotRunning,
       ),
       (
         'a Workbench install that failed',
-        _deployJob(status: DeployJobStatus.failed, finishedMinutesAgo: 1),
+        () => _deployJob(status: DeployJobStatus.failed, finishedMinutesAgo: 1),
         ServerUnreachableCause.workbenchNotRunning,
       ),
       (
         'Workbench being installed on the iPhone',
-        _deployJob(platform: DeployPlatform.ios),
+        () => _deployJob(platform: DeployPlatform.ios),
         ServerUnreachableCause.workbenchNotRunning,
       ),
       (
         'another app being installed on the Mac',
-        _deployJob(projectId: 'books'),
+        () => _deployJob(projectId: 'books'),
         ServerUnreachableCause.workbenchNotRunning,
       ),
     ]) {
       test('a refused connection after $situation is ${cause.name}', () async {
+        final DeployJob job = jobNow();
         var macAnswers = true;
         final client = DeployServerClient(
           requestedBy: BuildRequester.iphoneApp,
