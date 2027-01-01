@@ -45,12 +45,23 @@ A task is something I really do, in my words, with a starting point and an end t
 - Every opportunity names its task and the expected change, such as 9 actions to 3. It ranks by that change times how often I do the task. One that names no task is not a product opportunity.
 - No change may make another listed task worse without my approval.
 
+## Looks and responsive layout
+
+Both are very high priority, on a level with task ease. A change that makes a task quicker but a screen uglier or cramped is not an improvement, and a better-looking, better-composed screen is worth doing for its own sake, so it needs no task saving to count.
+
+- **The whole screen is judged**, not the changed part: alignment, spacing, typography, color, visual weight, hierarchy, consistency between like things and use of space.
+- **Every size I use:** the phone, a narrow Mac window, a wide one. With long names, empty, busy and failed states.
+- **Less room changes the arrangement** before it removes or shrinks anything.
+- **Room to spare is used** for what matters, not stretched or left empty.
+- A fresh reviewer that did not build it compares rendered before and after. Looks are a judgment, never reported as a measurement, and my taste overrules it. What I accept or reject is recorded in the app's guide as its visual principles, with my approval.
+- A screen that cannot be captured (Viant, Tagger) is not redesigned on appearance: I look at it, and the campaign says it did not.
+
 ## Design choices and the gestalt
 
 An app's gestalt is what it is for and how it hangs together. Its product guide holds it: `docs/product/PRODUCT.md` gives the purpose, intended outcomes and design principles, and the other pages give the words, screens and behavior. A campaign reads the guide before it looks at the app, and keeps it true.
 
 - **Design questions lead.** Each investigation looks for them first: a frequent task that takes too much effort, then what causes that, such as a screen that no longer fits the purpose, two ways of doing one thing, or principles that pull against each other. Its list shows them above small fixes, and says so when it found none worth asking.
-- **Each one is argued from the gestalt.** What it serves, what it strains, what it would remove, and the guide text that would read differently. Five alternatives differ in substance, each with its own answer to that, and each shows the steps the task takes in it.
+- **Each one is argued from the gestalt.** What it serves, what it strains, what it would remove, and the guide text that would read differently. Five alternatives differ in substance, each with its own answer to that, each showing the steps the task takes in it and its screens at phone, narrow and wide sizes.
 - **I decide.** Picking a design approves the guide change shown with it.
 - **Current behavior is maintained without asking.** What ships updates the guide's pages in the same change.
 - **Purpose, outcomes and principles change only with my approval.** They sit in one section of `PRODUCT.md`, **What this app is for**. A campaign proposes a change to it, and never rewrites it to fit what it built.

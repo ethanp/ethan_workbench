@@ -22,7 +22,7 @@ A change is reversible when reverting its commits restores the behavior and the 
 
 1. A `choose` step takes the highest opportunities that fit the remaining budget and files each as a `change` item with the opportunity's evidence in its message.
 2. An `evaluate` step is filed blocked on that item. It reruns the journeys the change affects and one held-out task.
-3. The task takes no less effort, or another got worse: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
+3. It missed its aim (less effort, or a better screen), or made another task, a size or a screen's looks worse: the opportunity reads **Did not work**, with why. It is not retried, and a visible change is proposed for revert in the account.
 
 Every `change` item updates the guide's pages in the same change ([what needs approval](../IMPROVEMENT_ITERATION.md#design-choices-and-the-gestalt)).
 
@@ -58,5 +58,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 - A dismissed opportunity is not filed again by a later campaign.
 - A change that edits **What this app is for** without approval does not land.
 - After a change ships, the guide describes the new behavior.
+- A visible change has before and after renders at phone, narrow and wide sizes, reviewed before it lands.
+- A planted overflow or misalignment at the narrow size fails that review.
 - An evaluation never starts before its change is installed.
 - With the budget spent, nothing new is filed and the account says so.

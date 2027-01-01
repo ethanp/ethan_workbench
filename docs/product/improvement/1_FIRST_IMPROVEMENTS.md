@@ -53,7 +53,7 @@ Unchanged: batch verdicts, badges, Needs you itself.
 - Journeys 5, 6 and 11 are answered right from the first screen with no action, on Mac and phone sizes.
 - A quiet fleet shows **Nothing**, no Failed line and nothing red.
 - The card holds on a narrow phone without cutting a cause short.
-- The card is rendered and inspected at both sizes before shipping.
+- All of Factory, not only the card, is rendered and inspected at phone, narrow and wide sizes before shipping.
 
 ## Not in this iteration
 
