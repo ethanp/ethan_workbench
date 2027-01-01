@@ -49,7 +49,7 @@ These stop mistakes. A session set on evading them still could, having the servi
 
 ## Rule change
 
-[Design here, then file feedback](../IMPROVEMENT_ITERATION.md#decided) gains one exception: a campaign you started may file items within its scope and limits. It is an `agent-rules` edit, which a feedback session cannot reach, so it is made in a session once you say.
+[Design here, then file feedback](../IMPROVEMENT_ITERATION.md#decided) gains one exception: a campaign you started may file items within its scope and limits. Added on January 1, 2027.
 
 ## Dismiss and undo
 
