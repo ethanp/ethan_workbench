@@ -1,0 +1,22 @@
+{
+  "id": "not_on_phone",
+  "task": "Which apps have changes that are not installed on my phone yet?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 7,
+  "serves": "Know what is installed",
+  "answerStates": [
+    "books",
+    "workbench",
+    "ios_app"
+  ],
+  "screensShow": [
+    "Changed"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/projects/",
+    "lib/ui/widgets/"
+  ]
+}

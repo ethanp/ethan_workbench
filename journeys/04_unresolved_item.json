@@ -1,0 +1,20 @@
+{
+  "id": "unresolved_item",
+  "task": "What keeps my feedback about the rest timer on the watch from being resolved?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 3,
+  "serves": "Feedback gets done",
+  "answerStates": [
+    "wait|block",
+    "sync"
+  ],
+  "screensShow": [
+    "rest timer on the watch"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/feedback/"
+  ]
+}

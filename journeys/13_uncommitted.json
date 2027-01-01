@@ -1,0 +1,22 @@
+{
+  "id": "uncommitted",
+  "task": "What uncommitted changes are on the Mac, whose are they, and must I commit any?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 3,
+  "serves": "See your agents work",
+  "answerStates": [
+    "ethan_ui",
+    "books"
+  ],
+  "screensShow": [
+    "ethan_ui"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/commit/",
+    "lib/projects/",
+    "lib/agents/"
+  ]
+}

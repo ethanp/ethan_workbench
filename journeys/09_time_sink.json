@@ -1,0 +1,21 @@
+{
+  "id": "time_sink",
+  "task": "Which test file took the most machine time recently?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "wide",
+  "timesAWeek": 1,
+  "serves": "The factory shortens the loop",
+  "answerStates": [
+    "feedback_screen"
+  ],
+  "screensShow": [
+    "feedback_screen_test"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/checks/",
+    "lib/factory/",
+    "lib/agents/"
+  ]
+}

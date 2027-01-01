@@ -6,18 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../build/build_requester.dart';
 import '../agents/agents_at_work.dart';
-import '../agents/agents_screen.dart';
 import '../app_identity.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
-import '../dashboard/dashboard_feed.dart';
-import '../dashboard/dashboard_screen.dart';
-import '../factory/factory_screen.dart';
-import '../feedback/feedback_page_opener.dart';
-import '../feedback/feedback_screen.dart';
-import '../feedback/received_feedback_feed.dart';
-import '../projects/projects_screen.dart';
 import '../projects/checkout_source_repos.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
@@ -29,6 +21,7 @@ import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
 import 'deploy_server.dart';
+import 'mac_home_tabs.dart';
 import 'server_config.dart';
 import 'server_endpoint.dart';
 import 'workbench_lan_session.dart';
@@ -52,20 +45,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   DeployJob? _activeJob;
   StreamSubscription<DeployJob>? _jobSubscription;
   bool _busy = false;
-  int _tabIndex = 0;
-  ETabBadge? _agentsBadge;
-  int _openFeedback = 0;
-  final FeedbackPageOpener _feedbackPages = FeedbackPageOpener();
-  int _backupProblems = 0;
-  ETabBadge? _factoryBadge;
-
-  /// Made on first build, once there is a server to ask.
-  DashboardFeed? _dashboard;
-
-  static const _feedbackTab = 2;
-
-  late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
-
   late final _sourceRepos = CheckoutSourceRepos(
     flutterRoots: ServerConfig().flutterRoots,
     agentsAtWork: AgentsAtWork.onThisMac(),
@@ -101,8 +80,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     _daemonSession?.close();
     unawaited(_inProcessServer?.dispose());
     unawaited(_syncedDeployLedger?.dispose());
-    _receivedFeedback.dispose();
-    _dashboard?.dispose();
     super.dispose();
   }
 
@@ -227,101 +204,12 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     if (_daemonSession == null && _inProcessServer == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    return Scaffold(
-      backgroundColor: EColors.background,
-      body: IndexedStack(
-        index: _tabIndex,
-        // IndexedStack leaves hidden tabs animating, and every one of those
-        // frames redraws the whole window.
-        children: [
-          for (final (int tabIndex, Widget tab) in <Widget>[
-            ProjectsScreen(
-              trigger: _deployTrigger,
-              localRunRegistry: _localRunRegistry,
-              onBackupProblemCountChanged: (problems) =>
-                  setState(() => _backupProblems = problems),
-              staysOnListWhenStarted: true,
-            ),
-            AgentsScreen(
-              trigger: _deployTrigger,
-              feedbackService: widget.feedbackService,
-              onTabBadgeChanged: (badge) =>
-                  setState(() => _agentsBadge = badge),
-              onFeedbackSelected: () =>
-                  setState(() => _tabIndex = _feedbackTab),
-            ),
-            FeedbackScreen(
-              pageOpener: _feedbackPages,
-              feed: _receivedFeedback,
-              trigger: _deployTrigger,
-              onReopenSelected: InstalledMacApp.running?.reopen,
-              onOpenCountChanged: (openCount) =>
-                  setState(() => _openFeedback = openCount),
-            ),
-            FactoryScreen(
-              onFeedbackSelected: _feedbackPages.openPage,
-              trigger: _deployTrigger,
-              feed: _receivedFeedback,
-              onTabBadgeChanged: (badge) =>
-                  setState(() => _factoryBadge = badge),
-            ),
-            DashboardScreen(
-              dashboard: _dashboard ??= DashboardFeed(
-                trigger: _deployTrigger,
-                homeServer: widget.feedbackService,
-              )..addListener(() => setState(() {})),
-              trigger: _deployTrigger,
-              feedback: _receivedFeedback,
-              onFeedbackSelected: _feedbackPages.openPage,
-            ),
-            _serverTab(),
-          ].indexed)
-            TickerMode(enabled: tabIndex == _tabIndex, child: tab),
-        ],
-      ),
-      bottomNavigationBar: EFrostedBottomBar(
-        child: ESegmentedControl(
-          selectedIndex: _tabIndex,
-          onSelected: (index) => setState(() => _tabIndex = index),
-          segments: [
-            ESegment(
-              icon: Icons.bolt_rounded,
-              label: 'Actions',
-              badge: ETabBadge(
-                count: _backupProblems,
-                meaning: ETabBadgeMeaning.needsAttention,
-              ),
-            ),
-            ESegment(
-              icon: Icons.smart_toy_rounded,
-              label: 'Agents',
-              badge: _agentsBadge,
-            ),
-            ESegment(
-              icon: Icons.inbox_rounded,
-              label: 'Feedback',
-              badge: ETabBadge(
-                count: _openFeedback,
-                meaning: ETabBadgeMeaning.inProgress,
-              ),
-            ),
-            ESegment(
-              icon: Icons.factory_rounded,
-              label: 'Factory',
-              badge: _factoryBadge,
-            ),
-            ESegment(
-              icon: Icons.monitor_heart_rounded,
-              label: 'Dashboard',
-              badge: ETabBadge(
-                count: _dashboard!.redAlertCount,
-                meaning: ETabBadgeMeaning.needsAttention,
-              ),
-            ),
-            const ESegment(icon: Icons.dns_rounded, label: 'Server'),
-          ],
-        ),
-      ),
+    return MacHomeTabs(
+      feedbackService: widget.feedbackService,
+      trigger: _deployTrigger,
+      localRunRegistry: _localRunRegistry,
+      onReopenSelected: InstalledMacApp.running?.reopen,
+      serverTab: _serverTab(),
     );
   }
 

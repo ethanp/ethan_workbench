@@ -84,6 +84,29 @@ class DeployBatch._({
       ..sort((left, right) => left.appName.compareTo(right.appName));
   }
 
+  /// The last failure of each app and platform that a later try in the batch
+  /// got past, by app name.
+  List<DeployRunRecord> get retriedRuns => [
+    for (final DeployRunRecord last in latestRuns)
+      if (last.outcome == DeployOutcome.succeeded)
+        ?runs
+            .where(
+              (run) =>
+                  run.appName == last.appName &&
+                  run.platform == last.platform &&
+                  run.outcome == DeployOutcome.failed,
+            )
+            .firstOrNull,
+  ];
+
+  /// This batch's deploys of one project, or null where it had none.
+  DeployBatch? onlyProject(String projectId) {
+    final List<DeployRunRecord> ofProject = runs.whereL(
+      (run) => run.projectId == projectId,
+    );
+    return ofProject.isEmpty ? null : DeployBatch._(runs: ofProject);
+  }
+
   List<String> get appNames =>
       latestRuns.map((run) => run.appName).toSet().toList();
 
@@ -171,8 +194,13 @@ class DeployBatch._({
     return '$done done, deploying ${ongoing.appName}';
   }
 
-  /// The outcome in a word or two for a one-line row: `16`, `2 failed`.
-  String get shortVerdict => switch (outcome) {
+  /// The outcome in a word or two for a one-line row: `16`, `2 failed`,
+  /// `2 · 1 retried`.
+  String get shortVerdict => retriedRuns.isEmpty
+      ? _shortOutcome
+      : '$_shortOutcome · ${retriedRuns.length} retried';
+
+  String get _shortOutcome => switch (outcome) {
     DeployOutcome.ongoing => 'Deploying',
     DeployOutcome.failed => '${failedRuns.length} failed',
     DeployOutcome.cancelled => '${countOf(DeployOutcome.cancelled)} cancelled',

@@ -82,10 +82,6 @@ class WorkbenchProjectDirectory({
     final enrichedProjects = <WorkbenchProject>[];
     for (final project in projects) {
       final ledgerTimes = await ledger.lastDeployedAtFor(project.projectId);
-      if (ledgerTimes.isEmpty) {
-        enrichedProjects.add(project);
-        continue;
-      }
       final mergedDeployTimes = <DeployPlatform, DateTime?>{
         ...project.lastDeployedAt,
       };
@@ -95,7 +91,12 @@ class WorkbenchProjectDirectory({
           mergedDeployTimes[entry.key],
         );
       }
-      enrichedProjects.add(project.copyWith(lastDeployedAt: mergedDeployTimes));
+      enrichedProjects.add(
+        project.copyWith(
+          lastDeployedAt: mergedDeployTimes,
+          failedDeploys: await ledger.failedPlatformsFor(project.projectId),
+        ),
+      );
     }
     return enrichedProjects;
   }

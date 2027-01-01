@@ -1,0 +1,38 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "threeFingerHold"
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "type",
+    "typed": "The Deploy list looks crowded."
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Send",
+    "targetIndex": 0,
+    "x": 545.0,
+    "y": 1006.0
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "3\nFeedback",
+    "targetIndex": 0,
+    "x": 402.0,
+    "y": 1340.0
+  },
+  {
+    "action": "look"
+  }
+]

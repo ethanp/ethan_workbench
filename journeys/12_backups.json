@@ -1,0 +1,21 @@
+{
+  "id": "backups",
+  "task": "Was every app's data backed up lately, and does any backup look wrong?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 2,
+  "serves": "Nothing is lost",
+  "answerStates": [
+    "health",
+    "5 ?d|overdue|no backup"
+  ],
+  "screensShow": [
+    "health"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/backups/",
+    "lib/projects/"
+  ]
+}

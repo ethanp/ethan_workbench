@@ -1,0 +1,21 @@
+{
+  "id": "stuck_agent",
+  "task": "Why has an agent stopped making progress?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 5,
+  "serves": "See your agents work",
+  "answerStates": [
+    "sleep chart|sleep_chart",
+    "nap"
+  ],
+  "screensShow": [
+    "naps"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/agents/",
+    "lib/feedback/"
+  ]
+}

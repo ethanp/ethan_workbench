@@ -1,0 +1,24 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "1\nBackups",
+    "targetIndex": 0,
+    "x": 398.0,
+    "y": 165.0
+  },
+  {
+    "action": "tap",
+    "x": 130.0,
+    "y": 537.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "5d ago | Last backup of health · 5d ago",
+    "targetIndex": 0,
+    "x": 400.0,
+    "y": 537.0
+  }
+]

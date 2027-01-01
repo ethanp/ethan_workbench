@@ -244,7 +244,7 @@ packages:
     source: sdk
     version: "0.0.0"
   flutter_dotenv:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       name: flutter_dotenv
       sha256: "7f302212152f6a483c28b270d36f343496a981af4d05fb455bee40ea35de2170"

@@ -1,0 +1,21 @@
+{
+  "id": "recover_deploy",
+  "task": "The weather app's deploy to my phone failed this morning, and my phone is unlocked now. Get it installed without rebuilding more than needed.",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 1,
+  "serves": "Recover from a failed deploy",
+  "answerStates": [
+    "weather"
+  ],
+  "screensShow": [],
+  "effects": [
+    "deploy weather ios force=false"
+  ],
+  "codePaths": [
+    "lib/deploy/",
+    "lib/projects/",
+    "lib/factory/"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "what_improved",
+  "task": "What improved in my apps since yesterday?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 7,
+  "serves": "Know what improved",
+  "answerStates": [
+    "totals",
+    "date finished|sort"
+  ],
+  "screensShow": [
+    "totals"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/feedback/",
+    "lib/factory/",
+    "lib/deploy/"
+  ]
+}

@@ -20,6 +20,9 @@ class const WorkbenchRowIdentity({
   /// For a name column too narrow to hold both on one line.
   final bool backupUnderName = false,
   final UnfinishedAgentsNote? unfinishedAgents,
+
+  /// Pressing the name. Null where the name leads nowhere.
+  final VoidCallback? onSelected,
 }) extends StatelessWidget {
   /// Between the leading icon and the name, here and on a repo group's
   /// header.
@@ -68,6 +71,15 @@ class const WorkbenchRowIdentity({
 
   @override
   Widget build(BuildContext context) {
+    final Widget name = _nameAndNotes();
+    if (onSelected == null) return name;
+    return Tooltip(
+      message: 'Deploys of ${project.name}',
+      child: InkWell(onTap: onSelected, child: name),
+    );
+  }
+
+  Widget _nameAndNotes() {
     final bool backupTakesOwnLine = project.isBackupOverdue && backupUnderName;
     return Column(
       mainAxisSize: MainAxisSize.min,

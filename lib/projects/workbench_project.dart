@@ -27,6 +27,9 @@ class const WorkbenchProject({
   required final Set<DeployPlatform> platforms,
   final Map<DeployPlatform, DateTime?> lastDeployedAt = const {},
   final Map<DeployPlatform, DeploySourceStatus> sourceStatus = const {},
+
+  /// Where the last deploy that got a result failed.
+  final Set<DeployPlatform> failedDeploys = const {},
   final Uint8List? iconPngBytes,
   final SyncDatabaseBackup? syncDatabaseBackup,
 }) {
@@ -56,12 +59,14 @@ class const WorkbenchProject({
     return copyWith(
       lastDeployedAt: {...lastDeployedAt, platform: deployedAt},
       sourceStatus: {...sourceStatus, platform: DeploySourceStatus.unchanged},
+      failedDeploys: failedDeploys.difference({platform}),
     );
   }
 
   WorkbenchProject copyWith({
     Map<DeployPlatform, DateTime?>? lastDeployedAt,
     Map<DeployPlatform, DeploySourceStatus>? sourceStatus,
+    Set<DeployPlatform>? failedDeploys,
     Uint8List? iconPngBytes,
   }) {
     return WorkbenchProject(
@@ -71,6 +76,7 @@ class const WorkbenchProject({
       platforms: platforms,
       lastDeployedAt: lastDeployedAt ?? this.lastDeployedAt,
       sourceStatus: sourceStatus ?? this.sourceStatus,
+      failedDeploys: failedDeploys ?? this.failedDeploys,
       iconPngBytes: iconPngBytes ?? this.iconPngBytes,
       syncDatabaseBackup: syncDatabaseBackup,
     );
@@ -108,6 +114,10 @@ class const WorkbenchProject({
       platforms: platforms,
       lastDeployedAt: lastDeployedAt,
       sourceStatus: sourceStatus,
+      failedDeploys: {
+        for (final name in json['failedDeploys'] as List<dynamic>? ?? const [])
+          DeployPlatform.fromName(name as String),
+      },
       iconPngBytes: iconBase64 == null || iconBase64.isEmpty
           ? null
           : base64Decode(iconBase64),
@@ -130,6 +140,8 @@ class const WorkbenchProject({
       for (final entry in sourceStatus.entries)
         if (entry.value.isEvaluated) entry.key.name: entry.value.name,
     },
+    if (failedDeploys.isNotEmpty)
+      'failedDeploys': [for (final platform in failedDeploys) platform.name],
     if (iconPngBytes != null) 'iconPngBase64': base64Encode(iconPngBytes!),
     if (syncDatabaseBackup != null)
       'syncDatabaseBackup': syncDatabaseBackup!.toJson(),

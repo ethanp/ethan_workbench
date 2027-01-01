@@ -78,6 +78,7 @@ void main() {
     onRun: (_) {},
     onStopRun: (_) {},
     onOpenOngoingDeploy: () {},
+    onShowDeploys: () {},
   );
 
   DeployJob deployJob(

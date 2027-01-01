@@ -1,0 +1,23 @@
+{
+  "id": "failed_deploy",
+  "task": "A deploy failed yesterday. Why, and is it fixed?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 3,
+  "serves": "Know what failed and why",
+  "answerStates": [
+    "books",
+    "time[d ]{0,2}out|timed out",
+    "fixed|succeeded|yes"
+  ],
+  "screensShow": [
+    "timed out"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/deploy/",
+    "lib/projects/",
+    "lib/factory/"
+  ]
+}

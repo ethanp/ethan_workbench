@@ -11,6 +11,7 @@ import 'daemon_lifecycle.dart';
 import 'deploy_commands.dart';
 import 'finish_commands.dart';
 import 'hand_over_commands.dart';
+import '../journeys/journey_commands.dart';
 import 'local_run_commands.dart';
 import 'workbench_daemon_client.dart';
 import 'workbench_package.dart';
@@ -46,6 +47,7 @@ Usage: workbench <command>
   run <status|start|stop|reload|restart|rebuild|log> <projectId> [--macos|--meSim|--iphone]
   run info-logs <projectId> [--macos|--meSim|--iphone] on|off
   run eval <projectId> [--macos|--meSim|--iphone] '<dart expression>' [--library <uri suffix>]
+  journeys list|run|replay [id ...]
   daemon start|stop|restart|status|install
 ''';
 
@@ -144,6 +146,8 @@ Usage: workbench <command>
         await handOverCommands.run(rest);
       case 'plans':
         await _plans(rest);
+      case 'journeys':
+        await JourneyCommands(WorkbenchPackage.locate().root.path).run(rest);
       case 'run':
         await localRunCommands.run(rest);
       case 'daemon':

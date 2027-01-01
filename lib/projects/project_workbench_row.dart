@@ -49,6 +49,9 @@ class const ProjectWorkbenchRow({
   required final ValueChanged<FlutterRunDevice> onRun,
   required final ValueChanged<FlutterRunDevice> onStopRun,
   required final VoidCallback onOpenOngoingDeploy,
+
+  /// Opens the project's own deploys, from its name in DEPLOY.
+  required final VoidCallback onShowDeploys,
 }) extends StatelessWidget {
   WorkbenchRowDeployColumn _deployColumn(List<DeployPlatform> supported) =>
       WorkbenchRowDeployColumn(
@@ -131,6 +134,7 @@ class const ProjectWorkbenchRow({
         project: project,
         backupUnderName: true,
         unfinishedAgents: unfinishedAgents,
+        onSelected: columns.verb == WorkbenchVerb.deploy ? onShowDeploys : null,
       ),
       identityWidth: identityWidth,
       cells: cells,
@@ -164,6 +168,7 @@ class const ProjectWorkbenchRow({
       identity: WorkbenchRowIdentity(
         project: project,
         unfinishedAgents: unfinishedAgents,
+        onSelected: supported.isEmpty ? null : onShowDeploys,
       ),
       cells: {
         if (supported.isNotEmpty) ...{

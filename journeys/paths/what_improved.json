@@ -1,0 +1,26 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "2\nFactory",
+    "targetIndex": 0,
+    "x": 564.0,
+    "y": 1345.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "3\nFeedback",
+    "targetIndex": 0,
+    "x": 402.0,
+    "y": 1345.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Pinned the totals row under the list.\nfinances · 8h ago",
+    "targetIndex": 0,
+    "x": 300.0,
+    "y": 750.0
+  }
+]

@@ -1,0 +1,73 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Factory\n2",
+    "targetIndex": 0,
+    "x": 998.0,
+    "y": 860.0
+  },
+  {
+    "action": "scroll",
+    "x": 720.0,
+    "y": 600.0,
+    "down": 2000.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Processes ›",
+    "targetIndex": 0,
+    "x": 939.0,
+    "y": 35.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 35.0,
+    "y": 35.0
+  },
+  {
+    "action": "tap",
+    "x": 472.0,
+    "y": 454.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Server",
+    "targetIndex": 0,
+    "x": 1279.0,
+    "y": 860.0
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Factory\n2",
+    "targetIndex": 0,
+    "x": 998.0,
+    "y": 860.0
+  },
+  {
+    "action": "tap",
+    "x": 513.0,
+    "y": 171.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Agents\n2",
+    "targetIndex": 0,
+    "x": 438.0,
+    "y": 860.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Slow checks",
+    "targetIndex": 0,
+    "x": 1236.0,
+    "y": 35.0
+  }
+]

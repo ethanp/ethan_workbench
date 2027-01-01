@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_identity.dart';
 import '../projects/active_deploy_watch.dart';
 import 'deploy.dart';
+import '../projects/workbench_project.dart';
 import 'deploy_batch.dart';
 import 'deploy_batch_detail.dart';
 import 'deploy_batch_list.dart';
@@ -26,8 +27,13 @@ import '../phone/server_unreachable_notice.dart';
 /// there is one, then the latest batch in full, then earlier ones in a line
 /// each. A wide window has the queue and the batches on the left, and the
 /// selected batch or a deploy's log on the right.
-class const DeploysScreen({super.key, required final DeployTrigger trigger})
-    extends StatefulWidget {
+class const DeploysScreen({
+  super.key,
+  required final DeployTrigger trigger,
+
+  /// Only this project's past deploys; null for every project's.
+  final WorkbenchProject? project,
+}) extends StatefulWidget {
   @override
   State<DeploysScreen> createState() => _DeploysScreenState();
 }
@@ -101,11 +107,13 @@ class _DeploysScreenState() extends State<DeploysScreen> {
       if (!mounted) return;
       setState(() {
         _history = _history.withNewest(runs);
-        _batches = _history.batches;
+        _batches = _shownBatches;
         _iconsByProjectId = iconsByProjectId;
         _loading = false;
         _loadError = null;
       });
+      // With nothing of the project loaded there is nothing to scroll.
+      if (showSpinner && _batches.isEmpty) unawaited(_loadOlder());
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       if (error.isUnauthorized) {
@@ -124,6 +132,15 @@ class _DeploysScreenState() extends State<DeploysScreen> {
         if (_history.runs.isEmpty) _loadError = error;
       });
     }
+  }
+
+  List<DeployBatch> get _shownBatches {
+    final WorkbenchProject? project = widget.project;
+    if (project == null) return _history.batches;
+    return [
+      for (final DeployBatch batch in _history.batches)
+        ?batch.onlyProject(project.projectId),
+    ];
   }
 
   /// Loads pages until another batch shows: one page can fall inside a single
@@ -146,7 +163,7 @@ class _DeploysScreenState() extends State<DeploysScreen> {
         if (!mounted) return;
         setState(() {
           _history = _history.withOlder(page, startedBefore: startedBefore);
-          _batches = _history.batches;
+          _batches = _shownBatches;
         });
       }
     } catch (error) {
@@ -267,16 +284,19 @@ class _DeploysScreenState() extends State<DeploysScreen> {
       contentMaxWidth: ESplitPanes.showsBothPanes(context)
           ? double.infinity
           : ELayout.feedContentMaxWidth,
-      appBar: const EAppHeader(
+      appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: 'Deploys',
+        subtitle: widget.project?.name,
       ),
       body: _body(),
     );
   }
 
   Widget _body() {
-    if (_history.runs.isEmpty && !_activeDeploy.hasQueueContent) {
+    final bool hasQueue =
+        widget.project == null && _activeDeploy.hasQueueContent;
+    if (_batches.isEmpty && !hasQueue && !_loadingOlder) {
       return _withoutPastDeploys();
     }
     if (ESplitPanes.showsBothPanes(context)) return _listBesideSelected();
@@ -302,6 +322,8 @@ class _DeploysScreenState() extends State<DeploysScreen> {
   /// Every batch but one that so far holds only the ongoing deploy, which the
   /// queue already shows in full.
   List<DeployBatch> get _batchesBelowQueue {
+    // One project's deploys are shown without the queue.
+    if (widget.project != null) return _batches;
     final String? ongoingJobId = _activeDeploy.ongoing?.jobId;
     final DeployBatch? latest = _batches.firstOrNull;
     if (ongoingJobId == null || latest == null) return _batches;
@@ -311,11 +333,13 @@ class _DeploysScreenState() extends State<DeploysScreen> {
     return onlyOngoing ? _batches.sublist(1) : _batches;
   }
 
-  Widget _queue() => DeployQueueSection(
-    activeDeploy: _activeDeploy,
-    iconsByProjectId: _iconsByProjectId,
-    onOngoingSelected: _showOngoingDeploy,
-  );
+  Widget _queue() => widget.project != null
+      ? const SizedBox.shrink()
+      : DeployQueueSection(
+          activeDeploy: _activeDeploy,
+          iconsByProjectId: _iconsByProjectId,
+          onOngoingSelected: _showOngoingDeploy,
+        );
 
   Widget _queueThenBatches() {
     final List<DeployBatch> batches = _batchesBelowQueue;

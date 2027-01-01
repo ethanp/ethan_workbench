@@ -1,0 +1,25 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Factory\n2",
+    "targetIndex": 0,
+    "x": 985.0,
+    "y": 861.0
+  },
+  {
+    "action": "scroll",
+    "x": 720.0,
+    "y": 600.0,
+    "down": 900.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Processes ›",
+    "targetIndex": 0,
+    "x": 938.0,
+    "y": 35.0
+  }
+]

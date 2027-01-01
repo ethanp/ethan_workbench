@@ -1,0 +1,22 @@
+{
+  "id": "what_changed",
+  "task": "What changed in the latest installed version of the workouts app?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 3,
+  "serves": "Know what is installed",
+  "answerStates": [
+    "rest timer",
+    "lock"
+  ],
+  "screensShow": [
+    "locked"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/deploy/",
+    "lib/projects/",
+    "lib/factory/"
+  ]
+}

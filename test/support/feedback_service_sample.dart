@@ -27,6 +27,7 @@ FeedbackService sampleFeedbackService({
   Map<String, Object?>? changes,
   void Function(http.Request answer)? onAnswerPosted,
   void Function(http.Request followUp)? onFollowUpSent,
+  void Function(http.Request sent)? onFeedbackSent,
   void Function(http.Request cancel)? onFollowUpUnsent,
   void Function(http.Request stop)? onStopPosted,
   void Function(http.Request split)? onSplitPosted,
@@ -43,6 +44,11 @@ FeedbackService sampleFeedbackService({
   httpClient: MockClient(
     (request) async => request.url.path == '/phone-alerts'
         ? http.Response('{"muted": []}', 200)
+        : request.method == 'PUT' &&
+              request.url.pathSegments.length == 2 &&
+              request.url.pathSegments.first == 'feedback' &&
+              onFeedbackSent != null
+        ? _takeSent(request, onFeedbackSent)
         : request.url.path.startsWith('/questions')
         ? _answerAboutQuestions(request, questions, onAnswerPosted)
         : request.url.path.endsWith('/changes') && changes != null
@@ -350,3 +356,11 @@ Map<String, Object?> _progressJson(FeedbackProgress progress) => {
     },
   'landedAt': ?_utcOrNull(progress.landedAt),
 };
+
+http.Response _takeSent(
+  http.Request sent,
+  void Function(http.Request sent) onFeedbackSent,
+) {
+  onFeedbackSent(sent);
+  return http.Response('{}', 200);
+}

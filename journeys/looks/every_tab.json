@@ -1,0 +1,35 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Source",
+    "targetIndex": 0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Backups",
+    "targetIndex": 0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Run",
+    "targetIndex": 0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Agents",
+    "targetIndex": 0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Feedback",
+    "targetIndex": 0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Factory",
+    "targetIndex": 0
+  }
+]

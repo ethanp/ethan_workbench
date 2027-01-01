@@ -20,6 +20,16 @@ An iPhone install that fails is tried again after 3 seconds. If that also fails,
 
 A Mac deploy replaces the app in Applications. It does not quit or reopen a copy that is running. The open copy keeps its file choosers and its synced database until you quit it: the bundle it runs from stays in Applications, hidden, and a later install removes it. The Workbench daemon keeps running through an install of Workbench too: it reads the deploy history with its own copy of the database libraries, taken from the installed app when it starts.
 
+## Try a task as a user
+
+`workbench journeys run <id>` has a fresh agent try one [journey](../../journeys/README.md)
+on the real screens over sample data, and records whether it got it right, its
+actions, the app's time and its tokens. A right run records its path, which
+`workbench journeys replay` repeats with no model, before and after a change.
+`journeys review` has a fresh reviewer judge the screens at three sizes, and
+`journeys resources` holds the sample-world figures to their limits. Nothing in
+it reaches the daemon, the feedback service or your window.
+
 ## Follow a plan
 
 1. A coordinating session registers a plan: `workbench plans apply <event.json>`.
@@ -56,7 +66,11 @@ On the Mac, the new app is copied beside the installed one and swapped in only w
 
 Once a newer deploy of that app and platform exists, the Deploys screen replaces the button with **Deployed again since**.
 
+Until a later deploy of it succeeds, the app's cell on Actions › Deploy reads **Failed** in red. A cancelled deploy leaves it so.
+
 ## Look back through past deploys
+
+Press an app's name on Actions › Deploy for that app's deploys alone, with what each install changed. The queue is not shown there.
 
 Scroll down. Older deploys load by themselves until the first one recorded. If they cannot be loaded, the end of the list says so, and **Try again** is the only thing that asks again. New deploys keep appearing at the top meanwhile.
 

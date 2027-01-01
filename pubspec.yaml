@@ -65,6 +65,8 @@ dependencies:
 
 dev_dependencies:
   ffi: any
+  # The journey host configures feedback the way the app reads it.
+  flutter_dotenv: any
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

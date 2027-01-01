@@ -1055,7 +1055,7 @@ class _PipelineReading({
       return 'Resolved by $by · $yours ${yours == 1 ? 'waits' : 'wait'} for you';
     }
     if (cards.any((card) => card.isUntimed)) {
-      return 'What can be timed resolved by $by';
+      return 'Timed changes resolved by $by';
     }
     return 'Every change resolved by $by';
   }

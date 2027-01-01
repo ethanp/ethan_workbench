@@ -48,6 +48,10 @@ class const DeployBatchDetail({
           ELayout.vSpace.sm,
           _failureCard(failedRun),
         ],
+        for (final retriedRun in batch.retriedRuns) ...[
+          ELayout.vSpace.sm,
+          _retriedLine(retriedRun),
+        ],
         ELayout.vSpace.md,
         _tableHeader(),
         for (final appName in batch.appNames) _appRow(appName),
@@ -89,6 +93,18 @@ class const DeployBatchDetail({
       onSelected: () => onRunSelected(run),
     );
   }
+
+  /// A failure the batch got past: quiet, as nothing is left to do about it.
+  Widget _retriedLine(DeployRunRecord run) => InkWell(
+    onTap: () => onRunSelected(run),
+    child: Text(
+      [
+        '${run.appName} ${run.platform.deployTargetLabel} succeeded on retry',
+        ?run.failure?.reason,
+      ].join('. First try: '),
+      style: EText.caption.muted.copyWith(height: 1.3),
+    ),
+  );
 
   Widget _deployAgainButton(DeployRunRecord run) {
     return FilledButton(

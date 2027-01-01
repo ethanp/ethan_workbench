@@ -1,0 +1,19 @@
+{
+  "id": "send_feedback",
+  "task": "The Deploy list looks crowded. Send feedback saying so, with a screenshot.",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs. Holding three fingers on the phone screen opens feedback in any of your apps.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 14,
+  "serves": "Say what is wrong where you see it",
+  "answerStates": [
+    "sent|send"
+  ],
+  "screensShow": [],
+  "effects": [
+    "feedback sent:.*crowd.*\\[with screenshot\\]"
+  ],
+  "codePaths": [
+    "lib/main.dart"
+  ]
+}

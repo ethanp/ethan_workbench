@@ -1,0 +1,20 @@
+{
+  "phone": {
+    "idleFrames": 0,
+    "peakMemoryMB": 650,
+    "firstScreenComputedMs": 300,
+    "slowestActionComputedMs": 2000
+  },
+  "narrow": {
+    "idleFrames": 0,
+    "peakMemoryMB": 660,
+    "firstScreenComputedMs": 300,
+    "slowestActionComputedMs": 2000
+  },
+  "wide": {
+    "idleFrames": 0,
+    "peakMemoryMB": 700,
+    "firstScreenComputedMs": 300,
+    "slowestActionComputedMs": 2000
+  }
+}

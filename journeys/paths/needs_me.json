@@ -1,0 +1,39 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "2\nAgents",
+    "targetIndex": 0,
+    "x": 241.0,
+    "y": 1340.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "3\nFeedback",
+    "targetIndex": 0,
+    "x": 402.0,
+    "y": 1340.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "2\nFactory",
+    "targetIndex": 0,
+    "x": 563.0,
+    "y": 1340.0
+  },
+  {
+    "action": "scroll",
+    "x": 320.0,
+    "y": 1000.0,
+    "down": 900.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "1\nActions",
+    "targetIndex": 0,
+    "x": 80.0,
+    "y": 1340.0
+  }
+]

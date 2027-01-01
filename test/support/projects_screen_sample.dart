@@ -19,6 +19,7 @@ import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
+import 'package:workbench/checks/slow_checks.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -444,6 +445,7 @@ DeployTrigger sampleDeployTrigger(
   List<HeldCheckout> heldCheckouts = const [],
   Future<void> Function(HeldCheckout checkout)? handOverCheckout,
   bool isMacAsleep = false,
+  SlowChecks? slowChecks,
   AgentsAtWork? agentsAtWork,
   OpenAgents openAgents = const OpenAgents(agents: []),
   Future<DeployJob> Function({
@@ -536,7 +538,7 @@ DeployTrigger sampleDeployTrigger(
     resumeFactory: () async {},
     stopFactory: ({ownerId}) async => stoppedOwnerIds?.add(ownerId),
     fetchOpenAgents: () async => openAgents,
-    fetchSlowChecks: () => throw UnimplementedError(),
+    fetchSlowChecks: () async => slowChecks ?? (throw UnimplementedError()),
     fetchDeployQueue: () async => deployQueue,
     cancelQueuedDeploy: (jobId) async {},
     cancelOngoingDeploy: () async {},

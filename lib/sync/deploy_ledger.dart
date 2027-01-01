@@ -173,22 +173,32 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     String projectId,
   ) async {
     final deployStateRows = await _powerSync.getAll(
-      'SELECT platform, last_deployed_at, last_status FROM deploy_state '
-      'WHERE project_id = ?',
+      'SELECT platform, last_deployed_at FROM deploy_state '
+      'WHERE project_id = ? AND last_deployed_at IS NOT NULL',
       [projectId],
     );
-    final lastDeployedAt = <DeployPlatform, DateTime?>{};
-    for (final row in deployStateRows) {
-      final platform = DeployPlatform.fromName(row['platform'] as String);
-      final status = row['last_status'] as String?;
-      final millis = row['last_deployed_at'] as int?;
-      if (status == DeployJobStatus.succeeded.name && millis != null) {
-        lastDeployedAt[platform] = DateTime.fromMillisecondsSinceEpoch(millis);
-      } else if (millis != null) {
-        lastDeployedAt[platform] = DateTime.fromMillisecondsSinceEpoch(millis);
-      }
-    }
-    return lastDeployedAt;
+    return {
+      for (final row in deployStateRows)
+        DeployPlatform.fromName(row['platform'] as String):
+            DateTime.fromMillisecondsSinceEpoch(row['last_deployed_at'] as int),
+    };
+  }
+
+  /// The platforms where a deploy of the project failed and none has
+  /// succeeded since. A cancelled deploy settles nothing.
+  Future<Set<DeployPlatform>> failedPlatformsFor(String projectId) async {
+    // SQLite takes `status` from the row that holds the MAX.
+    final newestResultRows = await _powerSync.getAll(
+      'SELECT platform, status, MAX(started_at) FROM deploy_runs '
+      "WHERE project_id = ? AND status IN ('succeeded', 'failed') "
+      'GROUP BY platform',
+      [projectId],
+    );
+    return {
+      for (final row in newestResultRows)
+        if (row['status'] == DeployJobStatus.failed.name)
+          DeployPlatform.fromName(row['platform'] as String),
+    };
   }
 
   static String truncatedLog(String log) {

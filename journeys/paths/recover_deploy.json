@@ -1,0 +1,46 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Failed | Deploy to iPhone · 1mo ago · Failed",
+    "targetIndex": 0,
+    "x": 342.0,
+    "y": 902.0
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "weather | Deploys of weather",
+    "targetIndex": 0,
+    "x": 140.0,
+    "y": 902.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Install again",
+    "targetIndex": 0,
+    "x": 522.0,
+    "y": 322.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 59.0,
+    "y": 68.0
+  },
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "weather | Deploys of weather",
+    "targetIndex": 0,
+    "x": 140.0,
+    "y": 902.0
+  }
+]

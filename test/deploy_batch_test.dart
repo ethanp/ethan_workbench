@@ -114,6 +114,22 @@ void main() {
     });
   });
 
+  test('a failure got past by a retry is still told', () {
+    final batch = DeployBatch.newestFirst([
+      run('books', startMinute: 5, finishMinute: 7),
+      run(
+        'books',
+        startMinute: 0,
+        finishMinute: 2,
+        status: DeployJobStatus.failed,
+      ),
+    ]).single;
+    expect(batch.verdict, 'Deploy succeeded');
+    expect(batch.shortVerdict, '1 · 1 retried');
+    expect(batch.retriedRuns.single.runId, 'books-ios-0');
+    expect(batch.onlyProject('health'), isNull);
+  });
+
   group('verdict', () {
     String verdictOf(List<DeployRunRecord> runsNewestFirst) =>
         DeployBatch.newestFirst(runsNewestFirst).single.verdict;

@@ -1,0 +1,17 @@
+{
+  "id": "more_work",
+  "task": "Can the factory safely take more work right now?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs. The factory is the feedback sessions, release train and test runs.",
+  "world": "busy_day",
+  "size": "wide",
+  "timesAWeek": 5,
+  "serves": "The factory shortens the loop",
+  "answerStates": [
+    "\\byes\\b|can take|room|free slot|capacity"
+  ],
+  "screensShow": [],
+  "effects": [],
+  "codePaths": [
+    "lib/factory/"
+  ]
+}

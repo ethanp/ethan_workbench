@@ -1,0 +1,19 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "1mo ago | Deploy to iPhone · 1mo ago · Current",
+    "targetIndex": 0,
+    "x": 342.0,
+    "y": 1025.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "workouts | Deploys of workouts",
+    "targetIndex": 0,
+    "x": 147.0,
+    "y": 1025.0
+  }
+]

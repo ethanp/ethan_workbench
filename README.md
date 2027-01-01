@@ -40,6 +40,9 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | background deploy | A waiting deploy asked for together with others. One you wait on [goes ahead of it](docs/product/RULES.md#which-deploy-goes-next) |
 | batch | Targets asked for together, or else deploys that ran one after another, each starting within 10 minutes of the previous one finishing. The Deploys screen gives one verdict per batch; a deploy done again within it counts by its last try |
 | no change / cancelled | How a deploy can end besides succeeded and failed: it found nothing changed and installed nothing, it built the app but the iPhone was not home (not on iPhone, a success), or a person stopped it |
+| journey | A task I really do, tried on the real screens over sample data by an agent that knows only the task ([journeys](journeys/README.md)) |
+| sample world | The sample data and recorded effects a journey runs on |
+| replay | A journey's recorded path repeated by plain code, with no model |
 | install step | The deploy step that puts the built app on the iPhone or into /Applications |
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
 | state folder | `.workbench/` in the Workbench checkout: the deploy and local run logs and status that coding agents read, and what Workbench saves to read back |

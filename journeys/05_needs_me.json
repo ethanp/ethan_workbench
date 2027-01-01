@@ -1,0 +1,27 @@
+{
+  "id": "needs_me",
+  "task": "What needs my attention right now?",
+  "knows": "Workbench runs your apps' deploys, coding agents, feedback and test runs.",
+  "world": "busy_day",
+  "size": "phone",
+  "timesAWeek": 20,
+  "serves": "Little supervision",
+  "answerStates": [
+    "nap|sleep",
+    "health",
+    "weather"
+  ],
+  "screensShow": [
+    "naps",
+    "No backup"
+  ],
+  "effects": [],
+  "codePaths": [
+    "lib/projects/",
+    "lib/agents/",
+    "lib/feedback/",
+    "lib/factory/",
+    "lib/phone/",
+    "lib/server/"
+  ]
+}

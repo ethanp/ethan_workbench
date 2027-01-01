@@ -15,6 +15,7 @@ import '../commit/commit_all_dialog.dart';
 import '../commit/commit_screen.dart';
 import '../commit/folder_diff_screen.dart';
 import '../deploy/deploy_job.dart';
+import '../deploy/deploys_screen.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../line_age/line_age_analysis.dart';
@@ -773,6 +774,14 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       ongoingDeployRemaining: () => _activeDeploy.ongoingRemainingEstimate,
       waitingDeploys: _activeDeploy.waiting,
       onDeploy: (platform) => unawaited(_deploy(project, platform)),
+      onShowDeploys: () => unawaited(
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) =>
+                DeploysScreen(trigger: widget.trigger, project: project),
+          ),
+        ),
+      ),
       onRun: (device) => unawaited(_run(project, device)),
       onStopRun: (device) => unawaited(_stopRun(project, device)),
       onOpenOngoingDeploy: () => unawaited(_showOngoingDeploy()),

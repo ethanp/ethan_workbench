@@ -50,6 +50,7 @@ class const WorkbenchRowDeployColumn({
         titles: titles,
         values: [
           if (details.shows(WorkbenchRowDetail.deployAges)) ..._everyAgeCaption,
+          _failedWord,
           if (!details.shows(WorkbenchRowDetail.deployStatusWords)) ...[
             _queuedWord,
             // An ongoing deploy with no estimate shows its step instead, and
@@ -104,10 +105,14 @@ class const WorkbenchRowDeployColumn({
       if (!jobStatus.isTerminal) jobStatus.pillLabel,
     _queuedWord,
     _heldWord,
+    _failedWord,
   ];
 
   /// A deploy of this project waiting behind another, by any job status.
   static const _queuedWord = 'Queued';
+
+  /// The last deploy to this platform failed and none has succeeded since.
+  static const _failedWord = 'Failed';
 
   /// One that waits for other sessions to finish.
   static const _heldWord = 'Held';
@@ -154,13 +159,21 @@ class const WorkbenchRowDeployColumn({
       true => _heldWord,
       false => _queuedWord,
     };
-    final String? statusWord = waitingWord ?? sourceStatus.chipLabel;
-    final EStatusTone? statusTone =
-        waitingDeploy?.status.statusTone ?? sourceStatus.chipTone;
+    // A retry that is waiting says more than the failure it is retrying.
+    final bool failed =
+        waitingDeploy == null && project.failedDeploys.contains(platform);
+    final String? statusWord = failed
+        ? _failedWord
+        : waitingWord ?? sourceStatus.chipLabel;
+    final EStatusTone? statusTone = failed
+        ? EStatusTone.danger
+        : waitingDeploy?.status.statusTone ?? sourceStatus.chipTone;
     final bool showsStatus = details.shows(
       WorkbenchRowDetail.deployStatusWords,
     );
-    final String? caption = waitingWord != null && !showsStatus
+    final String? caption = failed && !showsStatus
+        ? _failedWord
+        : waitingWord != null && !showsStatus
         ? waitingWord
         : details.shows(WorkbenchRowDetail.deployAges)
         ? age
@@ -180,7 +193,10 @@ class const WorkbenchRowDeployColumn({
       value: caption == null ? null : TextSpan(text: caption),
       statusWord: showsStatus ? statusWord : null,
       statusTone: statusTone,
-      tint: waitingDeploy != null || sourceStatus == DeploySourceStatus.changed
+      tint:
+          failed ||
+              waitingDeploy != null ||
+              sourceStatus == DeploySourceStatus.changed
           ? statusTone
           : null,
       onActivated: () => onDeploy(platform),

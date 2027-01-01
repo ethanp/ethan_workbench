@@ -446,7 +446,8 @@ class const InboxList({
               Flexible(
                 child: Text(
                   currentStep,
-                  maxLines: 1,
+                  // It can name another item, which is the point of the line.
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: InboxText.meta.copyWith(
                     color: entry.stageColor ?? EColors.accentGlow,

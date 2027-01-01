@@ -17,7 +17,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Badge | Counts |
 | --- | --- |
 | Agents | Listed sessions working or waiting for you. A red 1 when changes are not being recorded |
-| Deploys | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
+| Factory | Failed deploys in the latest batch, in red. With none, the deploys ongoing and waiting |
 | Feedback | Open questions, permission prompts and plans, plus open feedback |
 | Actions, and Backups above the list | Backup problems |
 

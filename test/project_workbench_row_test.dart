@@ -71,6 +71,7 @@ void main() {
         onRun: (_) {},
         onStopRun: (_) {},
         onOpenOngoingDeploy: () {},
+        onShowDeploys: () {},
       );
 
   Future<void> pump(

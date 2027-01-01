@@ -1,0 +1,59 @@
+[
+  {
+    "action": "look"
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Source",
+    "targetIndex": 0,
+    "x": 93.0,
+    "y": 165.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "+758 / -2.1k | Commit · +758 / -2.1k",
+    "targetIndex": 0,
+    "x": 392.0,
+    "y": 1031.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 60.0,
+    "y": 67.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "+48 / -20 | Commit · +48 / -20",
+    "targetIndex": 0,
+    "x": 392.0,
+    "y": 531.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Back",
+    "targetIndex": 0,
+    "x": 60.0,
+    "y": 67.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "2\nAgents",
+    "targetIndex": 0,
+    "x": 241.0,
+    "y": 1340.0
+  },
+  {
+    "action": "tap",
+    "targetLabel": "Redesign accounts\nworking\n1 file",
+    "targetIndex": 0,
+    "x": 150.0,
+    "y": 485.0
+  },
+  {
+    "action": "tap",
+    "x": 321.0,
+    "y": 160.0
+  }
+]
