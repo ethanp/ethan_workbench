@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/backups/backup_report.dart';
@@ -15,7 +16,7 @@ void main() {
   late Directory workspace;
   late Directory backups;
   late BackupReportReader reader;
-  final DateTime now = DateTime.now();
+  final DateTime now = clock.now();
 
   setUp(() async {
     workspace = await Directory.systemTemp.createTemp('workbench_backups_');

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/project_size_through_months.dart';
@@ -26,7 +27,7 @@ void main() {
     File(path.join(root.path, 'lib', 'extra.dart'))
         .writeAsStringSync('class Extra {}\nclass ExtraTwo {}\n');
 
-    final currentMonthKey = DateTime.now().yearMonthKey;
+    final currentMonthKey = clock.now().yearMonthKey;
     final sizes = await ProjectSizeThroughMonths(ProjectSource.at(root.path))
         .along([currentMonthKey]);
 

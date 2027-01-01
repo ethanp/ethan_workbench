@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -245,7 +246,7 @@ void main() {
 
   SyncDatabaseBackup backedUp(Duration ago) => SyncDatabaseBackup(
     databaseName: 'health',
-    lastBackupAt: DateTime.now().subtract(ago),
+    lastBackupAt: clock.now().subtract(ago),
   );
 
   testWidgets(
