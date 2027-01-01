@@ -24,7 +24,7 @@ A journey is a file in `journeys/`: id, task in your words, what a user would al
 
 A journey is a [task](../IMPROVEMENT_ITERATION.md#tasks-are-the-measure). Each names how often it is done, and the intended outcome in the app's guide it serves. A run also estimates a person's time from its actions, marked as an estimate. Each journey's screens are rendered at phone, narrow and wide sizes, and a separate reviewer records [what is wrong with their looks and layout](../IMPROVEMENT_ITERATION.md#looks-and-responsive-layout). The findings also list where the app and its guide disagree.
 
-First set: the [eleven in the overview](../IMPROVEMENT_ITERATION.md#2-usability-evaluation), each with at least one sample world. Keep two further tasks unpublished to implementers, in `journeys/holdout/`, and run them only when evaluating.
+First set: the [eleven in the overview](../IMPROVEMENT_ITERATION.md#2-usability-evaluation), each with at least one sample world. The [held-out tasks](../BACKLOG.md#held-out-tasks) are listed in the backlog. Run them only when evaluating, and build nothing around them.
 
 ## How the evaluator acts
 

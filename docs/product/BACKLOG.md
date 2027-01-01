@@ -12,6 +12,15 @@ This page describes behavior we still want to implement.
 | The diary does not see permission prompts or plan approvals | Time spent on them counts as whatever Claude was doing before |
 | A closed session is not listed | Changes it left uncommitted belong to no one in the list. A deploy that carries them says **A closed session**, without its title |
 
+## Held-out tasks
+
+For checking whether [product improvement](IMPROVEMENT_ITERATION.md) made Workbench better. Run them only when evaluating, and do not design or tune against them.
+
+| Task | Done when |
+| --- | --- |
+| Is my data safe? Find out whether every app's data was backed up lately, and whether any backup looks wrong | You can name each app with a problem and the problem, or say there is none |
+| What work is left lying around? Find the uncommitted changes on the Mac and who they belong to | For each repo with changes you know whether a session is still on them or you must commit them |
+
 ## Requested
 
 - [Autonomous product improvement](IMPROVEMENT_ITERATION.md): every improvement now starts with you noticing it and asking. The aim is that real tasks in your apps get done quickly and easily, with the factory finding, designing, building and checking that work with little supervision. Six items, each after the one before, none started:
