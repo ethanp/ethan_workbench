@@ -1,6 +1,9 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'dart:math';
+
+import 'package:workbench/feedback/picture_mark.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter/rendering.dart';
@@ -345,7 +348,7 @@ void main() {
           String summary, {
           FeedbackStatus status = FeedbackStatus.working,
           FeedbackProgress? progress,
-          List<String> markNotes = const [],
+          List<PictureMark> marks = const [],
         }) => ReceivedFeedback(
           id: id,
           app: app,
@@ -356,7 +359,7 @@ void main() {
           platform: 'iOS 430x932',
           status: status,
           hasScreenshot: true,
-          markNotes: markNotes,
+          marks: marks,
           progress: progress,
         );
         final List<PlanStep> plan = [
@@ -373,7 +376,12 @@ void main() {
               '7c1e04ab-1',
               'finances',
               asked,
-              markNotes: ['I lose the timer up here.'],
+              marks: const [
+                PictureMark(
+                  note: 'I lose the timer up here.',
+                  lineStart: Point(380, 300),
+                ),
+              ],
               progress: FeedbackProgress(
                 step: 'Running finances tests',
                 updatedAt: ago(1),

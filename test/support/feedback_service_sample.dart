@@ -192,11 +192,16 @@ FeedbackService sampleFeedbackService({
                           'reason': ?shared.reason,
                         },
                       'hasMarkedScreenshot': feedback.hasMarkedScreenshot,
-                      if (feedback.markNotes.isNotEmpty)
+                      if (feedback.marks.isNotEmpty)
                         'screenshotMarkup': {
                           'marks': [
-                            for (final note in feedback.markNotes)
-                              {'note': note},
+                            for (final mark in feedback.marks)
+                              {
+                                'kind': 'point',
+                                'x': mark.lineStart.x,
+                                'y': mark.lineStart.y,
+                                'note': mark.note,
+                              },
                           ],
                         },
                       'startedAt': ?feedback.startedAt

@@ -126,7 +126,7 @@ Each section is a card of rows: what is asked or wanted, the app and how long ag
 
 ![Uncommitted files holding the train, on the Mac](../../screenshots/held-train-mac.png)
 
-**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows your message, **Progress**, then under **Sent with it** the pictures and when it was sent, started and resolved. **Waiting** here means no session has started. What a session has shipped stays here: its chip names the Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
+**Claude is on it** puts work in progress first, then what is waiting, oldest first. An item's page shows a card with your message and when it was sent, started and resolved, then a card with your screenshot, each mark's note beside its mark and joined to it by a line, then **Progress**. A picture too wide for notes beside it lists them under it by number. Selecting a picture shows it as large as the window. **Waiting** here means no session has started. What a session has shipped stays here: its chip names the Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
 
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 

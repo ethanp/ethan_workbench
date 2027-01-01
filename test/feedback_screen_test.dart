@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:workbench/feedback/open_session_button.dart';
@@ -26,11 +27,12 @@ import 'package:workbench/feedback/feedback_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/feedback_status_appearance.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
+import 'package:workbench/feedback/annotated_picture.dart';
+import 'package:workbench/feedback/picture_mark.dart';
 import 'package:workbench/feedback/question_picture.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
 import 'package:workbench/feedback/remembered_sync_apps.dart';
-import 'package:workbench/feedback/screenshot_thumbnail.dart';
 import 'package:workbench/feedback/session_progress.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 
@@ -78,7 +80,13 @@ void main() {
     status: FeedbackStatus.waiting,
     hasScreenshot: true,
     hasMarkedScreenshot: true,
-    markNotes: ['The timer covers this row', ''],
+    marks: const [
+      PictureMark(
+        note: 'The timer covers this row',
+        lineStart: Point(380, 300),
+      ),
+      PictureMark(note: '', lineStart: Point(380, 600)),
+    ],
   );
   final waitingScreenshotOnly = ReceivedFeedback(
     id: 'waiting-screenshot-only',
@@ -2482,11 +2490,19 @@ void main() {
       expectNothingElseCutOff(tester);
       await updateScreenshot(tester, 'feedback-detail-iphone14promax');
 
-      // The screenshot is a small tile until it is selected.
-      expect(tester.getSize(find.byType(ScreenshotThumbnail)).height, 66);
+      // The screenshot is shown whole, with the note on its mark beside it.
+      final Rect picture = tester.getRect(
+        find.descendant(
+          of: find.byType(AnnotatedPicture),
+          matching: find.byType(Image),
+        ),
+      );
+      final Rect note = tester.getRect(find.text('The timer covers this row'));
+      expect(picture.height, greaterThanOrEqualTo(240));
+      expect(note.left, greaterThan(picture.right));
       expect(find.textContaining('Sent '), findsAtLeast(1));
       expect(find.textContaining(' ago'), findsNothing);
-      await tester.tap(find.byType(ScreenshotThumbnail));
+      await tester.tap(find.byType(AnnotatedPicture));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.loadImages();

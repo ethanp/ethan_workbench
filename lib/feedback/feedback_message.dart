@@ -1,3 +1,5 @@
+import 'picture_mark.dart';
+
 /// A picture shown with a [FeedbackMessage].
 class const FeedbackMessagePicture({
   required final String label,
@@ -6,17 +8,13 @@ class const FeedbackMessagePicture({
   /// any.
   required final String file,
 
-  /// The note on each numbered mark, in order; empty for a mark without one.
-  final List<String> markNotes = const [],
+  /// The user's marks, in their numbered order.
+  final List<PictureMark> marks = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => FeedbackMessagePicture(
     label: json['label'] as String,
     file: json['markedFile'] as String? ?? json['file'] as String,
-    markNotes: [
-      if (json['markup'] case {'marks': final List<dynamic> marks})
-        for (final mark in marks)
-          (mark as Map<String, dynamic>)['note'] as String? ?? '',
-    ],
+    marks: PictureMark.listFromMarkup(json['markup']),
   );
 }
 

@@ -8,6 +8,7 @@ import '../factory/factory_pipeline.dart';
 
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
+import 'annotated_picture.dart';
 import 'feedback_before_after.dart';
 import 'feedback_conversation_panel.dart';
 import 'feedback_deploy_evidence.dart';
@@ -141,19 +142,16 @@ class const FeedbackDetail({
               Text(_deployCaption(item), style: InboxText.detail),
           ELayout.vSpace.md,
         ],
-        if (feedback.message.isNotEmpty) ...[
-          FoldedText(
-            feedback.message,
-            key: ValueKey(('message', feedback.id)),
-            style: InboxText.message,
-          ),
-          ELayout.vSpace.md,
-        ],
-        if (feedback.markNotes.isNotEmpty) ...[
+        _messageAndTimes(),
+        ELayout.vSpace.md,
+        if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
           InboxPanel(
-            heading: 'Marked on the screenshot',
-            padding: const EdgeInsets.all(ELayout.spaceMd),
-            child: MarkNotes(notes: feedback.markNotes),
+            padding: const EdgeInsets.all(ELayout.spaceSm),
+            child: _SentPictures(
+              key: ValueKey(feedback.id),
+              feedback: feedback,
+              service: service,
+            ),
           ),
           ELayout.vSpace.md,
         ],
@@ -165,12 +163,10 @@ class const FeedbackDetail({
           _progress(),
           ELayout.vSpace.md,
         ],
-        _screenshotAndTimes(),
         if (feedback.status == FeedbackStatus.resolved) ...[
-          ELayout.vSpace.md,
           FeedbackResultPanel(feedback: feedback),
+          ELayout.vSpace.md,
         ],
-        ELayout.vSpace.md,
         FeedbackSessionRecord(
           key: ValueKey(('record', feedback.id)),
           feedback: feedback,
@@ -223,49 +219,46 @@ class const FeedbackDetail({
     onReleaseTrainSelected: onReleaseTrainSelected,
   );
 
-  Widget _screenshotAndTimes() => InboxPanel(
-    heading: 'Sent with it',
+  Widget _messageAndTimes() => InboxPanel(
     padding: const EdgeInsets.all(ELayout.spaceMd),
-    // The pictures take what they need, so that the times keep the rest.
-    child: LayoutBuilder(
-      builder: (context, constraints) => Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.5),
-              child: _SentPictures(
-                key: ValueKey(feedback.id),
-                feedback: feedback,
-                service: service,
-              ),
-            ),
-            ELayout.hSpace.lg,
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _reached('Sent', feedback.sentAt),
-                if (feedback.startedAt case final startedAt?)
-                  _reached('Started', startedAt),
-                if (feedback.resolvedAt case final resolvedAt?)
-                  _reached('Resolved', resolvedAt),
-              ],
-            ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (feedback.message.isNotEmpty) ...[
+          FoldedText(
+            feedback.message,
+            key: ValueKey(('message', feedback.id)),
+            style: InboxText.message,
           ),
+          ELayout.vSpace.sm,
         ],
-      ),
+        Text(
+          [
+            _reached('Sent', feedback.sentAt),
+            if (feedback.startedAt case final startedAt?)
+              _reached('Started', startedAt),
+            if (feedback.resolvedAt case final resolvedAt?)
+              _reached('Resolved', resolvedAt),
+          ].join(' · '),
+          style: InboxText.meta,
+        ),
+      ],
     ),
   );
 
-  Widget _reached(String step, DateTime moment) => Text(
-    '$step ${moment.clockTime()} · ${moment.relativeDayOrDate}',
-    style: InboxText.detail,
-  );
+  /// The day is said for sending, and again only for a step on another day.
+  String _reached(String step, DateTime moment) {
+    final bool isDaySaid =
+        step != 'Sent' &&
+        moment.relativeDayOrDate == feedback.sentAt.relativeDayOrDate;
+    final String day = isDaySaid ? '' : ' · ${moment.relativeDayOrDate}';
+    return '$step ${moment.clockTime()}$day';
+  }
 }
 
-/// Fetches what was sent once, though the detail rebuilds on every poll.
+/// The screenshot and the attached pictures the user marked, whole with their
+/// notes; the other attached pictures as tiles. Fetched once, though the detail
+/// rebuilds on every poll.
 class const _SentPictures({
   super.key,
   required final ReceivedFeedback feedback,
@@ -281,13 +274,31 @@ class _SentPicturesState() extends State<_SentPictures> {
     widget.service,
   );
 
+  bool _isShownWhole(int index) =>
+      (index == 0 && widget.feedback.hasScreenshot) ||
+      _pictures[index].marks.isNotEmpty;
+
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: ELayout.spaceSm,
-    runSpacing: ELayout.spaceSm,
-    children: [
+  Widget build(BuildContext context) {
+    final tiled = [
       for (var index = 0; index < _pictures.length; index++)
-        ScreenshotThumbnail(pictures: _pictures, index: index),
-    ],
-  );
+        if (!_isShownWhole(index))
+          ScreenshotThumbnail(pictures: _pictures, index: index),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: ELayout.spaceSm,
+      children: [
+        for (var index = 0; index < _pictures.length; index++)
+          if (_isShownWhole(index))
+            AnnotatedPicture(pictures: _pictures, index: index),
+        if (tiled.isNotEmpty)
+          Wrap(
+            spacing: ELayout.spaceSm,
+            runSpacing: ELayout.spaceSm,
+            children: tiled,
+          ),
+      ],
+    );
+  }
 }

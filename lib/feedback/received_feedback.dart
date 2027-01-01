@@ -5,6 +5,7 @@ import 'feedback_message.dart';
 import 'feedback_review.dart';
 import 'feedback_status.dart';
 import 'claude_app_session.dart';
+import 'picture_mark.dart';
 import 'session_progress.dart';
 
 /// What was shipped and the factory keeps failing to finish, for a reason of
@@ -161,9 +162,8 @@ class const ReceivedFeedback({
   /// Pictures the user attached to the [message].
   final List<FeedbackMessagePicture> pictures = const [],
 
-  /// The note on each mark, in the marks' numbered order; empty for a mark
-  /// without one.
-  final List<String> markNotes = const [],
+  /// The user's marks on the screenshot, in their numbered order.
+  final List<PictureMark> marks = const [],
 
   /// When work on it began, since it was sent or last reopened.
   final DateTime? startedAt,
@@ -290,6 +290,9 @@ class const ReceivedFeedback({
 
   /// Whether the session that has it was at work on something else and has yet
   /// to read it, so that it can be taken back without stopping that session.
+  /// The note on each mark, in order; empty for a mark without one.
+  List<String> get markNotes => [for (final mark in marks) mark.note];
+
   bool get isUnreadBySession => sharedSession?.isUnread ?? false;
 
   /// Whether no session has it any more and it is not resolved yet.
@@ -327,13 +330,7 @@ class const ReceivedFeedback({
       for (final picture in json['pictures'] as List<dynamic>? ?? const [])
         FeedbackMessagePicture.fromJson(picture as Map<String, dynamic>),
     ],
-    markNotes: [
-      for (final mark
-          in (json['screenshotMarkup'] as Map<String, dynamic>?)?['marks']
-                  as List<dynamic>? ??
-              const [])
-        (mark as Map<String, dynamic>)['note'] as String? ?? '',
-    ],
+    marks: PictureMark.listFromMarkup(json['screenshotMarkup']),
     startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
     resolvedAt: DateTime.tryParse(json['resolvedAt'] as String? ?? ''),
     summary: json['summary'] as String?,

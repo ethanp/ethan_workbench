@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'feedback_message.dart';
 import 'feedback_reading.dart';
 import 'inbox_style.dart';
+import 'picture_mark.dart';
 import 'received_feedback.dart';
 
 /// A picture that goes with a question, and the option it stands for.
@@ -20,9 +21,8 @@ class const QuestionPictureShown({
   /// What there is to know about [option].
   final String description = '',
 
-  /// What the user wrote on each numbered mark, in order; empty for a mark
-  /// without a note.
-  final List<String> markNotes = const [],
+  /// The user's marks, in their numbered order.
+  final List<PictureMark> marks = const [],
 }) {
   /// The screenshot and the pictures the user sent with [feedback], with their
   /// marks if they made any.
@@ -38,7 +38,7 @@ class const QuestionPictureShown({
                   ? service.fetchMarkedScreenshot(feedback.id)
                   : service.fetchScreenshot(feedback.id))
               ..ignore(),
-        markNotes: feedback.markNotes,
+        marks: feedback.marks,
       ),
     for (final picture in feedback.pictures)
       QuestionPictureShown.ofAttached(feedback.id, picture, service),
@@ -51,7 +51,7 @@ class const QuestionPictureShown({
   ) => QuestionPictureShown(
     label: picture.label,
     png: service.fetchKeptPicture(feedbackId, picture.file)..ignore(),
-    markNotes: picture.markNotes,
+    marks: picture.marks,
   );
 }
 
@@ -154,14 +154,16 @@ class _QuestionPictureViewerState() extends State<QuestionPictureViewer> {
                   ),
                 ),
               ),
-              if (picture.markNotes.isNotEmpty) ...[
+              if (picture.marks.isNotEmpty) ...[
                 ELayout.vSpace.sm,
                 ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: MediaQuery.sizeOf(context).height * 0.3,
                   ),
                   child: SingleChildScrollView(
-                    child: MarkNotes(notes: picture.markNotes),
+                    child: MarkNotes(
+                      notes: [for (final mark in picture.marks) mark.note],
+                    ),
                   ),
                 ),
               ],
