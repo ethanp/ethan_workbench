@@ -3,8 +3,10 @@ import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/campaigns/campaign_screen.dart';
+import 'package:workbench/campaigns/campaigns_card.dart';
 import 'package:workbench/campaigns/new_campaign_dialog.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
+import 'package:workbench/feedback_service/campaign.dart';
 
 import 'support/campaign_sample.dart';
 import 'support/feedback_service_sample.dart';
@@ -125,6 +127,56 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('3 actions, 1 screen,'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (screen, size, isCompact) in [
+    (EScreenFixture.ethansIphone, 'phone', true),
+    (EScreenFixture.macWindow(width: 640, height: 420), 'narrow', true),
+    (EScreenFixture.macWindow(width: 1200, height: 380), 'mac', false),
+  ]) {
+    testWidgetsAtScreenshotMoment('the card with the idle cycles fits the '
+        '$size', (tester) async {
+      await open(
+        tester,
+        screen,
+        Scaffold(
+          body: SafeArea(
+            child: SingleChildScrollView(
+              child: CampaignsCard(
+                campaigns: [
+                  for (final campaign in [
+                    sampleIdleCycleCampaign,
+                    ...sampleCampaigns,
+                  ])
+                    Campaign.fromJson(campaign),
+                ],
+                loadError: null,
+                isCompact: isCompact,
+                idleCycles: sampleIdleCycles(screenshotMoment),
+                onIdleCyclesSwitched: (_) {},
+                now: screenshotMoment,
+                onNewSelected: () {},
+                onSelected: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        find.text(
+          'Past 4 weeks: 6 cycles · 37.2M tokens · 2 improved their figure · '
+          '1 not yet known',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Consider turning it off'), findsOneWidget);
+      if (!autoUpdateGoldenFiles) return;
+      await expectLater(
+        find.byType(CampaignsCard),
+        matchesGoldenFile('../screenshots/campaigns-card-$size.png'),
+      );
     });
   }
 

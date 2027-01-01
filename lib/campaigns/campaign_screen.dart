@@ -244,7 +244,7 @@ class _CampaignScreenState() extends State<CampaignScreen> {
       Text(
         [
           campaign.appCaption,
-          campaign.level.said,
+          campaign.isIdleCycle ? 'Idle cycle' : campaign.level.said,
           if (campaign.rounds > 1 && campaign.level != CampaignLevel.campaign)
             'round ${campaign.rounds}',
           // The account of a campaign of rounds says it.

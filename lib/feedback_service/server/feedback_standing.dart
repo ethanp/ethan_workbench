@@ -665,18 +665,17 @@ class const FeedbackQueue._({
     ];
     // Urgent items first. Then work the user has looked at, then work a session
     // was stopped in the middle of, before anything new. A campaign's
-    // investigation comes after all of it, and what the factory filed to
-    // improve itself last.
+    // investigation comes after all of it, and an idle cycle's steps last.
     int rankOf(StoredFeedback feedback) {
       if (feedback.isUrgentWork(all)) return 0;
+      if (feedback.platform == idleCyclePlatform) return 5;
       if (feedback.currentRound.reviews.any(
         (review) => review['answeredAt'] != null,
       )) {
         return 1;
       }
       if (feedback.bumpedSession != null) return 2;
-      if (feedback.campaignId != null) return 4;
-      return feedback.platform == selfImprovementPlatform ? 5 : 3;
+      return feedback.campaignId != null ? 4 : 3;
     }
 
     final List<StoredFeedback> inOrder = [...waiting];

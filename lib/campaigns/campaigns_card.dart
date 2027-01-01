@@ -2,6 +2,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback_service/campaign.dart';
+import '../idle_cycle/idle_cycle_switch.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import 'campaign_style.dart';
 
 /// The campaigns on the Factory tab, newest first, and where one is started.
@@ -15,6 +17,11 @@ class const CampaignsCard({
   /// Why the latest read failed, or null.
   required final Object? loadError,
   required final bool isCompact,
+
+  /// Null while the Mac does not answer, which runs the cycles.
+  final IdleCyclesStatus? idleCycles,
+  required final ValueChanged<bool> onIdleCyclesSwitched,
+  required final DateTime now,
   required final VoidCallback onNewSelected,
   required final ValueChanged<Campaign> onSelected,
 }) extends StatefulWidget {
@@ -58,6 +65,14 @@ class _CampaignsCardState() extends State<CampaignsCard> {
               'None yet. New takes an objective and finds what is worth doing.',
               style: CampaignText.note,
             ),
+          if (widget.idleCycles case final idleCycles?) ...[
+            IdleCycleSwitch(
+              status: idleCycles,
+              now: widget.now,
+              onSwitched: widget.onIdleCyclesSwitched,
+            ),
+            if (shown.isNotEmpty) ELayout.vSpace.sm,
+          ],
           for (final campaign in shown) _row(campaign),
           if (shown.length < campaigns.length)
             InkWell(
@@ -102,7 +117,10 @@ class _CampaignsCardState() extends State<CampaignsCard> {
       ),
     );
     final Widget subject = Text(
-      '${campaign.appCaption} · ${campaign.level.said}',
+      // An idle cycle's objective says already that it is one.
+      campaign.isIdleCycle
+          ? campaign.appCaption
+          : '${campaign.appCaption} · ${campaign.level.said}',
       style: CampaignText.note,
     );
     return InkWell(

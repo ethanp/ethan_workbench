@@ -7,6 +7,7 @@ import 'package:path/path.dart' as path;
 import '../../feedback/feedback_status.dart';
 import '../campaign.dart';
 import '../random_id.dart';
+import '../session_contract.dart';
 import 'campaign_account.dart';
 import 'campaign_rounds.dart';
 import 'feedback_refusal.dart';
@@ -26,6 +27,7 @@ class Campaigns({
   static const _clearanceHolds = Duration(minutes: 15);
 
   static const _maxObjectiveLength = 500;
+  static const _maxBriefLength = 6000;
   static const _maxOpportunities = 30;
   static const _maxTextLength = 2000;
 
@@ -207,7 +209,13 @@ class Campaigns({
   ) {
     final StoredFeedback? change = stepItems[opportunity['filedItemId']];
     if (change == null) return null;
-    if (change.isDropped) return OpportunityProgress.dropped;
+    if (change.isDropped ||
+        // The user turned an idle cycle's change down when it asked.
+        change.platform == idleCyclePlatform &&
+            change.isResolved &&
+            change.currentRound.result?['shippedAt'] == null) {
+      return OpportunityProgress.dropped;
+    }
     if (opportunity['outcome'] case final Map<String, dynamic> outcome) {
       return outcome['worked'] == true
           ? OpportunityProgress.worked
@@ -224,21 +232,30 @@ class Campaigns({
     final Object? objective = body['objective'];
     final Object? app = body['app'];
     final bool isFactory = body['isFactory'] == true;
+    final bool isIdleCycle = body['isIdleCycle'] == true;
+    final Object brief = body['brief'] ?? '';
     final CampaignLevel? level = CampaignLevel.values
         .asNameMap()[body['level'] ?? 'observe'];
     if (objective is! String ||
         objective.trim().isEmpty ||
         objective.length > _maxObjectiveLength ||
         app is! String ||
-        app.trim().isEmpty) {
+        app.trim().isEmpty ||
+        brief is! String ||
+        brief.length > _maxBriefLength) {
       throw const FeedbackRefusal(
         400,
         'A campaign needs an app and an objective of at most '
-        '$_maxObjectiveLength characters',
+        '$_maxObjectiveLength characters, and a brief at most '
+        '$_maxBriefLength',
       );
+    }
+    if (isIdleCycle && level != CampaignLevel.improve) {
+      throw const FeedbackRefusal(400, 'An idle cycle is at level improve');
     }
     if (level == null ||
         level.isShipping &&
+            !isIdleCycle &&
             !canImprove(app: app.trim(), isFactory: isFactory)) {
       throw const FeedbackRefusal(
         400,
@@ -254,11 +271,13 @@ class Campaigns({
         'id': itemId,
         'app': app.trim(),
         'message':
-            'Campaign, ${level.said}: ${objective.trim()}\n\n'
+            '${isIdleCycle ? '' : 'Campaign, ${level.said}: '}'
+            '${objective.trim()}\n\n'
             'Investigate ${isFactory ? 'the factory' : app.trim()} for this '
-            'objective and report ranked opportunities. No code changes.',
+            'objective and report ranked opportunities. No code changes.'
+            '${brief.isEmpty ? '' : '\n\n$brief'}',
         'sentAt': at,
-        'platform': 'MCP',
+        'platform': isIdleCycle ? idleCyclePlatform : 'MCP',
         'hasScreenshot': false,
         'campaignId': id,
         'campaignStep': CampaignStep.investigate.name,
@@ -272,6 +291,7 @@ class Campaigns({
           'objective': objective.trim(),
           'app': app.trim(),
           if (isFactory) 'isFactory': true,
+          if (isIdleCycle) 'isIdleCycle': true,
           if (level == CampaignLevel.campaign)
             'limits': const CampaignLimits().toJson(),
           'level': level.name,
@@ -288,16 +308,48 @@ class Campaigns({
     (campaign) async => campaign.patched({
       'pausedAt': now().asServiceTime,
       'pauseReason': reason,
+      'isHeldForMac': null,
     }),
   );
+
+  /// Pauses it until [resume] and stops its session at work, which then goes on
+  /// where it was. One asking the user something, or shipped, is left be. Does
+  /// nothing to a campaign that is paused already.
+  Future<void> holdForMac(String id, String reason) async {
+    if ((await _campaign(id))['pausedAt'] != null) return;
+    await _changeCampaign(
+      id,
+      (campaign) async => campaign.patched({
+        'pausedAt': now().asServiceTime,
+        'pauseReason': reason,
+        'isHeldForMac': true,
+      }),
+    );
+    for (final item in await _unresolvedItems(id)) {
+      if (item.holdsBay(now()) &&
+          !item.isAskingUser &&
+          item.currentRound.shipment == null &&
+          item.openSession?.stopRequestedAt == null) {
+        await store.requestHold(item.id);
+      }
+    }
+  }
+
+  /// Whether [item]'s session is stopped only because the Mac is not free.
+  Future<bool> isHeldForMac(StoredFeedback item) async =>
+      item.campaignId != null &&
+      (await _campaign(item.campaignId!))['isHeldForMac'] == true;
 
   /// Also takes up again any step whose session was stopped, and files what
   /// waited for the campaign to go on.
   Future<void> resume(String id) async {
     await _changeCampaign(
       id,
-      (campaign) async =>
-          campaign.patched({'pausedAt': null, 'pauseReason': null}),
+      (campaign) async => campaign.patched({
+        'pausedAt': null,
+        'pauseReason': null,
+        'isHeldForMac': null,
+      }),
     );
     for (final item in await _unresolvedItems(id)) {
       if (item.statusAt(now()) != FeedbackStatus.stopped) continue;
@@ -397,6 +449,12 @@ class Campaigns({
         }
       }
       final bool hasRounds = level == CampaignLevel.campaign;
+      final bool isIdleCycle = campaign['isIdleCycle'] == true;
+      // However its one change ended, an idle cycle files no other.
+      if (isIdleCycle &&
+          opportunities.any((each) => byId[each['filedItemId']] != null)) {
+        return;
+      }
       CampaignRounds roundsOf(Map<String, dynamic> campaign) => CampaignRounds(
         campaign: campaign,
         items: {
@@ -445,13 +503,22 @@ class Campaigns({
       final Set<String> taken = _takenFingerprints(record, items, campaign);
       for (final (int at, Map<String, dynamic> opportunity)
           in opportunities.indexed) {
-        if (changes >= _maxChangesUnderWay || leftInRound <= 0) break;
+        if (changes >= (isIdleCycle ? 1 : _maxChangesUnderWay) ||
+            leftInRound <= 0) {
+          break;
+        }
         final bool isDesign =
             opportunity['kind'] == OpportunityKind.designQuestion.name;
         if (opportunity['kind'] == OpportunityKind.notWorthDoing.name ||
             opportunity['dismissedAt'] != null ||
             opportunity['filedItemId'] != null ||
             taken.contains(_fingerprint(opportunity['title'] as String))) {
+          continue;
+        }
+        // Left on the campaign's page for the user to file: drawing designs
+        // nobody asked for is not worth its tokens.
+        if (isIdleCycle &&
+            opportunity['approval'] == OpportunityApproval.design.name) {
           continue;
         }
         if (isDesign && designs >= _maxDesignsUnderWay) {
@@ -722,8 +789,8 @@ class Campaigns({
             )
             ?.id ??
         randomId();
+    final bool isIdleCycle = campaign['isIdleCycle'] == true;
     final String changeId = idOf(CampaignStep.change);
-    final String evaluationId = idOf(CampaignStep.evaluate);
     final String at = now().asServiceTime;
     await store.save({
       ..._itemOf(campaign, opportunity, changeId, at),
@@ -731,9 +798,14 @@ class Campaigns({
       'campaignStep': CampaignStep.change.name,
       if (opportunity['approval'] == OpportunityApproval.design.name)
         'designFirst': true,
-      if (opportunity['approval'] == OpportunityApproval.question.name)
+      if (isIdleCycle ||
+          opportunity['approval'] == OpportunityApproval.question.name)
         'asksFirst': true,
     }, firstRound: {});
+    // The daemon reads an idle cycle's figure again a week later, which takes
+    // no session.
+    if (isIdleCycle) return opportunity.patched({'filedItemId': changeId});
+    final String evaluationId = idOf(CampaignStep.evaluate);
     await store.save(
       {
         ..._itemOf(campaign, opportunity, evaluationId, at),
@@ -772,7 +844,7 @@ class Campaigns({
     'id': id,
     'app': campaign.text('app'),
     'sentAt': at,
-    'platform': 'MCP',
+    'platform': campaign['isIdleCycle'] == true ? idleCyclePlatform : 'MCP',
     'hasScreenshot': false,
     'campaignId': campaign['id'],
     'opportunityId': opportunity['id'],
@@ -804,6 +876,10 @@ class Campaigns({
             'strains ${opportunity['strains']}.',
       if (opportunity['approval'] == OpportunityApproval.question.name)
         'Ask me before changing anything: ${opportunity['approvalReason']}',
+      if (campaign['isIdleCycle'] == true)
+        'Ask me before you ship it: a dialog with what changed and the figure '
+            'before and after, and pictures when it shows on screen. If I say '
+            'no, ship nothing and resolve it saying so.',
     ].join('\n');
   }
 

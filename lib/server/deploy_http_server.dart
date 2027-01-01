@@ -10,7 +10,7 @@ import 'package:shelf_router/shelf_router.dart';
 
 import '../backups/backup_report_reader.dart';
 import '../dashboard/dashboard_recorder.dart';
-import '../self_improvement/self_improvement.dart';
+import '../idle_cycle/idle_cycles.dart';
 import '../factory/factory_command.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
@@ -22,6 +22,7 @@ import 'factory_http_routes.dart';
 import 'build_lock_http_routes.dart';
 import 'daemon_restart_after_queue.dart';
 import 'deploy_http_routes.dart';
+import 'idle_cycle_http_routes.dart';
 import 'json_http.dart';
 import 'listening_tcp_port.dart';
 import 'local_run_http_routes.dart';
@@ -41,7 +42,7 @@ class DeployHttpServer({
   required final BackupReportReader backupReportReader,
   required final FactoryCommand factoryCommand,
   required final DashboardRecorder dashboardRecorder,
-  required final SelfImprovement selfImprovement,
+  required final IdleCycles idleCycles,
   required final DaemonRestartAfterQueue restartAfterQueue,
   required final RepoHttpRoutes repoRoutes,
   required final AgentHttpRoutes agentRoutes,
@@ -69,8 +70,9 @@ class DeployHttpServer({
     FactoryHttpRoutes(factoryCommand: factoryCommand).mount(router);
     DashboardHttpRoutes(
       recorder: dashboardRecorder,
-      selfImprovement: selfImprovement,
+      idleCycles: idleCycles,
     ).mount(router);
+    IdleCycleHttpRoutes(idleCycles).mount(router);
     ChecksHttpRoutes(testRunLog: TestRunLog.onThisMac()).mount(router);
     repoRoutes.mount(router);
     agentRoutes.mount(router);

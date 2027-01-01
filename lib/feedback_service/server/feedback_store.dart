@@ -423,14 +423,20 @@ class FeedbackStore(final String root) {
 
   /// Its session is being stopped to free a bay for [forId]. One that had yet
   /// to read it just gives it up.
-  Future<void> bump(String id, {required String forId}) => _update(
+  ///
+  /// [forId] is the urgent item it makes room for; null when it is held because
+  /// the Mac is not free.
+  Future<void> bump(String id, {required String? forId}) => _update(
     id,
     (feedback) => feedback.openSession == null
         ? feedback
         : feedback.withCurrentRound({
             'sessions': feedback.openSession!.isUnread
                 ? feedback.sessionsEnded('handedBack')
-                : feedback.sessionsEnded('bumped', marks: {'bumpedFor': forId}),
+                : feedback.sessionsEnded(
+                    'bumped',
+                    marks: {'bumpedFor': ?forId},
+                  ),
           }),
   );
 
@@ -456,7 +462,9 @@ class FeedbackStore(final String root) {
               field: ?bumped.json[field],
             'progress': {
               'plan': ?bumped.progress?['plan'],
-              'step': 'Going on after making room for an urgent item',
+              'step': bumped.json['bumpedFor'] == null
+                  ? 'Going on, as the Mac is free again'
+                  : 'Going on after making room for an urgent item',
               'updatedAt': at,
             },
           },
@@ -505,6 +513,15 @@ class FeedbackStore(final String root) {
       });
     });
   }
+
+  /// The factory wants the session on it stopped for now, which the Mac has yet
+  /// to do. Nothing is said in the user's name.
+  Future<void> requestHold(String id) => _update(
+    id,
+    (feedback) => feedback.withLatestSession({
+      'stopRequestedAt': DateTime.now().asServiceTime,
+    }),
+  );
 
   /// The user wants the session on it to read their follow-up now.
   Future<void> requestInterrupt(String id) => _update(

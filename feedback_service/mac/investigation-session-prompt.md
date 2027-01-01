@@ -1,7 +1,8 @@
 ## This feedback is a campaign's investigation
 
-It is step `investigate` of a campaign I started in Workbench. It replaces steps 3 to 6 above: **change no code, commit nothing and do not call
-`ship_feedback`** (the service refuses it). Read `get_campaign` with the campaign
+It is step `investigate` of a campaign I started in Workbench, or of an idle
+cycle the factory started (item 7). It replaces steps 3 to 6 above: **change no
+code, commit nothing and do not call `ship_feedback`** (the service refuses it). Read `get_campaign` with the campaign
 id at the end, and what I added since with `get_feedback`: a follow-up redirects
 the investigation.
 
@@ -55,7 +56,23 @@ the investigation.
      worth taking, its tradeoff and the page you read in `evidence`.
    - Choices that touch one part of what the app is for are **one**
      `designQuestion`, so that I do not settle them piecemeal.
-7. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
+7. **An idle cycle** (`get_campaign` says so) was commissioned by the factory,
+   not me, to improve the one figure in its message. For it:
+   - Skip items 1 and 2, unless the figure is about a screen or a task. Ask me
+     nothing. Start from the evidence in the message and open only what bears on
+     the figure.
+   - Report **at most one** `fix`: small, reversible, in the app's own repo
+     (Workbench's for the factory). Its session asks me before it ships. Give
+     the figure now as `effortNow`, what you expect as `effortAfter`, and who
+     gains as `task`. A refactor that moves no figure is `notWorthDoing`.
+   - Where the figure is about tests, look first for tests that repeat each
+     other or have never caught anything.
+   - If the app has a guide, compare its pages on the code you read with what
+     that code does. A difference in what a screen is for is a
+     `designQuestion`, which I file or dismiss. Draw and ask nothing.
+   - Finding nothing worth its cost is a good result.
+   - Propose nothing about the idle cycle's switch, limits or how it picks.
+8. Call `report_opportunities`, then `resolve_feedback` with a sentence on what
    was found. Pictures only when one is evidence; never of Viant or Tagger.
 
 Use little: read what the objective needs, run no tests, builds or deploys, and

@@ -216,25 +216,6 @@ A notification that told of several alerts is rewritten without the dismissed on
 
 The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history.json`: a figure an hour for 2 days and a figure a day for a year. Memory and processor are of the apps open from Applications, their helpers included; size is of the installed app; startup is from `main` to the first frame on screen, which each installed Mac app notes. The phone's apps are not measured. Message to installed, tokens, test time, trains and deploy failures come from the records of those, as far back as they reach.
 
-## Improve itself
-
-The switch on the Dashboard, off until turned on. While on, the daemon looks every 5 minutes and files at most one feedback item a day, a **pass**, only when all of these hold:
-
-- No pass is under way, no feedback waits for a session, and a session bay is free.
-- The factory is not paused, at least 20 GB of disk is free, the Mac is on mains power, memory is not short and it is not hot.
-- Claude's weekly use is below the share of its week gone by, and its 5-hour limit is under half used. Both are read from `claude -p /usage`, which costs no tokens, at most every 15 minutes. Unreadable means wait.
-
-Plain code picks the area picked longest ago, and in it the worst figure, of another app than the area's last where there is one:
-
-| Area | Figure | Worst means |
-|---|---|---|
-| Performance | The [Dashboard's](#dashboard-figures) startup, memory, processor, size, tokens per item, message to installed, wait for a test slot, release train | Furthest over its limit, or else over the median of its earlier days |
-| Domain design | Files in `lib` over 600 lines | Most |
-| Test value | Minutes of timed test runs a day, over 7 days | Most |
-| UI cleanliness | Lines in `lib` with a literal size, color or padding. Never Viant or Tagger | Most |
-
-The item carries the figure, its evidence, the limits on the change and what was tried before. It waits behind everything you sent. Its session builds and checks the change, then asks you before shipping it; on a no, nothing ships. Once resolved, the Dashboard shows what changed, the figure before and after, and the tokens used. Two passes in a row that ship nothing make it every other day; four turn it off and say so.
-
 ## Campaigns
 
 **New** on the Factory tab's **Campaigns** card takes an objective, an app or the factory, and a level.
@@ -249,7 +230,7 @@ Starting one is your go-ahead for the items of that campaign.
 
 | Rule | Meaning |
 |---|---|
-| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work (one asking you something does not count), and [Claude's own limits](improvement/0_SELF_IMPROVEMENT.md#switch) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
+| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work (one asking you something does not count), and [Claude's own limits](#idle-cycles) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
 | Cost | A session past its tokens, rereads included, is stopped and the campaign paused: 8 million for an investigation or evaluation, 30 million for a change |
 | Filing | When the investigation resolves, and again as changes finish: in its ranking, at most 3 changes under way, 1 of them a design choice. Never one any campaign on the app filed or dismissed, or that an open item already says |
 | Evaluation | Filed with its change and blocked on it, so it starts after the install. It reruns the journeys the change affects and records **worked** or **Did not work**, with why, before and after. It changes no code |
@@ -277,18 +258,50 @@ Only you raise the limits, on its page: one that had run out of them then goes o
 
 **The account** is written by plain code from the record. **Measured** compares a journey run with the campaign's run of that journey and size before it, with figures read from the runs themselves; anything without both is **Judged**. It also lists what did not work, what was left out or dismissed, what the guide says differently and what waits for you. **Resources** says only that the release train held each change to the limits. Lines that came since you last opened the page are marked **new**, and the card counts them. The Dashboard has one line once the campaign ends, under **Since you looked**.
 
+### Idle cycles
+
+**Improve the factory when idle**, on the Campaigns card, has the factory commission a campaign of its own, a **cycle**, to improve one figure. The daemon looks every 5 minutes and starts one only when all of these hold:
+
+- No cycle is under way, and the last began at least 24 hours ago.
+- No feedback waits or is being worked on, and no release train or deploy runs.
+- The factory is not paused, at least 20 GB of disk is free, the Mac is on mains power, memory is not short and it is not hot.
+- Claude's weekly use is below the share of its week gone by, and its 5-hour limit is under half used. Both are read from `claude -p /usage`, which costs no tokens, at most every 15 minutes. Unreadable means wait.
+
+Plain code picks the area picked longest ago, and in it the worst figure, of another app than the area's last where there is one:
+
+| Area | Figure | Worst means |
+|---|---|---|
+| Performance | The [Dashboard's](#dashboard-figures) startup, memory, processor, size, tokens per item, message to installed, wait for a test slot, release train | Furthest over its limit, or else over the median of its earlier days |
+| Domain design | Files in `lib` over 600 lines | Most |
+| Test value | Minutes of timed test runs a day, over 7 days | Most |
+| UI cleanliness | Lines in `lib` with a literal size, color or padding. Never Viant or Tagger | Most |
+
+With it go the app's records since the last cycle, at most 7 days back, counted and grouped by plain code: your follow-ups, what you were asked, failed runs and the slowest test files, failed deploys, and for the factory the slowest train steps.
+
+| Rule | Meaning |
+|---|---|
+| A cycle | One investigation, then at most one change, in the app's own repo. Finding nothing worth it is a good result |
+| Before it ships | The change always asks you, with the figure before and after. On a no, nothing ships. The service and the release train both refuse one you have not answered |
+| Design questions | Also where the app and its guide disagree. They wait on the cycle's page for **File it** or **Dismiss** |
+| Priority | Its steps wait behind everything else, campaigns you started included |
+| The Mac is no longer free | On battery, hot or short of memory: the session stops, the cycle reads **held** with why, and the same session goes on once the Mac is free |
+| A week after it shipped | The figure is read again by plain code, and the cycle says whether it worked. One that cannot be read within two weeks counts as not improved |
+| Nothing changed | Two cycles in a row make it every other day. Four turn it off and say so |
+| Worth it | The card shows the past four weeks' cycles, their tokens and how many improved their figure. On for four weeks, with fewer than half of the known ones improved, it proposes turning it off |
+| Itself | Campaigns' own steps and records are left alone unless they used over 25% of the tokens since the last cycle. It cannot change its switch or limits |
+
 ### What the release train checks
 
 Besides the service's refusals, the train holds a campaign's commits to these, so a session running the train itself does not pass them over. One that fails goes back with why.
 
 | Check | Rule |
 |---|---|
-| Repos | Only `Flutter/workbench` |
+| Repos | Only `Flutter/workbench`, or for an [idle cycle](#idle-cycles) only the app it is about |
 | Steps | An investigation or evaluation lands nothing; nor does a stopped campaign |
 | Design first | Nothing lands before you approve the build |
 | **What this app is for** | That section of the product guide changes only with an approved build |
 | Migration, server, ask first | Lands only once you answered a question about it, or approved its build |
-| Resources | A change under `lib/` is measured on the sample world: nothing may pass `journeys/resources/limits.json`, as main has it |
+| Resources | A change under Workbench's `lib/` is measured on the sample world: nothing may pass `journeys/resources/limits.json`, as main has it |
 | Looks | The screens of every tab, and of the journeys whose code changed, are drawn before and after at phone, narrow and wide. A reviewer sees only pictures that differ; anything plainly broken by the change fails it |
 
 The same commits are measured once. It adds 1 to 5 minutes to a train carrying such a change, and none to any other.

@@ -19,7 +19,7 @@ import '../power/mac_power_reading.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/mac_load.dart';
 import '../release_train/recorded_train.dart';
-import '../self_improvement/self_improvement_status.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import 'dashboard_alerts.dart';
 import 'dashboard_history.dart';
 import 'dashboard_report.dart';

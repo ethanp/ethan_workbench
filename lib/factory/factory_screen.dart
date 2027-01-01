@@ -17,6 +17,7 @@ import '../deploy/deploys_screen.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../feedback_service/campaign.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
@@ -72,6 +73,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   /// Read from the home server, apart from the Mac's report.
   List<Campaign>? _campaigns;
   Object? _campaignsError;
+
+  /// Null until the Mac answers.
+  IdleCyclesStatus? _idleCycles;
 
   /// How the feed last had the investigations.
   String? _investigationsSeen;
@@ -149,9 +153,32 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     }
   }
 
+  Future<void> _loadIdleCycles() async {
+    try {
+      final IdleCyclesStatus? idleCycles = await widget.trigger.fetchIdleCycles
+          ?.call();
+      if (mounted) setState(() => _idleCycles = idleCycles);
+    } catch (error, stackTrace) {
+      _log.warn('Could not read the idle cycles', error, stackTrace);
+      if (mounted) setState(() => _idleCycles = null);
+    }
+  }
+
+  Future<void> _switchIdleCycles(bool isOn) async {
+    try {
+      final IdleCyclesStatus switched = await widget.trigger.switchIdleCycles!(
+        isOn,
+      );
+      if (mounted) setState(() => _idleCycles = switched);
+    } catch (error, stackTrace) {
+      errorBus.add(AppError('Switch improving when idle', error, stackTrace));
+    }
+  }
+
   Future<void> _load() async {
     // Not waited for: the Mac may not answer, and these are not its.
     unawaited(_loadCampaigns());
+    unawaited(_loadIdleCycles());
     try {
       final (
         FactoryReport report,
@@ -354,6 +381,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     campaigns: _campaigns,
     loadError: _campaignsError,
     isCompact: isCompact,
+    idleCycles: _idleCycles,
+    onIdleCyclesSwitched: (isOn) => unawaited(_switchIdleCycles(isOn)),
+    now: widget.clock(),
     onNewSelected: () => unawaited(_startCampaign()),
     // The Feedback screen answers with the campaign's page.
     onSelected: (campaign) => widget.onFeedbackSelected(campaign.itemId),

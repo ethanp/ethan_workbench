@@ -47,9 +47,9 @@ An [urgent item](../../feedback_service/README.md#urgent-items) cuts the line
 at both ends: it takes a bay at once, stopping the session least far along when
 all are held, and ships on a release train of its own.
 
-What the factory files to [improve itself](RULES.md#improve-itself) goes the
-other way: it waits behind every item you sent. So does a
-[campaign](RULES.md#campaigns)'s steps, ahead of the former. Its changes ship
+A [campaign](RULES.md#campaigns)'s steps go the other way: they wait behind
+every item you sent, and an [idle cycle](RULES.md#idle-cycles)'s behind those,
+also when its session was stopped midway. A campaign's changes ship
 as any item does, after the train's [campaign checks](RULES.md#what-the-release-train-checks);
 its investigation and evaluations ship nothing. At level Campaign the service
 itself [starts the next round or ends it](RULES.md#a-campaign-of-rounds) as steps

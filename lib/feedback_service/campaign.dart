@@ -139,13 +139,20 @@ class const JourneyRun({
       '$screens ${screens == 1 ? 'screen' : 'screens'}, about $personSeconds s, ${isRight ? 'right' : 'wrong'}';
 }
 
-/// The apps a campaign above [CampaignLevel.observe] may change: only these have journeys, so
-/// only their changes can be measured and their screens compared.
+/// The apps a campaign the user starts above [CampaignLevel.observe] may change:
+/// only these have journeys, so only their changes can be measured and their
+/// screens compared. An idle cycle may change any app, as the user approves
+/// each of its changes.
 bool canImprove({required String app, required bool isFactory}) =>
     isFactory || app.toLowerCase() == 'workbench';
 
-/// The repos a campaign's change may touch, by their paths under the code root.
-const campaignScopeRepos = ['Flutter/workbench'];
+/// The repo a campaign's changes may touch, by its path under the code root. An
+/// idle cycle changes only the app it is about.
+String campaignScopeRepo({
+  required String app,
+  required bool isFactory,
+  required bool isIdleCycle,
+}) => isIdleCycle && !isFactory ? 'Flutter/$app' : 'Flutter/workbench';
 
 enum CampaignState { running, paused, stopped, done }
 
@@ -289,6 +296,13 @@ class const Campaign({
 
   final CampaignLevel level = CampaignLevel.observe,
 
+  /// Whether the factory commissioned it while idle. It makes at most one
+  /// change, which asks the user before it ships.
+  final bool isIdleCycle = false,
+
+  /// Whether it is paused only until the Mac is free again.
+  final bool isHeldForMac = false,
+
   /// The feedback item that investigates it.
   required final String itemId,
   required final CampaignState state,
@@ -336,6 +350,8 @@ class const Campaign({
     level:
         CampaignLevel.values.asNameMap()[json['level']] ??
         CampaignLevel.observe,
+    isIdleCycle: json['isIdleCycle'] == true,
+    isHeldForMac: json['isHeldForMac'] == true,
     itemId: json['itemId'] as String,
     state: CampaignState.values.byName(json['state'] as String),
     workingStep: CampaignStep.values.asNameMap()[json['workingStep']],
@@ -375,7 +391,7 @@ class const Campaign({
     CampaignState.running when isWaitingForUser => 'waiting for you',
     CampaignState.running when holdReason != null => 'waiting for room',
     CampaignState.running => 'queued',
-    CampaignState.paused => 'paused',
+    CampaignState.paused => isHeldForMac ? 'held' : 'paused',
     CampaignState.stopped => 'stopped',
     CampaignState.done when ending != null => ending!.said.toLowerCase(),
     CampaignState.done when opportunities.isEmpty => 'nothing found',

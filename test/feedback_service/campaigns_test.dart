@@ -293,6 +293,110 @@ void main() {
     });
   });
 
+  group('an idle cycle', () {
+    Future<Campaign> commissionCycle() async => Campaign.fromJson(
+      await post('/campaigns/$_campaign', {
+        'objective': 'Idle cycle: test time a day in books',
+        'brief': 'Figure: test time a day is 30 min.',
+        'app': 'books',
+        'level': 'improve',
+        'isIdleCycle': true,
+      }, 'PUT'),
+    );
+
+    Future<void> resolve(String itemId) => post('/feedback/$itemId/resolve', {
+      'resolution': 'Done.',
+      'changeSummary': 'Done.',
+    });
+
+    /// Reports [opportunities] and resolves the investigation.
+    Future<Campaign> investigated(
+      List<Map<String, Object>> opportunities,
+    ) async {
+      final Campaign commissioned = await commissionCycle();
+      await post('/campaigns/$_campaign/opportunities', {
+        'opportunities': opportunities,
+      }, 'PUT');
+      await resolve(commissioned.itemId);
+      return campaign();
+    }
+
+    test('makes one change, in any app, and leaves design to me', () async {
+      final Campaign started = await investigated([
+        {
+          ..._fix,
+          'kind': 'designQuestion',
+          'title': 'Is the shelf still home?',
+          'serves': 'one look',
+          'strains': 'the guide',
+        },
+        {..._fix, 'title': 'Merge two tests'},
+        {..._fix, 'title': 'Merge two more'},
+      ]);
+
+      expect(
+        [for (final each in started.opportunities) each.progress],
+        [null, OpportunityProgress.building, null],
+      );
+      expect(
+        (await service.listed()).where(
+          (item) => item['campaignStep'] == 'evaluate',
+        ),
+        isEmpty,
+      );
+      final String changeId = started.opportunities[1].filedItemId!;
+      final shipped = await service.call('POST', '/feedback/$changeId/ship', {
+        'apps': ['books'],
+        'resolution': 'Did it.',
+        'changeSummary': 'Did it.',
+      });
+      expect(shipped.statusCode, 409, reason: 'I have not been asked');
+
+      // I said no, so it resolves with nothing shipped.
+      await resolve(changeId);
+      final Campaign over = await campaign();
+      expect(over.state, CampaignState.done);
+      expect(over.opportunities[1].progress, OpportunityProgress.dropped);
+      expect(over.opportunities[2].filedItemId, isNull);
+    });
+
+    test('files nothing that an open item already says', () async {
+      await service.call('PUT', '/feedback/$_mine', {
+        'app': 'books',
+        'message': 'Merge two tests',
+        'sentAt': '2026-12-24T17:00:00Z',
+        'platform': 'iOS',
+      });
+      final Campaign started = await investigated([
+        {..._fix, 'title': 'Merge two tests'},
+      ]);
+      expect(started.state, CampaignState.done);
+      expect(started.opportunities.single.filedItemId, isNull);
+    });
+
+    test('held for the Mac, its session stops and later goes on, after my own '
+        'feedback', () async {
+      final String itemId = (await commissionCycle()).itemId;
+      await clear();
+      await post('/feedback/$itemId/start', {'claudeSession': 's-1'});
+      await post('/campaigns/$_campaign/hold', {'reason': 'Memory is short.'});
+      expect((await service.item(itemId))['stopRequestedAt'], isNotNull);
+      await post('/feedback/$itemId/stopped');
+
+      final Campaign held = await campaign();
+      expect((held.standing, held.holdReason), ('held', 'Memory is short.'));
+      expect((await service.item(itemId))['status'], 'waiting');
+      expect(await nextId(), isNull);
+
+      await post('/campaigns/$_campaign/resume');
+      await service.send(_mine);
+      expect(await nextId(), _mine);
+      await resolve(_mine);
+      expect(await nextId(), itemId);
+      expect((await service.item(itemId))['bumpedSession'], 's-1');
+    });
+  });
+
   group('a campaign of rounds', () {
     Map<String, Object> fix(String title) => {..._fix, 'title': title};
 

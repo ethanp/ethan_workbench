@@ -5,9 +5,9 @@ import 'package:path/path.dart' as path;
 
 import '../checks/timed_test_run_record.dart';
 import '../dashboard/dashboard_report.dart';
-import 'self_improvement_status.dart';
+import 'idle_cycles_status.dart';
 
-/// A figure a pass could improve: one area in one app, or in the factory.
+/// A figure an idle cycle could improve: one area in one app, or in the factory.
 class const ImprovementFigure({
   required final ImprovementArea area,
 

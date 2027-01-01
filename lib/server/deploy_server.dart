@@ -50,8 +50,9 @@ import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/owed_server_steps.dart';
 import '../run/local_run_registry.dart';
-import '../self_improvement/mac_self_improvement.dart';
-import '../self_improvement/self_improvement.dart';
+import '../idle_cycle/mac_idle_cycles.dart';
+import '../idle_cycle/idle_cycles.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
 import 'known_repos.dart';
@@ -124,7 +125,7 @@ class DeployServer({
       agentRoutes: _agentRoutes,
       factoryCommand: _factoryCommand,
       dashboardRecorder: _dashboardRecorder,
-      selfImprovement: _selfImprovement,
+      idleCycles: _idleCycles,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
@@ -159,23 +160,28 @@ class DeployServer({
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
     hold: FactoryHold.onThisMac(),
     readFreeDiskGB: FactoryHold.freeDiskGB,
-    readClaudeLimits: () => _selfImprovement.status.limits,
-    readBayHolds: () async => BayHold.whileShipping(
-      isTrainRunning:
-          TrainQueue(FeedbackCopies(_codeRoot).root).running() != null,
-      deployQueue: await fetchDeployQueue(),
-    ),
+    readClaudeLimits: () => _idleCycles.status.limits,
+    readBayHolds: _readBayHolds,
     coreCount: Platform.numberOfProcessors,
   );
 
-  late final SelfImprovement _selfImprovement = MacSelfImprovement(
+  late final IdleCycles _idleCycles = MacIdleCycles(
     flutterRoot: _config.flutterRoots.first,
     listProjects: listProjects,
     readSeries: (now) async => (await _dashboardRecorder.report(now)).series,
     fetchFeedback: _fetchAllFeedback,
     feedbackService: () => _feedbackService,
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
-  ).selfImprovement;
+    listDeploys: listDeployHistory,
+    readTrains: _readTrains,
+    readBayHolds: _readBayHolds,
+  ).idleCycles;
+
+  Future<List<BayHold>> _readBayHolds() async => BayHold.whileShipping(
+    isTrainRunning:
+        TrainQueue(FeedbackCopies(_codeRoot).root).running() != null,
+    deployQueue: await fetchDeployQueue(),
+  );
 
   /// `Active/`, two above Workbench.
   String get _codeRoot =>
@@ -251,7 +257,8 @@ class DeployServer({
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,
     fetchDashboard: fetchDashboard,
-    switchSelfImprovement: switchSelfImprovement,
+    fetchIdleCycles: fetchIdleCycles,
+    switchIdleCycles: switchIdleCycles,
     fetchHeldCheckouts: _factoryCommand.heldCheckouts,
     handOverCheckout: _factoryCommand.handOver,
     pauseFactory: _factoryCommand.pause,
@@ -312,12 +319,15 @@ class DeployServer({
   Future<List<DeployRunRecord>> listDeployHistory({DateTime? startedBefore}) =>
       _deployPipeline.listHistoryPage(startedBefore: startedBefore);
 
-  Future<DashboardReport> fetchDashboard() async =>
-      (await _dashboardRecorder.report(clock.now()))
-          .withSelfImprovement(_selfImprovement.status);
+  Future<DashboardReport> fetchDashboard() =>
+      _dashboardRecorder.report(clock.now());
 
-  Future<void> switchSelfImprovement(bool isOn) async =>
-      _selfImprovement.switchTo(isOn: isOn, now: clock.now());
+  Future<IdleCyclesStatus> fetchIdleCycles() async => _idleCycles.status;
+
+  Future<IdleCyclesStatus> switchIdleCycles(bool isOn) async {
+    _idleCycles.switchTo(isOn: isOn, now: clock.now());
+    return _idleCycles.status;
+  }
 
   Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 
@@ -369,7 +379,7 @@ class DeployServer({
 
   Timer? _vitalsSampling;
   Timer? _dashboardRecording;
-  Timer? _selfImproving;
+  Timer? _idleCycleTicking;
 
   /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
@@ -382,18 +392,18 @@ class DeployServer({
       const Duration(minutes: 5),
       (_) => unawaited(_recordDashboard()),
     );
-    _selfImproving ??= Timer.periodic(
+    _idleCycleTicking ??= Timer.periodic(
       const Duration(minutes: 5),
-      (_) => unawaited(_improveItself()),
+      (_) => unawaited(_followIdleCycles()),
     );
   }
 
-  Future<void> _improveItself() async {
+  Future<void> _followIdleCycles() async {
     try {
-      await _selfImprovement.tick(clock.now());
+      await _idleCycles.tick(clock.now());
       // Errors too, as for the Dashboard's timer.
     } catch (error, stackTrace) {
-      _log.warn('Could not make a self-improvement pass', error, stackTrace);
+      _log.warn('Could not follow the idle cycles', error, stackTrace);
     }
   }
 
@@ -420,8 +430,8 @@ class DeployServer({
     _vitalsSampling = null;
     _dashboardRecording?.cancel();
     _dashboardRecording = null;
-    _selfImproving?.cancel();
-    _selfImproving = null;
+    _idleCycleTicking?.cancel();
+    _idleCycleTicking = null;
     return _httpServer.stop();
   }
 

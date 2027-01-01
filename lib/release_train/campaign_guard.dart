@@ -53,26 +53,39 @@ class CampaignGuard({
     ];
     if (campaignItems.isEmpty) return null;
 
+    final Map<String, Map<String, dynamic>> campaignsById = {
+      for (final id in {
+        for (final item in campaignItems) item['campaignId'] as String,
+      })
+        id: await campaign(id),
+    };
+    final Set<String> scope = {
+      for (final served in campaignsById.values)
+        campaignScopeRepo(
+          app: served['app'] as String? ?? 'workbench',
+          isFactory: served['isFactory'] == true,
+          isIdleCycle: served['isIdleCycle'] == true,
+        ),
+    };
     final List<String> outside = [
       for (final repo in rider.heads.keys)
-        if (!campaignScopeRepos.contains(repo)) repo,
+        if (!scope.contains(repo)) repo,
     ];
     if (outside.isNotEmpty) {
-      return 'A campaign may change only ${campaignScopeRepos.join(', ')}, '
+      return 'Its campaign may change only ${scope.join(', ')}, '
           'not ${outside.join(', ')}.';
     }
-    final RiderCommits? commits = rider.heads[_workbench];
-    if (commits == null) return null;
-    final String copy = path.join(copiesRoot, rider.name, _workbench);
-    final git = GitCheckout(copy);
-    final List<String> files = await git.paths([
-      'diff',
-      '--name-only',
-      '--no-renames',
-      '-z',
-      commits.base,
-      commits.head,
-    ]);
+    final Map<String, List<String>> filesByRepo = {
+      for (final MapEntry(key: repo, value: commits) in rider.heads.entries)
+        repo: await _checkoutOf(rider, repo).paths([
+          'diff',
+          '--name-only',
+          '--no-renames',
+          '-z',
+          commits.base,
+          commits.head,
+        ]),
+    };
 
     for (final item in campaignItems) {
       final CampaignStep step = CampaignStep.of(
@@ -82,10 +95,8 @@ class CampaignGuard({
       if (step != CampaignStep.change) {
         return 'A campaign\'s ${step.name} step changes no code.';
       }
-      final Map<String, dynamic> served = await campaign(
-        item['campaignId'] as String,
-      );
-      if (served['state'] == CampaignState.stopped.name) {
+      if (campaignsById[item['campaignId']]!['state'] ==
+          CampaignState.stopped.name) {
         return 'Its campaign was stopped.';
       }
       final bool isApprovedBuild =
@@ -95,16 +106,22 @@ class CampaignGuard({
             'review_build.';
       }
       if (!isApprovedBuild &&
-          _sectionAt(git, commits.base) != _sectionAt(git, commits.head)) {
+          rider.heads.entries.any((changed) {
+            final GitCheckout git = _checkoutOf(rider, changed.key);
+            return _sectionAt(git, changed.value.base) !=
+                _sectionAt(git, changed.value.head);
+          })) {
         return '**$_guardedSection** in $_guide changes only with a build the '
             'user approved.';
       }
       final bool needsAnswer =
           item['asksFirst'] == true ||
-          files.any(
-            (file) =>
-                OwedServerSteps.isMigration('$_workbench/$file') ||
-                OwedServerSteps.isServerFile('$_workbench/$file'),
+          filesByRepo.entries.any(
+            (changed) => changed.value.any(
+              (file) =>
+                  OwedServerSteps.isMigration('${changed.key}/$file') ||
+                  OwedServerSteps.isServerFile('${changed.key}/$file'),
+            ),
           );
       if (needsAnswer &&
           !isApprovedBuild &&
@@ -114,9 +131,21 @@ class CampaignGuard({
       }
     }
 
+    // Only Workbench has a sample world to measure and draw.
+    final List<String> files = filesByRepo[_workbench] ?? const [];
     if (!files.any((file) => file.startsWith('lib/'))) return null;
-    return _measuredRefusal(commits, copy, files);
+    return _measuredRefusal(
+      rider.heads[_workbench]!,
+      _folderOf(rider, _workbench),
+      files,
+    );
   }
+
+  String _folderOf(QueuedRider rider, String repo) =>
+      path.join(copiesRoot, rider.name, repo);
+
+  GitCheckout _checkoutOf(QueuedRider rider, String repo) =>
+      GitCheckout(_folderOf(rider, repo));
 
   Future<String?> _measuredRefusal(
     RiderCommits commits,

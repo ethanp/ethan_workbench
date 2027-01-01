@@ -6,9 +6,9 @@ const shipItAnswer = 'Ship it';
 /// How many designs a design-first item is shown.
 const designCount = 5;
 
-/// The platform of feedback the factory files to improve itself, which waits
-/// behind all that the user sent.
-const selfImprovementPlatform = 'self-improvement';
+/// The platform of an idle cycle's items, which wait behind all else, also when
+/// a session of theirs was stopped midway.
+const idleCyclePlatform = 'idle cycle';
 
 /// The follow-ups of a served item that no session has been told of.
 List<Map<String, dynamic>> unreadFollowUpsIn(Map<String, dynamic> feedback) => [

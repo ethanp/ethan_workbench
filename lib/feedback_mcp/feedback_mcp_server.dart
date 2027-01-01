@@ -169,7 +169,8 @@ class FeedbackMcpServer({
     return McpToolResult.text(
       [
         'Objective: ${campaign.objective}',
-        'Level: ${campaign.level.said}',
+        'Level: ${campaign.level.said}'
+            '${campaign.isIdleCycle ? ', an idle cycle' : ''}',
         'App: ${campaign.appCaption}',
         if (campaign.level == CampaignLevel.campaign)
           'Round: ${campaign.rounds} of ${campaign.limits.rounds}; '

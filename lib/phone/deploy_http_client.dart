@@ -11,6 +11,7 @@ import 'package:http/io_client.dart';
 
 import '../dashboard/dashboard_report.dart';
 import '../factory/factory_report.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
 import '../hand_over/held_checkout.dart';
@@ -597,8 +598,11 @@ class DeployServerClient({
   Future<DashboardReport> fetchDashboard() async =>
       DashboardReport.fromJson(await getJson('/dashboard'));
 
-  Future<void> switchSelfImprovement(bool isOn) =>
-      postJson('/dashboard/self-improvement', {'isOn': isOn});
+  Future<IdleCyclesStatus> fetchIdleCycles() async =>
+      IdleCyclesStatus.fromJson(await getJson('/idle-cycles'));
+
+  Future<IdleCyclesStatus> switchIdleCycles(bool isOn) async =>
+      IdleCyclesStatus.fromJson(await postJson('/idle-cycles', {'isOn': isOn}));
 
   Future<List<HeldCheckout>> fetchHeldCheckouts() async => [
     for (final checkout

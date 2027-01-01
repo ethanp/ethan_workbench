@@ -1,3 +1,5 @@
+import 'package:workbench/idle_cycle/idle_cycles_status.dart';
+
 /// Campaigns in the feedback service's JSON: one read, one under way.
 const sampleCampaigns = <Map<String, Object?>>[
   {
@@ -285,3 +287,62 @@ const sampleEndedCampaign = <String, Object?>{
     },
   ],
 };
+
+/// A cycle done by the factory itself, with a design question left to decide.
+const sampleIdleCycleCampaign = <String, Object?>{
+  'id': 'idle',
+  'objective': 'Idle cycle: test time a day in books',
+  'app': 'books',
+  'level': 'improve',
+  'isIdleCycle': true,
+  'createdAt': '2026-12-24T05:00:00Z',
+  'itemId': 'investigation-idle',
+  'state': 'running',
+  'isWaitingForUser': true,
+  'tokens': 6200000,
+  'rounds': 1,
+  'opportunities': [
+    {
+      'id': 'merge',
+      'kind': 'fix',
+      'title': 'Merge two tests that open the same shelf',
+      'problem': 'Both build the whole library to check one title.',
+      'task': 'a faster release train',
+      'effortNow': '30 min of tests a day',
+      'effortAfter': '24 min',
+      'filedItemId': 'change-idle',
+      'progress': 'building',
+    },
+  ],
+};
+
+/// On for five weeks, with two cycles that helped and three that did not.
+IdleCyclesStatus sampleIdleCycles(DateTime now) => IdleCyclesStatus(
+  isOn: true,
+  turnedOnAt: now.subtract(const Duration(days: 35)),
+  holdingBack: 'One a day at most.',
+  cycles: [
+    for (final (int daysAgo, double? after) in [
+      (1, null),
+      (9, 9),
+      (12, 11),
+      (15, 14),
+      (20, 13),
+      (24, 12.5),
+    ])
+      IdleCycle(
+        campaignId: 'cycle-$daysAgo',
+        area: ImprovementArea.testValue,
+        app: 'books',
+        measure: 'test time a day',
+        unit: 'min',
+        before: 12,
+        after: after,
+        startedAt: now.subtract(Duration(days: daysAgo)),
+        finishedAt: now.subtract(Duration(days: daysAgo)),
+        hasShipped: true,
+        tokens: 6200000,
+        isOutcomeReported: after != null,
+      ),
+  ],
+);

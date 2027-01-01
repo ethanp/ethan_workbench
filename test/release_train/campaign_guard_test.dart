@@ -12,6 +12,7 @@ void main() {
   late GitWorkspace workspace;
   late String base;
   late Map<String, dynamic> item;
+  late Map<String, dynamic> campaign;
   late List<String> worse;
   late int measurements;
 
@@ -23,6 +24,7 @@ void main() {
       });
     base = workspace.git(_copy, ['rev-parse', 'HEAD']);
     item = {'id': _item, 'campaignId': 'c', 'campaignStep': 'change'};
+    campaign = {'state': 'running'};
     worse = [];
     measurements = 0;
   });
@@ -43,7 +45,7 @@ void main() {
     return CampaignGuard(
       copiesRoot: workspace.root,
       feedbackItems: () async => [item],
-      campaign: (_) async => {'state': 'running'},
+      campaign: (_) async => campaign,
       workbenchBefore: (_) async => workspace.root,
       measuredAgainst:
           ({required before, required after, required changed}) async {
@@ -69,6 +71,53 @@ void main() {
       }, secondRepo: 'Flutter/finances'),
       contains('Flutter/finances'),
     );
+  });
+
+  test('an idle cycle lands only in the app it is about, and only once I '
+      'answered', () async {
+    campaign = {'state': 'running', 'app': 'books', 'isIdleCycle': true};
+    item['asksFirst'] = true;
+    expect(
+      await refusalAfterCommitting({'lib/screen.dart': 'narrow'}),
+      contains('only Flutter/books'),
+    );
+
+    const String books = 'copy_aaaaaaaa/Flutter/books';
+    workspace.repo(books, {'lib/shelf.dart': 'long'});
+    final String before = workspace.git(books, ['rev-parse', 'HEAD']);
+    workspace
+      ..write('$books/lib/shelf.dart', 'short')
+      ..commit(books, 'change');
+    Future<String?> refusal() =>
+        CampaignGuard(
+          copiesRoot: workspace.root,
+          feedbackItems: () async => [item],
+          campaign: (_) async => campaign,
+          workbenchBefore: (_) async => workspace.root,
+          measuredAgainst:
+              ({required before, required after, required changed}) async {
+                measurements++;
+                return worse;
+              },
+          passesFile: workspace.at('passes.jsonl'),
+        ).refusal(
+          QueuedRider(
+            name: 'copy_aaaaaaaa',
+            apps: const ['books'],
+            heads: {
+              'Flutter/books': RiderCommits(
+                base: before,
+                head: workspace.git(books, ['rev-parse', 'HEAD']),
+              ),
+            },
+            queuedAt: '2026-12-24T09:00:00Z',
+          ),
+          itemPrefixes: const ['aaaaaaaa'],
+        );
+    expect(await refusal(), contains('AskUserQuestion'));
+    item['hasAnsweredQuestion'] = true;
+    expect(await refusal(), isNull);
+    expect(measurements, 0, reason: 'only Workbench has a sample world');
   });
 
   test('what the app is for changes only with an approved build', () async {

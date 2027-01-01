@@ -2,7 +2,7 @@
 /// daemon builds it, and the phone may read a copy of it from the home server.
 library;
 
-import '../self_improvement/self_improvement_status.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 
 /// The levels things are watched at, coarsest first.
 enum DashboardGrain({required final String title}) {
@@ -407,22 +407,7 @@ class const DashboardReport({
   /// How the causes begin whose records could not be read, so that their
   /// missing from [alerts] does not mean they ended.
   final List<String> unreadCauseStarts = const [],
-
-  /// Null from a Mac that makes no self-improvement passes.
-  final SelfImprovementStatus? selfImprovement,
 }) {
-  DashboardReport withSelfImprovement(SelfImprovementStatus status) =>
-      DashboardReport(
-        readAt: readAt,
-        alerts: alerts,
-        series: series,
-        sessions: sessions,
-        room: room,
-        changes: changes,
-        unreadCauseStarts: unreadCauseStarts,
-        selfImprovement: status,
-      );
-
   List<MeasureSeries> seriesOf(DashboardGrain grain) => [
     for (final each in series)
       if (each.measure.grain == grain) each,
@@ -456,11 +441,6 @@ class const DashboardReport({
       ...(json['unreadCauseStarts'] as List<dynamic>? ?? const [])
           .cast<String>(),
     ],
-    selfImprovement: json['selfImprovement'] == null
-        ? null
-        : SelfImprovementStatus.fromJson(
-            json['selfImprovement'] as Map<String, dynamic>,
-          ),
   );
 
   Map<String, Object?> toJson() => {
@@ -471,6 +451,5 @@ class const DashboardReport({
     'room': room?.toJson(),
     'changes': [for (final change in changes) change.toJson()],
     'unreadCauseStarts': unreadCauseStarts,
-    'selfImprovement': ?selfImprovement?.toJson(),
   };
 }

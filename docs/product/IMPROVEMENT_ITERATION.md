@@ -1,6 +1,6 @@
 # Autonomous product improvement
 
-Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md), the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) and iterations [1](improvement/1_FIRST_IMPROVEMENTS.md) to [4](improvement/4_CAMPAIGN.md) are built. This page holds what all six iterations share; each iteration has its own design.
+Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md), the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) and iterations [1](improvement/1_FIRST_IMPROVEMENTS.md) to [5](improvement/5_IDLE_CYCLE.md) are built. This page holds what all six iterations share; each iteration has its own design.
 
 ## Outcome
 
@@ -23,7 +23,7 @@ Commits, lines, closed items and added features are not the measure. A good camp
 | Test value | More caught per second of testing | Failures caught against time run; [repeated and overlapping tests](#testing) |
 | UI cleanliness | Less clutter, consistent and aligned | The [looks reviewer](#looks-and-responsive-layout) on whole screens |
 
-A [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) does this unprompted from right after the baseline, the [idle cycle](improvement/5_IDLE_CYCLE.md) later takes it over, and campaigns include it when it serves their objective. Each change shows its before and after. A refactor that moves none of these is not worth making.
+A [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) did this unprompted from right after the baseline, the [idle cycle](improvement/5_IDLE_CYCLE.md) has taken it over, and campaigns include it when it serves their objective. Each change shows its before and after. A refactor that moves none of these is not worth making.
 
 I keep product direction, taste, meaningful tradeoffs and consequential decisions. The factory takes increasing responsibility for the rest. These apps serve one person, so generality, configurability, onboarding, multi-user support and enterprise convention are all fair to give up.
 

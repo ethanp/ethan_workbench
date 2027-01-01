@@ -10,7 +10,7 @@ import '../feedback/feedback_status.dart';
 import '../feedback_service/campaign.dart';
 import '../feedback/received_feedback.dart';
 import '../power/mac_power_reading.dart';
-import '../self_improvement/self_improvement_status.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import 'dashboard_report.dart';
 
 /// Everything the Dashboard's room, alerts, sessions and changes are decided

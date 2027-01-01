@@ -10,6 +10,7 @@ import '../projects/workbench_project.dart';
 import '../factory/factory_report.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
+import '../idle_cycle/idle_cycles_status.dart';
 import '../hand_over/held_checkout.dart';
 import 'deploy.dart';
 import 'deploy_job.dart';
@@ -48,8 +49,10 @@ class const DeployTrigger({
   required final Future<FactoryTimelineRecord> Function() fetchFactoryTimeline,
   final Future<DashboardReport> Function()? fetchDashboard,
 
-  /// Turns the **Improve itself** switch on or off.
-  final Future<void> Function(bool isOn)? switchSelfImprovement,
+  /// The idle cycles, and turning their switch on or off, which answers with
+  /// how they then stand. Absent where neither is offered.
+  final Future<IdleCyclesStatus> Function()? fetchIdleCycles,
+  final Future<IdleCyclesStatus> Function(bool isOn)? switchIdleCycles,
 
   /// The checkouts whose uncommitted files the release train waits on, and
   /// handing one's files over to it. Absent where neither is offered.

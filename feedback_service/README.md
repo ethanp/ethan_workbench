@@ -619,15 +619,17 @@ cause's records (`unreadCauseStarts`).
 ## Campaigns
 
 `GET /campaigns` lists them, newest first; `PUT /campaigns/<id>` commissions one
-and files its item; `POST /campaigns/<id>/{pause,resume,stop,note,limits,seen}` and
+and files its item; `POST /campaigns/<id>/{pause,hold,resume,stop,note,limits,seen}` and
 `POST /campaigns/<id>/opportunities/<id>/{dismiss,file,revert}` change it;
 `PUT /campaigns/<id>/opportunities` is the investigation's report, and
 `POST /campaigns/<id>/opportunities/<id>/outcome` an evaluation's. The service
 files an improving campaign's changes itself, as steps finish, and
 starts or ends the rounds of one at level Campaign. The session
 starter says every pass whether a step may start (`PUT /campaigns/clearance`),
-from what the daemon's `GET /claude-limits` reads
-([rules](../docs/product/RULES.md#campaigns)).
+from what the daemon's `GET /claude-limits` reads. The daemon commissions the
+idle cycles (`isIdleCycle`, with a `brief` for the investigation), and `hold`s
+one while the Mac is not free: its session stops and the same one goes on after
+`resume` ([rules](../docs/product/RULES.md#campaigns)).
 
 ## Phone alerts
 

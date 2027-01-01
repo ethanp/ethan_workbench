@@ -28,6 +28,12 @@ class const FeedbackMessage({
   required final DateTime at,
   final List<FeedbackMessagePicture> pictures = const [],
 
+  /// What the user added to the feedback after sending it.
+  final bool isFollowUp = false,
+
+  /// The user's answer to a question, plan or permission prompt of a session.
+  final bool isAnswer = false,
+
   /// A follow-up that no session has read yet.
   final bool isUnread = false,
 
@@ -50,6 +56,8 @@ class const FeedbackMessage({
       for (final picture in json['pictures'] as List<dynamic>? ?? const [])
         FeedbackMessagePicture.fromJson(picture as Map<String, dynamic>),
     ],
+    isFollowUp: json['kind'] == 'followUp',
+    isAnswer: json['from'] == 'user' && json['question'] is String,
     isUnread: json['kind'] == 'followUp' && json['isRead'] != true,
     pickedUpAt: DateTime.tryParse(json['pickedUpAt'] as String? ?? ''),
     isAwaitingPickUp: json['isAwaitingPickUp'] as bool? ?? false,

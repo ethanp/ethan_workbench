@@ -11,6 +11,7 @@ import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/hand_over/held_checkout.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
+import 'package:workbench/idle_cycle/idle_cycles_status.dart';
 import 'package:workbench/agents/agent_change_log.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
@@ -444,7 +445,8 @@ DeployTrigger sampleDeployTrigger(
 
   /// Called as each read of the timeline is asked for, which it then waits on.
   Future<void> Function()? onTimelineRead,
-  Future<void> Function(bool isOn)? switchSelfImprovement,
+  Future<IdleCyclesStatus> Function()? fetchIdleCycles,
+  Future<IdleCyclesStatus> Function(bool isOn)? switchIdleCycles,
   Future<DashboardReport> Function()? fetchDashboard,
   List<HeldCheckout> heldCheckouts = const [],
   Future<void> Function(HeldCheckout checkout)? handOverCheckout,
@@ -539,7 +541,8 @@ DeployTrigger sampleDeployTrigger(
       return factoryTimeline;
     },
     fetchDashboard: fetchDashboard,
-    switchSelfImprovement: switchSelfImprovement,
+    fetchIdleCycles: fetchIdleCycles,
+    switchIdleCycles: switchIdleCycles,
     fetchHeldCheckouts: () async => heldCheckouts,
     handOverCheckout: handOverCheckout,
     pauseFactory: () async {},

@@ -734,17 +734,14 @@ void main() {
     },
   );
 
-  test(
-    'what the factory filed to improve itself waits behind the rest',
-    () async {
-      final String filedByFactory = _newId();
-      await sendStatus({'platform': 'self-improvement'}, id: filedByFactory);
-      final String sentByUser = _newId();
-      await sendStatus({}, id: sentByUser);
-      final Map<String, dynamic> next = await answered('GET', '/next');
-      expect((next['feedback'] as Map<String, dynamic>)['id'], sentByUser);
-    },
-  );
+  test('what an idle cycle filed waits behind the rest', () async {
+    final String filedByFactory = _newId();
+    await sendStatus({'platform': 'idle cycle'}, id: filedByFactory);
+    final String sentByUser = _newId();
+    await sendStatus({}, id: sentByUser);
+    final Map<String, dynamic> next = await answered('GET', '/next');
+    expect((next['feedback'] as Map<String, dynamic>)['id'], sentByUser);
+  });
 
   test('lists oldest first and filters by app', () async {
     await sendStatus({

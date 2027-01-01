@@ -217,7 +217,7 @@ class FeedbackServer({
   late final Campaigns _campaigns = Campaigns(store: store, now: now);
   static final _campaignPath = RegExp(
     '^/campaigns/($_uuid)'
-    '(?:/(pause|resume|stop|note|limits|seen|opportunities)'
+    '(?:/(pause|hold|resume|stop|note|limits|seen|opportunities)'
     '(?:/($_uuid)/(dismiss|file|revert|outcome))?)?\$',
   );
   late final DashboardLooks _dashboardLooks = DashboardLooks(
@@ -1324,6 +1324,11 @@ class FeedbackServer({
         await _campaigns.commission(id, await _readJson(request));
       case ('POST', 'pause', _):
         await _campaigns.pause(id);
+      case ('POST', 'hold', _):
+        await _campaigns.holdForMac(
+          id,
+          _checkedReason(await _readJson(request)),
+        );
       case ('POST', 'resume', _):
         await _campaigns.resume(id);
       case ('POST', 'stop', _):
@@ -1557,7 +1562,11 @@ class FeedbackServer({
         await store.requestStop(id);
         _arrivals.note();
       case 'stopped':
-        await store.stopped(id);
+        if (await _campaigns.isHeldForMac(feedback)) {
+          await store.bump(id, forId: null);
+        } else {
+          await store.stopped(id);
+        }
         await _campaigns.dropIfEnded(feedback);
         await _campaigns.followStep(id);
       case 'interrupt':

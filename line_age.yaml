@@ -47,7 +47,7 @@ user_code:
     - scripts/migrate.sh
   Factory:
     - factory
-    - lib/self_improvement
+    - lib/idle_cycle
     - lib/factory
     - lib/campaigns
     - lib/server/factory_http_routes.dart
