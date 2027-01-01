@@ -8,6 +8,7 @@ import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/postgres_dump.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/checks/slow_checks.dart';
+import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/deploy/deploy.dart';
 import 'package:workbench/deploy/deploy_failure.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -67,6 +68,22 @@ class JourneyWorld._(final SampleCheckouts _checkouts) {
     deployHistory: _deployHistory(),
     backupReport: _backupReport(),
     openAgents: _openAgents(),
+    fetchDashboard: () async => DashboardReport(
+      readAt: clock.now(),
+      alerts: [
+        DashboardAlert(
+          cause: 'deploy:weather:ios',
+          kind: AlertKind.failed,
+          title: 'weather iPhone install',
+          detail: 'The iPhone is locked',
+          grain: DashboardGrain.factory,
+          since: clock.now().subtract(const Duration(hours: 5)),
+          evidence: AlertEvidence.deploys,
+        ),
+      ],
+      series: const [],
+      sessions: const [],
+    ),
     slowChecks: const SlowChecks(
       ranked: [
         SlowTestFile(

@@ -176,11 +176,7 @@ guess: answer only what the app showed you. Finish by calling answer once.''';
     final List<Directory> earlier =
         journeyRecords.listSync().whereType<Directory>().toList()
           ..sort((first, second) => first.path.compareTo(second.path));
-    for (
-      var index = 0;
-      index <= earlier.length - _runsKept;
-      index++
-    ) {
+    for (var index = 0; index <= earlier.length - _runsKept; index++) {
       earlier[index].deleteSync(recursive: true);
     }
     final String time = DateTime.now().toIso8601String().replaceAll(':', '-');
@@ -191,9 +187,8 @@ guess: answer only what the app showed you. Finish by calling answer once.''';
     Future<String> git(List<String> arguments) async =>
         ((await Process.run('git', [
                   ...arguments,
-                ], workingDirectory: appFolder))
-                .stdout
-            as String)
+                ], workingDirectory: appFolder)).stdout
+                as String)
             .trim();
     final String commit = await git(['rev-parse', '--short', 'HEAD']);
     return (await git(['status', '--porcelain', 'lib', 'test/journeys']))
@@ -220,7 +215,10 @@ guess: answer only what the app showed you. Finish by calling answer once.''';
       'screens': steps.screensVisited,
       'backtracks': steps.backtracks,
       'estimatedPersonSeconds': steps.estimatedPersonSeconds.round(),
-      'appSettleMs': steps.fold<int>(0, (sum, step) => sum + step.settledAfterMs),
+      'appSettleMs': steps.fold<int>(
+        0,
+        (sum, step) => sum + step.settledAfterMs,
+      ),
       'appComputedMs': steps.fold<int>(0, (sum, step) => sum + step.computedMs),
       'hostMemoryMB': steps.fold<int>(
         0,
@@ -229,17 +227,14 @@ guess: answer only what the app showed you. Finish by calling answer once.''';
       'diskKB': _sizeKB(runFolder),
       'folder': runFolder,
     };
-    File(path.join(runFolder, 'run.json')).writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(run),
-    );
+    File(path.join(runFolder, 'run.json'))
+        .writeAsStringSync(const JsonEncoder.withIndent('  ').convert(run));
     final latest = File(path.join(_records, 'latest.json'));
     final Map<String, dynamic> lines = latest.existsSync()
         ? jsonDecode(latest.readAsStringSync()) as Map<String, dynamic>
         : {};
     lines['${journey.id}/${outcome['how']}/${run['size']}'] = run;
-    latest.writeAsStringSync(
-      const JsonEncoder.withIndent('  ').convert(lines),
-    );
+    latest.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(lines));
     return run;
   }
 

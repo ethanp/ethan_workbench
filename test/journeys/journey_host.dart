@@ -63,7 +63,7 @@ Future<void> _hostJourney(WidgetTester tester) async {
           feedbackService: world.feedbackService,
           trigger: world.trigger(isPhone: false),
           localRunRegistry: world.runRegistry,
-          serverTab: const SizedBox(),
+          serverTab: const Center(child: Text('No server in the sample world')),
         );
   await ERenderedScreen.show(
     tester,
@@ -114,10 +114,8 @@ class _JourneyCommands(
       );
       if (connection == null) break;
       final String line = (await _tester.runAsync(
-        () => utf8.decoder
-            .bind(connection)
-            .transform(const LineSplitter())
-            .first,
+        () =>
+            utf8.decoder.bind(connection).transform(const LineSplitter()).first,
       ))!;
       final command = jsonDecode(line) as Map<String, dynamic>;
       isQuitting = command['do'] == 'quit';
@@ -163,15 +161,12 @@ class _JourneyCommands(
         await _tester.tapAt(node.area.center);
       case 'scroll':
         await _tester.dragFrom(
-          Offset(
-            (command['x'] as num) / ratio,
-            (command['y'] as num) / ratio,
-          ),
+          Offset((command['x'] as num) / ratio, (command['y'] as num) / ratio),
           Offset(0, -(command['down'] as num) / ratio),
         );
       case 'threeFingerHold':
-        final Offset center = _tester.view.physicalSize.center(Offset.zero) /
-            ratio;
+        final Offset center =
+            _tester.view.physicalSize.center(Offset.zero) / ratio;
         final List<TestGesture> fingers = [
           for (var finger = 0; finger < 3; finger++)
             await _tester.startGesture(center + Offset(40.0 * finger - 40, 0)),
@@ -257,10 +252,8 @@ class _JourneyCommands(
   }
 
   /// A badge's count is not part of what a thing is called.
-  String _withoutCounts(String label) => label
-      .split('\n')
-      .where((line) => int.tryParse(line) == null)
-      .join('\n');
+  String _withoutCounts(String label) =>
+      label.split('\n').where((line) => int.tryParse(line) == null).join('\n');
 
   List<_TapNode> _tapNodes() {
     final nodes = <_TapNode>[];
@@ -268,9 +261,12 @@ class _JourneyCommands(
       if (data.hasAction(SemanticsAction.tap)) {
         nodes.add(
           _TapNode(
-            [data.label, data.tooltip, data.hint, data.value]
-                .where((words) => words.isNotEmpty)
-                .join(' | '),
+            [
+              data.label,
+              data.tooltip,
+              data.hint,
+              data.value,
+            ].where((words) => words.isNotEmpty).join(' | '),
             area,
           ),
         );

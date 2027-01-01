@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-
 /// A window a journey is tried or rendered in. Pictures are [pixelRatio] times
 /// the window, which is what the evaluator's coordinates count in.
 enum JourneySize({

@@ -22,10 +22,7 @@ class const JourneyStep({
   final int computedMs = 0,
   final int memoryMB = 0,
 }) {
-  factory fromReply(
-    Map<String, dynamic> command,
-    Map<String, dynamic> reply,
-  ) {
+  factory fromReply(Map<String, dynamic> command, Map<String, dynamic> reply) {
     final target = reply['target'] as Map<String, dynamic>?;
     return JourneyStep(
       action: command['do'] as String,

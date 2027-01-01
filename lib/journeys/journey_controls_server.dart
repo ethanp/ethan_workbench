@@ -109,10 +109,7 @@ class JourneyControlsServer({
 
   Future<McpToolResult> _act(Map<String, Object?> command) async {
     if (command['do'] != 'look' && ++_actions > _maxActions) {
-      return McpToolResult.text(
-        'No actions left. Answer now.',
-        isError: true,
-      );
+      return McpToolResult.text('No actions left. Answer now.', isError: true);
     }
     final step = JourneyStep.fromReply(
       command,

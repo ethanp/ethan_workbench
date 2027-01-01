@@ -10,55 +10,24 @@
     "y": 902.0
   },
   {
-    "action": "look"
+    "action": "tap",
+    "targetLabel": "1\nDashboard",
+    "targetIndex": 0,
+    "x": 580.0,
+    "y": 1340.0
   },
   {
     "action": "tap",
-    "targetLabel": "weather | Deploys of weather",
+    "targetLabel": "Failed\nweather iPhone install\n5h ago\n›\nThe iPhone is locked",
     "targetIndex": 0,
-    "x": 140.0,
-    "y": 902.0
+    "x": 322.0,
+    "y": 212.0
   },
   {
     "action": "tap",
-    "targetLabel": "Back",
+    "targetLabel": "3:40 PM\n2 · 1 retried",
     "targetIndex": 0,
-    "x": 60.0,
-    "y": 68.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "workbench | Deploys of workbench",
-    "targetIndex": 0,
-    "x": 157.0,
-    "y": 964.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "Back",
-    "targetIndex": 0,
-    "x": 60.0,
-    "y": 68.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "finances | Deploys of finances",
-    "targetIndex": 0,
-    "x": 141.0,
-    "y": 470.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "Back",
-    "targetIndex": 0,
-    "x": 60.0,
-    "y": 68.0
-  },
-  {
-    "action": "tap",
-    "targetLabel": "books | Deploys of books",
-    "targetIndex": 0,
-    "x": 127.0,
-    "y": 409.0
+    "x": 322.0,
+    "y": 1268.0
   }
 ]

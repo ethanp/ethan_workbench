@@ -25,7 +25,8 @@ picture. Answer with nothing but a JSON array of objects with "picture",
 "finding" (one sentence) and "label": "demonstrated" (plainly broken in the
 picture), "plausible" or "preference".''';
 
-  String get _records => path.join(appFolder, '.workbench', 'journeys', 'looks');
+  String get _records =>
+      path.join(appFolder, '.workbench', 'journeys', 'looks');
 
   /// Every screen at every size, its pictures copied under one folder and named
   /// for size and screen.
@@ -97,18 +98,19 @@ picture), "plausible" or "preference".''';
         : {};
     final Map<String, String> unreviewed = {
       for (final MapEntry(key: name, value: file) in pictures.entries)
-        if (!reviewed.contains(
-          sha1.convert(file.readAsBytesSync()).toString(),
-        ))
+        if (!reviewed.contains(sha1.convert(file.readAsBytesSync()).toString()))
           name: sha1.convert(file.readAsBytesSync()).toString(),
     };
     final findings = <Object?>[];
     final tokens = <Map<String, Object?>>[];
     final List<String> names = unreviewed.keys.toList();
     for (var at = 0; at < names.length; at += _picturesPerReview) {
-      final List<String> batch = names.skip(at).take(_picturesPerReview).toList();
-      final EvaluatorReply reply =
-          await EvaluatorAgent(model: model, maxUsd: 1).ask(
+      final List<String> batch = names
+          .skip(at)
+          .take(_picturesPerReview)
+          .toList();
+      final EvaluatorReply reply = await EvaluatorAgent(model: model, maxUsd: 1)
+          .ask(
             'Review these pictures in your working directory:\n'
             '${batch.join('\n')}',
             folder: path.join(_records, 'pictures'),

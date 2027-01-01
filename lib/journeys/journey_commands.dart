@@ -80,14 +80,12 @@ Usage: workbench journeys list
             ? JourneyLooks(appFolder)
             : JourneyLooks(appFolder, model: model);
         stdout.writeln(
-          const JsonEncoder.withIndent(
-            '  ',
-          ).convert(await looks.review(runner.journeys(rest))),
+          const JsonEncoder.withIndent('  ')
+              .convert(await looks.review(runner.journeys(rest))),
         );
       case 'resources':
-        final Map<String, Object?> measured = await JourneyLooks(
-          appFolder,
-        ).resources();
+        final Map<String, Object?> measured = await JourneyLooks(appFolder)
+            .resources();
         stdout.writeln(const JsonEncoder.withIndent('  ').convert(measured));
         final List<String> exceeded = ResourceLimits.read(
           File(path.join(appFolder, 'journeys', 'resources', 'limits.json')),

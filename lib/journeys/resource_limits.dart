@@ -15,8 +15,8 @@ class const ResourceLimits(final Map<String, dynamic> _limitsBySize) {
     for (final MapEntry(key: size, value: limits) in _limitsBySize.entries)
       for (final MapEntry(key: figure, value: limit)
           in (limits as Map<String, dynamic>).entries)
-        if ((measured[size] as Map<String, Object?>?)?[figure] case final num got
-            when got > (limit as num))
+        if ((measured[size] as Map<String, Object?>?)?[figure]
+            case final num got when got > (limit as num))
           '$size $figure: $got, limit $limit',
   ];
 }

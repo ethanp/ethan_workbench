@@ -4,23 +4,25 @@ The [iteration 0](0_BASELINE.md) baseline: thirteen [journeys](../../../journeys
 
 ## Journeys
 
-The build before this change was run twice and gave the same verdict on all thirteen. Nine were right. "After" is the build that ships this file, whose three changes (a retried count, a **Failed** cell, an app's deploys from its name) answer the three real failures. The fourth, sending feedback, was wrong only because the sample world did not record the send.
+The build before this change was run twice and gave the same verdict on all thirteen. Nine were right. Three changes (a retried count, a **Failed** cell, an app's deploys from its name) answer the three real failures. The fourth, sending feedback, was wrong only because the sample world did not record the send.
 
-| Journey | Times a week (estimated) | Before | Actions, before → after | Tokens after, thousands | Model s | Host memory MB | Disk KB |
+"After" is the build that ships this file, which also has the Dashboard tab that arrived while it was built. Twelve are right. **time_sink is now wrong**, three runs of three: test timings are behind **Slow checks** on the Agents tab, and the evaluator now looks on the Dashboard and Factory first.
+
+| Journey | Times a week (estimated) | Before → after | Actions, before → after | Tokens after, thousands | Model s | Host memory MB | Disk KB |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| needs_me | 20 | Wrong | 5 → 5 | 55 | 14 | 486 | 3,861 |
-| send_feedback | 14 | Wrong | 5 → 4 | 66 | 12 | 466 | 4,058 |
-| not_on_phone | 7 | Right | 1 → 2 | 27 | 15 | 467 | 1,395 |
-| what_improved | 7 | Right | 3 → 3 | 33 | 11 | 494 | 2,720 |
-| stuck_agent | 5 | Right | 2 → 2 | 24 | 8 | 429 | 1,794 |
-| more_work | 5 | Right | 2 → 3 | 41 | 12 | 512 | 3,921 |
-| failed_deploy | 3 | Wrong | 5 → 8 | 91 | 20 | 479 | 6,147 |
-| unresolved_item | 3 | Right | 3 → 3 | 33 | 9 | 472 | 2,591 |
-| what_changed | 3 | Wrong | 10 → 2 | 24 | 9 | 476 | 1,804 |
-| uncommitted | 3 | Right | 11 → 8 | 81 | 17 | 493 | 4,263 |
-| backups | 2 | Right | 3 → 3 | 33 | 10 | 473 | 2,621 |
-| recover_deploy | 1 | Right | 10 → 5 | 82 | 15 | 480 | 4,591 |
-| time_sink | 1 | Right | 12 → 10 | 198 | 17 | 383 | 10,164 |
+| needs_me | 20 | Wrong → right | 5 → 5 | 55 | 15 | 354 | 3,955 |
+| send_feedback | 14 | Wrong → right | 5 → 4 | 66 | 12 | 466 | 4,058 |
+| not_on_phone | 7 | Right → right | 1 → 2 | 27 | 15 | 467 | 1,395 |
+| what_improved | 7 | Right → right | 3 → 3 | 33 | 11 | 494 | 2,720 |
+| stuck_agent | 5 | Right → right | 2 → 2 | 24 | 8 | 429 | 1,794 |
+| more_work | 5 | Right → right | 2 → 6 | 84 | 16 | 520 | 6,529 |
+| failed_deploy | 3 | Wrong → right | 5 → 4 | 44 | 12 | 428 | 3,526 |
+| unresolved_item | 3 | Right → right | 3 → 3 | 33 | 9 | 472 | 2,591 |
+| what_changed | 3 | Wrong → right | 10 → 2 | 24 | 9 | 476 | 1,804 |
+| uncommitted | 3 | Right → right | 11 → 8 | 81 | 17 | 493 | 4,263 |
+| backups | 2 | Right → right | 3 → 3 | 33 | 10 | 473 | 2,621 |
+| recover_deploy | 1 | Right → right | 10 → 5 | 82 | 15 | 480 | 4,591 |
+| time_sink | 1 | Right → wrong | 12 → 13 | 198 | 18 | 465 | 14,892 |
 
 Tokens include cache reads. Actions vary between runs of one build, so a difference of one or two means nothing. A replay uses no tokens. A journey is capped at 40 actions, 6 minutes and 60 cents.
 
@@ -32,9 +34,9 @@ Measured on the sample world in a debug test process, so they show change, not w
 
 | Size | First screen ms | Slowest action ms | Peak memory MB | Idle frames |
 | --- | --- | --- | --- | --- |
-| Phone | 25 | 230 | 486 | 0 |
-| Narrow | 29 | 561 | 509 | 0 |
-| Wide | 27 | 585 | 517 | 0 |
+| Phone | 29 | 493 | 430 | 0 |
+| Narrow | 33 | 630 | 441 | 0 |
+| Wide | 34 | 719 | 522 | 0 |
 
 Limits are in [limits.json](../../../journeys/resources/limits.json).
 
@@ -100,12 +102,13 @@ Ranked by frequency times what it saves, against cost and risk. Savings are esti
 
 | # | Opportunity | Seen in | Saves | Cost | Risk | Confidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | One view of what needs you, what failed and whether there is room | needs_me takes 5 screens, 20 times a week | Attention, several times a day | Medium to large | Takes a tab or a first screen, so it is your design choice | Medium |
-| 2 | Make the costliest test files cheaper | 2,003 Workbench test minutes in 1.8 days | Machine time and session waiting, hours a day | Medium | Losing coverage | High that the cost is real, low on the fix |
-| 3 | Cut the tokens of a feedback item's session | Median 3.5 million, p90 14.7 million | Plan limit, so more work per day | Unknown until traced | Worse fixes | Medium |
-| 4 | Say what an app's deploys are waiting on after **Install again**, and whether it rebuilds | recover_deploy could not tell | Repeat presses | Small | Low | Medium: the sample world does not move its queue |
-| 5 | Use the width of narrow and wide windows in the Actions table | Looks review | Scrolling | Small | Low | High |
-| 6 | An answer to "what improved" in your words, not commit subjects | what_improved reads deploy change lists | Attention | Medium | Invented summaries | Low |
+| 1 | Put test timings where they are looked for: a **Slow checks** link on the Dashboard | time_sink, wrong three times | Finding it at all | Small | Low | High |
+| 2 | One view of what needs you, what failed and whether there is room | needs_me takes 5 screens, 20 times a week | Attention, several times a day | Medium to large | Takes a tab or a first screen, so it is your design choice | Medium |
+| 3 | Make the costliest test files cheaper | 2,003 Workbench test minutes in 1.8 days | Machine time and session waiting, hours a day | Medium | Losing coverage | High that the cost is real, low on the fix |
+| 4 | Cut the tokens of a feedback item's session | Median 3.5 million, p90 14.7 million | Plan limit, so more work per day | Unknown until traced | Worse fixes | Medium |
+| 5 | Say what an app's deploys are waiting on after **Install again**, and whether it rebuilds | recover_deploy could not tell | Repeat presses | Small | Low | Medium: the sample world does not move its queue |
+| 6 | Use the width of narrow and wide windows in the Actions table | Looks review | Scrolling | Small | Low | High |
+| 7 | An answer to "what improved" in your words, not commit subjects | what_improved reads deploy change lists | Attention | Medium | Invented summaries | Low |
 
 ## Research
 
@@ -117,5 +120,5 @@ Two public pages were read. Both are advice, not studies.
 ## Not covered
 
 - Replay works at the size a path was recorded at. At another size it stops at the first control that is not there.
-- The Server tab is empty in the sample world, and no journey touches it.
-- The Dashboard tab arrived after these runs.
+- The Server tab is only a stand-in in the sample world, and no journey touches it.
+- The sample world's Dashboard has one alert and no figures, and the looks review ran before the Dashboard arrived.
