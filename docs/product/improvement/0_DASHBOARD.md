@@ -87,7 +87,9 @@ The baseline builds the first version. After that the Dashboard is part of the o
 
 ## Lanes on the front
 
-Your choice, January 1, 2027: the session bay, release train and install lanes show on the Dashboard itself, below the alerts and cards, not behind the Factory card. Alerts and cards do not wait for them to load.
+Your choice, January 1, 2027: the session bay, release train and install lanes show on the Dashboard itself, directly under the alerts and above the cards. Alerts and cards do not wait for them to load.
+
+The reason: they are the most high-level, comprehensive and good-looking view of the factory's recent throughput and whether it is alive. Keep them that prominent, and do not trade their detail or looks for figures.
 
 ## Rules
 
