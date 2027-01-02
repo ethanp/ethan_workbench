@@ -4,6 +4,7 @@ import 'package:path/path.dart' as path;
 
 import '../release_train/git_checkout.dart';
 import 'agent_change_log.dart';
+import 'agent_note.dart';
 
 /// The call that was running when a file was last written.
 class const FileWrite<Session>({
@@ -23,11 +24,19 @@ class const FileWriters({
   /// Whether that call was an edit of this file, not a command that may only
   /// have been running at the time.
   final bool wasLastWriteAnEdit = false,
+
+  /// Sessions with a note of a change that cannot be read, so that any of them
+  /// may have written it too.
+  final Set<String> possibleWriters = const {},
 }) {
   /// The one session known to have written what is pending, or null when that
   /// cannot be said for certain.
   String? get certainWriter =>
-      wasLastWriteAnEdit && editors.every((editor) => editor == lastWriter)
+      wasLastWriteAnEdit &&
+          {
+            ...editors,
+            ...possibleWriters,
+          }.every((writer) => writer == lastWriter)
       ? lastWriter
       : null;
 
@@ -40,13 +49,27 @@ class const FileWriters({
 ///
 /// Imports nothing of Flutter: the CLI reads it, compiled without Flutter.
 class const NotedToolCalls<Session>(
-  final Map<Session, List<AgentToolCall>> callsBySession,
-) {
-  static Future<NotedToolCalls<String>> read(AgentChangeLog changeLog) async =>
-      NotedToolCalls({
-        for (final sessionId in await changeLog.sessionIds())
-          sessionId: (await changeLog.notesOf(sessionId)).toolCalls,
-      });
+  final Map<Session, List<AgentToolCall>> callsBySession, {
+
+  /// The sessions of which a tool call is missing, its note being unreadable.
+  final Set<Session> lackingCalls = const {},
+}) {
+  static Future<NotedToolCalls<String>> read(AgentChangeLog changeLog) async {
+    final notesBySession = <String, AgentNotes>{
+      for (final sessionId in await changeLog.sessionIds())
+        sessionId: await changeLog.notesOf(sessionId),
+    };
+    return NotedToolCalls(
+      notesBySession.map(
+        (sessionId, notes) => MapEntry(sessionId, notes.toolCalls),
+      ),
+      lackingCalls: {
+        for (final MapEntry(key: sessionId, value: notes)
+            in notesBySession.entries)
+          if (notes.lacksToolCalls) sessionId,
+      },
+    );
+  }
 
   /// Sessions run commands at the same time, so several can cover the moment.
   /// An edit of this very file settles it; otherwise the shortest command is
@@ -99,7 +122,7 @@ extension FileWritersOfNotes on NotedToolCalls<String> {
     };
     final FileStat stat = await FileStat.stat(file);
     if (stat.type == FileSystemEntityType.notFound) {
-      return FileWriters(editors: editors);
+      return FileWriters(editors: editors, possibleWriters: lackingCalls);
     }
     final FileWrite<String>? lastWrite = lastWriteOf(
       file,
@@ -109,6 +132,7 @@ extension FileWritersOfNotes on NotedToolCalls<String> {
       editors: editors,
       lastWriter: lastWrite?.session,
       wasLastWriteAnEdit: lastWrite?.toolCall.editedFile == file,
+      possibleWriters: lackingCalls,
     );
   }
 }

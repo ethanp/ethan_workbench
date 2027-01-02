@@ -202,6 +202,15 @@ class const HandOver(
         refusals.add(
           '${each.absolutePath}: session ${others.join(' and ')} wrote to it too',
         );
+      } else if (writers.possibleWriters.any((each) => each != sessionId)) {
+        final String unclear = [
+          for (final writer in writers.possibleWriters)
+            if (writer != sessionId) writer.split('-').first,
+        ].join(' and ');
+        refusals.add(
+          '${each.absolutePath}: cannot tell whether session $unclear wrote to '
+          'it too, because some notes of what it changed cannot be read',
+        );
       } else if (each.bytes != null && writers.lastWriter != sessionId) {
         refusals.add(
           '${each.absolutePath}: cannot tell that you made its latest change',

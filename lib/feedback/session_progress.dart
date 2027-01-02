@@ -32,7 +32,19 @@ class const PlanStep({
   /// The id of the feedback it serves, of those worked as one; null for a step
   /// that serves them all.
   final String? item,
-});
+}) {
+  factory fromJson(Map<String, dynamic> json) => PlanStep(
+    title: json['title'] as String,
+    doneAt: DateTime.tryParse(json['doneAt'] as String? ?? ''),
+    item: json['item'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'title': title,
+    'doneAt': doneAt?.toUtc().toIso8601String(),
+    'item': ?item,
+  };
+}
 
 /// From [startedAt] until the next span, the session was at [activity].
 class const ActivitySpan({
@@ -133,6 +145,9 @@ class const FeedbackProgress({
   bool get isInShippingCommand =>
       spans.lastOrNull?.activity == SessionActivity.shipping;
 
+  /// When work on the plan's first step began, as far as is known.
+  DateTime? get planBeganAt => spans.firstOrNull?.startedAt;
+
   /// The step it is on: the first of [plan] not done. Null without a plan, and
   /// once every step is done.
   PlanStep? get currentPlanStep =>
@@ -150,12 +165,7 @@ class const FeedbackProgress({
       stepStartedAt: timeOf('stepStartedAt'),
       stoppedAt: timeOf('stoppedAt'),
       plan: [
-        for (final planStep in listOf('plan'))
-          PlanStep(
-            title: planStep['title'] as String,
-            doneAt: DateTime.tryParse(planStep['doneAt'] as String? ?? ''),
-            item: planStep['item'] as String?,
-          ),
+        for (final planStep in listOf('plan')) PlanStep.fromJson(planStep),
       ],
       diary: [
         for (final sentence in listOf('diary'))

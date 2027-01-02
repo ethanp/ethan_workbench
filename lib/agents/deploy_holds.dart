@@ -24,7 +24,15 @@ class DeployHolds({required final AgentsAtWork agentsAtWork}) {
     if (openAgents.recordingProblem case final problem?) {
       throw CannotTellWhoIsUnfinished(problem);
     }
-    return openAgents.agents.waitOf(sessionId, builtFolders: folders);
+    final AgentWait? wait = openAgents.agents.waitOf(
+      sessionId,
+      builtFolders: folders,
+    );
+    if (wait != null) return wait;
+    if (openAgents.reasonOthersMayBeUnfinished(sessionId) case final reason?) {
+      throw CannotTellWhoIsUnfinished(reason);
+    }
+    return null;
   }
 
   /// What a deploy of [project] builds: its own folder and the local packages

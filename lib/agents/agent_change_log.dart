@@ -5,100 +5,23 @@ import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import '../feedback/session_progress.dart';
+import 'agent_note.dart';
 import 'agent_progress.dart';
 
-/// One tool call that may have changed files: an edit of [editedFile], or a
-/// command, for which that is null.
-class const AgentToolCall({
-  required final DateTime startedAt,
-  required final DateTime endedAt,
-  required final String? editedFile,
-}) {
-  /// The hook notes a call shortly after it ended, and its length without the
-  /// time around it.
-  static const _clockSlack = Duration(seconds: 2);
-
-  factory fromJson(Map<String, dynamic> json) => AgentToolCall(
-    startedAt: DateTime.fromMillisecondsSinceEpoch(json['startedAt'] as int),
-    endedAt: DateTime.fromMillisecondsSinceEpoch(json['endedAt'] as int),
-    editedFile: json['file'] as String?,
-  );
-
-  Duration get length => endedAt.difference(startedAt);
-
-  bool wasRunningAt(DateTime moment) =>
-      !moment.isBefore(startedAt.subtract(_clockSlack)) &&
-      !moment.isAfter(endedAt.add(_clockSlack));
-}
-
-/// What one tool call showed of how far its session is. Null for what it did
-/// not show.
-class const AgentEvidence({
-  required final DateTime at,
-
-  /// The session's own words for the command.
-  required final String? step,
-  required final AgentTestRun? testRun,
-  required final bool hasCommitted,
-  required final List<AgentInstall> installs,
-
-  /// The whole plan as the session wrote it then.
-  required final List<AgentPlanStep>? plan,
-}) {
-  factory fromJson(Map<String, dynamic> json) {
-    final at = DateTime.fromMillisecondsSinceEpoch(json['at'] as int);
-    final tests = json['tests'] as Map<String, dynamic>?;
-    return AgentEvidence(
-      at: at,
-      step: json['step'] as String?,
-      testRun: tests == null
-          ? null
-          : AgentTestRun(
-              passed: tests['passed'] as bool,
-              count: tests['count'] as int?,
-              beganAt: DateTime.fromMillisecondsSinceEpoch(
-                tests['beganAt'] as int,
-              ),
-            ),
-      hasCommitted: json['hasCommitted'] as bool? ?? false,
-      installs: [
-        for (final install in json['installs'] as List<dynamic>? ?? const [])
-          AgentInstall(
-            projectName: (install as Map<String, dynamic>)['apps'] as String,
-            onPhone: install['onPhone'] as bool,
-            at: at,
-          ),
-      ],
-      plan: (json['plan'] as List<dynamic>?)?.mapL(
-        (step) => AgentPlanStep(
-          // Logs are kept for two weeks, and until January 2, 2027 the hook
-          // noted a step of joint work whole, as `{title, item}`.
-          title: switch ((step as Map<String, dynamic>)['title']) {
-            {'title': final String title} => title,
-            final title => title as String,
-          },
-          isDone: step['isDone'] as bool,
-        ),
-      ),
-    );
-  }
-}
-
-class const AgentTestRun({
-  required final bool passed,
-  required final int? count,
-  required final DateTime beganAt,
-});
-
-class const AgentPlanStep({
-  required final String title,
-  required final bool isDone,
-});
+const _log = ELogger('AgentChangeLog');
 
 /// Everything noted of one session, oldest first.
 class const AgentNotes({
   required final List<AgentToolCall> toolCalls,
   required final List<AgentEvidence> evidence,
+
+  /// Whether a note of what it changed cannot be read, so that [toolCalls] may
+  /// miss some.
+  final bool lacksToolCalls = false,
+
+  /// Whether a note of how far it is cannot be read, so that [evidence] may miss
+  /// some. Says nothing against [toolCalls].
+  final bool lacksEvidence = false,
 }) {
   /// What the session has shown so far. A test run counts for its changes until
   /// one that began after it, at [lastChangeBeganAt].
@@ -156,11 +79,15 @@ class const AgentNotes({
 }
 
 /// What the change hook (change_record_hook.dart) noted of each session's tool
-/// calls.
+/// calls, each an [AgentNote].
 class AgentChangeLog({
   /// `~/.claude/agent-work`.
   required final String folder,
 }) {
+  /// The unreadable notes already warned of, as `path:line`. Logs are read every
+  /// few seconds, and by several of these.
+  static final Set<String> _warnedOf = {};
+
   /// Every session with notes, open or closed.
   Future<List<String>> sessionIds() async {
     final logFolder = Directory(folder);
@@ -172,32 +99,52 @@ class AgentChangeLog({
     ];
   }
 
-  /// Empty for a session that began before the hook was installed.
+  /// Empty for a session that began before the hook was installed. A note that
+  /// cannot be read, such as one another version wrote, takes no other with it:
+  /// the result says what it lacks.
   Future<AgentNotes> notesOf(String sessionId) async {
     final file = File(path.join(folder, '$sessionId.jsonl'));
     final toolCalls = <AgentToolCall>[];
     final evidence = <AgentEvidence>[];
+    var lacksToolCalls = false;
+    var lacksEvidence = false;
     if (await file.exists()) {
-      for (final line in LineSplitter.split(await file.readAsString())) {
-        final Map<String, dynamic>? note = _noteIn(line);
-        if (note == null) continue;
-        if (note.containsKey('startedAt')) {
-          toolCalls.add(AgentToolCall.fromJson(note));
-        } else {
-          evidence.add(AgentEvidence.fromJson(note));
+      final String log = await file.readAsString();
+      final List<String> lines = const LineSplitter().convert(log);
+      for (final (index, line) in lines.indexed) {
+        Map<String, dynamic>? json;
+        try {
+          json = jsonDecode(line) as Map<String, dynamic>;
+          switch (AgentNote.fromJson(json)) {
+            case final AgentToolCall toolCall:
+              toolCalls.add(toolCall);
+            case final AgentEvidence shown:
+              evidence.add(shown);
+          }
+        } catch (error) {
+          // The hook is still writing it.
+          if (index == lines.length - 1 && !log.endsWith('\n')) break;
+          // One that is not even JSON may have been of a change.
+          if (json == null || AgentNote.isOfToolCall(json)) {
+            lacksToolCalls = true;
+          } else {
+            lacksEvidence = true;
+          }
+          if (_warnedOf.add('${file.path}:${index + 1}')) {
+            _log.warn(
+              'Cannot read note ${index + 1} of session $sessionId',
+              error,
+            );
+          }
         }
       }
     }
-    return AgentNotes(toolCalls: toolCalls, evidence: evidence);
-  }
-
-  /// Null for a line the hook is still writing.
-  Map<String, dynamic>? _noteIn(String line) {
-    try {
-      return jsonDecode(line) as Map<String, dynamic>;
-    } on FormatException {
-      return null;
-    }
+    return AgentNotes(
+      toolCalls: toolCalls,
+      evidence: evidence,
+      lacksToolCalls: lacksToolCalls,
+      lacksEvidence: lacksEvidence,
+    );
   }
 
   /// Removes the logs nothing was added to since [cutoff].

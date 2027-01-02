@@ -34,9 +34,7 @@ class const ShownTestRun({
 class const ShownInstall({
   required final String apps,
   required final bool onPhone,
-}) {
-  Map<String, Object> toJson() => {'apps': apps, 'onPhone': onPhone};
-}
+});
 
 /// One shell command, as a tool call gave it.
 class ShellCommand(final String script) {

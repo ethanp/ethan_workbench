@@ -147,9 +147,12 @@ class _AgentsScreenState() extends State<AgentsScreen> {
     final int unfinished = openAgents.agents
         .where((agent) => agent.isListedInAgents && agent.state.isUnfinished)
         .length;
-    final ETabBadge badge = openAgents.recordingProblem == null
-        ? ETabBadge(count: unfinished, meaning: ETabBadgeMeaning.inProgress)
-        : const ETabBadge(count: 1, meaning: ETabBadgeMeaning.needsAttention);
+    final bool mayMissChanges =
+        openAgents.recordingProblem != null ||
+        openAgents.incompleteNotes.any((notes) => notes.lacksChanges);
+    final ETabBadge badge = mayMissChanges
+        ? const ETabBadge(count: 1, meaning: ETabBadgeMeaning.needsAttention)
+        : ETabBadge(count: unfinished, meaning: ETabBadgeMeaning.inProgress);
     if (badge.count == _badge?.count && badge.meaning == _badge?.meaning) {
       return;
     }
@@ -247,6 +250,16 @@ class _AgentsScreenState() extends State<AgentsScreen> {
               _problemCard(
                 whatFailed: 'Changes are not being recorded',
                 why: problem,
+              ),
+            ],
+            for (final notes in openAgents.incompleteNotes) ...[
+              ELayout.vSpace.sm,
+              _problemCard(
+                whatFailed: 'Notes cannot be read',
+                why: notes.captionNaming(
+                  _board.value.sessionWithId(notes.sessionId)?.title ??
+                      notes.sessionName,
+                ),
               ),
             ],
             if (_isFeedbackOutOfDate) ...[

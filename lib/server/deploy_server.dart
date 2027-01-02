@@ -20,6 +20,7 @@ import '../agents/agents_at_work.dart';
 import '../agents/changes_since_install.dart';
 import '../feedback/received_feedback.dart';
 import '../agents/deploy_holds.dart';
+import '../agents/feedback_session_plans.dart';
 import '../backups/backup_report.dart';
 import '../backups/backup_report_reader.dart';
 import '../backups/mac_backups_folder.dart';
@@ -41,6 +42,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../deploy/deploy_queue.dart';
 import '../session_bays/bay_hold.dart';
+import '../session_starter/served_feedback.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
@@ -116,6 +118,9 @@ class DeployServer({
     );
     _agentRoutes = AgentHttpRoutes(
       agentsAtWork: _agentsAtWork,
+      feedbackPlans: FeedbackSessionPlans(
+        fetchOpenFeedback: _fetchOpenFeedback,
+      ),
       knownRepos: knownRepos,
       waitingDeploys: () => _deployPipeline.waitingQueue,
     );
@@ -291,11 +296,16 @@ class DeployServer({
     queueUpdates: queueUpdates,
   );
 
-  Future<Map<String, String>> _fetchOpenItemApps() async => {
-    for (final item
+  Future<List<ServedFeedback>> _fetchOpenFeedback() async => [
+    for (final feedback
         in (await _feedbackService.get('/feedback?status=open'))['feedback']
             as List<dynamic>)
-      (item as Map<String, dynamic>)['id'] as String: item['app'] as String,
+      ServedFeedback(feedback as Map<String, dynamic>),
+  ];
+
+  Future<Map<String, String>> _fetchOpenItemApps() async => {
+    for (final feedback in await _fetchOpenFeedback())
+      feedback.id: feedback.json['app'] as String,
   };
 
   Future<Map<String, dynamic>> _fetchBayStints(DateTime since) =>

@@ -5,6 +5,8 @@ import 'package:path/path.dart' as path;
 
 import '../commit/git_working_tree.dart';
 import 'agent_change_log.dart';
+import 'agent_note.dart';
+import 'agent_progress.dart';
 import 'agent_work.dart';
 import 'change_hook_check.dart';
 import 'deploy_requests.dart';
@@ -42,18 +44,43 @@ class AgentsAtWork({
   /// Every open session, with its uncommitted changes in [gitRoots]. A repo git
   /// cannot read is left out. [withDiffs] also reads each one's
   /// [AgentWork.repoDiffs], copies of the code included, which takes seconds
-  /// with several copies; only what shows them asks.
+  /// with several copies; only what shows them asks. A session on feedback has no
+  /// plan here: `FeedbackSessionPlans` adds it.
   Future<OpenAgents> read(
     Iterable<String> gitRoots, {
     bool withDiffs = false,
-  }) async => OpenAgents(
-    agents: await _agentsChanging(gitRoots, withDiffs: withDiffs),
-    recordingProblem: await changeHookCheck.reasonChangesAreNotRecorded(),
-  );
+  }) async {
+    await changeLog.deleteUntouchedSince(DateTime.now().subtract(_logsKeptFor));
+    final notesBySession = <OpenAgentSession, AgentNotes>{
+      for (final session in await openSessions.read())
+        session: await changeLog.notesOf(session.sessionId),
+    };
+    return OpenAgents(
+      agents: await _agentsChanging(
+        gitRoots,
+        notesBySession,
+        withDiffs: withDiffs,
+      ),
+      recordingProblem: await changeHookCheck.reasonChangesAreNotRecorded(),
+      incompleteNotes: [
+        for (final MapEntry(key: session, value: notes)
+            in notesBySession.entries)
+          if (notes.lacksToolCalls || notes.lacksEvidence)
+            IncompleteNotes(
+              sessionId: session.sessionId,
+              sessionName: session.name,
+              state: session.state,
+              lacksChanges: notes.lacksToolCalls,
+              lacksProgress: notes.lacksEvidence,
+            ),
+      ],
+    );
+  }
 
   /// The files among [modifiedAt] that each session changed after [since], by
   /// session id, committed or not. Covers closed sessions too. A file in no
-  /// session's set was changed by someone else, or before calls were noted.
+  /// session's set was changed by someone else, before calls were noted, or by a
+  /// call whose note cannot be read.
   Future<Map<String, Set<String>>> sessionsThatChanged(
     Map<String, DateTime> modifiedAt, {
     required DateTime since,
@@ -85,21 +112,16 @@ class AgentsAtWork({
   }
 
   Future<List<AgentWork>> _agentsChanging(
-    Iterable<String> gitRoots, {
+    Iterable<String> gitRoots,
+    Map<OpenAgentSession, AgentNotes> notesBySession, {
     required bool withDiffs,
   }) async {
-    await changeLog.deleteUntouchedSince(DateTime.now().subtract(_logsKeptFor));
-    final List<OpenAgentSession> sessions = await openSessions.read();
-    final notesBySession = <OpenAgentSession, AgentNotes>{
-      for (final session in sessions)
-        session: await changeLog.notesOf(session.sessionId),
-    };
     final Map<OpenAgentSession, List<AgentToolCall>> callsBySession =
         notesBySession.map(
           (session, notes) => MapEntry(session, notes.toolCalls),
         );
     final changedFiles = <OpenAgentSession, Map<String, DateTime>>{
-      for (final session in sessions) session: {},
+      for (final session in notesBySession.keys) session: {},
     };
     await Future.wait(
       gitRoots.toSet().map((gitRoot) async {
@@ -128,7 +150,9 @@ class AgentsAtWork({
             session.sessionId,
             changeBeganAt,
           ),
-          progress: notesBySession[session]!.progress(
+          progress: _progressOf(
+            session,
+            notesBySession[session]!,
             lastChangeBeganAt: _latest([
               ...changeBeganAt.values,
               // Committed since, or in a file that others changed after it.
@@ -143,6 +167,21 @@ class AgentsAtWork({
       final int byState = left.state.index.compareTo(right.state.index);
       return byState != 0 ? byState : left.name.compareTo(right.name);
     });
+  }
+
+  /// A session on feedback is shown without a plan from its notes: hooks before
+  /// January 2, 2027 noted one there, which was seldom up to date.
+  static AgentProgress _progressOf(
+    OpenAgentSession session,
+    AgentNotes notes, {
+    required DateTime? lastChangeBeganAt,
+  }) {
+    final AgentProgress progress = notes.progress(
+      lastChangeBeganAt: lastChangeBeganAt,
+    );
+    return session.feedbackIdStart == null
+        ? progress
+        : progress.planned(const [], beganAt: null);
   }
 
   /// Each session's changes: in its own copy of the code when it has one, and

@@ -84,10 +84,7 @@ class const AgentProgress({
     return AgentProgress(
       plan: [
         for (final step in json['plan'] as List<dynamic>? ?? const [])
-          PlanStep(
-            title: (step as Map<String, dynamic>)['title'] as String,
-            doneAt: DateTime.tryParse(step['doneAt'] as String? ?? ''),
-          ),
+          PlanStep.fromJson(step as Map<String, dynamic>),
       ],
       planBeganAt: timeOf('planBeganAt'),
       lastStep: json['lastStep'] as String?,
@@ -111,10 +108,7 @@ class const AgentProgress({
   Map<String, Object?> toJson() {
     String? moment(DateTime? at) => at?.toUtc().toIso8601String();
     return {
-      'plan': [
-        for (final step in plan)
-          {'title': step.title, 'doneAt': moment(step.doneAt)},
-      ],
+      'plan': [for (final step in plan) step.toJson()],
       'planBeganAt': moment(planBeganAt),
       'lastStep': lastStep,
       'lastStepAt': moment(lastStepAt),
@@ -130,6 +124,18 @@ class const AgentProgress({
       'installs': [for (final install in installs) install.toJson()],
     };
   }
+
+  /// The same facts with [plan] in place of the plan it had.
+  AgentProgress planned(List<PlanStep> plan, {required DateTime? beganAt}) =>
+      AgentProgress(
+        plan: plan,
+        planBeganAt: beganAt,
+        lastStep: lastStep,
+        lastStepAt: lastStepAt,
+        testRun: testRun,
+        committedAt: committedAt,
+        installs: installs,
+      );
 
   List<ProvenFact> get proven => [
     if (testRun case final testRun?)

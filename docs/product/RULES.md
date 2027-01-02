@@ -404,7 +404,7 @@ Nothing here is a guess. What a session has not shown is left out.
 
 | Shown | Based on |
 | --- | --- |
-| Plan | The checklist a project thread keeps, or the plan a feedback session reports. Other sessions have none that Workbench can see |
+| Plan | The checklist a project thread keeps, or the plan a feedback session reports, the same one as on its item in **Feedback**. While the home server cannot be reached, a feedback session shows none rather than an old one. Other sessions have none that Workbench can see |
 | Last | The session's own few words for its last command. Shown while it works, when no step of a plan says more |
 | Tests | The verdict in the output of its last test run. The number is the largest suite in that command |
 | Before the last change | It began changing a file in one of your repos after that run began |
@@ -412,8 +412,9 @@ Nothing here is a guess. What a session has not shown is left out.
 | Installed | A deploy whose output it saw succeed. One it did not wait for is in Deploys only |
 
 - Output that was cut short proves nothing, so a run can be missing here.
+- When some of a session's notes cannot be read, **Agents** and `workbench agents` name it and say what may be missing. Its other notes still count, and so do everyone else's. A bad note of how far it is never hides what it changed, so deploys still wait for its files. With a bad note of a change, a deploy still waits for everyone known to be unfinished. If that is nobody, it goes ahead and its log says it could not be told.
 - A subagent's tests and commits count as its session's. Its plan does not.
-- Kept on the Mac for 14 days after the session's last note: the plan and these facts, never a command, its output or a file's contents.
+- Kept on the Mac for 14 days after the session's last note: the checklist and these facts, never a command, its output or a file's contents.
 
 ## The work record
 

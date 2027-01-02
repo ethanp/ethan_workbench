@@ -50,6 +50,10 @@ This page describes behavior we still want to implement.
   - On the first app that saves something, confirm live that a refused upload stays queued and goes through once accepted. Only tests show it so far.
   - Finances also needs a signed 06:00 bank pull, and the Amazon order reader to have [its key](../../../finances/amazon_order_reader/README.md). Health also needs its MCP server and Workouts on the iPhone to read as `health_read_only`.
   - Done when, for every app, reads, writes and a website's form post without a token are refused, and both its iPhone and Mac versions still sync in both directions.
+- Check agents' notes live once the January 2, 2027 change to them has landed and the daemon has restarted. Only tests have shown it so far.
+  - `workbench agents workbench` answers and names the session `2150a856` as having notes that cannot be read, while that session is open. Line 21 of its log is the bad one.
+  - For a feedback session at work, `workbench agents` shows the same steps done as its page in **Feedback**, also after a `report_plan` with `done` alone.
+  - `~/.claude/settings.json` no longer registers the change hook for `report_plan`. Then the one-time step for it in `feedback_service/mac/feedback-env.sh` can go.
 - Delete the Mac database left in `~/Documents` by the move to Application Support (December 31, 2026): `workbench_powersync.db` and `workbench_powersync.db.owner`. Nothing reads them now. A session's shell is refused when it opens the database, so whether it held changes not yet uploaded is not checked.
 - Delete the two Node files kept for sessions opened before the port to Dart, each once no such session is open:
   - `agent_work/timed_test_run.mjs`, which forwards to `scripts/timed_test` (port landed December 31, 2026). Its match in the command evidence goes with it.

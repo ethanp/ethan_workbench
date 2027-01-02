@@ -688,6 +688,38 @@ void main() {
     expect(badges.single?.meaning, ETabBadgeMeaning.needsAttention);
     await _savePicture(tester, 'agents_tab_not_recorded');
   });
+
+  for (final double? windowWidth in [null, 900]) {
+    testWidgetsAtScreenshotMoment('names a session whose notes cannot be read, '
+        '${windowWidth == null ? 'on the phone' : 'in a window'}', (
+      tester,
+    ) async {
+      await openAgentsScreen(
+        tester,
+        windowWidth: windowWidth,
+        read: () => OpenAgents(
+          agents: severalAgents().agents,
+          incompleteNotes: const [
+            IncompleteNotes(
+              sessionId: 'elsewhere',
+              sessionName: 'Plan the week',
+              state: AgentState.working,
+              lacksChanges: false,
+              lacksProgress: true,
+            ),
+          ],
+        ),
+      );
+      expect(find.textContaining('how far “Plan the week” is'), findsOneWidget);
+      // What is listed can still be trusted.
+      expect(badges.single?.meaning, ETabBadgeMeaning.inProgress);
+      expect(tester.takeException(), isNull);
+      await _savePicture(
+        tester,
+        'agents_tab_incomplete_notes_${windowWidth == null ? 'phone' : 'mac'}',
+      );
+    });
+  }
 }
 
 Future<void> _savePicture(WidgetTester tester, String name) async {

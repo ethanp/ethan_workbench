@@ -44,6 +44,9 @@ class AgentCommands({
       writeLine('Changes are not being recorded, so some may be missing here:');
       writeLine('  $problem');
     }
+    for (final notes in openAgents.incompleteNotes) {
+      writeLine('${notes.caption} [${notes.sessionId}]');
+    }
     if (openAgents.agents.isEmpty) {
       writeLine(
         projectId == null
@@ -96,6 +99,12 @@ class AgentCommands({
           if (agent.blocks(ownSessionId ?? '')) agent,
       ];
       if (unfinished.isEmpty) {
+        if (openAgents.reasonOthersMayBeUnfinished(ownSessionId)
+            case final reason?) {
+          throw CommandFailure(
+            'Cannot tell whether other sessions have finished. $reason',
+          );
+        }
         writeLine('no other session is changing ${projectId ?? 'any repo'}');
         return;
       }

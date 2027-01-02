@@ -7,10 +7,12 @@ import '../agents/agent_work.dart';
 import '../agents/agents_at_work.dart';
 import '../agents/deploy_holds.dart';
 import '../agents/deploy_waits.dart';
+import '../agents/feedback_session_plans.dart';
 import '../deploy/deploy_job.dart';
 import '../projects/workbench_project.dart';
 import '../plans/implementation_plan.dart';
 import '../plans/implementation_plan_store.dart';
+import '../session_starter/served_feedback.dart';
 import 'json_http.dart';
 import 'known_repos.dart';
 import 'request_origin.dart';
@@ -18,6 +20,7 @@ import 'request_origin.dart';
 /// The open Claude Code sessions and their uncommitted changes.
 class AgentHttpRoutes({
   required final AgentsAtWork agentsAtWork,
+  required final FeedbackSessionPlans feedbackPlans,
   required final KnownRepos knownRepos,
   required final List<DeployJob> Function() waitingDeploys,
 }) {
@@ -61,21 +64,23 @@ class AgentHttpRoutes({
 
   Future<OpenAgents> _readAfresh() async {
     await knownRepos.refresh();
+    // Asked while git is read, so that it adds no time when it answers.
+    final Future<List<ServedFeedback>?> openFeedback = feedbackPlans.read();
     final OpenAgents openAgents = await agentsAtWork.read(
       knownRepos.gitRoots,
       withDiffs: true,
     );
-    return OpenAgents(
-      agents: _deployWaits.addTo(
-        openAgents.agents,
+    return openAgents.withAgents(
+      _deployWaits.addTo(
+        feedbackPlans.addTo(openAgents.agents, await openFeedback),
         waitingDeploys: waitingDeploys(),
       ),
-      recordingProblem: openAgents.recordingProblem,
     );
   }
 
   /// With `projectId`, only sessions that changed what a deploy of it builds,
   /// its own folder and the local packages it uses, and only those changes.
+  /// Sessions whose notes cannot all be read are named either way.
   ///
   /// With `waiting`, the asking session waits to deploy until the others in the
   /// answer are finished, and is listed as waiting while it keeps asking.
@@ -108,12 +113,9 @@ class AgentHttpRoutes({
     final OpenAgents openAgents = await readOpenAgents();
     if (builtFolders == null) return jsonOk(openAgents.toJson());
     return jsonOk(
-      OpenAgents(
-        agents: [
-          for (final agent in openAgents.agents) ?agent.within(builtFolders),
-        ],
-        recordingProblem: openAgents.recordingProblem,
-      ).toJson(),
+      openAgents.withAgents([
+        for (final agent in openAgents.agents) ?agent.within(builtFolders),
+      ]).toJson(),
     );
   }
 }

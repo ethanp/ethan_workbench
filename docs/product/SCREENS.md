@@ -50,7 +50,7 @@ A feedback session works in its own copy of the code, so its changes are what di
 
 **No uncommitted changes** means it changed nothing, or all of it is committed. **No changes recorded** means Workbench never heard from that session. It may have changed files before recording began.
 
-When recording itself is off or broken, a red card says so and why. Until it is fixed, a session without changes may still have some.
+When recording itself is off or broken, a red card says so and why. Until it is fixed, a session without changes may still have some. A card also names each session with [notes that cannot be read](RULES.md#how-far-a-session-is).
 
 ## MacBook out of reach
 

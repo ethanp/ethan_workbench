@@ -110,8 +110,10 @@ from old commits: do not decide from file contents.
 `lib/agents` decides which open Claude Code session changed which file, and how
 far it is, from what the change hook (`lib/session_hooks/change_record_hook.dart`,
 run by `agent_work/record-change-hook.sh`) notes in every session on this Mac.
-It is live once compiled, so teach `agent_change_log.dart` a new kind of
-note and restart the daemon before the hook writes it. The daemon answers
+`lib/agents/agent_note.dart` alone says what a note looks like, for both. The
+hook is live once compiled, so teach it a new kind of note and restart the daemon
+before the hook writes one. The plan of a session on feedback is never noted:
+the feedback service holds it, and `feedback_session_plans.dart` reads it there. The daemon answers
 `workbench agents`. The factory [restarts it](docs/product/PIPELINE.md#daemon-restarts)
 when its code lands; after committing such a change any other way, run
 `workbench daemon restart`.

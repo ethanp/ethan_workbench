@@ -25,7 +25,7 @@ class const SessionSections({
         if (progress.plan.isNotEmpty)
           SessionPlanSection(
             plan: progress.plan,
-            beganAt: progress.spans.firstOrNull?.startedAt,
+            beganAt: progress.planBeganAt,
             isStopped: isStopped,
             jointWork: jointWork,
           ),

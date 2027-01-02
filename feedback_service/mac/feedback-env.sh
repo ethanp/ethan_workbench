@@ -44,6 +44,15 @@ if [[ -n "${STARTS_ITSELF_OVER:-}" ]] && grep -q 'record_change_hook\.mjs' \
     "$ACTIVE_ROOT/Flutter/workbench/scripts/workbench" daemon restart &
 fi
 
+# The change hook was also registered for report_plan, whose plan only the
+# feedback service keeps now. The hook ignores those calls, so this only saves
+# starting it. Once that has happened on this Mac, this can go.
+if [[ -n "${STARTS_ITSELF_OVER:-}" ]] && grep -q \
+  'update_progress_checklist|mcp__feedback__report_plan' \
+  "$HOME/.claude/settings.json" 2>/dev/null; then
+  "$ACTIVE_ROOT/Flutter/workbench/agent_work/install-record-change-hook.sh" &
+fi
+
 # A daemon installed before it was compiled still runs as `flutter test`, and
 # nothing restarts it should the restart after its code landed not happen. A
 # restart, which waits until it would interrupt nothing, moves it over. Once

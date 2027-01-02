@@ -12,7 +12,7 @@ const { readFileSync, writeFileSync } = require('node:fs');
 const [hookPath, settingsPath] = process.argv.slice(2);
 const settings = JSON.parse(readFileSync(settingsPath, 'utf8'));
 const changingTools = ['Bash', 'Edit', 'Write', 'NotebookEdit'];
-const planTools = ['mcp__hearthbot__update_progress_checklist', 'mcp__feedback__report_plan'];
+const checklistTools = ['mcp__hearthbot__update_progress_checklist'];
 const deployTools = ['mcp__workbench__deploy', 'mcp__workbench__job'];
 settings.hooks ??= {};
 for (const event of ['PostToolUse', 'PostToolUseFailure']) {
@@ -20,7 +20,7 @@ for (const event of ['PostToolUse', 'PostToolUseFailure']) {
     (group) => !group.hooks.some((each) => /\/record(-change-hook\.sh|_change_hook\.mjs)$/.test(each.command ?? '')),
   );
   settings.hooks[event] = [...others, {
-    matcher: [...changingTools, ...planTools, ...deployTools].join('|'),
+    matcher: [...changingTools, ...checklistTools, ...deployTools].join('|'),
     hooks: [{ type: 'command', command: hookPath, async: true }],
   }];
 }

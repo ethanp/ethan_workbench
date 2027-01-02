@@ -176,6 +176,25 @@ void main() {
       await expectUntouched('M lib/a.txt');
     });
 
+    test(
+      'while a note of what another session changed cannot be read',
+      () async {
+        edit('lib/a.txt', 'mine\n');
+        File(path.join(notes.path, '$_other.jsonl'))
+            .writeAsStringSync('{"startedAt":"noon"}\n');
+
+        await expectLater(
+          handOver().handOver(
+            [inMain('lib/a.txt')],
+            summary: 'Mine.',
+            sessionId: _me,
+          ),
+          refusedSaying('cannot tell whether session bbbbbbbb wrote to it too'),
+        );
+        await expectUntouched('M lib/a.txt');
+      },
+    );
+
     test('for a change nothing shows the session made', () async {
       edit('lib/a.txt', 'whose\n', by: null);
 

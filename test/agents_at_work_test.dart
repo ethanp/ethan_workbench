@@ -6,12 +6,16 @@ import 'package:path/path.dart' as path;
 import 'package:workbench/commit/checkout_working_tree.dart';
 import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/agents/agent_change_log.dart';
+import 'package:workbench/agents/agent_note.dart';
 import 'package:workbench/agents/agent_progress.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/agents/agents_at_work.dart';
+import 'package:workbench/agents/deploy_holds.dart';
 import 'package:workbench/agents/deploy_requests.dart';
 import 'package:workbench/agents/change_hook_check.dart';
 import 'package:workbench/agents/open_agent_sessions.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/session_hooks/change_record_hook.dart';
 
 /// Real git repos and the files Claude Code and the hook write, in a temp
@@ -514,57 +518,175 @@ void main() {
       expect((await progress()).planBeganAt!.isAfter(readAt!), isTrue);
     });
 
-    test('follows the plan of a feedback session', () async {
-      await hookHears({
-        'hook_event_name': 'PostToolUse',
-        'tool_name': 'mcp__feedback__report_plan',
-        'tool_input': {
-          'steps': ['Read it', 'Fix it'],
-          'done': 1,
-        },
-      });
-      expect(
-        (await progress()).planCaption(isFinished: true),
-        '1 of 2 done · Next: Fix it',
-      );
-    });
-
-    test('follows a plan of joint work, whose steps name their item', () async {
+    test('takes no plan from a report to the feedback service, which keeps '
+        'it', () async {
       await hookHears({
         'hook_event_name': 'PostToolUse',
         'tool_name': 'mcp__feedback__report_plan',
         'tool_input': {
           'steps': [
-            'Read both',
-            {'title': 'Fix the second', 'item': 'second-item'},
+            'Read it',
+            {'title': 'Fix it', 'item': '47f9f7fd'},
           ],
           'done': 1,
         },
       });
-      expect(
-        (await progress()).planCaption(isFinished: true),
-        '1 of 2 done · Next: Fix the second',
-      );
+      expect(await hookLog.sessionIds(), isEmpty);
     });
 
-    test('reads a step of joint work that was noted whole', () async {
-      File(path.join(hookLog.folder, 'a.jsonl'))
-        ..createSync(recursive: true)
-        ..writeAsStringSync(
-          '${jsonEncode({
-            'at': now.millisecondsSinceEpoch,
-            'plan': [
-              {
-                'title': {'title': 'Fix the second', 'item': 'second-item'},
-                'isDone': false,
-              },
-            ],
-          })}\n',
-        );
-      expect(
-        (await progress()).planCaption(isFinished: false),
-        '0 of 1 done · Now: Fix the second',
+    test('every kind of note the hook writes reads back as it was', () async {
+      await hookHears({
+        'tool_name': 'Edit',
+        'tool_input': {'file_path': '$repo/lib/a.dart'},
+        'duration_ms': 12,
+      });
+      await ran(
+        'flutter test && git commit -m Done && workbench deploy books --wait',
+        description: 'Test, commit and install',
+        output:
+            '00:09 +41: All tests passed!\n'
+            'j1\tbooks\tios\tqueued\nj1\tsucceeded',
       );
+      await showedChecklist('Add shelves\n\n✓ Read it\n✱ Build it');
+
+      final List<String> lines = File(path.join(hookLog.folder, 'a.jsonl'))
+          .readAsLinesSync();
+      final List<Map<String, dynamic>> written = [
+        for (final line in lines) jsonDecode(line) as Map<String, dynamic>,
+      ];
+      expect(written.map((note) => note.keys), [
+        ['startedAt', 'endedAt', 'file'],
+        ['startedAt', 'endedAt'],
+        ['at', 'step', 'tests', 'hasCommitted', 'installs'],
+        ['at', 'plan'],
+      ]);
+      expect(written.map((note) => AgentNote.fromJson(note).toJson()), written);
+
+      final AgentNotes read = await hookLog.notesOf('a');
+      expect(read.toolCalls.first.editedFile, '$repo/lib/a.dart');
+      final AgentEvidence shown = read.evidence.first;
+      expect(shown.step, 'Test, commit and install');
+      expect(shown.testRun?.passed, isTrue);
+      expect(shown.testRun?.count, 41);
+      expect(shown.testRun?.beganAt, read.toolCalls.last.startedAt);
+      expect(shown.hasCommitted, isTrue);
+      expect(shown.installs.single.projectName, 'books');
+      expect(shown.installs.single.onPhone, isTrue);
+      expect(
+        read.evidence.last.plan?.map((step) => (step.title, step.isDone)),
+        [('Read it', true), ('Build it', false)],
+      );
+    });
+  });
+
+  group('a note that cannot be read', () {
+    // As session 2150a856 wrote it on January 2, 2027.
+    const badPlan =
+        '{"at":1798871000000,"plan":[{"title":{"title":"Start updates","item":"47f9f7fd"},"isDone":false}]}\n';
+    const badChange = '{"startedAt":"noon","endedAt":1798871000000}\n';
+
+    void noteLine(String sessionId, String line) =>
+        File(path.join(claudeFolder, 'agent-work', '$sessionId.jsonl'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync(line, mode: FileMode.append);
+
+    void editFile(String sessionId, String relativePath) => noteToolCall(
+      sessionId,
+      startedAgo: const Duration(minutes: 1),
+      endedAgo: const Duration(minutes: 1),
+      editedFile: writeFile(relativePath, ago: const Duration(minutes: 1)),
+    );
+
+    /// A hook in place, as holds need one.
+    Future<AgentWait?> holdOn(String sessionId) {
+      final hook = File(path.join(workspace.path, 'record-change-hook.sh'))
+        ..writeAsStringSync(
+          '#!/bin/sh\nmkdir -p "\$HOME/.claude/agent-work"\n'
+          'cat > "\$HOME/.claude/agent-work/trial.jsonl"\n',
+        );
+      Process.runSync('chmod', ['+x', hook.path]);
+      final groups = [
+        {
+          'hooks': [
+            {'type': 'command', 'command': hook.path},
+          ],
+        },
+      ];
+      File(path.join(claudeFolder, 'settings.json')).writeAsStringSync(
+        jsonEncode({
+          'hooks': {'PostToolUse': groups, 'PostToolUseFailure': groups},
+        }),
+      );
+      File(path.join(repo, 'pubspec.yaml')).writeAsStringSync('name: books\n');
+      return DeployHolds(agentsAtWork: agentsAtWork).holdOn(
+        sessionId,
+        WorkbenchProject(
+          projectId: 'books',
+          name: 'books',
+          path: repo,
+          platforms: {DeployPlatform.macos},
+        ),
+      );
+    }
+
+    setUp(() {
+      openSession('a', 1);
+      openSession('b', 2);
+    });
+
+    test('of how far a session is hides no change, and is named', () async {
+      noteLine('a', badPlan);
+      editFile('a', 'lib/a.dart');
+      editFile('b', 'lib/b.dart');
+      noteLine('a', '{"at":1798871000001,"hasCommitted":true}\n');
+
+      expect(await filesBySession(), {
+        'a': ['lib/a.dart'],
+        'b': ['lib/b.dart'],
+      });
+      final OpenAgents open = OpenAgents.fromJson(
+        jsonDecode(jsonEncode((await agentsAtWork.read([repo])).toJson()))
+            as Map<String, dynamic>,
+      );
+      expect(open.agents.first.progress.committedAt, isNotNull);
+      final IncompleteNotes notes = open.incompleteNotes.single;
+      expect(notes.sessionId, 'a');
+      expect((notes.lacksChanges, notes.lacksProgress), (false, true));
+      expect((await holdOn('b'))?.blockers.single.name, 'Session a');
+      expect((await holdOn('a'))?.blockers.single.name, 'Session b');
+    });
+
+    test('of a change leaves it open who is done, unless someone is known not '
+        'to be', () async {
+      noteLine('a', badChange);
+      await expectLater(
+        holdOn('b'),
+        throwsA(
+          isA<CannotTellWhoIsUnfinished>().having(
+            (problem) => problem.reason,
+            'reason',
+            contains('“Session a” changed cannot be read'),
+          ),
+        ),
+      );
+      // Its own notes are no reason for it to wait.
+      expect(await holdOn('a'), isNull);
+
+      openSession('c', 3);
+      editFile('c', 'lib/c.dart');
+      expect((await holdOn('b'))?.blockers.single.name, 'Session c');
+
+      openSession('a', 1, status: 'idle');
+      openSession('c', 3, status: 'idle');
+      expect(await holdOn('b'), isNull);
+    });
+
+    test('is not one the hook is still writing', () async {
+      editFile('a', 'lib/a.dart');
+      noteLine('a', '{"startedAt":17988');
+      final OpenAgents open = await agentsAtWork.read([repo]);
+      expect(open.incompleteNotes, isEmpty);
+      expect(open.agents.first.changedFiles, hasLength(1));
     });
   });
 
@@ -613,6 +735,12 @@ void main() {
           'status': 'busy',
         }),
       );
+    // A plan an earlier hook noted, which the service has had updates to since.
+    File(path.join(claudeFolder, 'agent-work', 'a.jsonl'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(
+        '{"at":1798871000000,"plan":[{"title":"Read it","isDone":false}]}\n',
+      );
     final String copy = path.join(
       workspace.path,
       '.feedback_copies',
@@ -648,6 +776,7 @@ void main() {
     final AgentWork agent = (await agentsAtWork.read([
       repo,
     ], withDiffs: true)).agents.single;
+    expect(agent.progress.plan, isEmpty);
     final SessionRepoDiff repoDiff = agent.repoDiffs.single;
     expect(repoDiff.isInCopy, isTrue);
     expect(

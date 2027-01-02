@@ -26,6 +26,10 @@ class const OpenAgents({
   /// Why Workbench is not told what sessions change, so that a session listed
   /// without changes may still have some; null while it is told.
   final String? recordingProblem,
+
+  /// The open sessions whose notes cannot all be read, also those that [agents]
+  /// leaves out for having changed nothing where was asked.
+  final List<IncompleteNotes> incompleteNotes = const [],
 }) {
   factory fromJson(Map<String, dynamic> json) => OpenAgents(
     agents: [
@@ -33,12 +37,78 @@ class const OpenAgents({
         AgentWork.fromJson(agent as Map<String, dynamic>),
     ],
     recordingProblem: json['recordingProblem'] as String?,
+    incompleteNotes: [
+      for (final notes in json['incompleteNotes'] as List<dynamic>? ?? const [])
+        IncompleteNotes.fromJson(notes as Map<String, dynamic>),
+    ],
   );
 
   Map<String, Object?> toJson() => {
     'agents': [for (final agent in agents) agent.toJson()],
     'recordingProblem': recordingProblem,
+    'incompleteNotes': [for (final notes in incompleteNotes) notes.toJson()],
   };
+
+  OpenAgents withAgents(List<AgentWork> agents) => OpenAgents(
+    agents: agents,
+    recordingProblem: recordingProblem,
+    incompleteNotes: incompleteNotes,
+  );
+
+  /// Why it cannot be told that every session but [sessionId] is done with its
+  /// changes, when none is known to be unfinished; null when it can.
+  String? reasonOthersMayBeUnfinished(String? sessionId) =>
+      recordingProblem ??
+      incompleteNotes
+          .where(
+            (notes) =>
+                notes.lacksChanges &&
+                notes.state.isUnfinished &&
+                notes.sessionId != sessionId,
+          )
+          .firstOrNull
+          ?.caption;
+}
+
+/// An open session with notes that cannot be read, and so what is missing of it.
+class const IncompleteNotes({
+  required final String sessionId,
+  required final String sessionName,
+  required final AgentState state,
+
+  /// Whether it may have changed more files than are listed.
+  required final bool lacksChanges,
+
+  /// Whether its checklist, tests, commits and installs may be out of date.
+  required final bool lacksProgress,
+}) {
+  factory fromJson(Map<String, dynamic> json) => IncompleteNotes(
+    sessionId: json['sessionId'] as String,
+    sessionName: json['sessionName'] as String,
+    state: AgentState.values.namedOr(json['state'], .unknown),
+    lacksChanges: json['lacksChanges'] as bool,
+    lacksProgress: json['lacksProgress'] as bool,
+  );
+
+  Map<String, Object?> toJson() => {
+    'sessionId': sessionId,
+    'sessionName': sessionName,
+    'state': state.name,
+    'lacksChanges': lacksChanges,
+    'lacksProgress': lacksProgress,
+  };
+
+  String get caption => captionNaming(sessionName);
+
+  /// [caption] with the session called [name].
+  String captionNaming(String name) => [
+    if (lacksChanges)
+      'Some notes of what “$name” changed cannot be read, so it may have '
+          'changed more files than are listed.',
+    if (lacksProgress)
+      'Some notes of how far “$name” is cannot be read, so its checklist, '
+          'tests, commits and installs may be out of date.',
+  ].join(' ');
 }
 
 /// One open Claude Code session on the Mac and the uncommitted files it
@@ -152,7 +222,16 @@ class const AgentWork({
       changedFiles.isNotEmpty ||
       (feedbackIdStart == null && state.isUnfinished);
 
-  AgentWork waitingFor(List<AgentWait> waits) => AgentWork(
+  AgentWork waitingFor(List<AgentWait> waits) =>
+      _with(waits: waits, progress: progress);
+
+  AgentWork showing(AgentProgress progress) =>
+      _with(waits: waits, progress: progress);
+
+  AgentWork _with({
+    required List<AgentWait> waits,
+    required AgentProgress progress,
+  }) => AgentWork(
     sessionId: sessionId,
     name: name,
     state: state,

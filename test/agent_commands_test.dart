@@ -28,6 +28,7 @@ void main() {
   AgentCommands commands(
     List<List<AgentWork>> answers, {
     String? recordingProblem,
+    List<IncompleteNotes> incompleteNotes = const [],
   }) => AgentCommands(
     daemonClient: WorkbenchDaemonClient(
       workbenchPackage: WorkbenchPackage(Directory('/checkout')),
@@ -40,6 +41,7 @@ void main() {
             OpenAgents(
               agents: answer,
               recordingProblem: recordingProblem,
+              incompleteNotes: incompleteNotes,
             ).toJson(),
           ),
           200,
@@ -99,6 +101,45 @@ void main() {
       ),
     );
     expect(lines, isEmpty);
+  });
+
+  IncompleteNotes notes({
+    bool lacksChanges = false,
+    bool lacksProgress = false,
+  }) => IncompleteNotes(
+    sessionId: 'bad',
+    sessionName: 'Feedback 2150a856',
+    state: AgentState.working,
+    lacksChanges: lacksChanges,
+    lacksProgress: lacksProgress,
+  );
+
+  test('names a session whose notes cannot all be read, also when it changed '
+      'nothing in the project', () async {
+    await commands(
+      [[]],
+      incompleteNotes: [notes(lacksProgress: true)],
+    ).run(['books']);
+    expect(lines, [
+      allOf(contains('how far “Feedback 2150a856” is'), endsWith('[bad]')),
+      'no open session has uncommitted changes in books',
+    ]);
+  });
+
+  test('--wait gives up only over a note of a change, not one of '
+      'progress', () async {
+    await commands(
+      [[]],
+      incompleteNotes: [notes(lacksProgress: true)],
+    ).run(['--wait']);
+    expect(lines, ['no other session is changing any repo']);
+    await expectLater(
+      commands(
+        [[]],
+        incompleteNotes: [notes(lacksChanges: true)],
+      ).run(['--wait']),
+      throwsA(isA<CommandFailure>()),
+    );
   });
 
   test('refuses an unknown flag instead of ignoring it', () async {
