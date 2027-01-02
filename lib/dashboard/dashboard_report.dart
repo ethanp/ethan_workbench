@@ -4,13 +4,13 @@ library;
 
 import '../claude_limits/claude_plan_limits.dart';
 
-/// The levels things are watched at, coarsest first.
+/// What is watched, in the order the Dashboard links to it.
 enum DashboardGrain({required final String title}) {
-  tasks(title: 'Tasks'),
+  factory(title: 'Factory'),
   apps(title: 'Apps'),
   agents(title: 'Agents'),
-  factory(title: 'Factory'),
   mac(title: 'Mac'),
+  tasks(title: 'Tasks'),
 }
 
 /// What raises an alert, in the order the Dashboard lists them. Red kinds are
@@ -113,6 +113,9 @@ enum DashboardMeasure({
   required final String unit,
   required final MeasureAggregation aggregation,
   final int decimals = 0,
+
+  /// Measured per app, or per [InstallTimePart], and never as one figure.
+  final bool isByPart = false,
 }) {
   appStartup(
     grain: DashboardGrain.apps,
@@ -120,12 +123,14 @@ enum DashboardMeasure({
     unit: 's',
     aggregation: MeasureAggregation.median,
     decimals: 2,
+    isByPart: true,
   ),
   appMemory(
     grain: DashboardGrain.apps,
     title: 'Memory',
     unit: 'MB',
     aggregation: MeasureAggregation.mean,
+    isByPart: true,
   ),
   appProcessor(
     grain: DashboardGrain.apps,
@@ -133,19 +138,31 @@ enum DashboardMeasure({
     unit: '%',
     aggregation: MeasureAggregation.mean,
     decimals: 1,
+    isByPart: true,
   ),
   appSize(
     grain: DashboardGrain.apps,
     title: 'Size on disk',
     unit: 'MB',
     aggregation: MeasureAggregation.highest,
+    isByPart: true,
+  ),
+
+  /// Those of each session on feedback, on the day it began, by the app.
+  tokensUsed(
+    grain: DashboardGrain.agents,
+    title: 'Tokens a day',
+    unit: 'M',
+    aggregation: MeasureAggregation.sum,
+    decimals: 1,
+    isByPart: true,
   ),
   tokensPerItem(
     grain: DashboardGrain.agents,
     title: 'Tokens per shipped item',
     unit: 'M',
     aggregation: MeasureAggregation.median,
-    decimals: 2,
+    decimals: 1,
   ),
   messageToInstalled(
     grain: DashboardGrain.factory,
@@ -153,12 +170,23 @@ enum DashboardMeasure({
     unit: 'min',
     aggregation: MeasureAggregation.median,
   ),
+
+  /// [messageToInstalled] split by [InstallTimePart]. A mean, whose parts add
+  /// up; the median of each part would not.
+  installTimePart(
+    grain: DashboardGrain.factory,
+    title: 'Where the minutes go',
+    unit: 'min',
+    aggregation: MeasureAggregation.mean,
+    isByPart: true,
+  ),
   testTime(
     grain: DashboardGrain.factory,
     title: 'Test time a day',
     unit: 'h',
     aggregation: MeasureAggregation.sum,
     decimals: 1,
+    isByPart: true,
   ),
   testQueueWait(
     grain: DashboardGrain.factory,
@@ -176,6 +204,12 @@ enum DashboardMeasure({
   deployFailures(
     grain: DashboardGrain.factory,
     title: 'Deploy failures a day',
+    unit: '',
+    aggregation: MeasureAggregation.sum,
+  ),
+  deploysWorked(
+    grain: DashboardGrain.factory,
+    title: 'Deploys that worked a day',
     unit: '',
     aggregation: MeasureAggregation.sum,
   ),
@@ -206,8 +240,23 @@ enum DashboardMeasure({
     aggregation: MeasureAggregation.lowest,
   );
 
-  /// Such as `1.9 s`.
+  /// Such as `1.90 s`, or in the next unit up where the number would be long:
+  /// `1.1 GB`, `1 h 35`, `1.2B`.
   String figure(double value) {
+    if (unit == 'MB' && value >= 999.5) {
+      return '${(value / 1000).toStringAsFixed(1)} GB';
+    }
+    if (unit == 'min' && value >= 59.5) {
+      final int minutes = value.round();
+      return minutes % 60 == 0
+          ? '${minutes ~/ 60} h'
+          : '${minutes ~/ 60} h ${minutes % 60}';
+    }
+    if (unit == 'M' && value >= 9.95) {
+      return value < 999.5
+          ? '${value.round()}M'
+          : '${(value / 1000).toStringAsFixed(1)}B';
+    }
     final String number = value.toStringAsFixed(decimals);
     if (unit.isEmpty) return number;
     return unit == '%' || unit == 'M' ? '$number$unit' : '$number $unit';
@@ -225,11 +274,29 @@ class const MeasureEvidence({
   final String? feedbackId,
 });
 
-/// A [DashboardMeasure] over time, for one app where it is measured per app.
+/// Where the time from a message to its install goes, in order.
+enum InstallTimePart() {
+  /// For a session to begin, or for the user to answer a review.
+  waiting,
+  building,
+
+  /// Its session's test runs, waits for a test slot included.
+  testing,
+
+  /// From its session letting go of it to installed.
+  shipping;
+
+  String get title => name[0].toUpperCase() + name.substring(1);
+}
+
+/// A [DashboardMeasure] over time, for one part where it [DashboardMeasure.isByPart].
 class const MeasureSeries({
   required final DashboardMeasure measure,
   required final List<MeasurePoint> hours,
   required final List<MeasurePoint> days,
+
+  /// The app, or the name of the [InstallTimePart]; null for a measure that is
+  /// one figure.
   final String? subject,
   final double? limit,
 
@@ -327,6 +394,9 @@ class const DashboardRoom({
   /// Null when not read lately.
   final ClaudePlanLimits? claude,
   final double? freeDiskGB,
+
+  /// The whole of the disk [freeDiskGB] is free on.
+  final double? diskSizeGB,
 }) {
   factory fromJson(Map<String, dynamic> json) => DashboardRoom(
     busyBays: json['busyBays'] as int,
@@ -336,6 +406,7 @@ class const DashboardRoom({
         ? null
         : ClaudePlanLimits.fromJson(json['claude'] as Map<String, dynamic>),
     freeDiskGB: (json['freeDiskGB'] as num?)?.toDouble(),
+    diskSizeGB: (json['diskSizeGB'] as num?)?.toDouble(),
   );
 
   Map<String, Object?> toJson() => {
@@ -344,6 +415,7 @@ class const DashboardRoom({
     'holdup': holdup,
     'claude': claude?.toJson(),
     'freeDiskGB': freeDiskGB,
+    'diskSizeGB': diskSizeGB,
   };
 }
 
@@ -413,6 +485,10 @@ class const DashboardReport({
       if (each.measure.grain == grain) each,
   ];
 
+  /// One series, or one a part where [measure] is measured by part.
+  Iterable<MeasureSeries> seriesFor(DashboardMeasure measure) =>
+      series.where((each) => each.measure == measure);
+
   int sessionCount(String state) =>
       sessions.where((session) => session.state == state).length;
 
@@ -424,7 +500,11 @@ class const DashboardReport({
     ],
     series: [
       for (final each in json['series'] as List<dynamic>)
-        MeasureSeries.fromJson(each as Map<String, dynamic>),
+        // A newer daemon may keep a measure this app does not know.
+        if (DashboardMeasure.values.asNameMap().containsKey(
+          (each as Map<String, dynamic>)['measure'],
+        ))
+          MeasureSeries.fromJson(each),
     ],
     sessions: [
       for (final session in json['sessions'] as List<dynamic>)

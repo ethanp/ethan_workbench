@@ -23,6 +23,7 @@ import '../claude_limits/claude_plan_limits.dart';
 import 'dashboard_alerts.dart';
 import 'dashboard_history.dart';
 import 'dashboard_report.dart';
+import 'install_time_split.dart';
 import 'installed_app_readings.dart';
 
 const _log = ELogger('DashboardRecorder');
@@ -49,7 +50,7 @@ class DashboardRecorder({
   required final List<MachineReading> Function(DateTime now) readVitals,
   required final MacPowerReading Function() readPower,
   final FactoryHold? hold,
-  final Future<double> Function()? readFreeDiskGB,
+  final Future<({double totalGB, double freeGB})> Function()? readDisk,
   final ClaudePlanLimits? Function()? readClaudeLimits,
   final Future<List<BayHold>> Function()? readBayHolds,
   final MacLoad Function() readMacLoad = MacLoad.now,
@@ -82,7 +83,7 @@ class DashboardRecorder({
             const [],
           ))
         if (project.supports(DeployPlatform.macos))
-          '${_appName(project.name).capitalize}.app': _appName(project.name),
+          '${project.name}.app': project.appName,
     };
     final List<MeasureObservation> readings = [
       ...await appReadings.running(apps, now),
@@ -105,14 +106,29 @@ class DashboardRecorder({
     history.addReadings(readings);
 
     final List<MeasureObservation> launches = appReadings.launches(apps);
-    final List<MeasureObservation> items = _itemObservations(
-      await _orElse('the feedback', fetchFeedback, const []),
+    final List<ReceivedFeedback> feedback = await _orElse(
+      'the feedback',
+      fetchFeedback,
+      const [],
     );
+    final List<MeasureObservation> items = _itemObservations(feedback);
     // The log keeps a week, so only the days inside it are whole.
     final DateTime weekStart = DateTime(now.year, now.month, now.day - 6);
-    final List<MeasureObservation> tests = _testObservations(
-      await testRunLog.runsSince(weekStart),
-    );
+    final List<TimedTestRun> testRuns = await testRunLog.runsSince(weekStart);
+    final List<MeasureObservation> tests = _testObservations(testRuns);
+    final List<MeasureObservation> installTimes = [
+      for (final item in feedback)
+        for (final MapEntry(key: part, value: length) in InstallTimeSplit.of(
+          item,
+          testRuns,
+        ).entries)
+          MeasureObservation(
+            measure: DashboardMeasure.installTimePart,
+            subject: part.name,
+            at: item.resolvedAt!.toLocal(),
+            value: length.inSeconds / 60,
+          ),
+    ];
     final List<MeasureObservation> trains = [
       for (final train in readTrains())
         MeasureObservation(
@@ -127,24 +143,29 @@ class DashboardRecorder({
       listDeploys,
       const [],
     );
-    final List<MeasureObservation> deployFailures = [
+    final List<MeasureObservation> deployOutcomes = [
       for (final deploy in deploys)
         if (deploy.outcome != DeployOutcome.ongoing)
-          MeasureObservation(
-            measure: DashboardMeasure.deployFailures,
-            at: deploy.startedAt.toLocal(),
-            value: deploy.outcome == DeployOutcome.failed ? 1 : 0,
-            label: '${deploy.appName} ${deploy.platform.label}',
-          ),
+          for (final (measure, outcome) in const [
+            (DashboardMeasure.deployFailures, DeployOutcome.failed),
+            (DashboardMeasure.deploysWorked, DeployOutcome.succeeded),
+          ])
+            MeasureObservation(
+              measure: measure,
+              at: deploy.startedAt.toLocal(),
+              value: deploy.outcome == outcome ? 1 : 0,
+              label: '${deploy.appName} ${deploy.platform.label}',
+            ),
     ];
     final DateTime everything = DateTime(0);
     history
       ..replaceFromRecords(launches, completeFrom: everything)
       ..replaceFromRecords(items, completeFrom: everything)
       ..replaceFromRecords(tests, completeFrom: weekStart)
+      ..replaceFromRecords(installTimes, completeFrom: weekStart)
       ..replaceFromRecords(trains, completeFrom: everything)
       ..replaceFromRecords(
-        deployFailures,
+        deployOutcomes,
         // A full page cuts its oldest day in half.
         completeFrom: deploys.length < DeployRunRecord.historyPageSize
             ? everything
@@ -158,7 +179,7 @@ class DashboardRecorder({
           ...items,
           ...tests,
           ...trains,
-          ...deployFailures.where((observation) => observation.value > 0),
+          ...deployOutcomes.where((observation) => observation.value > 0),
         ], (observation) => (observation.measure, observation.subject)).map(
           (series, observations) => MapEntry(series, [
             for (final observation
@@ -209,7 +230,7 @@ class DashboardRecorder({
     if (power.unavailableReason case final reason?) {
       silent['Chip power and heat are not being read'] = reason;
     }
-    final double? freeDiskGB = await readFreeDiskGB?.call();
+    final disk = await readDisk?.call();
     final Map<String, dynamic> limits = limitsFile.existsSync()
         ? jsonDecode(limitsFile.readAsStringSync()) as Map<String, dynamic>
         : const {};
@@ -235,7 +256,8 @@ class DashboardRecorder({
       deploys: deploys ?? const [],
       backups: backups,
       isIntakeClosed: hold?.isPaused ?? false,
-      freeDiskGB: freeDiskGB,
+      freeDiskGB: disk?.freeGB,
+      diskSizeGB: disk?.totalGB,
       isMemoryShort: readMacLoad().isMemoryShort,
       thermalPressure: power.thermalPressure,
       claudeLimits: readClaudeLimits?.call(),
@@ -259,10 +281,6 @@ class DashboardRecorder({
       ],
     );
   }
-
-  /// `viant_macos` is `viant`.
-  static String _appName(String projectName) =>
-      projectName.replaceFirst(RegExp(r'_macos$'), '');
 
   static DateTime _dayAfter(DateTime at) =>
       DateTime(at.year, at.month, at.day + 1);
@@ -294,7 +312,17 @@ class DashboardRecorder({
   static List<MeasureObservation> _itemObservations(
     List<ReceivedFeedback> feedback,
   ) => [
-    for (final item in feedback)
+    for (final item in feedback) ...[
+      for (final session in item.sessionTokens)
+        MeasureObservation(
+          measure: DashboardMeasure.tokensUsed,
+          subject: item.app,
+          // When it began, which never changes as its count grows.
+          at: session.startedAt.toLocal(),
+          value: session.total / 1e6,
+          label: item.listName,
+          feedbackId: item.id,
+        ),
       if (item.resolvedAt case final resolvedAt?
           when item.shippedAt != null) ...[
         MeasureObservation(
@@ -304,15 +332,16 @@ class DashboardRecorder({
           label: item.listName,
           feedbackId: item.id,
         ),
-        if (item.progress?.tokens case final tokens?)
+        if (item.sessionTokens.isNotEmpty)
           MeasureObservation(
             measure: DashboardMeasure.tokensPerItem,
             at: resolvedAt.toLocal(),
-            value: tokens.total / 1e6,
+            value: item.sessionTokens.map((session) => session.total).sum / 1e6,
             label: item.listName,
             feedbackId: item.id,
           ),
       ],
+    ],
   ];
 
   static List<MeasureObservation> _testObservations(
@@ -321,6 +350,7 @@ class DashboardRecorder({
     for (final run in runs) ...[
       MeasureObservation(
         measure: DashboardMeasure.testTime,
+        subject: path.basename(run.project),
         at: run.endedAt,
         value: run.endedAt.difference(run.startedAt).inMilliseconds / 3600000,
         label: path.basename(run.project),

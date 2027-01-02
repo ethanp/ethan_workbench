@@ -92,12 +92,16 @@ The reason: they are the most high-level, comprehensive and good-looking view of
 
 Changed by you later that day: the lanes have a screen of their own, **Session bays**, opened from a line in the same place. With time running down they use the phone's height, and the time rail reaches past one day.
 
+## Links that say what is behind them
+
+Your choice, January 1, 2027, from the design "Where it all goes": the cards at the end of the Dashboard are links to deeper pages, and each sums up its page so that you know whether to go deeper. Bars show where the minutes, memory, tokens and disk go. The pages put every app on one chart instead of a chart an app. [How it works now](../RULES.md#what-a-grains-link-says).
+
 ## Rules
 
 - Bottom bar: Actions, Agents, Feedback, Factory, Dashboard, and Server on the Mac.
 - It reads records that already exist and computes daily figures in plain code. No model runs for it.
 - Nothing animates, and it reads only while it is on screen.
-- Charts are `ethan_ui`'s. One measure per chart; a limit is a dashed line; a state is an icon and a word, never color alone.
+- One measure per chart, with all its apps or steps on it; a limit is a dotted line; a state is an icon and a word, never color alone.
 - With the Mac asleep, the phone shows what the home server has, and says how old the rest is.
 
 ## Acceptance

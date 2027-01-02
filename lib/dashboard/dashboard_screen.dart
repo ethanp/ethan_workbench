@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:clock/clock.dart';
-import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/scheduler.dart';
@@ -16,6 +15,8 @@ import '../deploy/deploys_screen.dart';
 import '../factory/session_bays/session_bays_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../phone/server_unreachable_notice.dart';
+import 'dashboard_apps.dart';
+import 'dashboard_card_columns.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
 import 'dashboard_line.dart';
@@ -23,13 +24,13 @@ import 'dashboard_report.dart';
 import 'dashboard_room_line.dart';
 import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
-import 'measure_chart.dart';
+import 'grain_link.dart';
 import 'since_you_looked_card.dart';
 
 /// Whether everything is running smoothly: whether there is room for more work,
 /// the alerts, the way to what the session bays did, what got better since the
-/// last look, then each grain's headline figures, which open into its charts,
-/// and the way to the slow checks.
+/// last look, then what each grain's page has to say, as the way to it, and the
+/// way to the slow checks.
 class const DashboardScreen({
   super.key,
   required final DashboardFeed dashboard,
@@ -44,7 +45,7 @@ class const DashboardScreen({
 }
 
 class _DashboardScreenState() extends State<DashboardScreen> {
-  /// Narrower than this, a grain is one line and an alert two.
+  /// Narrower than this, the grains share a card and an alert takes two lines.
   static const _narrowestWide = 600.0;
 
   /// On screen this long, the Dashboard counts as looked at.
@@ -55,6 +56,8 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   late final AppLifecycleListener _appVisibility;
 
   bool _showsDismissed = false;
+
+  late final _apps = DashboardApps(trigger: widget.trigger);
 
   @override
   void initState() {
@@ -76,6 +79,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     if (isOnScreen == _isOnScreen) return;
     _isOnScreen = isOnScreen;
     isOnScreen ? _beginVisit() : _look?.cancel();
+    if (isOnScreen) unawaited(_apps.load());
   }
 
   void _beginVisit() {
@@ -93,6 +97,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   void dispose() {
     _look?.cancel();
     _appVisibility.dispose();
+    _apps.dispose();
     super.dispose();
   }
 
@@ -102,7 +107,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       contentMaxWidth: 1200,
       appBar: EAppHeader(eyebrow: AppIdentity.displayName, title: 'Dashboard'),
       body: ListenableBuilder(
-        listenable: widget.dashboard,
+        listenable: Listenable.merge([widget.dashboard, _apps]),
         builder: (context, _) => _body(),
       ),
     );
@@ -149,16 +154,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                   onRepairSelected: _showDeploys,
                   onFeedbackSelected: widget.onFeedbackSelected,
                 ),
-                if (isCompact)
-                  _grainLines(report)
-                else
-                  DashboardCardColumns(
-                    narrowest: 300,
-                    cards: [
-                      for (final grain in DashboardGrain.values)
-                        _grainCard(report, grain),
-                    ],
-                  ),
+                _grainLinks(report, isCompact: isCompact),
                 DashboardScreenLink(
                   label: 'Slow checks',
                   screen: () => SlowChecksScreen(
@@ -363,161 +359,41 @@ class _DashboardScreenState() extends State<DashboardScreen> {
     }
   }
 
-  /// The phone's way: one line a grain, saying how it stands.
-  Widget _grainLines(DashboardReport report) {
+  /// One card of links where there is one column, and a card each beside one
+  /// another where there are more.
+  Widget _grainLinks(DashboardReport report, {required bool isCompact}) {
+    Widget link(DashboardGrain grain) =>
+        GrainLink(grain: grain, report: report, apps: _apps, now: clock.now());
+    if (!isCompact) {
+      return DashboardCardColumns(
+        narrowest: 300,
+        cards: [
+          for (final grain in DashboardGrain.values)
+            ECard(
+              padding: const EdgeInsets.all(12),
+              onActivated: () => _showGrain(grain),
+              child: link(grain),
+            ),
+        ],
+      );
+    }
     return ECard(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final grain in DashboardGrain.values)
             InkWell(
               onTap: () => _showGrain(grain),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 9),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 72,
-                      child: Text(
-                        grain.title,
-                        style: DashboardText.sectionTitle,
-                      ),
-                    ),
-                    Expanded(child: _headlineState(report, grain)),
-                    ELayout.hSpace.sm,
-                    Text('›', style: DashboardText.note),
-                  ],
-                ),
+                child: link(grain),
               ),
             ),
         ],
       ),
     );
   }
-
-  Widget _headlineState(DashboardReport report, DashboardGrain grain) {
-    final List<DashboardAlert> alerts = [
-      for (final alert in widget.dashboard.alerts)
-        if (alert.grain == grain) alert,
-    ];
-    final (String state, Color? color) = alerts.isNotEmpty
-        ? (
-            '${alerts.length} ${alerts.length == 1 ? 'alert' : 'alerts'}',
-            alerts.first.kind.color,
-          )
-        : switch (grain) {
-            DashboardGrain.agents => (_sessionCounts(report), null),
-            _ => (
-              switch (_headlineSeries(report, grain).firstOrNull) {
-                final series? =>
-                  '${_seriesName(series)} '
-                      '${series.measure.figure(series.latest!)}',
-                null => _nothingYet(grain),
-              },
-              null,
-            ),
-          };
-    return Text(
-      state,
-      style: DashboardText.detail.copyWith(color: color),
-      textAlign: TextAlign.end,
-    );
-  }
-
-  Widget _grainCard(DashboardReport report, DashboardGrain grain) {
-    final List<MeasureSeries> headline = _headlineSeries(report, grain);
-    return ECard(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      onActivated: () => _showGrain(grain),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 6,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(grain.title, style: DashboardText.sectionTitle),
-              ),
-              Text('›', style: DashboardText.note),
-            ],
-          ),
-          if (grain == DashboardGrain.agents)
-            _figureRow('Working, waiting, stuck', _sessionCounts(report)),
-          for (final series in headline)
-            _figureRow(
-              _seriesName(series),
-              series.measure.figure(series.latest!),
-              trend: MeasureSparkline(series: series, now: clock.now()),
-              color: series.isOverLimit ? EColors.warning : null,
-            ),
-          if (headline.isEmpty && grain != DashboardGrain.agents)
-            Text(_nothingYet(grain), style: DashboardText.note),
-        ],
-      ),
-    );
-  }
-
-  Widget _figureRow(String name, String figure, {Widget? trend, Color? color}) {
-    return Row(
-      children: [
-        Expanded(child: Text(name, style: DashboardText.detail)),
-        ?trend,
-        SizedBox(
-          width: 72,
-          child: Text(
-            figure,
-            textAlign: TextAlign.end,
-            style: DashboardText.figure.copyWith(color: color),
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _sessionCounts(DashboardReport report) =>
-      '${report.sessionCount('working')} · ${report.sessionCount('waiting')} · '
-      '${report.sessionCount('stuck')}';
-
-  /// The two figures a grain leads with; for Apps, the app taking the most.
-  List<MeasureSeries> _headlineSeries(
-    DashboardReport report,
-    DashboardGrain grain,
-  ) {
-    final List<MeasureSeries> kept = [
-      for (final series in report.seriesOf(grain))
-        if (series.latest != null) series,
-    ];
-    MeasureSeries? of(DashboardMeasure measure) => maxBy(
-      kept.where((series) => series.measure == measure),
-      (series) => series.latest!,
-    );
-    return [
-      for (final measure in switch (grain) {
-        DashboardGrain.tasks => const <DashboardMeasure>[],
-        DashboardGrain.apps => const [
-          DashboardMeasure.appStartup,
-          DashboardMeasure.appMemory,
-        ],
-        DashboardGrain.agents => const [DashboardMeasure.tokensPerItem],
-        DashboardGrain.factory => const [
-          DashboardMeasure.messageToInstalled,
-          DashboardMeasure.testTime,
-        ],
-        DashboardGrain.mac => const [
-          DashboardMeasure.freeDisk,
-          DashboardMeasure.memoryUsed,
-        ],
-      })
-        ?of(measure),
-    ];
-  }
-
-  String _seriesName(MeasureSeries series) => series.subject == null
-      ? series.measure.title
-      : '${series.subject} ${series.measure.title.toLowerCase()}';
-
-  String _nothingYet(DashboardGrain grain) =>
-      grain == DashboardGrain.tasks ? 'No journey runs yet' : 'No figures yet';
 
   void _showGrain(DashboardGrain grain) {
     Navigator.of(context).push(
@@ -525,6 +401,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
         builder: (_) => DashboardGrainScreen(
           grain: grain,
           dashboard: widget.dashboard,
+          apps: _apps,
           trigger: widget.trigger,
           onFeedbackSelected: widget.onFeedbackSelected,
         ),

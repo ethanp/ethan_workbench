@@ -27,6 +27,7 @@ class const DashboardCircumstances({
 
   final bool isIntakeClosed = false,
   final double? freeDiskGB,
+  final double? diskSizeGB,
   final bool isMemoryShort = false,
   final ThermalPressure? thermalPressure,
   final ClaudePlanLimits? claudeLimits,
@@ -74,6 +75,7 @@ class const DashboardCircumstances({
       bayLimit: FactoryHold.workingFeedbackSessionLimit,
       claude: claude,
       freeDiskGB: freeDiskGB,
+      diskSizeGB: diskSizeGB,
       holdup: _holdupOfNewWork(busyBays: busyBays, claude: claude),
     );
   }

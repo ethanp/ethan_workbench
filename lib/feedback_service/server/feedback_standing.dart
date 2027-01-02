@@ -444,6 +444,11 @@ extension FeedbackStanding on StoredFeedback {
     // Whatever it stands as since, its work is still with that session.
     final FeedbackSession? bumped = bumpedSession;
     final int pastSessionCount = pastSessions(status).length;
+    final List<Map<String, Object>> sessionTokens = [
+      for (final session in sessionsOfAllRounds)
+        if (session.tokensUsed > 0)
+          {'startedAt': session.startedAt, 'total': session.tokensUsed},
+    ];
     final StoredFeedback itemOfWork = joint == null
         ? this
         : all.firstWhereOrNull((other) => other.id == joint['withId']) ?? this;
@@ -522,6 +527,8 @@ extension FeedbackStanding on StoredFeedback {
                   : shownLive?.stoppedAt ?? shownLive?.endedAt,
             ),
       'pastSessionCount': pastSessionCount == 0 ? null : pastSessionCount,
+      // Of every session of every round, which the Dashboard adds up by day.
+      'sessionTokens': sessionTokens.isEmpty ? null : sessionTokens,
       // Only a session the starter began has an id to stop it by.
       'canStop': holdsBay(now) && session?.stopRequestedAt == null
           ? true

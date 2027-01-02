@@ -23,7 +23,7 @@ class InstalledAppReadings({
       );
 
   /// Memory and processor now of each open app of [apps], by subject. [apps]
-  /// maps a bundle name such as `Finances.app` to its subject.
+  /// maps a bundle name such as `finances.app`, in any case, to its subject.
   Future<List<MeasureObservation>> running(
     Map<String, String> apps,
     DateTime now,
@@ -40,6 +40,11 @@ class InstalledAppReadings({
     Map<String, String> apps,
     DateTime now,
   ) {
+    // A bundle keeps the case it was first installed with.
+    final Map<String, String> subjects = {
+      for (final MapEntry(key: bundle, value: subject) in apps.entries)
+        bundle.toLowerCase(): subject,
+    };
     final Map<String, (double, double)> taken = {};
     final row = RegExp(r'^\s*(\d+)\s+([\d.]+)\s+(.*)$');
     for (final line in processList.split('\n')) {
@@ -52,7 +57,7 @@ class InstalledAppReadings({
           .substring(applicationsFolder.length + 1)
           .split('/')
           .first;
-      final String? subject = apps[bundle];
+      final String? subject = subjects[bundle.toLowerCase()];
       if (subject == null) continue;
       final (double memory, double processor) = taken[subject] ?? (0, 0);
       taken[subject] = (

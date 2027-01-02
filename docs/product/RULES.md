@@ -206,7 +206,7 @@ One cause is one alert, and it goes when the condition ends.
 
 ### Dismissing an alert
 
-**×** at the end of any alert line dismisses that one happening. It leaves the list, the tab's count, its grain's count and the phone notification, on the Mac and the iPhone alike, because the home server keeps what is dismissed. While its condition lasts it stays under **N dismissed** at the foot of the alerts, where it still opens its evidence and the arrow brings it back.
+**×** at the end of any alert line dismisses that one happening. It leaves the list, the tab's count and the phone notification, on the Mac and the iPhone alike, because the home server keeps what is dismissed. While its condition lasts it stays under **N dismissed** at the foot of the alerts, where it still opens its evidence and the arrow brings it back.
 
 The same thing happening again is a new alert: a later failed deploy, a new question from a session, a new thing an item waits for, a new action a session is stuck on, or any condition that ends and starts again. The Mac reports to the home server every 5 minutes, so a break shorter than that can go unseen and the alert stays dismissed. Restoring does not send the phone notification again.
 
@@ -214,7 +214,23 @@ A notification that told of several alerts is rewritten without the dismissed on
 
 ## Dashboard figures
 
-The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history.json`: a figure an hour for 2 days and a figure a day for a year. Memory and processor are of the apps open from Applications, their helpers included; size is of the installed app; startup is from `main` to the first frame on screen, which each installed Mac app notes. The phone's apps are not measured. Message to installed, tokens, test time, trains and deploy failures come from the records of those, as far back as they reach.
+The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history.json`: a figure an hour for 2 days and a figure a day for a year. Memory and processor are of the apps open from Applications, their helpers included; size is of the installed app; startup is from `main` to the first frame on screen, which each installed Mac app notes. The phone's apps are not measured. Message to installed, tokens, test time, trains and deploys come from the records of those, as far back as they reach.
+
+- **Tokens** are those of each session on feedback, context read again included, on the day the session began. **A change** is the median over the items installed that day, all their sessions counted.
+- **Where the minutes go** splits the median time to installed as the day's items spent theirs. An item asked for at 4:00, begun at 4:05, handed to the factory at 4:40 and installed at 4:47, with 9 minutes of test runs, took 47 minutes: waiting 5, building 26, testing 9, shipping 7. Waiting is also the time a review waits for your answer. Testing includes waits for a test slot.
+- **Deploys** leaves out those that were cancelled or had nothing to install.
+
+### What a grain's link says
+
+| Link | Finding | Bar | Under it |
+|---|---|---|---|
+| **Factory** | Median time from message to installed | Waiting, building, testing, shipping | Minutes of each |
+| **Apps** | Memory of all open apps, and the change; size on disk until one has been open | By app | The app that takes the most, and the one that came to open slowest by 10% and 0.1 s or more |
+| **Agents** | Tokens of the sessions begun today, and how many work, wait or are stuck | By app | The app that used the most, and the tokens a change takes |
+| **Mac** | Free disk, and the change | Used, free to use, and the last 20 GB in red | How much is left before new work stops |
+| **Tasks** | **No journey runs yet** | | |
+
+**Was** is the first day with a figure in the past 7. A page compares over its own range instead, and under **Day** with yesterday. A finding is green when a tenth better or more, orange when a tenth worse, and white between. Tests and tokens grow through the day, so they stand beside yesterday's whole count and have no color. Nor has the processor, which follows what is running.
 
 ## Campaigns
 

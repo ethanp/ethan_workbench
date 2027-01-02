@@ -80,6 +80,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
 | Get each repo's best next changes | **Campaigns** on **Factory** | A list per repo of at most 10 recommended changes, [updated on your schedule](RULES.md#campaigns), each with a design doc |
 | Build from those lists | **File**, or pick numbers and say how | One item, one each, or what your words say |
+| See where the time, memory, tokens and disk go | **Dashboard**, a grain's bar; press it for its page | Each figure split by step or app, over a day, week or month, every app on one chart. Select a day for its parts and the records behind it |
 | See what the Mac has left | **Dashboard**, **Mac**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
 
 ## Outside the app

@@ -139,6 +139,17 @@ class const FactorySendBack({
   );
 }
 
+/// What one session on an item has used, its subagents' tokens included.
+class const SessionTokens({
+  required final DateTime startedAt,
+  required final int total,
+}) {
+  factory fromJson(Map<String, dynamic> json) => SessionTokens(
+    startedAt: DateTime.parse(json['startedAt'] as String),
+    total: json['total'] as int,
+  );
+}
+
 /// Feedback as the service on the nucbox keeps it.
 class const ReceivedFeedback({
   required final String id,
@@ -183,6 +194,9 @@ class const ReceivedFeedback({
 
   /// How many sessions the work record holds, [progress]'s not among them.
   final int pastSessionCount = 0,
+
+  /// Of every session it ever had that counted them, also once resolved.
+  final List<SessionTokens> sessionTokens = const [],
 
   /// What it is about in one sentence, as the last session on it put it. Null
   /// until a session has said.
@@ -435,5 +449,9 @@ class const ReceivedFeedback({
         ? null
         : FeedbackProgress.fromJson(json['progress'] as Map<String, dynamic>),
     pastSessionCount: json['pastSessionCount'] as int? ?? 0,
+    sessionTokens: [
+      for (final session in json['sessionTokens'] as List<dynamic>? ?? const [])
+        SessionTokens.fromJson(session as Map<String, dynamic>),
+    ],
   );
 }

@@ -161,6 +161,11 @@ when each change [should be resolved](RULES.md#resolved-by) and what each
 its item's page. **Agents** shows sessions, **Feedback** one item at a time and
 **Deploys** the deploy queue.
 
+**Dashboard**, **Factory** adds these up by day:
+[where the minutes to installed go](RULES.md#dashboard-figures), tests by app and
+deploys that worked and failed. The split is kept for a year, past the 7 days the
+test runs it is made from are.
+
 Items worked as one share one card, named with each of them.
 
 | Step | What stands there |

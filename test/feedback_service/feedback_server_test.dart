@@ -408,6 +408,7 @@ void main() {
         'step': step,
         'note': step,
         'activity': 'reading',
+        'tokens': {'newInput': 10, 'reread': 20, 'written': 5},
       });
     }
 
@@ -422,6 +423,10 @@ void main() {
     final Map<String, dynamic> resolved = await service.item(id);
     expect(resolved['progress'], isNull);
     expect(resolved['pastSessionCount'], 2);
+    expect(
+      [for (final each in resolved['sessionTokens'] as List) each['total']],
+      [35, 35],
+    );
     expect(
       [
         for (final past in await work())

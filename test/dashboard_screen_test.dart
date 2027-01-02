@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:ethan_ui/testing.dart';
@@ -8,6 +7,7 @@ import 'package:workbench/checks/slow_checks.dart';
 import 'package:workbench/dashboard/dashboard_feed.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/dashboard/dashboard_screen.dart';
+import 'package:workbench/dashboard/parts_chart.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
 import 'package:workbench/factory/session_bays/session_bays_screen.dart';
@@ -52,6 +52,9 @@ void main() {
           at: now.subtract(const Duration(hours: 3)),
           label: 'Show the rest timer under the set list',
           value: values.last,
+          feedbackId: measure == DashboardMeasure.messageToInstalled
+              ? 'lane0006-0000-0000-0000'
+              : null,
         ),
       ],
     );
@@ -62,7 +65,8 @@ void main() {
     room: DashboardRoom(
       busyBays: 1,
       bayLimit: 3,
-      freeDiskGB: 52,
+      freeDiskGB: 44,
+      diskSizeGB: 460,
       claude: ClaudePlanLimits(
         sessionUsed: 8,
         weeklyUsed: 12,
@@ -114,24 +118,82 @@ void main() {
       ),
     ],
     series: [
-      series(
-        DashboardMeasure.appStartup,
-        [1.2, 1.3, 1.25, 1.4, 1.6, 1.8, 1.9],
-        subject: 'workouts',
-        limit: 1.5,
-      ),
-      series(DashboardMeasure.appMemory, [
-        175,
-        182,
-        178,
-        181,
-        180,
-      ], subject: 'books'),
-      series(DashboardMeasure.tokensPerItem, [2.1, 1.8, 1.9, 1.5, 1.2]),
-      series(DashboardMeasure.messageToInstalled, [62, 55, 48, 44, 38]),
-      series(DashboardMeasure.testTime, [9.5, 8.1, 7.4, 6.6, 6.1]),
-      series(DashboardMeasure.freeDisk, [140, 132, 128, 131, 120]),
+      for (final (app, values) in const [
+        ('workbench', <double>[0.55, 0.5, 0.52, 0.48, 0.5, 0.47, 0.5]),
+        ('finances', <double>[1.12, 1.1, 1.14, 1.08, 1.1, 1.07, 1.08]),
+        ('workouts', <double>[1.2, 1.22, 1.2, 1.25, 1.6, 1.82, 1.9]),
+        ('books', <double>[0.9, 0.92, 0.88, 0.9, 0.87, 0.86, 0.88]),
+        ('health', <double>[0.72, 0.7, 0.71, 0.69, 0.7, 0.68, 0.7]),
+      ])
+        series(
+          DashboardMeasure.appStartup,
+          values,
+          subject: app,
+          limit: app == 'workouts' ? 1.5 : null,
+        ),
+      for (final (app, values) in const [
+        ('workbench', <double>[330, 322, 318, 325, 310, 306, 300]),
+        ('finances', <double>[236, 240, 238, 244, 241, 243, 242]),
+        ('workouts', <double>[205, 207, 204, 208, 206, 210, 209]),
+        ('books', <double>[176, 174, 178, 175, 173, 174, 172]),
+        ('health', <double>[140, 143, 141, 139, 142, 140, 141]),
+      ])
+        series(DashboardMeasure.appMemory, values, subject: app),
+      for (final (app, values) in const [
+        ('workbench', <double>[3.4, 3.1, 3.6, 3.3, 2.4, 2.2, 2.1]),
+        ('finances', <double>[1.3, 1.1, 1.2, 1.4, 1.2, 1.3, 1.2]),
+        ('workouts', <double>[0.8, 0.9, 0.7, 0.8, 0.8, 0.9, 0.8]),
+        ('books', <double>[0.5, 0.4, 0.5, 0.4, 0.5, 0.4, 0.4]),
+        ('health', <double>[1.7, 1.9, 1.6, 1.8, 1.7, 1.6, 1.7]),
+      ])
+        series(DashboardMeasure.appProcessor, values, subject: app),
+      for (final (app, values) in const [
+        ('workbench', <double>[66, 66, 67, 68, 68, 69, 69]),
+        ('finances', <double>[44, 44, 44, 45, 45, 45, 45]),
+        ('workouts', <double>[51, 51, 52, 52, 53, 53, 53]),
+        ('books', <double>[37, 37, 37, 37, 37, 37, 37]),
+        ('health', <double>[41, 41, 41, 41, 42, 42, 42]),
+      ])
+        series(DashboardMeasure.appSize, values, subject: app),
+      for (final (app, values) in const [
+        ('workbench', <double>[61, 48, 70, 66, 39, 80, 62]),
+        ('finances', <double>[22, 30, 14, 18, 26, 12, 41]),
+        ('workouts', <double>[12, 16, 22, 9, 14, 20, 24]),
+        ('books', <double>[8, 0, 6, 12, 5, 9, 13]),
+      ])
+        series(DashboardMeasure.tokensUsed, values, subject: app),
+      for (final (app, values) in const [
+        ('workbench', <double>[4, 5, 4, 6, 3, 9, 2]),
+        ('finances', <double>[3, 3, 2, 3, 2, 5, 1.2]),
+        ('workouts', <double>[2, 3, 2, 3, 1, 3, 0.5]),
+        ('ethan_ui', <double>[0.5, 0.6, 0.4, 0.7, 0.2, 0.5, 0.3]),
+      ])
+        series(DashboardMeasure.testTime, values, subject: app),
+      for (final (app, values) in const [
+        ('waiting', <double>[25, 35, 28, 35, 38, 20, 5]),
+        ('building', <double>[40, 42, 44, 45, 42, 30, 22]),
+        ('testing', <double>[22, 24, 21, 30, 26, 14, 9]),
+        ('shipping', <double>[8, 9, 7, 10, 9, 6, 7]),
+      ])
+        series(DashboardMeasure.installTimePart, values, subject: app),
+      series(DashboardMeasure.messageToInstalled, [
+        95,
+        110,
+        100,
+        120,
+        115,
+        70,
+        43,
+      ]),
+      series(DashboardMeasure.tokensPerItem, [18, 19, 17, 18, 15, 13, 12]),
+      series(DashboardMeasure.trainTime, [6, 7, 5, 8, 4, 3, 3]),
+      series(DashboardMeasure.testQueueWait, [40, 32, 51, 20, 12, 30, 9]),
+      series(DashboardMeasure.deployFailures, [4, 3, 6, 2, 5, 3, 2]),
+      series(DashboardMeasure.deploysWorked, [60, 82, 71, 90, 66, 102, 72]),
+      series(DashboardMeasure.freeDisk, [53, 55, 51, 50, 47, 46, 44]),
       series(DashboardMeasure.memoryUsed, [10.2, 11.4, 9.8, 10.9, 10.1]),
+      series(DashboardMeasure.swap, [1.2, 2.4, 1.8, 3.1, 2.2]),
+      series(DashboardMeasure.processor, [22, 30, 25, 28, 24, 26, 25]),
     ],
     sessions: const [
       DashboardSession(
@@ -250,7 +312,15 @@ void main() {
       tester,
       screen: screen,
       home: screenShown,
-      body: body,
+      body: (rendered) async {
+        // The screen takes the colors one app at a time, each in a turn of the
+        // real event loop, which settling gives only a screen with pictures.
+        for (final _ in projects) {
+          await tester.runAsync(() => Future<void>(() {}));
+          await tester.pump();
+        }
+        await body(rendered);
+      },
     );
     await tester.pumpWidget(const SizedBox());
     dashboard.dispose();
@@ -333,9 +403,21 @@ void main() {
             await rendered.settle();
           }
 
+          expect(find.text('43 min to installed, was 1 h 35'), findsOneWidget);
+          expect(
+            find.text('Waiting 5, building 22, testing 9, shipping 7'),
+            findsOneWidget,
+          );
+          expect(
+            find.text('24 GB to go before new work stops'),
+            findsOneWidget,
+          );
+
           await open('Apps');
-          expect(find.text('Workouts'), findsOneWidget);
-          await rendered.capture('dashboard_apps_$name');
+          // One chart for all apps, not one an app.
+          expect(find.byType(PartsChart), findsNWidgets(4));
+          expect(find.text('Workouts 1.90 s, limit 1.50 s'), findsOneWidget);
+          await rendered.captureScrolled('dashboard_apps_$name');
           await tester.tap(find.text('Month'));
           await rendered.settle();
           expect(tester.takeException(), isNull);
@@ -343,12 +425,90 @@ void main() {
             tester.state<NavigatorState>(find.byType(Navigator)).pop();
             await rendered.settle();
             await open(grain);
-            await rendered.capture('dashboard_${grain.toLowerCase()}_$name');
+            await rendered.captureScrolled(
+              'dashboard_${grain.toLowerCase()}_$name',
+            );
           }
         },
       );
     });
   }
+
+  testWidgetsAtScreenshotMoment(
+    'selecting a day tells its parts and opens the records behind it',
+    (tester) async {
+      final List<String> opened = [];
+      await showDashboard(
+        tester,
+        trigger: busyFactory(),
+        onFeedbackSelected: opened.add,
+        body: (rendered) async {
+          await tester.ensureVisible(find.text('Factory').last);
+          await rendered.settle();
+          await tester.tap(find.text('Factory').last);
+          await rendered.settle();
+          expect(find.textContaining('rest timer under'), findsNothing);
+
+          final Rect chart = tester.getRect(find.byType(PartsChart).first);
+          final today = Offset(chart.right - 72, chart.center.dy);
+          await tester.tapAt(today);
+          await rendered.settle();
+          expect(find.text('Mar 18: 43 min'), findsOneWidget);
+          expect(find.text('Building 22 min'), findsOneWidget);
+          await rendered.capture('dashboard_factory_selected');
+          await tester.tap(find.textContaining('rest timer under').first);
+          expect(opened, ['lane0006-0000-0000-0000']);
+
+          await tester.tapAt(today);
+          await rendered.settle();
+          expect(find.text('Mar 18: 43 min'), findsNothing);
+        },
+      );
+    },
+  );
+
+  testWidgetsAtScreenshotMoment(
+    'the first day of figures compares with nothing, and one without any says '
+    'so',
+    (tester) async {
+      final firstDay = DashboardReport(
+        readAt: screenshotMoment,
+        room: report.room,
+        alerts: const [],
+        sessions: const [],
+        series: [
+          series(DashboardMeasure.messageToInstalled, [43]),
+          series(DashboardMeasure.appSize, [69], subject: 'workbench'),
+          series(DashboardMeasure.appSize, [45], subject: 'finances'),
+          series(DashboardMeasure.appStartup, [0.05], subject: 'workbench'),
+        ],
+      );
+      await showDashboard(
+        tester,
+        trigger: sampleDeployTrigger(
+          projects,
+          fetchDashboard: () async => firstDay,
+        ),
+        body: (rendered) async {
+          expect(find.text('43 min to installed'), findsOneWidget);
+          expect(find.text('114 MB on disk'), findsOneWidget);
+          expect(find.text('no session working'), findsOneWidget);
+          await tester.ensureVisible(find.text('Apps'));
+          await rendered.settle();
+          await rendered.capture('dashboard_first_day');
+          await tester.tap(find.text('Apps'));
+          await rendered.settle();
+          for (final range in ['Day', 'Month', 'Week']) {
+            await tester.tap(find.text(range));
+            await rendered.settle();
+            expect(tester.takeException(), isNull);
+          }
+          expect(find.text('No figures yet'), findsNWidgets(2));
+          await rendered.capture('dashboard_first_day_apps');
+        },
+      );
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'a dismissal made elsewhere hides its alert until it happens again',

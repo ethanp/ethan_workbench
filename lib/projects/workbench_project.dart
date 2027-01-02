@@ -33,6 +33,9 @@ class const WorkbenchProject({
   final Uint8List? iconPngBytes,
   final SyncDatabaseBackup? syncDatabaseBackup,
 }) {
+  /// The app [name] is a target of: `viant_ios` and `viant_macos` are `viant`.
+  String get appName => name.replaceFirst(RegExp(r'_(macos|ios)$'), '');
+
   bool get isDeployable => platforms.isNotEmpty;
 
   /// False for a project with no database to back up.

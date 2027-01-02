@@ -1,5 +1,4 @@
 import 'package:clock/clock.dart';
-import 'package:collection/collection.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,19 +6,20 @@ import 'package:material_ui/material_ui.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../factory/factory_processes_screen.dart';
+import 'dashboard_apps.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_report.dart';
 import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
+import 'grain_charts.dart';
 import 'mac_vitals.dart';
-import 'measure_chart.dart';
 
-/// One grain in full: what is listed for it now, then a chart of each of its
-/// measures, app by app where they are measured per app.
+/// One grain in full: what is listed for it now, then its charts.
 class const DashboardGrainScreen({
   super.key,
   required final DashboardGrain grain,
   required final DashboardFeed dashboard,
+  required final DashboardApps apps,
   required final DeployTrigger trigger,
   required final ValueChanged<String> onFeedbackSelected,
 }) extends StatefulWidget {
@@ -44,7 +44,7 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
         ],
       ),
       body: ListenableBuilder(
-        listenable: widget.dashboard,
+        listenable: Listenable.merge([widget.dashboard, widget.apps]),
         builder: (context, _) {
           final DashboardReport report = widget.dashboard.report!;
           return EPageScrollView(
@@ -52,7 +52,17 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ELayout.spaceSm,
-              children: [..._listed(report), ..._charts(report)],
+              children: [
+                ..._listed(report),
+                GrainCharts(
+                  grain: widget.grain,
+                  report: report,
+                  apps: widget.apps,
+                  range: _range,
+                  now: clock.now(),
+                  onFeedbackSelected: widget.onFeedbackSelected,
+                ),
+              ],
             ),
           );
         },
@@ -85,56 +95,6 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
       ),
     ],
   };
-
-  List<Widget> _charts(DashboardReport report) {
-    final Map<String?, List<MeasureSeries>> bySubject = groupBy(
-      report.seriesOf(widget.grain).sortedBy<num>((each) => each.measure.index),
-      (series) => series.subject,
-    );
-    final DateTime now = clock.now();
-    if (bySubject.isEmpty && widget.grain != DashboardGrain.tasks) {
-      return [Text('No figures recorded yet.', style: DashboardText.note)];
-    }
-    Widget chart(MeasureSeries series) => MeasureChartCard(
-      key: ValueKey((series.measure, series.subject)),
-      series: series,
-      range: _range,
-      now: now,
-      onFeedbackSelected: widget.onFeedbackSelected,
-    );
-    if (widget.grain != DashboardGrain.apps) {
-      return [
-        DashboardCardColumns(
-          mostColumns: 2,
-          narrowest: 360,
-          cards: [
-            for (final series in bySubject.values.expand((each) => each))
-              chart(series),
-          ],
-        ),
-      ];
-    }
-    // App by app, side by side where there is room.
-    return [
-      DashboardCardColumns(
-        narrowest: 300,
-        cards: [
-          for (final subject in bySubject.keys.sortedBy((key) => key ?? ''))
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: ELayout.spaceSm,
-              children: [
-                Text(
-                  (subject ?? '').capitalize,
-                  style: DashboardText.sectionTitle,
-                ),
-                for (final series in bySubject[subject]!) chart(series),
-              ],
-            ),
-        ],
-      ),
-    ];
-  }
 
   Widget _sessions(DashboardReport report) {
     return ECard(

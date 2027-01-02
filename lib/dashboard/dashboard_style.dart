@@ -1,6 +1,8 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../factory/factory_pipeline.dart';
+import '../factory/factory_style.dart';
 import 'dashboard_report.dart';
 
 extension AlertKindAppearance on AlertKind {
@@ -15,6 +17,16 @@ extension AlertKindAppearance on AlertKind {
   };
 }
 
+/// As the Factory tab colors the stages these are made of.
+extension InstallTimePartColor on InstallTimePart {
+  Color get color => switch (this) {
+    InstallTimePart.waiting => PipelineStage.waiting.color,
+    InstallTimePart.building => PipelineStage.working.color,
+    InstallTimePart.testing => PipelineStage.testing.color,
+    InstallTimePart.shipping => PipelineStage.merging.color,
+  };
+}
+
 /// How far back the charts reach.
 enum DashboardRange({
   required final String label,
@@ -24,21 +36,27 @@ enum DashboardRange({
   week(label: 'Week', length: Duration(days: 7)),
   month(label: 'Month', length: Duration(days: 30));
 
+  bool get isByHour => this == day;
+
   /// The figures of [series] within this range before [now]: by the hour for a
   /// day, and by the day beyond.
   List<MeasurePoint> points(MeasureSeries series, DateTime now) {
     final DateTime from = now.subtract(length);
     return [
-      for (final point in this == day ? series.hours : series.days)
+      for (final point in isByHour ? series.hours : series.days)
         if (!point.start.isBefore(from)) point,
     ];
   }
 
-  /// Whether [at] falls in the hour or day [point] tells.
-  bool covers(MeasurePoint point, DateTime at) => this == day
-      ? at.difference(point.start) >= Duration.zero &&
-            at.difference(point.start) < const Duration(hours: 1)
-      : DateUtils.isSameDay(point.start, at);
+  /// The hour or day that [at] is in.
+  DateTime startOf(DateTime at) => isByHour
+      ? DateTime(at.year, at.month, at.day, at.hour)
+      : DateTime(at.year, at.month, at.day);
+
+  /// The start of the hour or day after the one [start] begins.
+  DateTime after(DateTime start) => isByHour
+      ? start.add(const Duration(hours: 1))
+      : DateTime(start.year, start.month, start.day + 1);
 }
 
 /// The Dashboard's type, as dense as the Factory's.

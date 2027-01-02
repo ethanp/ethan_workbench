@@ -159,7 +159,7 @@ class DeployServer({
     ).read,
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
     hold: FactoryHold.onThisMac(),
-    readFreeDiskGB: FactoryHold.freeDiskGB,
+    readDisk: FactoryHold.dataVolume,
     readClaudeLimits: () => _claudeLimits.latest,
     readBayHolds: _readBayHolds,
     coreCount: Platform.numberOfProcessors,

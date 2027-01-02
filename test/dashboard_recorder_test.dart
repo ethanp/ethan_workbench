@@ -9,7 +9,10 @@ import 'package:workbench/checks/test_run_log.dart';
 import 'package:workbench/dashboard/dashboard_history.dart';
 import 'package:workbench/dashboard/dashboard_recorder.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
+import 'package:workbench/checks/timed_test_run_record.dart';
+import 'package:workbench/dashboard/install_time_split.dart';
 import 'package:workbench/dashboard/installed_app_readings.dart';
+import 'package:workbench/feedback/feedback_review.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
@@ -125,7 +128,7 @@ void main() {
 
     await reportAt(now);
 
-    expect(appReadings.measuredApps.values, ['macos_app']);
+    expect(appReadings.measuredApps, {'macos_app.app': 'macos_app'});
   });
 
   test('a quiet fleet raises no alert', () async {
@@ -191,6 +194,7 @@ void main() {
     double latest(DashboardMeasure measure) =>
         report.series.singleWhere((each) => each.measure == measure).latest!;
     expect(latest(DashboardMeasure.deployFailures), 1);
+    expect(latest(DashboardMeasure.deploysWorked), 1);
     expect(latest(DashboardMeasure.processor), 50);
     // The same reading offered twice is counted once.
     expect(latest(DashboardMeasure.memoryUsed), 9);
@@ -198,13 +202,117 @@ void main() {
     expect(DashboardReport.fromJson(report.toJson()).toJson(), report.toJson());
   });
 
+  test('tokens count on the day their session began, by app', () async {
+    final DateTime yesterday = now.subtract(const Duration(days: 1));
+    ReceivedFeedback shipped(List<SessionTokens> sessions) => ReceivedFeedback(
+      id: 'abcdef00-0000-0000-0000-000000000000',
+      app: 'books',
+      message: 'Make it quicker',
+      sentAt: yesterday,
+      startedAt: yesterday,
+      shippedAt: now,
+      resolvedAt: now,
+      platform: 'ios',
+      status: FeedbackStatus.resolved,
+      hasScreenshot: false,
+      sessionTokens: sessions,
+    );
+    SessionTokens used(DateTime startedAt, int total) =>
+        SessionTokens(startedAt: startedAt, total: total);
+
+    feedback = [
+      shipped([used(yesterday, 1000000), used(now, 500000)]),
+    ];
+    await reportAt(now);
+    // The count of a session at work grows, and is not added twice.
+    feedback = [
+      shipped([used(yesterday, 1000000), used(now, 2000000)]),
+    ];
+    final DashboardReport report = await reportAt(now);
+
+    final MeasureSeries byDay = report
+        .seriesFor(DashboardMeasure.tokensUsed)
+        .single;
+    expect(byDay.subject, 'books');
+    expect([for (final day in byDay.days) day.value], [1, 2]);
+    expect(report.seriesFor(DashboardMeasure.tokensPerItem).single.latest, 3);
+  });
+
+  test('the minutes to installed add up, and none counts twice', () {
+    DateTime at(int minutes) => now.add(Duration(minutes: minutes));
+    final item = ReceivedFeedback(
+      id: 'abcdef00-0000-0000-0000-000000000000',
+      app: 'books',
+      message: 'Make it quicker',
+      sentAt: now,
+      startedAt: at(5),
+      shippedAt: at(40),
+      resolvedAt: at(47),
+      platform: 'ios',
+      status: FeedbackStatus.resolved,
+      hasScreenshot: false,
+      reviews: [
+        FeedbackReview(
+          id: 'review',
+          kind: FeedbackReviewKind.design,
+          askedAt: at(10),
+          answeredAt: at(20),
+          prose: '',
+          designs: const [],
+          pictures: const [],
+        ),
+      ],
+    );
+    TimedTestRun run(
+      int from,
+      int to, {
+      String feedbackId = 'abcdef00',
+      int waited = 0,
+      bool isForTrain = false,
+    }) => TimedTestRun(
+      project: 'books',
+      startedAt: at(from),
+      endedAt: at(to),
+      waited: Duration(minutes: waited),
+      isWholeSuite: false,
+      files: const [],
+      load: null,
+      memoryPressure: null,
+      feedbackIds: [feedbackId],
+      isForTrain: isForTrain,
+    );
+
+    final Map<InstallTimePart, Duration> split = InstallTimeSplit.of(item, [
+      // Half of it while a review waited.
+      run(18, 22),
+      // Side by side, the first after 2 minutes for a slot.
+      run(30, 34, waited: 2),
+      run(32, 36),
+      // Still going as it shipped, another item's, and the train's.
+      run(39, 44),
+      run(24, 27, feedbackId: '12345678'),
+      run(24, 27, isForTrain: true),
+    ]);
+
+    expect(
+      {for (final part in split.entries) part.key: part.value.inMinutes},
+      {
+        InstallTimePart.waiting: 15,
+        InstallTimePart.testing: 2 + 8 + 1,
+        InstallTimePart.building: 14,
+        InstallTimePart.shipping: 7,
+      },
+    );
+  });
+
   test('open apps are read with the helpers in their bundles', () {
     final readings = InstalledAppReadings(startupFolder: scratch.path)
         .runningIn(
+          // Installed in another case than its project is named.
           '102400  1.5 /Applications/Books.app/Contents/MacOS/Books\n'
           '102400  0.5 /Applications/Books.app/Contents/Helpers/helper\n'
           '999999  9.0 /usr/bin/other\n',
-          {'Books.app': 'books'},
+          {'books.app': 'books'},
           now,
         );
 

@@ -32,7 +32,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | shipment | What a session hands the factory for one item. It owns the apps that item reaches and their deploys, and is installed when those succeed ([shipments](docs/product/DOMAIN.md#shipments)) |
 | utilization | The processor's load as a percentage of its cores |
 | alert | One thing not running smoothly, told on the Dashboard: Failed, Needs you, Stuck, Over limit or Blind. A **dismissed** one is hidden until it happens again |
-| grain | A level the Dashboard watches at: Tasks, Apps, Agents, Factory, Mac |
+| grain | What the Dashboard watches, each with a page: Factory, Apps, Agents, Mac, Tasks |
+| part | One app, step or outcome of a figure: a stretch of a grain's bar, a layer or line of its charts |
 | campaign | The same request to every repo on a schedule, which keeps a list of wins for each ([rules](docs/product/RULES.md#campaigns)) |
 | update | The feedback item that renews one repo's list. It changes no code |
 | win | A change a campaign recommends for a repo |

@@ -12,7 +12,7 @@ class const MeasureObservation({
   required final DateTime at,
   required final double value,
 
-  /// The app, for a measure kept per app.
+  /// As [MeasureSeries.subject].
   final String? subject,
 
   /// What the record is, for the evidence list.
@@ -157,13 +157,15 @@ class DashboardHistory(final File file) {
       ..renameSync(file.path);
   }
 
-  /// Every series with anything kept, its points oldest first.
+  /// Every series with anything kept, its points oldest first. One total of a
+  /// measure now kept by part is left out: the parts hold it.
   List<({DashboardMeasure measure, String? subject})> get seriesKept {
     _load();
     return [
       for (final key in {..._days!.keys, ..._hours!.keys}.toList()..sort())
         if (key.split('|') case [final name, final subject])
-          if (DashboardMeasure.values.asNameMap()[name] case final measure?)
+          if (DashboardMeasure.values.asNameMap()[name] case final measure?
+              when !(measure.isByPart && subject.isEmpty))
             (measure: measure, subject: subject.isEmpty ? null : subject),
     ];
   }
