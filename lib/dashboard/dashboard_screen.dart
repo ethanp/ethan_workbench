@@ -54,7 +54,6 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   Timer? _look;
   late final AppLifecycleListener _appVisibility;
 
-  DashboardRange _range = DashboardRange.week;
   bool _showsDismissed = false;
 
   /// Keeps the lanes, and where they are scrolled to, as the layout changes.
@@ -104,16 +103,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     return EScaffoldShell(
       contentMaxWidth: 1200,
-      appBar: EAppHeader(
-        eyebrow: AppIdentity.displayName,
-        title: 'Dashboard',
-        actions: [
-          DashboardRangeControl(
-            range: _range,
-            onRangeSelected: (range) => setState(() => _range = range),
-          ),
-        ],
-      ),
+      appBar: EAppHeader(eyebrow: AppIdentity.displayName, title: 'Dashboard'),
       body: ListenableBuilder(
         listenable: widget.dashboard,
         builder: (context, _) => _body(),
@@ -431,11 +421,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
             _figureRow(
               _seriesName(series),
               series.measure.figure(series.latest!),
-              trend: MeasureSparkline(
-                series: series,
-                range: _range,
-                now: clock.now(),
-              ),
+              trend: MeasureSparkline(series: series, now: clock.now()),
               color: series.isOverLimit ? EColors.warning : null,
             ),
           if (headline.isEmpty && grain != DashboardGrain.agents)
@@ -512,7 +498,6 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       MaterialPageRoute<void>(
         builder: (_) => DashboardGrainScreen(
           grain: grain,
-          range: _range,
           dashboard: widget.dashboard,
           trigger: widget.trigger,
           onFeedbackSelected: widget.onFeedbackSelected,
@@ -547,38 +532,5 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       case AlertEvidence.grain:
         _showGrain(alert.grain);
     }
-  }
-}
-
-/// Day, Week or Month.
-class const DashboardRangeControl({
-  super.key,
-  required final DashboardRange range,
-  required final ValueChanged<DashboardRange> onRangeSelected,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final each in DashboardRange.values)
-          TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: Size.zero,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-              foregroundColor: each == range
-                  ? EColors.textPrimary
-                  : EColors.textMuted,
-              backgroundColor: each == range
-                  ? EColors.accentSoft
-                  : Colors.transparent,
-              textStyle: DashboardText.name,
-            ),
-            onPressed: () => onRangeSelected(each),
-            child: Text(each.label),
-          ),
-      ],
-    );
   }
 }

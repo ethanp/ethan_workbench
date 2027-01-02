@@ -354,6 +354,8 @@ void main() {
             tester.getTopLeft(find.text('Factory')).dy,
             greaterThan(lanes.bottom),
           );
+          // How far back the charts reach is set where the charts are.
+          expect(find.text('Month'), findsNothing);
           expect(tester.takeException(), isNull);
           await rendered.captureScrolled('dashboard_$name');
 
@@ -391,6 +393,9 @@ void main() {
           await open('Apps');
           expect(find.text('Workouts'), findsOneWidget);
           await rendered.capture('dashboard_apps_$name');
+          await tester.tap(find.text('Month'));
+          await rendered.settle();
+          expect(tester.takeException(), isNull);
           for (final grain in ['Mac', 'Agents', 'Factory']) {
             tester.state<NavigatorState>(find.byType(Navigator)).pop();
             await rendered.settle();

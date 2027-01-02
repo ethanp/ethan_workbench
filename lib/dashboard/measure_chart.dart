@@ -8,18 +8,17 @@ import 'package:material_ui/material_ui.dart';
 import 'dashboard_report.dart';
 import 'dashboard_style.dart';
 
-/// The line of one measure over the shown range, small enough for a card's row.
+/// The line of one measure over the past week, small enough for a card's row.
 class const MeasureSparkline({
   super.key,
   required final MeasureSeries series,
-  required final DashboardRange range,
   required final DateTime now,
 }) extends StatelessWidget {
   static const _size = Size(56, 18);
 
   @override
   Widget build(BuildContext context) {
-    final List<MeasurePoint> points = range.points(series, now);
+    final List<MeasurePoint> points = DashboardRange.week.points(series, now);
     if (points.length < 2) return SizedBox.fromSize(size: _size);
     final double top = points.map((point) => point.value).max;
     final double bottom = points.map((point) => point.value).min;

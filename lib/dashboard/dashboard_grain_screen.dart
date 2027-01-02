@@ -9,7 +9,6 @@ import '../deploy/deploys_screen.dart';
 import '../factory/factory_processes_screen.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_report.dart';
-import 'dashboard_screen.dart';
 import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
 import 'mac_vitals.dart';
@@ -20,7 +19,6 @@ import 'measure_chart.dart';
 class const DashboardGrainScreen({
   super.key,
   required final DashboardGrain grain,
-  required final DashboardRange range,
   required final DashboardFeed dashboard,
   required final DeployTrigger trigger,
   required final ValueChanged<String> onFeedbackSelected,
@@ -30,7 +28,7 @@ class const DashboardGrainScreen({
 }
 
 class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
-  late DashboardRange _range = widget.range;
+  DashboardRange _range = DashboardRange.week;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +37,7 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
       appBar: EAppHeader(
         title: widget.grain.title,
         actions: [
-          DashboardRangeControl(
+          _RangeControl(
             range: _range,
             onRangeSelected: (range) => setState(() => _range = range),
           ),
@@ -191,6 +189,38 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
     return InkWell(
       onTap: () => widget.onFeedbackSelected(feedbackId),
       child: row,
+    );
+  }
+}
+
+/// Day, Week or Month: how far back the charts reach.
+class const _RangeControl({
+  required final DashboardRange range,
+  required final ValueChanged<DashboardRange> onRangeSelected,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final each in DashboardRange.values)
+          TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              foregroundColor: each == range
+                  ? EColors.textPrimary
+                  : EColors.textMuted,
+              backgroundColor: each == range
+                  ? EColors.accentSoft
+                  : Colors.transparent,
+              textStyle: DashboardText.name,
+            ),
+            onPressed: () => onRangeSelected(each),
+            child: Text(each.label),
+          ),
+      ],
     );
   }
 }
