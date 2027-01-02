@@ -71,7 +71,11 @@ int _itemsUnderWay(WidgetTester tester) => [
 ].fold(0, (total, count) => total + count);
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests
+        : ETheme.loadFontsForWidgetTests,
+  );
   // Nothing is copied: the Runner that reads the clipboard is not in a test.
   setUp(
     () => TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger
