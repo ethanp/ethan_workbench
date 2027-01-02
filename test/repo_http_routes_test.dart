@@ -500,6 +500,7 @@ void main() {
   test('a commit under way holds back a scheduled restart', () async {
     var restarts = 0;
     final restarting = DeployServer(
+      agentsAtWork: sessionsNotedIn(path.join(workspace.path, 'claude')),
       config: server.config,
       onExitRequested: () => restarts++,
       daemonCompileProblem: () async => null,

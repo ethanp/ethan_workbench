@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ethan_utils/headless.dart';
 
+import '../agents/agents_at_work.dart';
 import '../line_age/line_age_cache.dart';
 import '../line_age/line_age_cache_persistence.dart';
 import '../power/mac_power_monitor.dart';
@@ -40,6 +41,7 @@ class WorkbenchDaemonProcess() {
     }
 
     deployServer = DeployServer(
+      agentsAtWork: AgentsAtWork.onThisMac(),
       onExitRequested: () => unawaited(requestStop()),
       readPower: () => powerMonitor.latestReading,
       keepsMacLink: true,

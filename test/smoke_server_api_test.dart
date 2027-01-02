@@ -166,6 +166,7 @@ DEPLOY_RB=$deployRbPath
     );
 
     final server = DeployServer(
+      agentsAtWork: sessionsNotedIn(path.join(fixtureRoot.path, 'claude')),
       config: ServerConfig(
         port: 18788,
         flutterRoots: [fixtureRoot.path],
@@ -197,6 +198,7 @@ DEPLOY_RB=$deployRbPath
       );
       addTearDown(() => fixtureRoot.deleteSync(recursive: true));
       final server = DeployServer(
+        agentsAtWork: sessionsNotedIn(path.join(fixtureRoot.path, 'claude')),
         config: ServerConfig(
           port: 0,
           flutterRoots: [fixtureRoot.path],

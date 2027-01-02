@@ -73,7 +73,9 @@ class DeployServer({
   ServerConfig? config,
   final void Function()? onExitRequested,
   Future<String?> Function()? daemonCompileProblem,
-  AgentsAtWork? agentsAtWork,
+
+  /// Required, so that a test cannot read this Mac's open sessions unnoticed.
+  required final AgentsAtWork _agentsAtWork,
 
   /// The daemon's chip sampler, for the Factory report.
   final MacPowerReading Function()? readPower,
@@ -225,7 +227,6 @@ class DeployServer({
     flutterRoots: _config.flutterRoots,
     macBackupsFolder: MacBackupsFolder.ofThisMac,
   );
-  final AgentsAtWork _agentsAtWork = agentsAtWork ?? AgentsAtWork.onThisMac();
   late final _sourceRepos = CheckoutSourceRepos(
     agentsAtWork: _agentsAtWork,
     flutterRoots: _config.flutterRoots,
