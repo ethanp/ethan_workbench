@@ -271,5 +271,6 @@ class const _BatchRunCell({
     DeployOutcome.notOnPhone => 'Away',
     DeployOutcome.unchanged => null,
     DeployOutcome.cancelled => null,
+    DeployOutcome.unknown => run.outcome.label,
   };
 }

@@ -28,7 +28,7 @@ void main() {
         httpClient: network,
       );
       final StreamSubscription<void> following = client
-          .watchJson('/runs/events', query: const {})
+          .watchJson('/runs/events', (json) => json, query: const {})
           .listen((_) {}, onError: (_) {}, onDone: () => isOver = true);
       await tester.pump();
       if (sendsSignsOfLife) events.add(utf8.encode(': still here\n\n'));

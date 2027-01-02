@@ -1,4 +1,5 @@
 import 'picture_mark.dart';
+import '../version_skew/known_names.dart';
 
 /// A picture shown with a [FeedbackMessage].
 class const FeedbackMessagePicture({
@@ -27,6 +28,9 @@ enum FeedbackAuthor(final String label) {
 
   /// Another session, which the user asked to.
   agent('An agent'),
+
+  /// What another version wrote and this one does not know.
+  unknown('Unknown'),
 }
 
 /// What feedback said before an edit.
@@ -38,7 +42,7 @@ class const EarlierMessage({
   factory fromJson(Map<String, dynamic> json) => EarlierMessage(
     text: json['message'] as String,
     replacedAt: DateTime.parse(json['replacedAt'] as String),
-    replacedBy: FeedbackAuthor.values.byName(json['replacedBy'] as String),
+    replacedBy: FeedbackAuthor.values.namedOr(json['replacedBy'], .unknown),
   );
 }
 
@@ -75,7 +79,7 @@ class const FeedbackMessage({
 
   factory fromJson(Map<String, dynamic> json) => FeedbackMessage(
     id: json['id'] as String,
-    author: FeedbackAuthor.values.byName(json['from'] as String),
+    author: FeedbackAuthor.values.namedOr(json['from'], .unknown),
     text: json['text'] as String,
     at: DateTime.parse(json['at'] as String),
     pictures: [

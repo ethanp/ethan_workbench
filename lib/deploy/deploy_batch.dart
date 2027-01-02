@@ -141,11 +141,12 @@ class DeployBatch._({
       latestRuns.whereL((run) => run.outcome == DeployOutcome.failed);
 
   /// What matters most about the batch: still going, then any failure, then
-  /// any cancel, then any app the iPhone did not get. Unchanged only when nothing in it needed deploying.
+  /// any that this version cannot tell, then any cancel, then any app the iPhone did not get. Unchanged only when nothing in it needed deploying.
   DeployOutcome get outcome {
     for (final decisive in const [
       DeployOutcome.ongoing,
       DeployOutcome.failed,
+      DeployOutcome.unknown,
       DeployOutcome.cancelled,
       DeployOutcome.notOnPhone,
       DeployOutcome.succeeded,
@@ -164,6 +165,11 @@ class DeployBatch._({
         total == 1
             ? 'Deploy failed'
             : '${failedRuns.length} of $total deploys failed',
+      DeployOutcome.unknown =>
+        total == 1
+            ? 'Deploy status unknown'
+            : '${countOf(DeployOutcome.unknown)} of $total deploys '
+                  'have an unknown status',
       DeployOutcome.cancelled =>
         total == 1
             ? 'Deploy cancelled'
@@ -203,6 +209,7 @@ class DeployBatch._({
   String get _shortOutcome => switch (outcome) {
     DeployOutcome.ongoing => 'Deploying',
     DeployOutcome.failed => '${failedRuns.length} failed',
+    DeployOutcome.unknown => '${countOf(DeployOutcome.unknown)} unknown',
     DeployOutcome.cancelled => '${countOf(DeployOutcome.cancelled)} cancelled',
     DeployOutcome.notOnPhone =>
       '${countOf(DeployOutcome.notOnPhone)} not on iPhone',

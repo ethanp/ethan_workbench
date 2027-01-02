@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 
 import '../../dashboard/dashboard_report.dart';
 import 'apple_push.dart';
+import '../../version_skew/known_names.dart';
 
 /// What is kept across restarts, so that one cause is sent once.
 class _PhoneAlertsRecord({
@@ -25,11 +26,11 @@ class _PhoneAlertsRecord({
     devices: {
       for (final MapEntry(:key, :value)
           in (json['devices'] as Map<String, dynamic>? ?? const {}).entries)
-        key: ApnsEnvironment.values.asNameMap()[value],
+        key: ApnsEnvironment.values.namedOrNull(value),
     },
     mutedKinds: {
       for (final name in json['muted'] as List<dynamic>? ?? const [])
-        AlertKind.values.byName(name as String),
+        ?AlertKind.values.namedOrNull(name),
     },
     notificationByCause: {
       ...(json['notified'] as Map<String, dynamic>? ?? const {})
@@ -164,7 +165,7 @@ class PhoneAlerts({
     }
     final List<DashboardAlert> unsent = [
       for (final alert in alerts)
-        if (alert.kind.isRed &&
+        if (alert.isRed &&
             !dismissed.contains(alert.cause) &&
             alert.cause != DashboardAlert.phonePushCause &&
             !record.mutedKinds.contains(alert.kind) &&

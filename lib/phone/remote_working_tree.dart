@@ -19,16 +19,17 @@ class RemoteDiff({
   @override required final String name,
 }) implements UncommittedDiff {
   @override
-  Future<UncommittedChanges> readChanges() async => UncommittedChanges.fromJson(
-    await server.getJson('/repos/changes', query: query),
+  Future<UncommittedChanges> readChanges() => server.getJson(
+    '/repos/changes',
+    UncommittedChanges.fromJson,
+    query: query,
   );
 
   @override
-  Future<FileDiff> readWholeFile(String filePath) async => FileDiff.fromJson(
-    await server.getJson(
-      '/repos/changes/file',
-      query: {...query, 'path': filePath},
-    ),
+  Future<FileDiff> readWholeFile(String filePath) => server.getJson(
+    '/repos/changes/file',
+    FileDiff.fromJson,
+    query: {...query, 'path': filePath},
   );
 }
 
@@ -55,11 +56,9 @@ class RemoteWorkingTree({
   static const _answerTimeout = Duration(seconds: 8);
 
   @override
-  Future<String> draftMessage() async =>
-      (await server.postJson('/repos/draft-message', {
-            'repoId': repoId,
-          }))['message']
-          as String;
+  Future<String> draftMessage() => server.postJson('/repos/draft-message', {
+    'repoId': repoId,
+  }, (json) => json['message'] as String);
 
   @override
   Future<void> commitAll({
@@ -114,18 +113,18 @@ class RemoteWorkingTree({
     while (true) {
       final RepoCommitSubmission latest;
       try {
-        latest = RepoCommitSubmission.fromJson(
-          submission == null
-              ? await server.postJson(path, {
-                  ...fields,
-                  'repoId': repoId,
-                  'submissionId': submissionId,
-                }, timeout: _answerTimeout)
-              : await server.getJson(
-                  '/repos/submissions/$submissionId',
-                  timeout: _answerTimeout,
-                ),
-        );
+        latest = submission == null
+            ? await server.postJson(
+                path,
+                {...fields, 'repoId': repoId, 'submissionId': submissionId},
+                RepoCommitSubmission.fromJson,
+                timeout: _answerTimeout,
+              )
+            : await server.getJson(
+                '/repos/submissions/$submissionId',
+                RepoCommitSubmission.fromJson,
+                timeout: _answerTimeout,
+              );
       } catch (error) {
         final bool refused =
             error is ServerRequestException && error.statusCode != null;

@@ -67,6 +67,21 @@ The iPhone reaches the MacBook through the home server. When something between t
 
 With the home server answering, Feedback and the Dashboard's saved copy keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
 
+## Versions that differ
+
+The iPhone app, the Mac app, the background daemon and the home server are updated at different times. When one sends something that an older or newer one does not know, the rest is still shown, and the same amber strip says which side is older and what to do:
+
+> This iPhone's Workbench is older than the Mac's, so some things are not shown. Install the new version.
+
+| What is not known | What you see |
+| --- | --- |
+| A Dashboard figure | It is left out |
+| A kind of alert | The alert, by its own text. It counts as red unless the version that raised it says it is not |
+| The state of a session, deploy, run or feedback item | **Unknown**, never another state |
+| A whole answer | The screen's own error, with the same explanation. The Dashboard shows the copy on the home server if that one can be read |
+
+The strip stays until the versions are the same. Different versions alone show nothing. When a version is not known, or both are the same, an answer that cannot be read is an ordinary error. Every error report you email or copy lists the versions.
+
 ## Deploys
 
 ![Deploys on the Mac with a queue](../../screenshots/deploys-queue-mac.png)

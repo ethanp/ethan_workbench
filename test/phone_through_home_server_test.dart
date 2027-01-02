@@ -17,6 +17,10 @@ import 'package:workbench/phone/server_request_exception.dart';
 import 'package:workbench/server/deploy_http_sse.dart';
 import 'package:workbench/server/password_auth_middleware.dart';
 import 'package:workbench/server/request_logging.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
+import 'package:workbench/version_skew/known_names.dart';
+import 'package:workbench/version_skew/version_skew_watch.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 import 'support/feedback_service_process.dart';
 import 'support/route_through_home_server_sample.dart';
@@ -112,13 +116,65 @@ void main() {
       await service.stop();
     });
 
+    test("the Mac's version reaches the phone as its own, and is still known "
+        'once the Mac is away', () async {
+      final VersionSkewWatch watchBefore = VersionSkewWatch.ofThisApp;
+      addTearDown(() => VersionSkewWatch.ofThisApp = watchBefore);
+      final watch = VersionSkewWatch(
+        reader: WorkbenchProgram.iphoneApp,
+        ownVersion: () => WorkbenchVersion.tryParse('1798800000'),
+      );
+      VersionSkewWatch.ofThisApp = watch;
+      answers['/plans'] = (_) => Response.ok(
+        jsonEncode({'plans': <dynamic>[]}),
+        headers: {WorkbenchVersion.headerName: '1798800060'},
+      );
+      bool isMacVersionKnown() => watch.reportLines.any(
+        (line) => line.startsWith("The Mac's") && line.contains('1798800060'),
+      );
+
+      await phone.getJson('/plans', (json) => json);
+      expect(isMacVersionKnown(), isTrue);
+      expect(
+        () => watch.read(
+          AnswerWriter.mac,
+          () => DeployPlatform.values.named('watch'),
+        ),
+        throwsA(
+          isA<UnreadableAnswer>().having(
+            (error) => error.skew,
+            'skew',
+            const VersionSkew(
+              older: WorkbenchProgram.iphoneApp,
+              newer: WorkbenchProgram.mac,
+            ),
+          ),
+        ),
+      );
+
+      await macLink.stop();
+      await until(
+        () async => (await service.served('/mac-link'))['isConnected'] == false,
+        what: 'the Mac is away',
+      );
+      await expectLater(
+        phone.getJson('/plans', (json) => json),
+        throwsA(isA<ServerUnreachableException>()),
+      );
+      expect(isMacVersionKnown(), isTrue);
+    });
+
     test('a read is answered by the daemon, which logs the route', () async {
       answers['/repos/changes'] = (request) => Response.ok(
         jsonEncode({'repoId': request.url.queryParameters['repoId']}),
       );
 
       expect(
-        await phone.getJson('/repos/changes', query: {'repoId': 'a b&c'}),
+        await phone.getJson(
+          '/repos/changes',
+          (json) => json,
+          query: {'repoId': 'a b&c'},
+        ),
         {'repoId': 'a b&c'},
       );
       expect(phone.whyMacIsUnreachable.value, isNull);
@@ -187,7 +243,7 @@ void main() {
         return Completer<Response>().future;
       };
       final Future<void> command = expectLater(
-        phone.postJson('/deploy', const {}),
+        phone.postJson('/deploy', const {}, (json) => json),
         throwsA(
           _unreachable(
             ServerUnreachableCause.outcomeUnknown,
@@ -263,7 +319,8 @@ void main() {
       final received = <Object?>[];
       final follower = DaemonEventsFollower<Map<String, dynamic>>(
         name: 'Runs',
-        open: () => phone.watchJson('/runs/events', query: const {}),
+        open: () =>
+            phone.watchJson('/runs/events', (json) => json, query: const {}),
         onEvent: (event) => received.add(event['opened']),
       )..start();
       await until(() => received.length == 1, what: 'the first event');
@@ -357,13 +414,14 @@ void main() {
       }),
     );
     final List<Future<void>> polls = [
-      for (var poll = 0; poll < 5; poll++) phone.getJson('/plans'),
+      for (var poll = 0; poll < 5; poll++)
+        phone.getJson('/plans', (json) => json),
     ];
     await pumpEventQueue();
     expect(waiting, hasLength(1));
 
-    await phone.postJson('/repos/commit', const {});
-    polls.add(phone.getJson('/plans'));
+    await phone.postJson('/repos/commit', const {}, (json) => json);
+    polls.add(phone.getJson('/plans', (json) => json));
     await pumpEventQueue();
     expect(waiting, hasLength(2));
 

@@ -136,6 +136,11 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
         size: 18,
         color: EColors.textMuted.withValues(alpha: 0.7),
       ),
+      DeployChecklistItemStatus.unknown => const Icon(
+        Icons.help_outline_rounded,
+        size: 18,
+        color: EColors.textMuted,
+      ),
     };
   }
 
@@ -145,5 +150,6 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
     DeployChecklistItemStatus.failed => EColors.danger,
     DeployChecklistItemStatus.skipped => EColors.textMuted,
     DeployChecklistItemStatus.pending => EColors.textMuted,
+    DeployChecklistItemStatus.unknown => EColors.textMuted,
   };
 }

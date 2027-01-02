@@ -28,7 +28,8 @@ extension ChangePhaseColor on ChangePhase {
 
 extension TrainTestStateColor on TrainTestState {
   Color get color => switch (this) {
-    TrainTestState.waiting => EColors.textMuted.withValues(alpha: 0.3),
+    TrainTestState.waiting ||
+    TrainTestState.unknown => EColors.textMuted.withValues(alpha: 0.3),
     TrainTestState.running => EColors.warning,
     TrainTestState.rerunning => EColors.warning,
     TrainTestState.passed => EColors.success,

@@ -1,4 +1,5 @@
 import '../feedback/feedback_status.dart';
+import '../version_skew/known_names.dart';
 
 /// One piece of feedback as the service serves it, with what the session
 /// starter reads of it. Sessions that have it are named by what Claude Code
@@ -6,7 +7,7 @@ import '../feedback/feedback_status.dart';
 extension type const ServedFeedback(Map<String, dynamic> json) {
   String get id => json['id'] as String;
   FeedbackStatus get status =>
-      FeedbackStatus.values.byName(json['status'] as String);
+      FeedbackStatus.values.namedOr(json['status'], .unknown);
   bool get isResolved => status == FeedbackStatus.resolved;
   String? get claudeSession => json['claudeSession'] as String?;
   List<String> get supersededSessions =>

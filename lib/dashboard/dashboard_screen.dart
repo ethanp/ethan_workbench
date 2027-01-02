@@ -20,6 +20,7 @@ import 'dashboard_card_columns.dart';
 import 'dashboard_feed.dart';
 import 'dashboard_grain_screen.dart';
 import 'dashboard_line.dart';
+import '../version_skew/version_skew_watch.dart';
 import 'dashboard_report.dart';
 import 'dashboard_room_line.dart';
 import 'dashboard_screen_link.dart';
@@ -139,8 +140,8 @@ class _DashboardScreenState() extends State<DashboardScreen> {
               children: [
                 if (macError != null)
                   Text(
-                    'The Mac is not answering. As of '
-                    '${report.readAt.relativeTimeAgo()}.',
+                    '${macError is UnreadableAnswer ? macError : 'The Mac is not answering.'} '
+                    'As of ${report.readAt.relativeTimeAgo()}.',
                     style: DashboardText.detail.copyWith(
                       color: EColors.warning,
                     ),
@@ -310,14 +311,16 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   }) {
     return DashboardLine(
       icon: alert.kind.icon,
-      color: isDismissed ? EColors.textMuted : alert.kind.color,
+      color: isDismissed ? EColors.textMuted : alert.color,
       label: alert.kind.label,
       title: alert.title,
       detail: alert.detail,
       at: alert.since,
       isCompact: isCompact,
       isMuted: isDismissed,
-      onActivated: () => _showEvidence(alert),
+      onActivated: alert.evidence == AlertEvidence.unknown
+          ? null
+          : () => _showEvidence(alert),
       action: isDismissed
           ? _alertAction(
               'Restore',
@@ -433,7 +436,9 @@ class _DashboardScreenState() extends State<DashboardScreen> {
         );
         watch.dispose();
       case AlertEvidence.grain:
-        _showGrain(alert.grain);
+        if (alert.grain case final DashboardGrain grain) _showGrain(grain);
+      case AlertEvidence.unknown:
+        break;
     }
   }
 }

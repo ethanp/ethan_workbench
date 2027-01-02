@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as path;
 
 import 'agent_progress.dart';
+import '../version_skew/known_names.dart';
 
 /// What a Claude Code session is doing now.
 enum AgentState({required final String label}) {
@@ -8,7 +9,11 @@ enum AgentState({required final String label}) {
   waitingForAnswer(label: 'waiting for an answer'),
 
   /// Its turn is over and it asked nothing.
-  finished(label: 'finished');
+  finished(label: 'finished'),
+
+  /// What another version wrote and this one does not know. Counts as
+  /// unfinished, so that nothing ships over its changes.
+  unknown(label: 'state unknown');
 
   bool get isUnfinished => this != finished;
 }
@@ -72,7 +77,7 @@ class const AgentWork({
   factory fromJson(Map<String, dynamic> json) => AgentWork(
     sessionId: json['sessionId'] as String,
     name: json['name'] as String,
-    state: AgentState.values.byName(json['state'] as String),
+    state: AgentState.values.namedOr(json['state'], .unknown),
     changedFiles: (json['changedFiles'] as List<dynamic>).cast<String>(),
     repoDiffs: [
       for (final repoDiff in json['repoDiffs'] as List<dynamic>? ?? const [])
@@ -323,7 +328,7 @@ class const WaitBlocker({
 }) {
   factory fromJson(Map<String, dynamic> json) => WaitBlocker(
     name: json['name'] as String,
-    state: AgentState.values.byName(json['state'] as String),
+    state: AgentState.values.namedOr(json['state'], .unknown),
   );
 
   Map<String, Object?> toJson() => {'name': name, 'state': state.name};

@@ -3,38 +3,31 @@ import 'dart:convert';
 import 'package:ethan_sync/ethan_sync.dart';
 
 import '../feedback_service/campaign.dart';
+import '../version_skew/home_server_answers.dart';
+import '../version_skew/known_names.dart';
 
 /// Every campaign as it stands, and every repo one can cover.
 class const CampaignsReading({
   required final List<Campaign> campaigns,
   required final List<String> repos,
 }) {
-  factory _of(String body) {
-    final json = jsonDecode(body) as Map<String, dynamic>;
-    return CampaignsReading(
-      campaigns: [
-        for (final campaign in json['campaigns'] as List<dynamic>)
-          Campaign.fromJson(campaign as Map<String, dynamic>),
-      ],
-      // Left out by a service from before campaigns kept lists.
-      repos: (json['repos'] as List<dynamic>? ?? const []).cast<String>(),
-    );
-  }
+  factory fromJson(Map<String, dynamic> json) => CampaignsReading(
+    campaigns: (json['campaigns'] as List<dynamic>).readEach(Campaign.fromJson),
+    // Left out by a service from before campaigns kept lists.
+    repos: (json['repos'] as List<dynamic>? ?? const []).cast<String>(),
+  );
 }
 
 /// What the apps ask of the feedback service about campaigns. Each throws as
 /// [FeedbackService.request] does, and each change answers with how all then
 /// stand.
 extension CampaignRequests on FeedbackService {
-  Future<CampaignsReading> fetchCampaigns() async =>
-      CampaignsReading._of((await request('GET', '/campaigns')).body);
+  Future<CampaignsReading> fetchCampaigns() =>
+      requestJson('GET', '/campaigns', CampaignsReading.fromJson);
 
   /// With its design.
-  Future<Win> fetchWin(String campaignId, String winId) async => Win.fromJson(
-    jsonDecode(
-      (await request('GET', '/campaigns/$campaignId/wins/$winId')).body,
-    ) as Map<String, dynamic>,
-  );
+  Future<Win> fetchWin(String campaignId, String winId) =>
+      requestJson('GET', '/campaigns/$campaignId/wins/$winId', Win.fromJson);
 
   /// Makes the campaign when there is none with its id.
   Future<CampaignsReading> saveCampaign(Campaign campaign) =>
@@ -85,11 +78,10 @@ extension CampaignRequests on FeedbackService {
     String campaignId,
     String action, [
     Map<String, Object?>? body,
-  ]) async => CampaignsReading._of(
-    (await request(
-      method,
-      '/campaigns/$campaignId$action',
-      body: body == null ? null : jsonEncode(body),
-    )).body,
+  ]) => requestJson(
+    method,
+    '/campaigns/$campaignId$action',
+    CampaignsReading.fromJson,
+    body: body == null ? null : jsonEncode(body),
   );
 }

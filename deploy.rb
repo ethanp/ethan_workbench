@@ -635,6 +635,17 @@ class Deployer
     File.write(built_input_manifest_file, JSON.generate(unchanged.transform_values(&:first)))
   end
 
+  # An app that talks to programs of other versions has a scripts/source-version,
+  # which prints the number this build is known by.
+  def stamped_build_number
+    script = File.join("scripts", "source-version")
+    return "" unless File.executable?(script)
+
+    version, status = Open3.capture2(script)
+    version = version.strip
+    status.success? && version.match?(/\A\d+\z/) ? " --build-number=#{version}" : ""
+  end
+
   def flutter_build(cmd)
     XcodebuildErrorCapture.around do |capture, child_env|
       ok = system(child_env, cmd)
@@ -736,7 +747,7 @@ class MacosDeployer < Deployer
   end
 
   def build_macos
-    flutter_build! "flutter build macos --profile"
+    flutter_build! "flutter build macos --profile#{stamped_build_number}"
   end
 
   def copy_to_applications
@@ -786,7 +797,7 @@ class IosDeployer < Deployer
   def build_ios
     # tree shaking: Release builds may otherwise fail because the health app uses
     # dynamically selected icons (or at least it did at one point).
-    flutter_build! "flutter build ios --release --no-tree-shake-icons"
+    flutter_build! "flutter build ios --release --no-tree-shake-icons#{stamped_build_number}"
   end
 
   def install_to_device

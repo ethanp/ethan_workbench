@@ -3,6 +3,7 @@
 library;
 
 import '../claude_limits/claude_plan_limits.dart';
+import '../version_skew/known_names.dart';
 
 /// What is watched, in the order the Dashboard links to it.
 enum DashboardGrain({required final String title}) {
@@ -21,6 +22,10 @@ enum AlertKind({required final String label, final bool isRed = false}) {
   stuck(label: 'Stuck'),
   overLimit(label: 'Over limit'),
   blind(label: 'Blind'),
+
+  /// A kind another version raised and this one does not know. Whether it is red
+  /// is the alert's to say: see [DashboardAlert.isRed].
+  unknown(label: 'Alert'),
 }
 
 /// Where an alert's evidence is.
@@ -29,6 +34,9 @@ enum AlertEvidence() {
   deploys,
   backups,
   grain,
+
+  /// Somewhere this version does not know of, so there is no way to it.
+  unknown,
 }
 
 class const DashboardAlert({
@@ -37,7 +45,9 @@ class const DashboardAlert({
   required final AlertKind kind,
   required final String title,
   required final String detail,
-  required final DashboardGrain grain,
+
+  /// Null when this version does not know it.
+  required final DashboardGrain? grain,
   final DateTime? since,
   final AlertEvidence evidence = AlertEvidence.grain,
 
@@ -48,28 +58,46 @@ class const DashboardAlert({
   /// the cause never seen to end, such as two failed deploys. Empty when the
   /// cause ending is what separates them.
   final String occurrence = '',
+
+  /// What the version that raised it calls a [kind] that is unknown here, kept
+  /// so that passing the alert on loses nothing.
+  final String? unknownKindName,
+  final bool? _isRedByItsWriter,
 }) {
+  /// Whether it is counted on the tab and pushed. One whose kind is unknown is,
+  /// unless whoever raised it says that it is not.
+  bool get isRed =>
+      kind == AlertKind.unknown ? _isRedByItsWriter ?? true : kind.isRed;
+
   /// The alert that says pushing to the phone fails, which is not itself pushed.
   static const phonePushCause = 'phone-push';
 
-  factory fromJson(Map<String, dynamic> json) => DashboardAlert(
-    cause: json['cause'] as String,
-    kind: AlertKind.values.byName(json['kind'] as String),
-    title: json['title'] as String,
-    detail: json['detail'] as String,
-    grain: DashboardGrain.values.byName(json['grain'] as String),
-    since: DateTime.tryParse(json['since'] as String? ?? '')?.toLocal(),
-    evidence: AlertEvidence.values.byName(json['evidence'] as String),
-    feedbackId: json['feedbackId'] as String?,
-    occurrence: json['occurrence'] as String? ?? '',
-  );
+  factory fromJson(Map<String, dynamic> json) {
+    final AlertKind kind = AlertKind.values.namedOr(json['kind'], .unknown);
+    return DashboardAlert(
+      cause: json['cause'] as String,
+      kind: kind,
+      unknownKindName: kind == AlertKind.unknown
+          ? json['kind'] as String
+          : null,
+      isRedByItsWriter: json['isRed'] as bool?,
+      title: json['title'] as String,
+      detail: json['detail'] as String,
+      grain: DashboardGrain.values.namedOrNull(json['grain']),
+      since: DateTime.tryParse(json['since'] as String? ?? '')?.toLocal(),
+      evidence: AlertEvidence.values.namedOr(json['evidence'], .unknown),
+      feedbackId: json['feedbackId'] as String?,
+      occurrence: json['occurrence'] as String? ?? '',
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'cause': cause,
-    'kind': kind.name,
+    'kind': unknownKindName ?? kind.name,
+    'isRed': isRed,
     'title': title,
     'detail': detail,
-    'grain': grain.name,
+    'grain': grain?.name,
     'since': since?.toUtc().toIso8601String(),
     'evidence': evidence.name,
     'feedbackId': feedbackId,
@@ -316,7 +344,7 @@ class const MeasureSeries({
         ),
     ];
     return MeasureSeries(
-      measure: DashboardMeasure.values.byName(json['measure'] as String),
+      measure: DashboardMeasure.values.named(json['measure']),
       subject: json['subject'] as String?,
       limit: (json['limit'] as num?)?.toDouble(),
       hours: points('hours'),
@@ -494,18 +522,8 @@ class const DashboardReport({
 
   factory fromJson(Map<String, dynamic> json) => DashboardReport(
     readAt: DateTime.parse(json['readAt'] as String).toLocal(),
-    alerts: [
-      for (final alert in json['alerts'] as List<dynamic>)
-        DashboardAlert.fromJson(alert as Map<String, dynamic>),
-    ],
-    series: [
-      for (final each in json['series'] as List<dynamic>)
-        // A newer daemon may keep a measure this app does not know.
-        if (DashboardMeasure.values.asNameMap().containsKey(
-          (each as Map<String, dynamic>)['measure'],
-        ))
-          MeasureSeries.fromJson(each),
-    ],
+    alerts: (json['alerts'] as List<dynamic>).readEach(DashboardAlert.fromJson),
+    series: (json['series'] as List<dynamic>).readEach(MeasureSeries.fromJson),
     sessions: [
       for (final session in json['sessions'] as List<dynamic>)
         DashboardSession.fromJson(session as Map<String, dynamic>),

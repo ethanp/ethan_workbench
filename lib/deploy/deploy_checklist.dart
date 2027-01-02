@@ -1,19 +1,16 @@
 import 'deploy_platform.dart';
 import 'install.dart';
+import '../version_skew/known_names.dart';
 
 enum DeployChecklistItemStatus() {
   pending,
   active,
   done,
   skipped,
-  failed;
+  failed,
 
-  static DeployChecklistItemStatus fromName(String name) {
-    return DeployChecklistItemStatus.values.firstWhere(
-      (status) => status.name == name,
-      orElse: () => DeployChecklistItemStatus.pending,
-    );
-  }
+  /// What another version wrote and this one does not know.
+  unknown,
 }
 
 class const DeployChecklistItem({
@@ -27,8 +24,9 @@ class const DeployChecklistItem({
     return DeployChecklistItem(
       id: json['id'] as String,
       label: json['label'] as String,
-      status: DeployChecklistItemStatus.fromName(
-        json['status'] as String? ?? DeployChecklistItemStatus.pending.name,
+      status: DeployChecklistItemStatus.values.namedOr(
+        json['status'] ?? DeployChecklistItemStatus.pending.name,
+        .unknown,
       ),
       startedAt: json['startedAt'] == null
           ? null

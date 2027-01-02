@@ -14,7 +14,10 @@ enum SessionStanding({required final String label}) {
   needsYou(label: 'needs you'),
   waitingToShip(label: 'waiting to ship'),
   working(label: 'working'),
-  finished(label: 'finished');
+  finished(label: 'finished'),
+
+  /// Another version of Workbench named a state this one does not know.
+  unknown(label: 'state unknown');
 
   /// One that needs an answer counts as that even while its earlier work waits.
   /// Any other wait outranks the session's own state, which is finished or
@@ -24,6 +27,7 @@ enum SessionStanding({required final String label}) {
     _ when agent.isWaitingToShip => waitingToShip,
     AgentState.working => working,
     AgentState.finished => finished,
+    AgentState.unknown => unknown,
   };
 }
 

@@ -1,0 +1,22 @@
+#!/bin/bash
+# Prints which Workbench source a build is made from: when the newest commit to
+# it was made, in seconds since 1970. The app, the daemon and the feedback
+# service each state theirs, and the later one is the newer
+# (lib/version_skew/workbench_version.dart). All are built from different parts
+# of it, so the same parts count for each: what they share is in lib.
+#
+# Prints nothing without git, and the build's version is then not known.
+set -euo pipefail
+
+WORKBENCH="$(cd "$(dirname "$0")/.." && pwd)"
+# A git hook that builds would otherwise have every repo read as its own.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+
+newest=0
+for repo in "$WORKBENCH" "$WORKBENCH/../ethan_sync" "$WORKBENCH/../ethan_utils"; do
+  committed_at="$(git -C "$repo" log -1 --format=%ct -- lib 2>/dev/null || true)"
+  if [[ -n "$committed_at" && "$committed_at" -gt "$newest" ]]; then
+    newest="$committed_at"
+  fi
+done
+[[ "$newest" -eq 0 ]] || echo "$newest"

@@ -1,5 +1,7 @@
 import 'package:path/path.dart' as path;
 
+import '../version_skew/known_names.dart';
+
 enum TrainCheckKind({
   required final String key,
 
@@ -23,8 +25,12 @@ enum TrainCheckKind({
     (kind) => kind.runsTestFiles && label.startsWith('${kind.said} in '),
   );
 
-  static TrainCheckKind fromKey(String key) =>
-      values.firstWhere((kind) => kind.key == key);
+  /// Throws [UnknownName] for a check of another version: a train must not run
+  /// without it as if it had passed.
+  static TrainCheckKind fromKey(String key) => values.firstWhere(
+    (kind) => kind.key == key,
+    orElse: () => throw UnknownName(TrainCheckKind, key),
+  );
 }
 
 /// One thing the release train runs on the code it stacked: what the queue and

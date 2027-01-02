@@ -16,6 +16,7 @@ import 'daemon_restart_after_queue.dart';
 import 'deploy_http_sse.dart';
 import 'json_http.dart';
 import 'request_origin.dart';
+import '../version_skew/known_names.dart';
 
 const _log = ELogger('ServerJobEvents');
 
@@ -102,7 +103,7 @@ class DeployHttpRoutes({
       final deploy = deployJson is Map<String, dynamic>
           ? Deploy.fromJson(deployJson)
           : Deploy.full(
-              platform: DeployPlatform.fromName(platformName),
+              platform: DeployPlatform.values.named(platformName),
               force: force,
               batchId: body['batchId'] as String?,
             );
@@ -130,6 +131,8 @@ class DeployHttpRoutes({
       );
     } on UnknownProject catch (error) {
       return jsonError(error.toString(), status: 404);
+    } on UnknownName catch (unknown) {
+      return jsonError('$unknown', status: 400);
     } on UnsupportedDeployPlatform catch (error) {
       return jsonError(error.toString(), status: 400);
     } on NewWorkHeld catch (error) {

@@ -16,6 +16,7 @@ import UserNotifications
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     PictureClipboard.register(with: engineBridge.applicationRegistrar.messenger())
+    BundleVersion.register(with: engineBridge.applicationRegistrar.messenger())
     phoneAlerts.register(with: engineBridge.applicationRegistrar.messenger())
   }
 
@@ -139,5 +140,20 @@ private enum PictureClipboard {
   private static var holdsPicture: Bool {
     let pasteboard = UIPasteboard.general
     return pasteboard.hasImages && (!pasteboard.hasStrings || pasteboard.hasURLs)
+  }
+}
+
+/// Answers `BundleVersion`.
+private enum BundleVersion {
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "workbench/bundle_version", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "buildNumber":
+          result(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
   }
 }

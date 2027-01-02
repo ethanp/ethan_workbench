@@ -1,6 +1,7 @@
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_run_record.dart';
+import '../version_skew/known_names.dart';
 
 /// From [from] until [to].
 class const TimelineSpan({
@@ -156,8 +157,8 @@ class const InstallRun({
   factory fromJson(Map<String, dynamic> json) => InstallRun(
     jobId: json['jobId'] as String,
     projectId: json['projectId'] as String,
-    platform: DeployPlatform.fromName(json['platform'] as String),
-    status: DeployJobStatus.fromName(json['status'] as String),
+    platform: DeployPlatform.values.named(json['platform']),
+    status: DeployJobStatus.values.namedOr(json['status'], .unknown),
     startedAt: DateTime.parse(json['startedAt'] as String),
     endedAt: DateTime.tryParse(json['endedAt'] as String? ?? ''),
     requestedAt: DateTime.tryParse(json['requestedAt'] as String? ?? ''),
@@ -204,11 +205,10 @@ class const FactoryTimelineRecord({
       for (final train in json['trains'] as List<dynamic>)
         TrainRun.fromJson(train as Map<String, dynamic>),
     ],
-    installs: [
-      // A daemon that predates the record sends none.
-      for (final install in json['installs'] as List<dynamic>? ?? const [])
-        InstallRun.fromJson(install as Map<String, dynamic>),
-    ],
+    // A daemon that predates the record sends none.
+    installs: (json['installs'] as List<dynamic>? ?? const []).readEach(
+      InstallRun.fromJson,
+    ),
     earliest: DateTime.tryParse(json['earliest'] as String? ?? ''),
   );
 

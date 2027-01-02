@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import '../version_skew/known_names.dart';
+
 /// What a session spends its time on.
 enum SessionActivity() {
   reading,
@@ -9,7 +11,10 @@ enum SessionActivity() {
   shipping,
 
   /// A dialog of its is open, for the user to answer.
-  waiting;
+  waiting,
+
+  /// What another version wrote and this one does not know.
+  unknown;
 
   /// What its time is told as. A command that reads as a test run says what the
   /// session is doing now, not how long testing took: `scripts/timed_test`
@@ -163,7 +168,10 @@ class const FeedbackProgress({
       spans: [
         for (final span in listOf('spans'))
           ActivitySpan(
-            activity: SessionActivity.values.byName(span['activity'] as String),
+            activity: SessionActivity.values.namedOr(
+              span['activity'],
+              .unknown,
+            ),
             startedAt: DateTime.parse(span['at'] as String),
           ),
       ],

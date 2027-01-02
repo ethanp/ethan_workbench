@@ -417,6 +417,7 @@ class const _Install({
       DeployJobStatus.notOnPhone => 'not reached',
       DeployJobStatus.failed => 'failed',
       DeployJobStatus.cancelled => 'cancelled',
+      DeployJobStatus.unknown => 'state unknown',
     };
     return '${platform.deployTargetLabel} $state';
   }

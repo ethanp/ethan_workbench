@@ -147,7 +147,8 @@ class DashboardRecorder({
     );
     final List<MeasureObservation> deployOutcomes = [
       for (final deploy in deploys)
-        if (deploy.outcome != DeployOutcome.ongoing)
+        if (deploy.outcome != DeployOutcome.ongoing &&
+            deploy.outcome != DeployOutcome.unknown)
           for (final (measure, outcome) in const [
             (DashboardMeasure.deployFailures, DeployOutcome.failed),
             (DashboardMeasure.deploysWorked, DeployOutcome.succeeded),

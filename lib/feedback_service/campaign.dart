@@ -3,6 +3,7 @@
 library;
 
 import 'win_design.dart';
+import '../version_skew/known_names.dart';
 
 /// When a campaign files its feedback, in the Mac's own time.
 class const CampaignSchedule({
@@ -87,7 +88,7 @@ class const Win({
       _ => null,
     },
     filedItemId: json['filedItemId'] as String?,
-    filedState: FiledWinState.values.asNameMap()[json['filedState']],
+    filedState: FiledWinState.values.namedOrNull(json['filedState']),
   );
 }
 
@@ -127,7 +128,7 @@ class const RepoWins({
       updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? '')
           ?.toLocal(),
       updateItemId: json['updateItemId'] as String?,
-      update: WinListUpdate.values.asNameMap()[json['update']],
+      update: WinListUpdate.values.namedOrNull(json['update']),
       problem: json['problem'] as String?,
       open: [
         for (final win in wins)

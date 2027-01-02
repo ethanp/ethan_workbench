@@ -2,6 +2,7 @@ import '../agents/agent_work.dart';
 import 'git_commit_notice.dart';
 import 'uncommitted_changes.dart';
 import 'file_diff.dart';
+import '../version_skew/known_names.dart';
 
 /// Uncommitted changes to read: a whole repo's, or one app's folder of it.
 /// The checkout is on this Mac or, for the phone, behind the Mac's service.
@@ -62,7 +63,7 @@ class const RepoCommitFailed(
 }) implements Exception {
   factory fromJson(Map<String, dynamic> json) => RepoCommitFailed(
     json['message'] as String,
-    kind: RepoCommitFailureKind.values.byName(json['kind'] as String),
+    kind: RepoCommitFailureKind.values.namedOr(json['kind'], .outcomeUnknown),
   );
 
   Map<String, Object?> toJson() => {'message': message, 'kind': kind.name};

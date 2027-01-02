@@ -62,6 +62,7 @@ import 'repo_http_routes.dart';
 import 'request_origin.dart';
 import 'server_config.dart';
 import 'server_endpoint.dart';
+import '../version_skew/workbench_version.dart';
 
 const _log = ELogger('DeployServer');
 
@@ -427,7 +428,7 @@ class DeployServer({
       await _dashboardRecorder.record(clock.now());
       final Map<String, dynamic> answer = await _feedbackService.put(
         '/dashboard-snapshot',
-        (await fetchDashboard()).toJson(),
+        WorkbenchVersion.stamped((await fetchDashboard()).toJson()),
       );
       _dashboardRecorder.phonePushProblem =
           answer['phoneAlertsProblem'] as String?;

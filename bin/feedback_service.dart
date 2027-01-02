@@ -7,8 +7,10 @@ import 'dart:io';
 import 'package:workbench/feedback_service/server/feedback_server.dart';
 import 'package:workbench/feedback_service/server/feedback_store.dart';
 import 'package:workbench/feedback_service/server/home_server_backups.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 Future<void> main() async {
+  WorkbenchVersion.running = WorkbenchVersion.ofCompiledProgram();
   final Map<String, String> environment = Platform.environment;
   final String? password = environment['FEEDBACK_PASSWORD'];
   if (password == null || password.isEmpty) {

@@ -43,6 +43,8 @@ import 'support/projects_screen_sample.dart';
 import 'support/screens_drawn_this_run.dart';
 
 import 'package:workbench/feedback/design_first_step.dart';
+import 'package:workbench/version_skew/version_skew_watch.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 /// The Feedback tab on the phone and on the Mac.
 /// Sends without touching the disk, which a widget test's fake clock stalls.
@@ -2983,6 +2985,12 @@ void main() {
   testWidgetsAtScreenshotMoment(
     'an open Workbench older than the server offers to reopen, and does not blame the server',
     (tester) async {
+      final VersionSkewWatch real = VersionSkewWatch.ofThisApp;
+      addTearDown(() => VersionSkewWatch.ofThisApp = real);
+      VersionSkewWatch.ofThisApp = VersionSkewWatch(
+        reader: WorkbenchProgram.macApp,
+        ownVersion: () => WorkbenchVersion.tryParse('1798000000'),
+      );
       var reopened = 0;
       var isNewerThanApp = false;
       await openFeedback(

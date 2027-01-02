@@ -112,9 +112,11 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
 
   Widget _session(DashboardSession session) {
     final (IconData icon, Color color) = switch (session.state) {
-      'waiting' => (AlertKind.needsYou.icon, AlertKind.needsYou.color),
-      'stuck' => (AlertKind.stuck.icon, AlertKind.stuck.color),
-      _ => (Icons.play_arrow_rounded, EColors.success),
+      'waiting' => (AlertKind.needsYou.icon, EColors.danger),
+      'stuck' => (AlertKind.stuck.icon, EColors.warning),
+      'working' => (Icons.play_arrow_rounded, EColors.success),
+      // A state of another version, which the row names.
+      _ => (Icons.help_outline_rounded, EColors.textMuted),
     };
     final Widget row = Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),

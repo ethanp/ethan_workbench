@@ -54,7 +54,8 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     FeedbackStatus.blocked ||
     FeedbackStatus.working ||
     FeedbackStatus.shipping ||
-    FeedbackStatus.stopped =>
+    FeedbackStatus.stopped ||
+    FeedbackStatus.unknown =>
       DesignFirstStep.values
           .where((step) => _shownAt(step).isNotEmpty)
           .lastOrNull,

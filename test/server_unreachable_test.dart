@@ -19,9 +19,9 @@ import 'package:workbench/line_age/line_age_analysis.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
+import 'package:workbench/phone/mac_notice_strip.dart';
 import 'package:workbench/phone/route_to_daemon.dart';
 import 'package:workbench/phone/server_request_exception.dart';
-import 'package:workbench/phone/mac_unreachable_strip.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
 import 'package:workbench/projects/projects_screen.dart';
@@ -174,7 +174,11 @@ void main() {
     test('a streamed request reports it as unreachable too', () {
       return withRealSockets(
         (client) => expectLater(
-          client.watchJson('/repos/line-age', query: {'fleet': 'true'}),
+          client.watchJson(
+            '/repos/line-age',
+            (json) => json,
+            query: {'fleet': 'true'},
+          ),
           emitsError(found(ServerUnreachableCause.workbenchNotRunning)),
         ),
       );
@@ -363,7 +367,7 @@ void main() {
           ),
         );
         await tester.pumpWidget(
-          MacUnreachableStrip(
+          MacNoticeStrip(
             whyMacIsUnreachable: session.whyMacIsUnreachable,
             child: MaterialApp(
               theme: ETheme.material3Dark,
@@ -493,7 +497,7 @@ void main() {
     );
     addTearDown(session.close);
     await tester.pumpWidget(
-      MacUnreachableStrip(
+      MacNoticeStrip(
         whyMacIsUnreachable: session.whyMacIsUnreachable,
         child: MaterialApp(
           theme: ETheme.material3Dark,

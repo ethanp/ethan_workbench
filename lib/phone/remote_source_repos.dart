@@ -72,19 +72,26 @@ class RemoteSourceRepos({required final DeployServerClient server})
   String get fleetLineAgeSubtitle => _fleetLineAgeSubtitle;
 
   @override
-  Future<void> loadBeforeProjects() =>
-      _describeFrom(() => server.getJson('/repos'));
+  Future<void> loadBeforeProjects() => _describeFrom(
+    () => server.getJson('/repos', SourceReposSnapshot.fromJson),
+  );
 
   @override
   Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
-      _describeFrom(() => server.postJson('/repos/recount', const {}));
+      _describeFrom(
+        () => server.postJson(
+          '/repos/recount',
+          const {},
+          SourceReposSnapshot.fromJson,
+        ),
+      );
 
   Future<void> _describeFrom(
-    Future<Map<String, dynamic>> Function() askTheMac,
+    Future<SourceReposSnapshot> Function() askTheMac,
   ) async {
     final SourceReposSnapshot snapshot;
     try {
-      snapshot = SourceReposSnapshot.fromJson(await askTheMac());
+      snapshot = await askTheMac();
     } catch (error, stackTrace) {
       // The project list explains an unreachable Mac; this only fills it in.
       _log.warn('Could not read the repos', error, stackTrace);
@@ -107,7 +114,7 @@ class RemoteSourceRepos({required final DeployServerClient server})
   @override
   Future<void> measureLineAge(Iterable<WorkbenchProject> projects) async {
     try {
-      await server.postJson('/repos/line-age/measure', const {});
+      await server.postJson('/repos/line-age/measure', const {}, (_) {});
     } catch (error, stackTrace) {
       _log.warn('Could not start measuring Line age', error, stackTrace);
     }
@@ -138,27 +145,21 @@ class RemoteSourceRepos({required final DeployServerClient server})
 
   @override
   Future<LandedRepo> landedRepo(String repoPath, List<CommitRun> runs) async {
-    final repo = LandedRepo.fromJson(
-      await server.postJson('/repos/landed', {
-        'repo': repoPath,
-        'runs': [for (final run in runs) run.toJson()],
-      }),
-    );
+    final LandedRepo repo = await server.postJson('/repos/landed', {
+      'repo': repoPath,
+      'runs': [for (final run in runs) run.toJson()],
+    }, LandedRepo.fromJson);
     _landedRepoPathsByGitRoot[repo.gitRoot] = repoPath;
     return repo;
   }
 
   @override
-  Future<DiffImagePreview> landedImage(
-    String repoPath,
-    DiffBlobs blobs,
-  ) async => DiffImagePreview.fromJson(
-    await server.postJson('/repos/landed/image', {
-      'repo': repoPath,
-      'before': blobs.before,
-      'after': blobs.after,
-    }),
-  );
+  Future<DiffImagePreview> landedImage(String repoPath, DiffBlobs blobs) =>
+      server.postJson('/repos/landed/image', {
+        'repo': repoPath,
+        'before': blobs.before,
+        'after': blobs.after,
+      }, DiffImagePreview.fromJson);
 
   @override
   LineAgeAnalysis lineAgeOf(String gitRoot) => RemoteLineAge(

@@ -10,13 +10,6 @@ enum DeployPlatform({
   /// Physical install and debug targets appear in this order in the project list.
   static const targetOrder = [macos, ios];
 
-  static DeployPlatform fromName(String name) {
-    return DeployPlatform.values.firstWhere(
-      (platform) => platform.name == name,
-      orElse: () => DeployPlatform.ios,
-    );
-  }
-
   /// Argument passed to `deploy.rb`.
   String get scriptArgument => name;
 }

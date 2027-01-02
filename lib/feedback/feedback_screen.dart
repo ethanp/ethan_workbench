@@ -786,6 +786,9 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       (feedback) =>
           !needsUser.contains(feedback) && !blocked.contains(feedback),
     );
+    final List<ReceivedFeedback> ofUnknownStatus = underWay.whereL(
+      (feedback) => queue.stageOf(feedback) == null,
+    );
     return EPullToRefresh(
       onRefresh: widget.feed.refresh,
       child: EPageScrollView(
@@ -841,6 +844,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
                       entries: blocked.mapL(groupOf),
                     ),
                 ],
+                InboxSection(
+                  title: 'Unknown status ${itemsIn(ofUnknownStatus)}',
+                  entries: ofUnknownStatus.mapL(groupOf),
+                ),
                 InboxSection(
                   title: queue.resolved.length > _resolvedShown
                       ? 'Last $_resolvedShown resolved'

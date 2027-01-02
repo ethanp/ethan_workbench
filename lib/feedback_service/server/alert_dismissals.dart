@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as path;
 
 import '../../dashboard/dashboard_report.dart';
+import '../../version_skew/known_names.dart';
 
 /// The Dashboard alerts the user has dismissed, one a cause, kept across
 /// restarts and shared by every device.
@@ -15,14 +16,8 @@ class AlertDismissals({required final String folder}) {
 
   Future<List<AlertDismissal>> all() async => [
     if (await _recordFile.exists())
-      for (final dismissal
-          in jsonDecode(await _recordFile.readAsString()) as List<dynamic>)
-        // A kind no longer raised has nothing left to hide.
-        if (AlertKind.values.asNameMap().containsKey(
-          ((dismissal as Map<String, dynamic>)['alert']
-              as Map<String, dynamic>)['kind'],
-        ))
-          AlertDismissal.fromJson(dismissal),
+      ...(jsonDecode(await _recordFile.readAsString()) as List<dynamic>)
+          .readEach(AlertDismissal.fromJson),
   ];
 
   Future<void> dismiss(DashboardAlert alert, DateTime at) => _change(

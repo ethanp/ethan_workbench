@@ -1,3 +1,5 @@
+import '../version_skew/known_names.dart';
+
 /// An item's session that has shipped and waits for the release train to take
 /// it to main. One session may hold several items.
 class const TrainRider({
@@ -48,7 +50,10 @@ enum TrainTestState({required final String caption}) {
 
   /// Failed, then passed alone.
   flaky(caption: 'flaky, passed alone'),
-  failed(caption: 'failed');
+  failed(caption: 'failed'),
+
+  /// What another version wrote and this one does not know.
+  unknown(caption: 'unknown');
 
   bool get isOver => this == passed || this == flaky || this == failed;
 }
@@ -73,7 +78,7 @@ class const TrainTest({
 }) {
   factory fromJson(Map<String, dynamic> json) => TrainTest(
     file: json['name'] as String,
-    state: TrainTestState.values.byName(json['state'] as String),
+    state: TrainTestState.values.namedOr(json['state'], .unknown),
     startedAt: json['startedAt'] == null
         ? null
         : DateTime.parse(json['startedAt'] as String),
@@ -114,7 +119,7 @@ class const TrainStep({
   factory fromJson(Map<String, dynamic> json) => TrainStep(
     kind: json['kind'] as String,
     folder: json['folder'] as String,
-    state: TrainTestState.values.byName(json['state'] as String),
+    state: TrainTestState.values.namedOr(json['state'], .unknown),
     tests: (json['tests'] as List<dynamic>)
         .map((test) => TrainTest.fromJson(test as Map<String, dynamic>))
         .toList(),

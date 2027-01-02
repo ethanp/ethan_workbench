@@ -37,7 +37,7 @@ extension DeployStatusColor on DeployJobStatus {
     DeployJobStatus.queued ||
     DeployJobStatus.running => EColors.warning,
     DeployJobStatus.failed || DeployJobStatus.notOnPhone => EColors.danger,
-    DeployJobStatus.cancelled => EColors.textMuted,
+    DeployJobStatus.cancelled || DeployJobStatus.unknown => EColors.textMuted,
   };
 }
 

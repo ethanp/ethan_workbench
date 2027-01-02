@@ -2,6 +2,7 @@ import 'package:ethan_utils/headless.dart';
 
 import 'flutter_run_exception.dart';
 import 'local_run_key.dart';
+import '../version_skew/known_names.dart';
 
 /// Lifecycle of a local `flutter run` session.
 enum LocalRunStatus() {
@@ -10,14 +11,19 @@ enum LocalRunStatus() {
   running,
   stopping,
   exited,
-  failed;
+  failed,
+
+  /// What another version wrote and this one does not know. May be running, so
+  /// it counts as active: a press opens it instead of starting another.
+  unknown;
 
   String get chipLabel => nameAsCapitalizedWords;
 
   bool get isActive =>
       this == LocalRunStatus.starting ||
       this == LocalRunStatus.running ||
-      this == LocalRunStatus.stopping;
+      this == LocalRunStatus.stopping ||
+      this == LocalRunStatus.unknown;
 
   bool get canSendKeyCommands => this == LocalRunStatus.running;
 }
@@ -96,10 +102,7 @@ class const LocalRunState({
   factory fromJson(Map<String, dynamic> json) {
     final exceptionJson = json['flutterException'];
     return LocalRunState(
-      status: LocalRunStatus.values.firstWhere(
-        (value) => value.name == json['status'],
-        orElse: () => LocalRunStatus.idle,
-      ),
+      status: LocalRunStatus.values.namedOr(json['status'], .unknown),
       log: json['log'] as String,
       readyForKeyCommands: json['readyForKeyCommands'] as bool? ?? false,
       projectId: json['projectId'] as String?,

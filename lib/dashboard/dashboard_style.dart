@@ -6,15 +6,18 @@ import '../factory/factory_style.dart';
 import 'dashboard_report.dart';
 
 extension AlertKindAppearance on AlertKind {
-  Color get color => isRed ? EColors.danger : EColors.warning;
-
   IconData get icon => switch (this) {
     AlertKind.failed => Icons.error_rounded,
     AlertKind.needsYou => Icons.front_hand_rounded,
     AlertKind.stuck => Icons.hourglass_bottom_rounded,
     AlertKind.overLimit => Icons.trending_up_rounded,
     AlertKind.blind => Icons.visibility_off_rounded,
+    AlertKind.unknown => Icons.help_outline_rounded,
   };
+}
+
+extension DashboardAlertAppearance on DashboardAlert {
+  Color get color => isRed ? EColors.danger : EColors.warning;
 }
 
 /// As the Factory tab colors the stages these are made of.

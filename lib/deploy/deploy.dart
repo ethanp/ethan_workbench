@@ -1,6 +1,7 @@
 import 'deploy_checklist.dart';
 import 'deploy_platform.dart';
 import 'install.dart';
+import '../version_skew/known_names.dart';
 
 /// One run of a project on a platform.
 ///
@@ -45,7 +46,7 @@ class const Deploy({
   }
 
   factory fromJson(Map<String, dynamic> json) {
-    final platform = DeployPlatform.fromName(json['platform'] as String);
+    final platform = DeployPlatform.values.named(json['platform']);
     final force = json['force'] as bool? ?? false;
     final stepJson = json['installStep'] as Map<String, dynamic>?;
     final existingBuild = stepJson?['existingBuild'] as bool? ?? false;

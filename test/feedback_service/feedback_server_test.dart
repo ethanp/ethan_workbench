@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 import 'package:workbench/feedback_service/server/question_board.dart';
 import 'package:workbench/feedback_service/server/session_progress_record.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 import '../support/feedback_service_process.dart';
 
@@ -123,6 +124,17 @@ void main() {
     '/feedback/$id/start',
     {'claudeSession': claudeSession, 'isIsolated': true},
   );
+
+  test('every answer states the version, a refusal too', () async {
+    addTearDown(() => WorkbenchVersion.running = null);
+    WorkbenchVersion.running = WorkbenchVersion.tryParse('1798800000');
+    for (final path in ['/feedback?status=all', '/nothing-here']) {
+      expect(
+        (await service.call('GET', path)).headers[WorkbenchVersion.headerName],
+        '1798800000',
+      );
+    }
+  });
 
   test('a step keeps the time it began while the reports about it go on', () {
     final SessionProgressRecord began = const SessionProgressRecord({})

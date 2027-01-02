@@ -12,7 +12,8 @@ class FeedbackStages({
   /// waiting to.
   required final List<TestRun> testRuns,
 }) {
-  /// Null once resolved. What only the user can move is in
+  /// Null once resolved, and for a status this version does not know unless a
+  /// bay or the factory says where the item is. What only the user can move is in
   /// [PipelineStage.waiting], where an answer sends it.
   PipelineStage? stageOf(ReceivedFeedback item) {
     if (item.status == FeedbackStatus.resolved) return null;
@@ -26,6 +27,7 @@ class FeedbackStages({
         return PipelineStage.waiting;
       }
       if (item.isWithFactory) return PipelineStage.merging;
+      if (item.status == FeedbackStatus.unknown) return null;
     }
     // One session's test run is all its items'.
     final Iterable<ReceivedFeedback> ofSession = item.holdsBay

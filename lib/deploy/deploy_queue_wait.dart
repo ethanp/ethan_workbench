@@ -1,3 +1,5 @@
+import '../version_skew/known_names.dart';
+
 /// What keeps a queued deploy from beginning.
 enum DeployWaitCause() {
   /// Its turn: every deploy worker it could use is taken.
@@ -30,7 +32,7 @@ class const DeployQueueWait({
         if (json['${cause.name}Ms'] case final int milliseconds)
           cause: Duration(milliseconds: milliseconds),
     },
-    cause: DeployWaitCause.values.asNameMap()[json['cause']],
+    cause: DeployWaitCause.values.namedOrNull(json['cause']),
     since: DateTime.tryParse(json['since'] as String? ?? ''),
   );
 

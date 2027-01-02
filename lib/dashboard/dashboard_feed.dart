@@ -7,6 +7,10 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_trigger.dart';
+import '../version_skew/home_server_answers.dart';
+import '../version_skew/known_names.dart';
+import '../version_skew/version_skew_watch.dart';
+import '../version_skew/workbench_version.dart';
 import 'dashboard_report.dart';
 
 const _log = ELogger('DashboardFeed');
@@ -50,7 +54,7 @@ class DashboardFeed({
   bool _isDismissed(DashboardAlert alert) =>
       _dismissals.any((dismissal) => dismissal.hides(alert));
 
-  int get redAlertCount => alerts.where((alert) => alert.kind.isRed).length;
+  int get redAlertCount => alerts.where((alert) => alert.isRed).length;
 
   /// Puts [alert] away on every device. Throws, leaving it shown, when the
   /// home server did not take it.
@@ -90,18 +94,14 @@ class DashboardFeed({
 
   /// Reads what is dismissed, first applying [change] if there is one.
   Future<void> _readDismissals([Map<String, Object?>? change]) async {
-    final Object? answer = jsonDecode(
-      (await homeServer.request(
-        change == null ? 'GET' : 'PUT',
-        '/dashboard-dismissals',
-        body: change == null ? null : jsonEncode(change),
-      )).body,
+    _dismissals = await homeServer.requestJson(
+      change == null ? 'GET' : 'PUT',
+      '/dashboard-dismissals',
+      (json) => (json['dismissals'] as List<dynamic>).readEach(
+        AlertDismissal.fromJson,
+      ),
+      body: change == null ? null : jsonEncode(change),
     );
-    _dismissals = [
-      for (final dismissal
-          in (answer as Map<String, dynamic>)['dismissals'] as List<dynamic>)
-        AlertDismissal.fromJson(dismissal as Map<String, dynamic>),
-    ];
     if (!_isDisposed) notifyListeners();
   }
 
@@ -123,15 +123,11 @@ class DashboardFeed({
   /// now been looked at. Without the home server the mark stays as last read.
   Future<void> readLastLook({bool isLook = false}) async {
     try {
-      final Object? answer = jsonDecode(
-        (await homeServer.request(
-          isLook ? 'PUT' : 'GET',
-          '/dashboard-look',
-        )).body,
+      _lastLookMark = await homeServer.requestJson(
+        isLook ? 'PUT' : 'GET',
+        '/dashboard-look',
+        (json) => DateTime.tryParse(json['mark'] as String? ?? '')?.toLocal(),
       );
-      _lastLookMark = DateTime.tryParse(
-        (answer as Map<String, dynamic>)['mark'] as String? ?? '',
-      )?.toLocal();
     } on Exception catch (error, stackTrace) {
       _log.warn(
         'Could not read when the Dashboard was looked at',
@@ -144,15 +140,22 @@ class DashboardFeed({
   }
 
   /// The red kinds switched off for the phone; null until the home server says.
-  Set<AlertKind>? get mutedOnPhone => _mutedOnPhone;
-  Set<AlertKind>? _mutedOnPhone;
+  Set<AlertKind>? get mutedOnPhone => switch (_mutedNames) {
+    null => null,
+    final names => {
+      for (final kind in AlertKind.values)
+        if (names.contains(kind.name)) kind,
+    },
+  };
+
+  /// As the home server has them, so that changing one switch keeps those of
+  /// kinds this version does not know.
+  Set<String>? _mutedNames;
 
   Future<void> switchPhoneAlerts(AlertKind kind, {required bool isOn}) async {
-    final Set<AlertKind> muted = {...?_mutedOnPhone};
-    isOn ? muted.remove(kind) : muted.add(kind);
-    await _phoneAlerts({
-      'muted': [for (final each in muted) each.name],
-    });
+    final Set<String> muted = {...?_mutedNames};
+    isOn ? muted.remove(kind.name) : muted.add(kind.name);
+    await _phoneAlerts({'muted': muted.toList()});
   }
 
   /// Has red alerts pushed to the iPhone that [deviceToken] reaches.
@@ -163,18 +166,12 @@ class DashboardFeed({
   /// home server they stay as they were.
   Future<void> _phoneAlerts([Map<String, Object?>? change]) async {
     try {
-      final Object? answer = jsonDecode(
-        (await homeServer.request(
-          change == null ? 'GET' : 'PUT',
-          '/phone-alerts',
-          body: change == null ? null : jsonEncode(change),
-        )).body,
+      _mutedNames = await homeServer.requestJson(
+        change == null ? 'GET' : 'PUT',
+        '/phone-alerts',
+        (json) => (json['muted'] as List<dynamic>).cast<String>().toSet(),
+        body: change == null ? null : jsonEncode(change),
       );
-      _mutedOnPhone = {
-        for (final name
-            in (answer as Map<String, dynamic>)['muted'] as List<dynamic>)
-          AlertKind.values.byName(name as String),
-      };
     } on Exception catch (error, stackTrace) {
       _log.warn('Could not reach the phone alerts', error, stackTrace);
       return;
@@ -212,16 +209,23 @@ class DashboardFeed({
   Future<void> _readHomeServerCopy(Object macError) async {
     _macError = macError;
     try {
-      final Object? saved = (jsonDecode(
-        (await homeServer.request('GET', '/dashboard-snapshot')).body,
-      ) as Map<String, dynamic>)['report'];
+      final Map<String, dynamic>? saved = await homeServer.requestJson(
+        'GET',
+        '/dashboard-snapshot',
+        (json) => json['report'] as Map<String, dynamic>?,
+      );
       if (saved == null) return;
-      final copy = DashboardReport.fromJson(saved as Map<String, dynamic>);
+      final DashboardReport copy = VersionSkewWatch.ofThisApp.read(
+        AnswerWriter.mac,
+        () => DashboardReport.fromJson(saved),
+        writtenBy: WorkbenchVersion.writerOf(saved),
+      );
       if (_report == null || !copy.readAt.isBefore(_report!.readAt)) {
         _report = copy;
       }
     } on Exception {
-      // The Mac's error is what the screen says.
+      // No copy, or one that cannot be read: the Mac's error is what the
+      // screen says.
     }
   }
 

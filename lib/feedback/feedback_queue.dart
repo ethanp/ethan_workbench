@@ -19,7 +19,7 @@ class FeedbackQueue({
     testRuns: _testRuns,
   );
 
-  /// The Factory stage [feedback] is in; null once resolved.
+  /// The Factory stage [feedback] is in; see [FeedbackStages.stageOf] for when null.
   PipelineStage? stageOf(ReceivedFeedback feedback) =>
       _stages.stageOf(feedback);
 
@@ -32,6 +32,7 @@ class FeedbackQueue({
       FeedbackStatus.shipping,
       FeedbackStatus.waiting,
       FeedbackStatus.blocked,
+      FeedbackStatus.unknown,
     ])
       ..._withStatus(status),
   ];

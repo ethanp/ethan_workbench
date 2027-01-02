@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 
+import '../version_skew/version_skew_watch.dart';
 import 'route_to_daemon.dart';
 import 'server_request_exception.dart';
 
@@ -81,7 +82,7 @@ class DaemonHttpClient({
           : error,
     );
     if (answer.statusCode < HttpStatus.badRequest) {
-      whyMacIsUnreachable.value = null;
+      _heardDaemon(answer);
       return _withBody(answer, body);
     }
     final http.Response failure = await http.Response.fromStream(
@@ -89,8 +90,15 @@ class DaemonHttpClient({
     );
     final ServerUnreachableException? refusal = route.refusalIn(failure);
     if (refusal != null) throw _found(refusal);
-    whyMacIsUnreachable.value = null;
+    _heardDaemon(answer);
     return _withBody(answer, Stream.value(failure.bodyBytes));
+  }
+
+  /// Only for the daemon's own answers: the home server's refusals do not state
+  /// the Mac's version.
+  void _heardDaemon(http.StreamedResponse answer) {
+    whyMacIsUnreachable.value = null;
+    VersionSkewWatch.ofThisApp.heardHeaders(AnswerWriter.mac, answer.headers);
   }
 
   static http.StreamedResponse _withBody(

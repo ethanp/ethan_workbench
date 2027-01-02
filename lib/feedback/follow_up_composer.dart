@@ -74,6 +74,7 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
       'A Claude session goes on from this within a few minutes.',
     FeedbackStatus.waiting ||
     FeedbackStatus.blocked => 'Claude reads this when it starts on it.',
+    FeedbackStatus.unknown => 'Claude reads this when it next works on it.',
   };
 
   String get _whatClaudeIsDoing {

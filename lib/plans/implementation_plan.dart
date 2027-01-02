@@ -1,9 +1,14 @@
+import '../version_skew/known_names.dart';
+
 enum AssignmentState() {
   pending,
   inProgress,
   blocked,
   handoffSubmitted,
   accepted,
+
+  /// What another version wrote and this one does not know.
+  unknown,
 }
 
 class const ImplementationAssignment({
@@ -27,7 +32,7 @@ class const ImplementationAssignment({
       title: json['title'] as String,
       track: json['track'] as String,
       prerequisites: (json['prerequisites'] as List<dynamic>).cast<String>(),
-      state: AssignmentState.values.byName(json['state'] as String),
+      state: AssignmentState.values.namedOr(json['state'], .unknown),
       sessionId: json['sessionId'] as String?,
       owner: json['owner'] as String?,
       revision: json['revision'] as String?,

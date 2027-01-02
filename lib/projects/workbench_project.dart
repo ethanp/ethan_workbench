@@ -3,19 +3,13 @@ import 'dart:typed_data';
 
 import '../deploy/deploy_platform.dart';
 import '../backups/sync_database_backup.dart';
+import '../version_skew/known_names.dart';
 
 enum DeploySourceStatus({required final String? chipLabel}) {
   unevaluated(chipLabel: null),
   neverDeployed(chipLabel: null),
   unchanged(chipLabel: 'Current'),
   changed(chipLabel: 'Changed');
-
-  static DeploySourceStatus fromName(String name) {
-    return DeploySourceStatus.values.firstWhere(
-      (status) => status.name == name,
-      orElse: () => DeploySourceStatus.unevaluated,
-    );
-  }
 
   bool get isEvaluated => this != DeploySourceStatus.unevaluated;
 }
@@ -89,9 +83,10 @@ class const WorkbenchProject({
     final platformNames = json['platforms'] as List<dynamic>?;
     final platforms = platformNames == null
         ? {DeployPlatform.ios}
-        : platformNames
-              .map((name) => DeployPlatform.fromName(name as String))
-              .toSet();
+        : {
+            for (final name in platformNames)
+              ?DeployPlatform.values.namedOrNull(name),
+          };
     final lastDeployedJson =
         json['lastDeployedAt'] as Map<String, dynamic>? ?? const {};
     final lastDeployedAt = <DeployPlatform, DateTime?>{
@@ -103,8 +98,9 @@ class const WorkbenchProject({
     final sourceStatus = <DeployPlatform, DeploySourceStatus>{
       for (final platform in platforms)
         if (sourceStatusJson[platform.name] is String)
-          platform: DeploySourceStatus.fromName(
-            sourceStatusJson[platform.name] as String,
+          platform: DeploySourceStatus.values.namedOr(
+            sourceStatusJson[platform.name],
+            .unevaluated,
           ),
     };
     final iconBase64 = json['iconPngBase64'] as String?;
@@ -119,7 +115,7 @@ class const WorkbenchProject({
       sourceStatus: sourceStatus,
       failedDeploys: {
         for (final name in json['failedDeploys'] as List<dynamic>? ?? const [])
-          DeployPlatform.fromName(name as String),
+          ?DeployPlatform.values.namedOrNull(name),
       },
       iconPngBytes: iconBase64 == null || iconBase64.isEmpty
           ? null

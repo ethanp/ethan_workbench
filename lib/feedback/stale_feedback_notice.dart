@@ -3,6 +3,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../version_skew/version_skew_watch.dart';
 import 'inbox_style.dart';
 
 /// Says that the feedback below it stopped updating, since when, and what to do
@@ -24,18 +25,20 @@ class const StaleFeedbackNotice({
   };
 
   /// The server is updated on its own, so an app left open falls behind it.
-  bool get _isProbablyOutdated => switch (loadError) {
-    FeedbackServiceUnreachable() || FeedbackRefused() => false,
-    _ => true,
+  /// Only known versions say so: any other unreadable answer is a plain error.
+  bool get _isOutdated => switch (loadError) {
+    UnreadableAnswer(:final skew?) => skew.newer == WorkbenchProgram.homeServer,
+    _ => false,
   };
 
   String get _whatToDo => switch (loadError) {
     FeedbackServiceUnreachable() =>
       'The server answers on the home Wi-Fi or over Tailscale.',
     FeedbackRefused(:final message) => message,
-    _ =>
-      'This Workbench is probably older than the server. '
-          '${onReopenSelected == null ? 'Quit and reopen it.' : 'Reopen it to get the installed one.'}',
+    _ when _isOutdated && onReopenSelected != null =>
+      'This Workbench is older than the server. '
+          'Reopen it to get the installed one.',
+    final error => '$error',
   };
 
   @override
@@ -48,7 +51,7 @@ class const StaleFeedbackNotice({
         style: InboxText.detail,
       ),
       actions: [
-        if (_isProbablyOutdated && onReopenSelected != null)
+        if (_isOutdated && onReopenSelected != null)
           FilledButton(
             style: FilledButton.styleFrom(textStyle: InboxText.rowTitle),
             onPressed: onReopenSelected,

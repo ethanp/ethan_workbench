@@ -26,6 +26,7 @@ import 'package:workbench/phone/remote_working_tree.dart';
 import 'package:workbench/server/deploy_server.dart';
 import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/server/server_config.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 const _password = 'test-password';
 
@@ -92,6 +93,21 @@ void main() {
     askAgainAfter: const Duration(milliseconds: 20),
     retryAfter: const Duration(milliseconds: 20),
   );
+
+  test('every answer states the version, a refusal too', () async {
+    addTearDown(() => WorkbenchVersion.running = null);
+    WorkbenchVersion.running = WorkbenchVersion.tryParse('1798800000');
+    for (final password in [_password, 'wrong']) {
+      final shelf.Response response = await service(
+        shelf.Request(
+          'GET',
+          Uri.parse('http://mac.test/plans'),
+          headers: {'Authorization': 'Bearer $password'},
+        ),
+      );
+      expect(response.headers[WorkbenchVersion.headerName], '1798800000');
+    }
+  });
 
   test('a session whose changes were committed since they were listed has '
       'nothing left to read', () async {
@@ -186,7 +202,11 @@ void main() {
         '/',
       ]) {
         await expectLater(
-          client.getJson('/repos/changes', query: {'repoId': repoId}),
+          client.getJson(
+            '/repos/changes',
+            (json) => json,
+            query: {'repoId': repoId},
+          ),
           throwsA(_httpStatus(404)),
           reason: repoId,
         );
@@ -197,7 +217,7 @@ void main() {
             'message': 'No',
             'fingerprint': 'any',
             'push': true,
-          }),
+          }, (json) => json),
           throwsA(_httpStatus(404)),
           reason: repoId,
         );
@@ -205,6 +225,7 @@ void main() {
       await expectLater(
         client.getJson(
           '/repos/changes/file',
+          (json) => json,
           query: {
             'repoId': 'Flutter/books',
             'path': '../../elsewhere/secret/lib/a.dart',

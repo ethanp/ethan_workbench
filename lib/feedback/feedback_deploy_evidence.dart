@@ -1,4 +1,5 @@
 import '../deploy/deploy_platform.dart';
+import '../version_skew/known_names.dart';
 
 class const FeedbackDeployRequest({
   required final String id,
@@ -24,6 +25,9 @@ enum FeedbackDeployStage({required final String label}) {
   installFailed(label: 'Install failed'),
   cancelled(label: 'Install cancelled'),
   deviceUnavailable(label: 'Device unavailable'),
+
+  /// What another version wrote and this one does not know.
+  unknown(label: 'Install state unknown'),
 }
 
 class const FeedbackDeployEvidence({
@@ -36,8 +40,8 @@ class const FeedbackDeployEvidence({
   factory fromJson(Map<String, dynamic> json) => FeedbackDeployEvidence(
     feedbackId: json['feedbackId'] as String,
     projectName: json['projectName'] as String,
-    platform: DeployPlatform.fromName(json['platform'] as String),
-    stage: FeedbackDeployStage.values.byName(json['stage'] as String),
+    platform: DeployPlatform.values.named(json['platform']),
+    stage: FeedbackDeployStage.values.namedOr(json['stage'], .unknown),
     jobId: json['jobId'] as String?,
   );
 

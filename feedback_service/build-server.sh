@@ -19,6 +19,8 @@ cd "$WORKBENCH"
 if [[ ! -f .dart_tool/package_config.json ]]; then
   /opt/homebrew/bin/flutter pub get >&2
 fi
+version="$("$WORKBENCH/scripts/source-version")"
 # Bash 3.2 reads an empty array as unset.
 "$DART" build cli ${target[@]+"${target[@]}"} --target bin/feedback_service.dart -o "$output" >&2
+echo "$version" > "$output/bundle/version"
 echo "$output/bundle/bin/feedback_service"

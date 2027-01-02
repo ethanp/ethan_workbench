@@ -271,7 +271,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
   ) => EStatusChip(
     label: _status(plan, assignment),
     tone: switch (assignment.state) {
-      AssignmentState.pending => EStatusTone.muted,
+      AssignmentState.pending || AssignmentState.unknown => EStatusTone.muted,
       AssignmentState.inProgress => EStatusTone.accent,
       AssignmentState.blocked => EStatusTone.warning,
       AssignmentState.handoffSubmitted => EStatusTone.pending,
@@ -397,6 +397,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       AssignmentState.blocked => 'Blocked',
       AssignmentState.handoffSubmitted => 'Handoff submitted',
       AssignmentState.accepted => 'Accepted',
+      AssignmentState.unknown => 'Unknown',
     };
   }
 }

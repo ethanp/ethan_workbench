@@ -18,7 +18,9 @@ extension type const SessionProgressRecord(Map<String, dynamic> json) {
   static bool _isValidField(String name, Object? value) => switch (name) {
     'step' || 'note' || 'fingerprint' => value is String,
     'saidAt' => value is String && DateTime.tryParse(value) != null,
-    'activity' => SessionActivity.values.asNameMap().containsKey(value),
+    'activity' =>
+      value != SessionActivity.unknown.name &&
+          SessionActivity.values.asNameMap().containsKey(value),
     'files' => value is List && value.every((path) => path is String),
     'hasLanded' || 'hasStopped' => value is bool,
     'landedInputs' =>

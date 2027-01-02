@@ -1,3 +1,5 @@
+import '../version_skew/known_names.dart';
+
 /// What a design-first review asked the user to judge.
 enum FeedbackReviewKind() {
   design,
@@ -45,7 +47,7 @@ class const FeedbackReview({
       : null;
 
   factory fromJson(Map<String, dynamic> json) {
-    final kind = FeedbackReviewKind.values.byName(json['kind'] as String);
+    final kind = FeedbackReviewKind.values.named(json['kind']);
     return FeedbackReview(
       id: json['id'] as String,
       kind: kind,

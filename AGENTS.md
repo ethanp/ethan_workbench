@@ -139,7 +139,32 @@ row being what an HTTP endpoint answers. PowerSync keeps every version of a row,
 so when you add to one of those answers a figure that moves while nothing
 happens (a load, an elapsed time, a count over the past week), name its key in
 `MacStatusKind.movesByItself`. Name one that holds a log, a diff or file contents
-in `leftOut`.
+in `leftOut`. Each report is stamped with the version that wrote it: read it with
+`WorkbenchVersion.writerOf` (see below).
+
+## Versions that differ
+
+The iPhone app, the Mac app, the daemon and the feedback service are installed
+at different times, so each reads what another version wrote. A new name must
+keep the old versions working (`lib/version_skew`):
+
+- Read an enum's name from another program with `values.named`, `namedOr` or
+  `namedOrNull`, never `byName`, and a list of such items with `readEach`, which
+  leaves out an item it does not know. A test fails on a new `byName`.
+- Where leaving it out would mislead (the state of a session, deploy or feedback
+  item, an alert), the enum has an `unknown` constant. It is shown as unknown,
+  never as another state, and nothing acts on it: the factory and the release
+  train stop at a name they do not know.
+- Read every answer through `DeployServerClient` or
+  `FeedbackService.requestJson`. They compare the version in the
+  `x-workbench-version` header, and `VersionSkewWatch` then says which side is
+  older. Never guess that in a message: without two known, different versions it
+  is an ordinary error.
+- A report stored for later goes through `WorkbenchVersion.stamped`, and is read
+  with `writtenBy: WorkbenchVersion.writerOf(report)`.
+
+`scripts/source-version` prints the version, the time of the newest commit to the
+source. Each build is stamped with it; a local `flutter run` has none.
 
 ## Feedback service
 

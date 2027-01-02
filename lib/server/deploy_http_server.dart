@@ -35,6 +35,7 @@ import 'repo_http_routes.dart';
 import 'request_logging.dart';
 import 'request_origin.dart';
 import 'server_config.dart';
+import 'version_header_middleware.dart';
 
 /// Shelf HTTP surface for the iOS client: projects, deploys, local
 /// runs, backups, and the repos to commit.
@@ -62,6 +63,7 @@ class DeployHttpServer({
 
   Handler buildHandler() => Pipeline()
       .addMiddleware(quietRequestLog())
+      .addMiddleware(versionHeaderMiddleware())
       .addMiddleware(passwordAuthMiddleware())
       .addHandler(_router.call);
 

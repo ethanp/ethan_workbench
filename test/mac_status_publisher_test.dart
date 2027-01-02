@@ -12,6 +12,7 @@ import 'package:workbench/mac_status/mac_status_kind.dart';
 import 'package:workbench/mac_status/mac_status_publisher.dart';
 import 'package:workbench/server/mac_status_http_routes.dart';
 import 'package:workbench/sync/powersync_schema.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 void main() {
   late Directory emptySnapshot;
@@ -95,6 +96,21 @@ void main() {
         {'id': 'a'},
       ],
     });
+  });
+
+  test('each row states the version that wrote it, so an updated daemon '
+      'writes it again', () async {
+    addTearDown(() => WorkbenchVersion.running = null);
+    const kind = MacStatusKind.plans;
+    for (final version in ['1798800000', '1798800060']) {
+      WorkbenchVersion.running = WorkbenchVersion.tryParse(version);
+      expect(await isWritten(kind, {'plans': <dynamic>[]}), isTrue);
+      expect(await isWritten(kind, {'plans': <dynamic>[]}), isFalse);
+      expect(
+        WorkbenchVersion.writerOf((await published(kind))!.report),
+        WorkbenchVersion.running,
+      );
+    }
   });
 
   test('a restarted daemon does not write again what is published', () async {

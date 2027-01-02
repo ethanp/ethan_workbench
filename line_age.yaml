@@ -74,6 +74,7 @@ user_code:
     - lib/mac_status
     - lib/server
     - lib/mac_link
+    - lib/version_skew
     - lib/agent
     - lib/api
     - bin
@@ -81,6 +82,7 @@ user_code:
     - scripts/workbench_mcp
     - scripts/workbench-daemon
     - scripts/run-compiled
+    - scripts/source-version
   Shared UI:
     - lib
     - scripts

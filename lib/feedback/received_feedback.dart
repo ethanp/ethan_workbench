@@ -7,6 +7,7 @@ import 'feedback_status.dart';
 import 'claude_app_session.dart';
 import 'picture_mark.dart';
 import 'session_progress.dart';
+import '../version_skew/known_names.dart';
 
 /// What was shipped and the factory keeps failing to finish, for a reason of
 /// its own rather than of the change's.
@@ -377,7 +378,7 @@ class const ReceivedFeedback({
             (json['status'] == FeedbackStatus.working.name &&
                 json['shipment'] != null)
         ? FeedbackStatus.shipping
-        : FeedbackStatus.values.byName(json['status'] as String),
+        : FeedbackStatus.values.namedOr(json['status'], .unknown),
     hasScreenshot: json['hasScreenshot'] as bool,
     hasMarkedScreenshot: json['hasMarkedScreenshot'] as bool? ?? false,
     pictures: [
@@ -398,12 +399,12 @@ class const ReceivedFeedback({
         : FeedbackChangeCounts.fromJson(
             json['changes'] as Map<String, dynamic>,
           ),
-    designFirstStep: DesignFirstStep.values
-        .asNameMap()[json['designFirstStep']],
-    reviews: [
-      for (final review in json['reviews'] as List<dynamic>? ?? const [])
-        FeedbackReview.fromJson(review as Map<String, dynamic>),
-    ],
+    designFirstStep: DesignFirstStep.values.namedOrNull(
+      json['designFirstStep'],
+    ),
+    reviews: (json['reviews'] as List<dynamic>? ?? const []).readEach(
+      FeedbackReview.fromJson,
+    ),
     canStop: json['canStop'] as bool? ?? false,
     isUrgent: json['urgent'] as bool? ?? false,
     stoppedForFeedbackId: json['bumpedFor'] as String?,

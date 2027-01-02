@@ -9,6 +9,7 @@ import 'deploy_failure.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
 import 'deployed_changes.dart';
+import '../version_skew/known_names.dart';
 
 /// How a deploy ended, as the Deploys screen tells it. Unlike [DeployJobStatus] it sets
 /// apart a deploy that found nothing changed and so installed nothing.
@@ -18,7 +19,10 @@ enum DeployOutcome({final String? _label}) {
   notOnPhone(label: 'Not on iPhone'),
   unchanged(label: 'No change'),
   cancelled(),
-  failed();
+  failed(),
+
+  /// Another version of Workbench named a status this one does not know.
+  unknown();
 
   String get label => _label ?? nameAsCapitalizedWords;
 }
@@ -58,6 +62,7 @@ class const DeployRunRecord({
   static const historyPageSize = 100;
 
   DeployOutcome get outcome {
+    if (status == DeployJobStatus.unknown) return DeployOutcome.unknown;
     if (!status.isTerminal) return DeployOutcome.ongoing;
     if (status == DeployJobStatus.cancelled) return DeployOutcome.cancelled;
     if (status.isFailed) return DeployOutcome.failed;
@@ -85,7 +90,10 @@ class const DeployRunRecord({
   /// A cancel used to be recorded as failed, with only its [log]'s last line to
   /// tell.
   static DeployJobStatus statusFromLedger(String name, {String? log}) {
-    final DeployJobStatus status = DeployJobStatus.fromName(name);
+    final DeployJobStatus status = DeployJobStatus.values.namedOr(
+      name,
+      .unknown,
+    );
     final bool endsInCancel =
         log?.trimRight().endsWith(ActiveDeployCompletion.cancelledLogLine) ??
         false;
@@ -107,7 +115,7 @@ class const DeployRunRecord({
       runId: row['id'] as String,
       projectId: row['project_id'] as String,
       projectName: row['project_name'] as String,
-      platform: DeployPlatform.fromName(row['platform'] as String),
+      platform: DeployPlatform.values.named(row['platform']),
       force: (row['force'] as int? ?? 0) != 0,
       status: status,
       startedAt: DateTime.fromMillisecondsSinceEpoch(row['started_at'] as int),
@@ -164,9 +172,9 @@ class const DeployRunRecord({
       runId: json['runId'] as String,
       projectId: json['projectId'] as String,
       projectName: json['projectName'] as String,
-      platform: DeployPlatform.fromName(json['platform'] as String),
+      platform: DeployPlatform.values.named(json['platform']),
       force: json['force'] as bool? ?? false,
-      status: DeployJobStatus.fromName(json['status'] as String),
+      status: DeployJobStatus.values.namedOr(json['status'], .unknown),
       startedAt: DateTime.parse(json['startedAt'] as String),
       finishedAt: json['finishedAt'] == null
           ? null

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
+import 'package:workbench/version_skew/workbench_version.dart';
 
 import 'campaign_sample.dart';
 import 'win_design_sample.dart';
@@ -48,7 +49,8 @@ FeedbackService sampleFeedbackService({
   List<ReceivedFeedback> received = const [],
   bool Function()? isReachable,
 
-  /// Whether it answers with something only a newer Workbench understands.
+  /// Whether it answers as a newer version would, in a way that an older
+  /// Workbench cannot read.
   bool Function()? isNewerThanApp,
 
   /// What `GET /questions` lists, in the service's JSON.
@@ -143,7 +145,7 @@ FeedbackService sampleFeedbackService({
                       'platform': feedback.platform,
                       'pastSessionCount': ?workRecords[feedback.id]?.length,
                       'status': isNewerThanApp?.call() ?? false
-                          ? 'addedLater'
+                          ? null
                           : feedback.status == FeedbackStatus.shipping
                           ? FeedbackStatus.working.name
                           : feedback.status.name,
@@ -312,6 +314,10 @@ FeedbackService sampleFeedbackService({
               }),
             ),
             200,
+            headers: {
+              if (isNewerThanApp?.call() ?? false)
+                WorkbenchVersion.headerName: '1798800000',
+            },
           ),
   ),
 );

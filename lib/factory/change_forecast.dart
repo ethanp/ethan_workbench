@@ -1,4 +1,5 @@
 import '../deploy/deploy_platform.dart';
+import '../version_skew/known_names.dart';
 
 /// Why a deploy of a change would build, if it would.
 enum ForecastBuild {
@@ -21,8 +22,8 @@ class const ForecastDeploy({
 }) {
   factory fromJson(Map<String, dynamic> json) => ForecastDeploy(
     projectId: json['projectId'] as String,
-    platform: DeployPlatform.values.byName(json['platform'] as String),
-    build: ForecastBuild.values.byName(json['build'] as String),
+    platform: DeployPlatform.values.named(json['platform']),
+    build: ForecastBuild.values.named(json['build']),
   );
 
   Map<String, Object> toJson() => {
@@ -51,10 +52,9 @@ class const ChangeForecast({
         ? null
         : Duration(seconds: json['trainSeconds'] as int),
     server: Duration(seconds: json['serverSeconds'] as int),
-    deploys: [
-      for (final deploy in json['deploys'] as List<dynamic>)
-        ForecastDeploy.fromJson(deploy as Map<String, dynamic>),
-    ],
+    deploys: (json['deploys'] as List<dynamic>).readEach(
+      ForecastDeploy.fromJson,
+    ),
   );
 
   Map<String, Object?> toJson() => {

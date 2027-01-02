@@ -2,6 +2,7 @@ import '../power/mac_power_reading.dart';
 import 'change_forecast.dart';
 import 'factory_hold.dart';
 import 'release_train.dart';
+import '../version_skew/known_names.dart';
 
 /// Who a set of the factory's processes belongs to, and what it takes.
 class const FactoryOwner({
@@ -89,10 +90,9 @@ class const MachineReading({
     swapUsedGB: (json['swapUsedGB'] as num).toDouble(),
     freeDiskGB: (json['freeDiskGB'] as num).toDouble(),
     chipWatts: (json['chipWatts'] as num?)?.toDouble(),
-    thermalPressure: switch (json['thermalPressure']) {
-      final String name => ThermalPressure.values.byName(name),
-      _ => null,
-    },
+    thermalPressure: ThermalPressure.values.namedOrNull(
+      json['thermalPressure'],
+    ),
   );
 
   Map<String, dynamic> toJson() => {

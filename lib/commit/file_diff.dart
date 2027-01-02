@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as p;
 
+import '../version_skew/known_names.dart';
+
 /// The two versions of a file as git names their contents, so that their bytes
 /// can be read later. An id is null where there is no such version.
 class const DiffBlobs({
@@ -119,7 +121,6 @@ class const FileDiff({
 
   factory fromJson(Map<String, dynamic> json) {
     final Object? imageJson = json['image'];
-    final Object? imageChange = json['imageChange'];
     return FileDiff(
       path: json['path'] as String,
       added: json['added'] as int,
@@ -130,9 +131,7 @@ class const FileDiff({
       isBinary: json['isBinary'] as bool,
       isUntracked: json['isUntracked'] as bool,
       pathAtHead: json['pathAtHead'] as String?,
-      imageChange: imageChange is String
-          ? DiffImageChange.values.byName(imageChange)
-          : null,
+      imageChange: DiffImageChange.values.namedOrNull(json['imageChange']),
       image: imageJson is Map<String, dynamic>
           ? DiffImagePreview.fromJson(imageJson)
           : null,

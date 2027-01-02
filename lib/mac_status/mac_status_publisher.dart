@@ -7,6 +7,7 @@ import 'package:ethan_sync/powersync_upsert.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:powersync_core/sqlite_async.dart';
 
+import '../version_skew/workbench_version.dart';
 import 'mac_status_kind.dart';
 
 const _log = ELogger('MacStatusPublisher');
@@ -110,7 +111,12 @@ class MacStatusPublisher({
     MacStatusKind kind,
     Map<String, dynamic> report,
   ) async {
-    final Object? published = _without(kind.leftOut, report);
+    // The version is part of what a row says: after an update each is written
+    // again, so that none still claims to be from an older Workbench.
+    final Object? published = _without(
+      kind.leftOut,
+      WorkbenchVersion.stamped(report),
+    );
     final publishedRow = await transaction.getOptional(
       'SELECT report FROM mac_status WHERE id = ?',
       [kind.name],

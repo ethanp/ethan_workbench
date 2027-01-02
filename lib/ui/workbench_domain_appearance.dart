@@ -59,6 +59,7 @@ extension DeployJobStatusAppearance on DeployJobStatus {
     DeployJobStatus.notOnPhone => EStatusTone.success,
     DeployJobStatus.failed => EStatusTone.danger,
     DeployJobStatus.cancelled => EStatusTone.muted,
+    DeployJobStatus.unknown => EStatusTone.muted,
   };
 }
 
@@ -70,6 +71,7 @@ extension DeployOutcomeAppearance on DeployOutcome {
     DeployOutcome.unchanged => Icons.remove_rounded,
     DeployOutcome.cancelled => Icons.remove_rounded,
     DeployOutcome.failed => Icons.close_rounded,
+    DeployOutcome.unknown => Icons.question_mark_rounded,
   };
 
   EStatusTone get statusTone => switch (this) {
@@ -79,6 +81,7 @@ extension DeployOutcomeAppearance on DeployOutcome {
     DeployOutcome.unchanged => EStatusTone.muted,
     DeployOutcome.cancelled => EStatusTone.muted,
     DeployOutcome.failed => EStatusTone.danger,
+    DeployOutcome.unknown => EStatusTone.muted,
   };
 }
 
@@ -90,6 +93,7 @@ extension LocalRunStatusAppearance on LocalRunStatus {
     LocalRunStatus.stopping => EStatusTone.warning,
     LocalRunStatus.exited => EStatusTone.muted,
     LocalRunStatus.failed => EStatusTone.danger,
+    LocalRunStatus.unknown => EStatusTone.muted,
   };
 }
 

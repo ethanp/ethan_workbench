@@ -185,7 +185,8 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
       DeployChecklistItemStatus.active => accent,
       DeployChecklistItemStatus.failed => EColors.danger,
       DeployChecklistItemStatus.skipped => EColors.borderStrong,
-      DeployChecklistItemStatus.pending => EColors.surfaceRaised,
+      DeployChecklistItemStatus.pending ||
+      DeployChecklistItemStatus.unknown => EColors.surfaceRaised,
     };
     return AnimatedContainer(
       duration: EMotion.fast,

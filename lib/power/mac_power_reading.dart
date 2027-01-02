@@ -1,3 +1,5 @@
+import '../version_skew/known_names.dart';
+
 /// macOS thermal pressure level as printed by `powermetrics --samplers thermal`,
 /// coolest first.
 enum ThermalPressure({
@@ -27,10 +29,9 @@ class const MacPowerReading({
 }) {
   factory fromJson(Map<String, dynamic> json) => MacPowerReading(
     packageWatts: (json['packageWatts'] as num?)?.toDouble(),
-    thermalPressure: switch (json['thermalPressure']) {
-      final String name => ThermalPressure.values.byName(name),
-      _ => null,
-    },
+    thermalPressure: ThermalPressure.values.namedOrNull(
+      json['thermalPressure'],
+    ),
     cpuSpeedLimitPercent: json['cpuSpeedLimitPercent'] as int?,
     unavailableReason: json['unavailableReason'] as String?,
   );

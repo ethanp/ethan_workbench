@@ -1,4 +1,5 @@
 import '../deploy/deploy_platform.dart';
+import '../version_skew/known_names.dart';
 
 /// A change a session committed and handed to the factory, as the feedback
 /// service serves it.
@@ -107,6 +108,7 @@ class const TrainOutcome({
       cause: json['cause'] as String?,
       files: list('files'),
       jobIds: list('jobIds'),
+      // Not read with readEach: a deploy left out would never be queued.
       notQueued: [
         for (final deploy in json['notQueued'] as List<dynamic>? ?? const [])
           UnqueuedDeploy.fromJson(deploy as Map<String, dynamic>),
@@ -123,7 +125,7 @@ class const UnqueuedDeploy({
 }) {
   factory fromJson(Map<String, dynamic> json) => UnqueuedDeploy(
     appId: json['appId'] as String,
-    platform: DeployPlatform.values.byName(json['platform'] as String),
+    platform: DeployPlatform.values.named(json['platform']),
   );
 
   Map<String, Object?> toJson() => {'appId': appId, 'platform': platform.name};

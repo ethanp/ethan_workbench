@@ -277,7 +277,11 @@ class _PipelineReading({
       for (final (index, items) in _bays.indexed)
         _sessionCard(items, bay: index + 1),
       for (final item in inFlight)
-        if (!item.isLandedByFactory && !item.holdsBay) _place(item),
+        // One with no stage is of a status this version does not know.
+        if (!item.isLandedByFactory &&
+            !item.holdsBay &&
+            _stages.stageOf(item) != null)
+          _place(item),
     ];
     final Set<String> apps = {
       for (final card in itemCards) card.app,

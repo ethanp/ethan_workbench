@@ -11,6 +11,7 @@ import 'deploy_platform.dart';
 import 'deploy_queue_wait.dart';
 import 'deployed_changes.dart';
 import 'install.dart';
+import '../version_skew/known_names.dart';
 
 enum DeployJobStatus({final String? _pillLabel}) {
   /// Waiting in the FIFO behind the active deploy.
@@ -29,16 +30,13 @@ enum DeployJobStatus({final String? _pillLabel}) {
   failed(),
 
   /// Stopped by a person.
-  cancelled();
+  cancelled(),
+
+  /// What another version wrote and this one does not know. Neither under way
+  /// nor over, as far as this one can say.
+  unknown();
 
   String get pillLabel => _pillLabel ?? nameAsCapitalizedWords;
-
-  static DeployJobStatus fromName(String name) {
-    return DeployJobStatus.values.firstWhere(
-      (status) => status.name == name,
-      orElse: () => DeployJobStatus.failed,
-    );
-  }
 
   bool get isTerminal =>
       this == DeployJobStatus.succeeded ||
@@ -119,14 +117,14 @@ class const DeployJob({
       jobId: json['jobId'] as String,
       projectId: json['projectId'] as String,
       projectName: json['projectName'] as String,
-      platform: DeployPlatform.fromName(
-        json['platform'] as String? ?? DeployPlatform.ios.name,
+      platform: DeployPlatform.values.named(
+        json['platform'] ?? DeployPlatform.ios.name,
       ),
       force: json['force'] as bool? ?? false,
       deploy: json['deploy'] == null
           ? null
           : Deploy.fromJson(json['deploy'] as Map<String, dynamic>),
-      status: DeployJobStatus.fromName(json['status'] as String),
+      status: DeployJobStatus.values.namedOr(json['status'], .unknown),
       log: json['log'] as String,
       createdAt: DateTime.parse(json['createdAt'] as String),
       startedAt: json['startedAt'] == null

@@ -1,3 +1,5 @@
+import '../version_skew/known_names.dart';
+
 enum GitCommitNoticeTone { info, success, danger }
 
 class const GitCommitNotice({
@@ -6,7 +8,7 @@ class const GitCommitNotice({
 }) {
   factory fromJson(Map<String, dynamic> json) => GitCommitNotice(
     text: json['text'] as String,
-    tone: GitCommitNoticeTone.values.byName(json['tone'] as String),
+    tone: GitCommitNoticeTone.values.namedOr(json['tone'], .info),
   );
 
   Map<String, Object?> toJson() => {'text': text, 'tone': tone.name};

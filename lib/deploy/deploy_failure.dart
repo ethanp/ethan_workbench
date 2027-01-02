@@ -3,18 +3,20 @@ import 'package:ethan_utils/headless.dart';
 import 'deploy_install_retry.dart';
 import 'deploy_log_error_summary.dart';
 import 'install.dart';
+import '../version_skew/known_names.dart';
 
 /// Which part of a deploy failed. The install can be done again without
 /// building; anything earlier needs the whole deploy again.
 enum DeployFailureStep() {
   build,
-  install;
+  install,
+
+  /// What another version wrote and this one does not know.
+  unknown;
 
   /// `Build failed`, `Install failed`.
-  String get failedLabel => '$nameAsCapitalizedWords failed';
-
-  static DeployFailureStep fromName(String name) =>
-      values.firstWhere((step) => step.name == name, orElse: () => build);
+  String get failedLabel =>
+      this == unknown ? 'Failed' : '$nameAsCapitalizedWords failed';
 }
 
 /// Why a deploy failed: the step, and one line a person can act on.
@@ -71,7 +73,7 @@ class const DeployFailure({
   }
 
   factory fromJson(Map<String, dynamic> json) => DeployFailure(
-    step: DeployFailureStep.fromName(json['step'] as String),
+    step: DeployFailureStep.values.namedOr(json['step'], .unknown),
     reason: json['reason'] as String,
   );
 

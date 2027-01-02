@@ -13,7 +13,9 @@ class const DashboardLine({
   required final String label,
   required final String title,
   required final bool isCompact,
-  required final VoidCallback onActivated,
+
+  /// Null where there is nothing to open.
+  required final VoidCallback? onActivated,
 
   /// The press at the line's end, [actionWidth] wide; null shows that the line
   /// opens.

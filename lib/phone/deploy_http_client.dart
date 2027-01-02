@@ -27,6 +27,8 @@ import '../run/local_run_state.dart';
 import 'daemon_http_client.dart';
 import 'route_to_daemon.dart';
 import 'server_request_exception.dart';
+import '../version_skew/known_names.dart';
+import '../version_skew/version_skew_watch.dart';
 
 const _log = ELogger('DeployServerClient');
 
@@ -160,25 +162,32 @@ class DeployServerClient({
   Future<List<WorkbenchProject>> listProjects() async {
     final response = await _read('/projects');
     _throwIfFailed(response, 'Failed to list projects');
-    return _parseProjects(response.body);
+    return _parseProjects(response);
   }
 
   Future<List<WorkbenchProject>> evaluateSourceChanges() async {
     final response = await _command('POST', '/projects/evaluate-changes');
     _throwIfFailed(response, 'Failed to check for source changes');
-    return _parseProjects(response.body);
+    return _parseProjects(response);
   }
 
-  List<WorkbenchProject> _parseProjects(String body) {
-    final payload = jsonDecode(body) as Map<String, dynamic>;
-    final projectMaps = payload['projects'] as List<dynamic>;
-    return projectMaps
-        .map(
-          (projectMap) =>
-              WorkbenchProject.fromJson(projectMap as Map<String, dynamic>),
-        )
-        .toList();
-  }
+  List<WorkbenchProject> _parseProjects(http.Response response) => _readAnswer(
+    response,
+    (json) =>
+        (json['projects'] as List<dynamic>).readEach(WorkbenchProject.fromJson),
+  );
+
+  /// Every answer is read here, so that one of another version of Workbench
+  /// leaves out what this one does not know, or says that it could not be read.
+  T _readAnswer<T>(
+    http.Response response,
+    T Function(Map<String, dynamic> json) read,
+  ) => VersionSkewWatch.ofThisApp.read(
+    AnswerWriter.mac,
+    () => read(
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    ),
+  );
 
   Future<List<FeedbackDeployEvidence>> fetchFeedbackDeployEvidence(
     List<FeedbackDeployRequest> requests,
@@ -190,10 +199,12 @@ class DeployServerClient({
       timeout: _statusPollTimeout,
     );
     _throwIfFailed(response, 'Failed to load feedback deploy evidence');
-    return (jsonDecode(response.body)['evidence'] as List<dynamic>)
-        .cast<Map<String, dynamic>>()
-        .map(FeedbackDeployEvidence.fromJson)
-        .toList();
+    return _readAnswer(
+      response,
+      (json) => (json['evidence'] as List<dynamic>).readEach(
+        FeedbackDeployEvidence.fromJson,
+      ),
+    );
   }
 
   Future<DeployJob> startDeploy({
@@ -212,7 +223,7 @@ class DeployServerClient({
       if (conflict != null) throw conflict;
     }
     _throwIfFailed(response, 'Failed to start deploy');
-    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
+    return _readAnswer(response, _jobFromAnswer);
   }
 
   DeployAlreadyQueued? _deployAlreadyQueuedFromConflict(
@@ -251,22 +262,20 @@ class DeployServerClient({
   Future<DeployJob> fetchJob(String jobId) async {
     final response = await _read('/jobs/$jobId', timeout: _statusPollTimeout);
     _throwIfFailed(response, 'Failed to load job');
-    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
+    return _readAnswer(response, _jobFromAnswer);
   }
 
   Future<DeployJob?> fetchActiveJob() async {
     final response = await _read('/jobs/active', timeout: _statusPollTimeout);
     if (response.statusCode == 404) return null;
     _throwIfFailed(response, 'Failed to load active job');
-    return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
+    return _readAnswer(response, _jobFromAnswer);
   }
 
   Future<DeployQueue> fetchDeployQueue() async {
     final response = await _read('/deploy/queue', timeout: _statusPollTimeout);
     _throwIfFailed(response, 'Failed to load deploy queue');
-    final queue = DeployQueue.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    final DeployQueue queue = _readAnswer(response, DeployQueue.fromJson);
     return DeployQueue(
       waiting: queue.waiting,
       active: queue.active,
@@ -278,8 +287,7 @@ class DeployServerClient({
   Future<bool> _restartAfterQueueScheduled() async {
     final response = await _read('/daemon/restart');
     if (response.statusCode != 200) return false;
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    return payload['scheduled'] == true;
+    return _readAnswer(response, (json) => json['scheduled'] == true);
   }
 
   Future<void> cancelQueuedDeploy(String jobId) async {
@@ -330,52 +338,51 @@ class DeployServerClient({
           : '/jobs/history?startedBefore=${startedBefore.millisecondsSinceEpoch}',
     );
     _throwIfFailed(response, 'Failed to load deploy history');
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    final runMaps = payload['runs'] as List<dynamic>? ?? const [];
-    return runMaps.mapL(
-      (runMap) => DeployRunRecord.fromJson(runMap as Map<String, dynamic>),
+    return _readAnswer(
+      response,
+      (json) => (json['runs'] as List<dynamic>? ?? const []).readEach(
+        DeployRunRecord.fromJson,
+      ),
     );
   }
 
   Future<BackupReport> fetchBackupReport() async {
     final response = await _read('/backups');
     _throwIfFailed(response, 'Failed to load backups');
-    return BackupReport.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _readAnswer(response, BackupReport.fromJson);
   }
 
-  Future<FactoryReport> fetchFactoryReport() async =>
-      FactoryReport.fromJson(await getJson('/factory'));
+  Future<FactoryReport> fetchFactoryReport() =>
+      getJson('/factory', FactoryReport.fromJson);
 
-  Future<ReleaseTrain> fetchReleaseTrain() async =>
-      ReleaseTrain.fromJson(await getJson('/factory/release-train'));
+  Future<ReleaseTrain> fetchReleaseTrain() =>
+      getJson('/factory/release-train', ReleaseTrain.fromJson);
 
-  Future<List<TestRun>> fetchTestRuns() async => [
-    for (final testRun
-        in (await getJson('/factory/test-runs'))['testRuns'] as List<dynamic>)
-      TestRun.fromJson(testRun as Map<String, dynamic>),
-  ];
+  Future<List<TestRun>> fetchTestRuns() => getJson(
+    '/factory/test-runs',
+    (json) => (json['testRuns'] as List<dynamic>).readEach(TestRun.fromJson),
+  );
 
   Future<FactoryTimelineRecord> fetchFactoryTimeline({
     required DateTime since,
-  }) async => FactoryTimelineRecord.fromJson(
-    await getJson('/factory/timeline?since=${since.toUtc().toIso8601String()}'),
+  }) => getJson(
+    '/factory/timeline?since=${since.toUtc().toIso8601String()}',
+    FactoryTimelineRecord.fromJson,
   );
 
-  Future<DashboardReport> fetchDashboard() async =>
-      DashboardReport.fromJson(await getJson('/dashboard'));
+  Future<DashboardReport> fetchDashboard() =>
+      getJson('/dashboard', DashboardReport.fromJson);
 
-  Future<List<HeldCheckout>> fetchHeldCheckouts() async => [
-    for (final checkout
-        in (await getJson('/factory/held-checkouts'))['checkouts']
-            as List<dynamic>)
-      HeldCheckout.fromJson(checkout as Map<String, dynamic>),
-  ];
+  Future<List<HeldCheckout>> fetchHeldCheckouts() => getJson(
+    '/factory/held-checkouts',
+    (json) =>
+        (json['checkouts'] as List<dynamic>).readEach(HeldCheckout.fromJson),
+  );
 
   Future<void> handOverCheckout(HeldCheckout checkout) => postJson(
     '/factory/hand-over',
     checkout.toJson(),
+    (_) {},
     // Making the copy of the code takes a while.
     timeout: const Duration(minutes: 5),
   );
@@ -396,19 +403,17 @@ class DeployServerClient({
     _throwIfFailed(response, 'Failed to $action the factory');
   }
 
-  Future<List<ImplementationPlan>> fetchPlans() async {
-    final json = await getJson('/plans');
-    return [
-      for (final plan in json['plans'] as List<dynamic>)
-        ImplementationPlan.fromJson(plan as Map<String, dynamic>),
-    ];
-  }
+  Future<List<ImplementationPlan>> fetchPlans() => getJson(
+    '/plans',
+    (json) =>
+        (json['plans'] as List<dynamic>).readEach(ImplementationPlan.fromJson),
+  );
 
-  Future<OpenAgents> fetchOpenAgents() async =>
-      OpenAgents.fromJson(await getJson('/agents'));
+  Future<OpenAgents> fetchOpenAgents() =>
+      getJson('/agents', OpenAgents.fromJson);
 
-  Future<SlowChecks> fetchSlowChecks() async =>
-      SlowChecks.fromJson(await getJson('/checks'));
+  Future<SlowChecks> fetchSlowChecks() =>
+      getJson('/checks', SlowChecks.fromJson);
 
   /// Live job snapshots from `GET /jobs/events` (SSE). Ends when the connection
   /// drops. Queue envelope events (`type: queue`) are skipped here: use
@@ -422,10 +427,11 @@ class DeployServerClient({
   Future<List<LocalRunState>> fetchLocalRuns() async {
     final response = await _read('/runs');
     _throwIfFailed(response, 'Failed to load local runs');
-    final payload = jsonDecode(response.body) as Map<String, dynamic>;
-    final runs = payload['runs'] as List<dynamic>? ?? [];
-    return runs.mapL(
-      (run) => LocalRunState.fromJson(run as Map<String, dynamic>),
+    return _readAnswer(
+      response,
+      (json) => (json['runs'] as List<dynamic>? ?? const []).readEach(
+        LocalRunState.fromJson,
+      ),
     );
   }
 
@@ -507,9 +513,7 @@ class DeployServerClient({
       },
     );
     _throwIfFailed(response, 'Failed to switch info logs');
-    return LocalRunState.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _readAnswer(response, LocalRunState.fromJson);
   }
 
   Future<String> evaluateInLocalRun({
@@ -529,8 +533,7 @@ class DeployServerClient({
       },
     );
     _throwIfFailed(response, 'Failed to evaluate in the app');
-    return (jsonDecode(response.body) as Map<String, dynamic>)['value']
-        as String;
+    return _readAnswer(response, (json) => json['value'] as String);
   }
 
   Future<LocalRunState> _postLocalRun(
@@ -545,9 +548,7 @@ class DeployServerClient({
       body: {'projectId': projectId, 'deviceKey': deviceKey},
     );
     _throwIfFailed(response, failureMessage);
-    return LocalRunState.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
+    return _readAnswer(response, LocalRunState.fromJson);
   }
 
   /// The events the daemon sends at [path], until the connection ends. Each
@@ -609,8 +610,12 @@ class DeployServerClient({
         if (!line.startsWith('data:')) continue;
         final T? event;
         try {
-          event = parse(
-            jsonDecode(line.substring('data:'.length)) as Map<String, dynamic>,
+          event = VersionSkewWatch.ofThisApp.read(
+            AnswerWriter.mac,
+            () => parse(
+              jsonDecode(line.substring('data:'.length))
+                  as Map<String, dynamic>,
+            ),
           );
         } on Object catch (error, stackTrace) {
           _log.warn('An event of $path cannot be read', error, stackTrace);
@@ -624,10 +629,12 @@ class DeployServerClient({
     }
   }
 
-  /// The JSON object at [path]. Throws [ServerRequestException], also when the
-  /// Mac gave no answer within [timeout].
-  Future<Map<String, dynamic>> getJson(
-    String path, {
+  /// What [read] makes of the JSON object at [path]. Throws
+  /// [ServerRequestException], also when the Mac gave no answer within
+  /// [timeout], and [UnreadableAnswer].
+  Future<T> getJson<T>(
+    String path,
+    T Function(Map<String, dynamic> json) read, {
     Map<String, String>? query,
     Duration timeout = _readTimeout,
   }) async => _jsonAnswer(
@@ -635,29 +642,37 @@ class DeployServerClient({
       query == null ? path : '$path?${Uri(queryParameters: query).query}',
       timeout: timeout,
     ),
+    read,
   );
 
   /// As [getJson], sending [body]. A command: see [_command].
-  Future<Map<String, dynamic>> postJson(
+  Future<T> postJson<T>(
     String path,
-    Map<String, Object?> body, {
+    Map<String, Object?> body,
+    T Function(Map<String, dynamic> json) read, {
     Duration timeout = _readTimeout,
-  }) async =>
-      _jsonAnswer(await _command('POST', path, body: body, timeout: timeout));
+  }) async => _jsonAnswer(
+    await _command('POST', path, body: body, timeout: timeout),
+    read,
+  );
 
-  /// The JSON objects the Mac streams at [path], until it ends the stream.
-  /// Cancelling the subscription closes the connection.
-  Stream<Map<String, dynamic>> watchJson(
-    String path, {
+  /// What [read] makes of each JSON object the Mac streams at [path], until it
+  /// ends the stream. Cancelling the subscription closes the connection.
+  Stream<T> watchJson<T>(
+    String path,
+    T Function(Map<String, dynamic> json) read, {
     required Map<String, String> query,
   }) => _watchEvents(
     Uri(path: path, queryParameters: query).toString(),
-    parse: (payload) => payload,
+    parse: read,
   );
 
-  Map<String, dynamic> _jsonAnswer(http.Response response) {
+  T _jsonAnswer<T>(
+    http.Response response,
+    T Function(Map<String, dynamic> json) read,
+  ) {
     _throwIfFailed(response, 'The Mac could not answer');
-    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return _readAnswer(response, read);
   }
 
   void _throwIfFailed(http.Response response, String fallbackMessage) {

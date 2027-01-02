@@ -12,6 +12,7 @@ import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_queue_wait.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/earlier_deploys.dart';
+import '../version_skew/known_names.dart';
 
 /// Persists deploy runs/state into the synced PowerSync ledger.
 class DeployLedger(final PowerSyncDatabase _powerSync) {
@@ -101,7 +102,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       'ORDER BY started_at DESC LIMIT ?',
       [?startedBefore?.millisecondsSinceEpoch, DeployRunRecord.historyPageSize],
     );
-    return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
+    return deployRunRows.readEach(DeployRunRecord.fromLedgerRow);
   }
 
   /// Every run that ended after [since], oldest first, and those with no end
@@ -116,7 +117,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       'ORDER BY started_at',
       [since.millisecondsSinceEpoch],
     );
-    return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
+    return deployRunRows.readEach(DeployRunRecord.fromLedgerRow);
   }
 
   /// Enough to tell a cancelled run from a failed one.
@@ -143,7 +144,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       jobId: row['id'] as String,
       projectId: row['project_id'] as String,
       projectName: row['project_name'] as String,
-      platform: DeployPlatform.fromName(row['platform'] as String),
+      platform: DeployPlatform.values.named(row['platform']),
       force: (row['force'] as int? ?? 0) != 0,
       status: DeployRunRecord.statusFromLedger(
         row['status'] as String,
@@ -153,7 +154,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       deploy: row['batch_id'] == null
           ? null
           : Deploy.full(
-              platform: DeployPlatform.fromName(row['platform'] as String),
+              platform: DeployPlatform.values.named(row['platform']),
               force: (row['force'] as int? ?? 0) != 0,
               batchId: row['batch_id'] as String,
             ),
@@ -188,7 +189,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
       [job.projectId, job.platform.name, job.jobId, _earlierDeploysRead],
     );
     return EarlierDeploys(
-      runs: deployRunRows.mapL(DeployRunRecord.fromLedgerRow),
+      runs: deployRunRows.readEach(DeployRunRecord.fromLedgerRow),
     );
   }
 
@@ -203,7 +204,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     );
     return {
       for (final row in deployStateRows)
-        DeployPlatform.fromName(row['platform'] as String):
+        ?DeployPlatform.values.namedOrNull(row['platform']):
             DateTime.fromMillisecondsSinceEpoch(row['last_deployed_at'] as int),
     };
   }
@@ -221,7 +222,7 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     return {
       for (final row in newestResultRows)
         if (row['status'] == DeployJobStatus.failed.name)
-          DeployPlatform.fromName(row['platform'] as String),
+          ?DeployPlatform.values.namedOrNull(row['platform']),
     };
   }
 

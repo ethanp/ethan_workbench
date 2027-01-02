@@ -39,7 +39,7 @@ class RemoteLineAge({
     void Function(LineAgeReport partial)? onPartialReport,
   }) {
     final measured = Completer<LineAgeReport>();
-    late final StreamSubscription<Map<String, dynamic>> updates;
+    late final StreamSubscription<LineAgeUpdate> updates;
     void finish(void Function() complete) {
       if (measured.isCompleted) return;
       complete();
@@ -47,10 +47,10 @@ class RemoteLineAge({
     }
 
     updates = server
-        .watchJson('/repos/line-age', query: query)
+        .watchJson('/repos/line-age', LineAgeUpdate.fromJson, query: query)
         .listen(
-          (json) {
-            switch (LineAgeUpdate.fromJson(json)) {
+          (update) {
+            switch (update) {
               case LineAgeMeasuring(:final progress):
                 onProgress?.call(progress);
               case final LineAgeReported reported:

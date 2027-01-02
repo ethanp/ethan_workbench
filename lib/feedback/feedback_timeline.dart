@@ -36,12 +36,14 @@ enum TimeUse({required final String label, required final Color color}) {
     waitingForSession => 3,
   };
 
-  static TimeUse of(SessionActivity activity) => switch (activity) {
+  /// Null for an activity this version does not know.
+  static TimeUse? of(SessionActivity activity) => switch (activity) {
     SessionActivity.reading => reading,
     SessionActivity.changing => changing,
     SessionActivity.testing || SessionActivity.running => running,
     SessionActivity.shipping => shipping,
     SessionActivity.waiting => waitingForYou,
+    SessionActivity.unknown => null,
   };
 }
 
@@ -192,9 +194,11 @@ class FeedbackTimeline {
   }) {
     final List<ActivitySpan> spans = progress.spans;
     for (final (index, span) in spans.indexed) {
+      final TimeUse? use = TimeUse.of(span.activity);
+      if (use == null) continue;
       to.add(
         TimeStretch(
-          use: TimeUse.of(span.activity),
+          use: use,
           start: span.startedAt,
           end: index + 1 < spans.length ? spans[index + 1].startedAt : until,
         ),

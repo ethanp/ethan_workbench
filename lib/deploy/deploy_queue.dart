@@ -2,6 +2,8 @@ import 'deploy_job.dart';
 
 import 'package:ethan_utils/headless.dart';
 
+import '../version_skew/known_names.dart';
+
 /// Waiting jobs plus whether restart after queue is armed.
 class const DeployQueue({
   final List<DeployJob> waiting = const [],
@@ -11,12 +13,8 @@ class const DeployQueue({
   factory fromJson(Map<String, dynamic> json) {
     final jobMaps = json['jobs'] as List<dynamic>? ?? const [];
     return DeployQueue(
-      waiting: jobMaps.mapL(
-        (jobMap) => DeployJob.fromJson(jobMap as Map<String, dynamic>),
-      ),
-      active: (json['active'] as List<dynamic>?)?.mapL(
-        (item) => DeployJob.fromJson(item as Map<String, dynamic>),
-      ),
+      waiting: jobMaps.readEach(DeployJob.fromJson),
+      active: (json['active'] as List<dynamic>?)?.readEach(DeployJob.fromJson),
       restartAfterQueue: json['restartAfterQueue'] as bool? ?? false,
     );
   }

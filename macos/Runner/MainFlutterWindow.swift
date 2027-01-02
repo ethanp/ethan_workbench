@@ -23,6 +23,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     PictureClipboard.register(with: flutterViewController.engine.binaryMessenger)
+    BundleVersion.register(with: flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }
@@ -71,5 +72,20 @@ private enum PictureClipboard {
     guard let picture = file ?? pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
     else { return nil }
     return NSBitmapImageRep(data: picture)?.representation(using: .png, properties: [:])
+  }
+}
+
+/// Answers `BundleVersion`.
+private enum BundleVersion {
+  static func register(with messenger: FlutterBinaryMessenger) {
+    FlutterMethodChannel(name: "workbench/bundle_version", binaryMessenger: messenger)
+      .setMethodCallHandler { call, result in
+        switch call.method {
+        case "buildNumber":
+          result(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
+      }
   }
 }

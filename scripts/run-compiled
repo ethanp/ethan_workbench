@@ -97,7 +97,11 @@ compile_into() {
       cp "$FLUTTER_BIN/cache/dart-sdk/version" "$folder/sdk-version"
     return
   fi
+  # Read before the source is, so that a commit made meanwhile is not claimed.
+  local version
+  version="$("$WORKBENCH/scripts/source-version")"
   "$DART" build cli --target "bin/$name.dart" -o "$folder" || return 1
+  echo "$version" > "$folder/bundle/version"
   [[ -n "$signing_identifier" ]] || return 0
   # macOS lets a program reach the local network, where the home server is,
   # only once it knows it, and a fresh build's own signature is new every

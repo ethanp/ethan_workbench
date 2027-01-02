@@ -151,6 +151,8 @@ import '../../feedback/feedback_status.dart';
 import '../../mac_link/mac_link_frame.dart';
 import '../../mac_link/mac_link_socket.dart';
 import '../../mac_link/mac_relay.dart';
+import '../../version_skew/known_names.dart';
+import '../../version_skew/workbench_version.dart';
 import '../session_contract.dart';
 import 'alert_dismissals.dart';
 import 'dashboard_looks.dart';
@@ -307,9 +309,8 @@ class FeedbackServer({
   Future<List<DashboardAlert>> _raisedAlerts(Object? snapshot) async {
     final Map<String, DashboardAlert> byCause = {
       if (snapshot case {'alerts': final List<dynamic> reported})
-        for (final alert in reported)
-          (alert as Map<String, dynamic>)['cause'] as String:
-              DashboardAlert.fromJson(alert),
+        for (final alert in reported.readEach(DashboardAlert.fromJson))
+          alert.cause: alert,
     };
     for (final alert in await backups?.alerts(now()) ?? const []) {
       byCause.putIfAbsent(alert.cause, () => alert);
@@ -350,11 +351,13 @@ class FeedbackServer({
     final Object? muted = body['muted'];
     final Object? deviceToken = body['deviceToken'];
     if (muted is List<dynamic>) {
-      final Map<String, AlertKind> kinds = AlertKind.values.asNameMap();
-      if (!muted.every(kinds.containsKey)) {
-        throw const FeedbackRefusal(400, 'Unknown alert kind');
+      try {
+        await _phoneAlerts.mute({
+          for (final name in muted) AlertKind.values.named(name),
+        });
+      } on UnknownName catch (unknown) {
+        throw FeedbackRefusal(400, '$unknown');
       }
-      await _phoneAlerts.mute({for (final name in muted) kinds[name]!});
     }
     if (deviceToken == null) return;
     if (deviceToken is! String || !_deviceToken.hasMatch(deviceToken)) {
@@ -416,6 +419,8 @@ class FeedbackServer({
     if (contentType != null) {
       response.headers.set(HttpHeaders.contentTypeHeader, contentType);
     }
+    // Not on what it relays: that is the daemon's answer, and states its own.
+    WorkbenchVersion.headers.forEach(response.headers.set);
     response.add(bytes);
     return response.close();
   }

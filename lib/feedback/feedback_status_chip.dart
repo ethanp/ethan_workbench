@@ -13,13 +13,15 @@ class const FeedbackStatusChip({
   super.key,
   required final FeedbackStatus status,
 
-  /// Null once resolved.
+  /// Null once resolved, or when [status] is unknown.
   required final PipelineStage? stage,
   final bool isFactoryStuck = false,
 }) extends StatelessWidget {
   String get label => isFactoryStuck
       ? 'Factory stuck'
-      : status.needsUserLabel ?? stage?.title ?? 'Resolved';
+      : status.needsUserLabel ??
+            stage?.title ??
+            (status == FeedbackStatus.unknown ? 'Unknown status' : 'Resolved');
 
   Color get color {
     if (isFactoryStuck) return EColors.danger;
@@ -35,6 +37,10 @@ class const FeedbackStatusChip({
     label: label,
     color: color,
     isFilled: _isFilled,
-    icon: stage == null ? Icons.check_rounded : null,
+    icon: status == FeedbackStatus.unknown
+        ? Icons.help_outline_rounded
+        : stage == null
+        ? Icons.check_rounded
+        : null,
   );
 }
