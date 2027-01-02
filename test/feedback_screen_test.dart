@@ -2009,13 +2009,53 @@ void main() {
         expect(find.text('One piece of work'), findsOneWidget);
         expect(find.text('One plan  ·  1 of 4 done'), findsOneWidget);
         expect(find.text('Merged into one session.'), findsWidgets);
+        expect(
+          find.text(
+            'One session is building these as one change, and they ship '
+            'together. If you split them, the item that joined goes back to '
+            'Waiting and gets its own session.',
+          ),
+          findsOneWidget,
+        );
         expect(tester.takeException(), isNull);
+        await tester.loadImages();
         await updateScreenshot(tester, 'feedback-joint-work-$name');
 
         await tester.ensureVisible(find.text('Split them'));
         await tester.tap(find.text('Split them'));
         await tester.pumpAndSettle();
         expect(split, ['/feedback/train-widget/split']);
+
+        final alsoJoined = ReceivedFeedback(
+          id: 'train-colors',
+          app: 'workbench',
+          message: 'Color the train by what it carries.',
+          sentAt: ago(const Duration(minutes: 12)),
+          platform: 'iOS 430x932',
+          status: FeedbackStatus.working,
+          hasScreenshot: false,
+          startedAt: ago(const Duration(minutes: 11)),
+          joint: JointWorkLink(
+            withId: lead.id,
+            at: ago(const Duration(minutes: 5)),
+          ),
+        );
+        await tester.pumpWidget(const SizedBox());
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(received: [lead, joined, alsoJoined]),
+        );
+        await tester.tap(find.text(joined.message).first);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'One session is building these as one change, and they ship '
+            'together. If you split them, the items that joined go back to '
+            'Waiting and each gets its own session.',
+          ),
+          findsOneWidget,
+        );
       },
     );
 

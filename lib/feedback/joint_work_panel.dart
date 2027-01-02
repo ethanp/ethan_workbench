@@ -92,7 +92,8 @@ class const JointItemCards({
   }
 }
 
-/// How the joint work ends, and the button that takes it apart.
+/// What it means that the items are worked as one, and the button that splits
+/// every joined item off again.
 class const SplitJointWork({
   super.key,
   required final JointWork jointWork,
@@ -126,14 +127,18 @@ class _SplitJointWorkState() extends State<SplitJointWork> {
     }
   }
 
+  String get _whatJoinedItemsDo => widget.jointWork.joined.length == 1
+      ? 'the item that joined goes back to Waiting and gets its own session'
+      : 'the items that joined go back to Waiting and each gets its own session';
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: ELayout.spaceSm,
     children: [
       Text(
-        'Each resolves on its own, the first one last. One the work is dropped '
-        'or shipped without goes back to Waiting, and a session takes it.',
+        'One session is building these as one change, and they ship together. '
+        'If you split them, $_whatJoinedItemsDo.',
         style: InboxText.meta,
       ),
       OutlinedButton.icon(
