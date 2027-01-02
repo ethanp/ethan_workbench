@@ -132,6 +132,15 @@ It is signed with the developer certificate and built to one path, so that
 macOS asks only once about what it may reach. It must not open `~/Documents`,
 `~/Desktop` or `~/Downloads`: macOS asks first, and the daemon waits.
 
+## Mac status on the home server
+
+`lib/mac_status` alone writes the synced `mac_status` and `project_icons`, each
+row being what an HTTP endpoint answers. PowerSync keeps every version of a row,
+so when you add to one of those answers a figure that moves while nothing
+happens (a load, an elapsed time, a count over the past week), name its key in
+`MacStatusKind.movesByItself`. Name one that holds a log, a diff or file contents
+in `leftOut`.
+
 ## Feedback service
 
 The service on the home server is `bin/feedback_service.dart` and

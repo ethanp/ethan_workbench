@@ -62,6 +62,7 @@
 - **The home server needs both passwords to command the Mac.** Every synced app contains the feedback password. The daemon still checks its own on every request.
 - **A lost link to the home server is a red alert after 5 minutes.** It counts on the Dashboard tab, because last time nobody noticed.
 - **Feedback bypasses the Mac.** It is read from the home server so that it works while the Mac sleeps.
+- **The Mac leaves its status on the home server.** Projects, the queue, debug runs, agents, plans, backups, slow checks, repos, the release train and the factory's state are kept there as last known, so that the phone can come to read them with the Mac asleep. Run logs, diffs and file contents are not. Nothing is written only to say that the Mac is still there.
 
 ## Source
 

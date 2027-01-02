@@ -38,3 +38,15 @@ CREATE TABLE IF NOT EXISTS deploy_state (
 
 CREATE INDEX IF NOT EXISTS deploy_state_project_idx
     ON deploy_state (project_id);
+
+-- One row for each kind of MacStatusKind: the JSON the daemon's HTTP API gives.
+CREATE TABLE IF NOT EXISTS mac_status (
+    id TEXT PRIMARY KEY,
+    report TEXT NOT NULL,
+    changed_at BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS project_icons (
+    id TEXT PRIMARY KEY,
+    png_base64 TEXT NOT NULL
+);

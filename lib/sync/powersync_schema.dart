@@ -30,4 +30,6 @@ final Schema workbenchSchema = Schema([
     Column.integer('last_deployed_at'),
     Column.text('last_run_id'),
   ]),
+  Table('mac_status', [Column.text('report'), Column.integer('changed_at')]),
+  Table('project_icons', [Column.text('png_base64')]),
 ]);

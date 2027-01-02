@@ -55,6 +55,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | install | Performs an install step. A failed install step can be performed again without rebuilding |
 | state folder | `.workbench/` in the Workbench checkout: the deploy and local run logs and status that coding agents read, and what Workbench saves to read back |
 | ledger | PowerSync `deploy_runs`: the past deploys on the Deploys screen (not the live queue) |
+| Mac status | What the daemon last knew of this Mac, kept on the home server: a PowerSync `mac_status` row for each kind of report (`MacStatusKind`), and the launcher icons in `project_icons` |
 | local run | One `flutter run` the daemon owns for a project on a device (`macos`, `meSim`, `iphone`) |
 | reload / restart / rebuild | The three ways to apply a code change to a local run, lightest first. **Reload** hot-reloads changed code (`r`); **restart** hot-restarts the app and resets its state (`R`); **rebuild** stops and runs `flutter run` again for native, `pubspec.yaml`, and pod changes. CLI: `workbench run reload|restart|rebuild` |
 | build lock | One per project and platform (`workouts` macOS; the iPhone and the Simulator share iOS), because their builds write the same `build/` folder. A deploy holds it for the whole deploy and a local run from start until the app is up. A build that finds it held waits its turn, first come, first served, and says who holds it. `workbench builds` lists each lock's holder and waiters, named by Claude session title, `Workbench app`, `iPhone app`, or `workbench CLI` |
@@ -169,6 +170,13 @@ flutter pub get
 | Bundle id | `com.ethan.workbench` |
 
 Server-side history lives in Postgres `workbench.deploy_runs` on the home server.
+
+The daemon also keeps its status there, in `mac_status` and `project_icons`, for
+the phone to read with the Mac asleep. Each row is what the HTTP API answers for
+that kind, without logs, diffs or file contents, and is written only when what it
+says has changed: after queue, job and run updates, every 5 minutes, and at once
+for the kinds named in `POST /status/refresh`, as `{"kinds": ["agents"]}`. The
+phone does not read it yet.
 
 ## Run
 

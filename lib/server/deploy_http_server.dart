@@ -2,6 +2,7 @@ import '../checks/test_run_log.dart';
 import 'checks_http_routes.dart';
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:shelf/shelf.dart';
@@ -14,6 +15,8 @@ import '../claude_limits/claude_limits_reader.dart';
 import '../factory/factory_command.dart';
 import '../build/build_locks.dart';
 import '../deploy/deploy_pipeline.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/mac_status_publisher.dart';
 import '../run/local_run_registry.dart';
 import 'agent_http_routes.dart';
 import 'backups_http_routes.dart';
@@ -26,6 +29,7 @@ import 'claude_limits_http_routes.dart';
 import 'json_http.dart';
 import 'listening_tcp_port.dart';
 import 'local_run_http_routes.dart';
+import 'mac_status_http_routes.dart';
 import 'password_auth_middleware.dart';
 import 'repo_http_routes.dart';
 import 'request_logging.dart';
@@ -47,13 +51,42 @@ class DeployHttpServer({
   required final RepoHttpRoutes repoRoutes,
   required final AgentHttpRoutes agentRoutes,
   required final RequestOrigin requestOrigin,
+
+  /// Null while the synced database is not open.
+  required final MacStatusPublisher? Function() macStatusPublisher,
 }) {
   HttpServer? _httpServer;
 
   bool get isRunning => _httpServer != null;
   int? get boundPort => _httpServer?.port;
 
-  Handler buildHandler() {
+  Handler buildHandler() => Pipeline()
+      .addMiddleware(quietRequestLog())
+      .addMiddleware(passwordAuthMiddleware())
+      .addHandler(_router.call);
+
+  /// What the API answers for [kind], asked from inside the daemon, so that
+  /// what is published is the same report. Throws when it answers an error.
+  Future<Map<String, dynamic>> reportOf(MacStatusKind kind) async {
+    if (kind.rereadEndpoint case final rereadEndpoint?) {
+      await _answerInside('POST', rereadEndpoint);
+    }
+    return jsonDecode(await _answerInside('GET', kind.endpoint))
+        as Map<String, dynamic>;
+  }
+
+  Future<String> _answerInside(String method, String endpoint) async {
+    final Response response = await _router.call(
+      Request(method, Uri.http('daemon', endpoint)),
+    );
+    final String body = await response.readAsString();
+    if (response.statusCode == HttpStatus.ok) return body;
+    throw HttpException('$endpoint answered ${response.statusCode}: $body');
+  }
+
+  late final Router _router = _buildRouter();
+
+  Router _buildRouter() {
     final router = Router()..get('/health', _health);
     DeployHttpRoutes(
       deployPipeline: deployPipeline,
@@ -76,11 +109,8 @@ class DeployHttpServer({
     ChecksHttpRoutes(testRunLog: TestRunLog.onThisMac()).mount(router);
     repoRoutes.mount(router);
     agentRoutes.mount(router);
-
-    return Pipeline()
-        .addMiddleware(quietRequestLog())
-        .addMiddleware(passwordAuthMiddleware())
-        .addHandler(router.call);
+    MacStatusHttpRoutes(publisher: macStatusPublisher).mount(router);
+    return router;
   }
 
   Future<void> start({bool takeOverOccupiedPort = false}) async {

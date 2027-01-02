@@ -74,7 +74,9 @@ class SyncedDeployLedger(
         powerSyncDatabaseManagerProvider.future,
       );
       database = manager.database;
-      deployServer.attachLedger(DeployLedger(database));
+      deployServer
+        ..attachLedger(DeployLedger(database))
+        ..publishStatusThrough(database);
       stdout.writeln('Deploy history ledger attached');
     } catch (error, stackTrace) {
       _logger.warn('Deploy history ledger not attached', error, stackTrace);

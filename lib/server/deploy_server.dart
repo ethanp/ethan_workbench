@@ -8,6 +8,7 @@ import 'package:ethan_sync/headless.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
+import 'package:powersync_core/sqlite_async.dart';
 import 'package:shelf/shelf.dart';
 
 import 'agent_http_routes.dart';
@@ -45,6 +46,8 @@ import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
 import '../factory/factory_command.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/mac_status_publisher.dart';
 import '../power/mac_power_reading.dart';
 import '../projects/checkout_source_repos.dart';
 import '../projects/source_changes_progress.dart';
@@ -132,6 +135,7 @@ class DeployServer({
       dashboardRecorder: _dashboardRecorder,
       claudeLimits: _claudeLimits,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
+      macStatusPublisher: () => _macStatusPublisher,
     );
   }
 
@@ -227,6 +231,8 @@ class DeployServer({
   late final AgentHttpRoutes _agentRoutes;
   late final DeployHttpServer _httpServer;
   late final MacLocalRunRegistry _localRunRegistry;
+  MacStatusPublisher? _macStatusPublisher;
+  final List<StreamSubscription<void>> _macStatusChanges = [];
 
   ServerConfig get config => _config;
   DeployJob? get activeJob => _deployPipeline.activeJob;
@@ -354,6 +360,32 @@ class DeployServer({
     _deployPipeline.attachLedger(ledger);
   }
 
+  /// Publishes this Mac's status through [syncedDatabase] once
+  /// [restoreDeploySession] has run, so that a restart never shows an empty
+  /// queue.
+  void publishStatusThrough(SqliteConnection syncedDatabase) {
+    final publisher = MacStatusPublisher(
+      database: syncedDatabase,
+      readReport: _httpServer.reportOf,
+    );
+    _macStatusPublisher = publisher;
+    _macStatusChanges.addAll([
+      queueUpdates.listen(
+        (_) => publisher.noteChange(MacStatusKind.deployQueue),
+      ),
+      jobUpdates.listen((job) {
+        publisher.noteChange(MacStatusKind.deployQueue);
+        // The list says when each was last deployed, and what failed.
+        if (job.status.isTerminal) {
+          publisher.noteChange(MacStatusKind.projects);
+        }
+      }),
+      _localRunRegistry.changes.listen(
+        (_) => publisher.noteChange(MacStatusKind.localRuns),
+      ),
+    ]);
+  }
+
   bool get restartAfterQueueScheduled => _restartAfterQueue?.scheduled ?? false;
 
   /// Arm a restart once the deploy queue and active run are idle.
@@ -441,10 +473,16 @@ class DeployServer({
   Future<void> restoreLocalRun() => _localRunRegistry.restorePersisted();
 
   /// Reclaim a deploy left running across workbench hot restart.
-  Future<void> restoreDeploySession() =>
-      _deployPipeline.restorePersistedSession();
+  Future<void> restoreDeploySession() async {
+    await _deployPipeline.restorePersistedSession();
+    _macStatusPublisher?.start();
+  }
 
   Future<void> dispose() async {
+    _macStatusPublisher?.stop();
+    for (final changes in _macStatusChanges) {
+      await changes.cancel();
+    }
     await _localRunRegistry.dispose();
     await stop();
     await _deployPipeline.dispose();

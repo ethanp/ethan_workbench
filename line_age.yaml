@@ -71,6 +71,7 @@ user_code:
     - lib/cursor
     - lib/cli
     - lib/mcp
+    - lib/mac_status
     - lib/server
     - lib/mac_link
     - lib/agent

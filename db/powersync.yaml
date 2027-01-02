@@ -35,9 +35,21 @@ client_auth:
 
 sync_rules:
   content: |
+    # Compacting can clear a bucket's history only up to its oldest row that has
+    # not changed since. So what changes often has a bucket of its own.
     bucket_definitions:
       workbench_global:
         priority: 0
         data:
           - SELECT * FROM deploy_runs
           - SELECT * FROM deploy_state
+      # Priority 1 and not 0, which would put the synced version over one the
+      # daemon has yet to upload.
+      workbench_mac_status:
+        priority: 1
+        data:
+          - SELECT * FROM mac_status
+      workbench_project_icons:
+        priority: 1
+        data:
+          - SELECT * FROM project_icons

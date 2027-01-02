@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/server/deploy_server.dart';
 import 'package:workbench/server/server_config.dart';
+import 'package:workbench/sync/powersync_schema.dart';
 import 'package:shelf/shelf.dart';
 
 void main() {
@@ -108,6 +110,29 @@ DEPLOY_RB=$deployRbPath
       (jsonDecode(await backupsResponse.readAsString()) as Map)['apps'],
       isEmpty,
     );
+
+    Future<Response> refreshProjects() async => handler(
+      Request(
+        'POST',
+        Uri.parse('http://localhost/status/refresh'),
+        headers: {'Authorization': 'Bearer test-password'},
+        body: jsonEncode({
+          'kinds': ['projects'],
+        }),
+      ),
+    );
+    expect((await refreshProjects()).statusCode, 503);
+
+    final database = await RealDataSnapshot(fixtureRoot)
+        .openWith(workbenchSchema);
+    addTearDown(database.close);
+    server.publishStatusThrough(database);
+    final Response refreshed = await refreshProjects();
+    expect(jsonDecode(await refreshed.readAsString()), {'failed': <String>[]});
+    final statusRow = await database.get(
+      "SELECT report FROM mac_status WHERE id = 'projects'",
+    );
+    expect(jsonDecode(statusRow['report'] as String), payload);
   });
 
   test('deploy server fails closed when SERVER_PASSWORD is empty', () async {
