@@ -14,6 +14,8 @@ import 'package:workbench/server/mac_status_http_routes.dart';
 import 'package:workbench/sync/powersync_schema.dart';
 import 'package:workbench/version_skew/workbench_version.dart';
 
+import 'support/wait_until.dart';
+
 void main() {
   late Directory emptySnapshot;
   late SqliteDatabase database;
@@ -233,14 +235,16 @@ void main() {
       if (kind == MacStatusKind.agents) throw StateError('git failed');
     };
     publisher.start();
-    await pumpEventQueue(times: 500);
+    await until(() async {
+      for (final kind in MacStatusKind.values) {
+        if (await published(kind) == null) return false;
+      }
+      return true;
+    }, what: 'every kind has a row');
     expect((await published(MacStatusKind.agents))!.report, {
       'agents': <dynamic>[],
     });
     expect(await publisher.refresh(MacStatusKind.agents), isFalse);
-    for (final kind in MacStatusKind.values) {
-      expect(await published(kind), isNotNull, reason: kind.name);
-    }
   });
 
   test('a stopped publisher writes nothing it was still reading', () async {

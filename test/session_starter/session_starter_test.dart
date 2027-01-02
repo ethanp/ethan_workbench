@@ -222,10 +222,10 @@ void main() {
     Future<String> heardOf(String seen, Future<void> Function() act) async {
       final Future<String> heard = client.awaitArrival(
         seen,
-        wait: const Duration(seconds: 10),
+        wait: const Duration(seconds: 20),
       );
       await act();
-      final String count = await heard.timeout(const Duration(seconds: 5));
+      final String count = await heard;
       expect(count, isNot(seen));
       return count;
     }

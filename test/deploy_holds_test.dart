@@ -20,6 +20,8 @@ import 'package:workbench/deploy/ruby_deploy_executor.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/release_train/owed_server_steps.dart';
 
+import 'support/wait_until.dart';
+
 /// Whom each project's deploys wait for, as the test sets it.
 class _SetHolds() extends DeployHolds {
   this
@@ -159,8 +161,15 @@ void main() {
     startsAnyway: anyway,
   );
 
+  /// Time for a deploy to begin that should not. Use [untilBegun] for one that
+  /// should.
   Future<void> recheck() =>
       Future<void>.delayed(const Duration(milliseconds: 80));
+
+  Future<void> untilBegun(DeployJob job) => until(
+    () => pipeline.activeJob?.jobId == job.jobId,
+    what: '${job.projectId} begins',
+  );
 
   test('an app owed a migration does not deploy, even when let go or after a '
       'restart, until the migration has succeeded', () async {
@@ -180,7 +189,7 @@ void main() {
     expect((await deploy('health')).status, DeployJobStatus.queued);
     await scriptRunner.hasRun(1);
     scriptRunner.runs.single.complete(0);
-    await recheck();
+    await until(() => pipeline.isIdle, what: 'the other deploy ends');
 
     await pipeline.dispose();
     pipeline = newPipeline();
@@ -227,11 +236,10 @@ void main() {
     expect(pipeline.waitingQueue.single.jobId, held.jobId);
 
     holds.blockerOf.clear();
-    await recheck();
+    await untilBegun(held);
     expect(pipeline.waitingQueue, isEmpty);
-    expect(pipeline.activeJob?.jobId, held.jobId);
     expect(pipeline.activeJob?.isHeld, isFalse);
-    expect(scriptRunner.runs, hasLength(2));
+    await scriptRunner.hasRun(2);
   });
 
   test('a deploy that waited its turn is held if a session began changing the '
@@ -241,6 +249,10 @@ void main() {
     expect(next.isHeld, isFalse);
     holds.blockerOf['books'] = 'Add shelves';
     scriptRunner.runs.single.complete(0);
+    await until(
+      () => pipeline.waitingQueue.single.isHeld,
+      what: 'the next deploy is held',
+    );
     await recheck();
     expect(scriptRunner.runs, hasLength(1));
     expect(pipeline.waitingQueue.single.isHeld, isTrue);
@@ -265,8 +277,7 @@ void main() {
     await recheck();
     expect(pipeline.waitingQueue.single.isHeld, isFalse);
     scriptRunner.runs.single.complete(0);
-    await recheck();
-    expect(pipeline.activeJob?.jobId, held.jobId);
+    await untilBegun(held);
     await expectLater(
       pipeline.startHeldAnyway(held.jobId),
       throwsA(isA<DeployJobNotFound>()),
@@ -337,8 +348,7 @@ void main() {
 
     holds.blockerOf.clear();
     scriptRunner.runs.single.complete(0);
-    await recheck();
-    expect(pipeline.activeJob?.jobId, held.jobId);
+    await untilBegun(held);
     expect(persistence.waitQueue, isEmpty);
   });
 }

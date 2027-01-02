@@ -42,6 +42,7 @@ import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 import 'support/screens_drawn_this_run.dart';
+import 'support/wait_until.dart';
 
 import 'package:workbench/feedback/design_first_step.dart';
 import 'package:workbench/version_skew/version_skew_watch.dart';
@@ -362,18 +363,6 @@ void main() {
       },
     ],
   };
-
-  /// Waits for work that reads files or calls the server, which takes real
-  /// time and far longer on a busy machine, until [isDone].
-  Future<void> pumpUntil(WidgetTester tester, bool Function() isDone) async {
-    final waited = Stopwatch()..start();
-    while (!isDone() && waited.elapsed < const Duration(seconds: 30)) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-  }
 
   final picturedQuestion = <String, Object?>{
     ...openQuestion,
@@ -1531,7 +1520,10 @@ void main() {
           await tester.pumpAndSettle();
         }
         await tester.tap(find.text('Resume'));
-        await pumpUntil(tester, () => followUps.isNotEmpty);
+        await tester.pumpUntil(
+          () => followUps.isNotEmpty,
+          what: 'the follow-up is sent',
+        );
         await tester.pump(const Duration(milliseconds: 50));
         expect(followUps.single['text'], 'Resume.');
         expect(find.text('Resuming'), findsOneWidget);
@@ -2180,19 +2172,15 @@ void main() {
             ),
           ),
         );
-        for (var frame = 0; frame < 5; frame++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        expect(
-          find.text(
-            'Claude: The button is now just Cut, and it opens a sheet for '
-            'choosing what to cut.',
-          ),
-          findsOneWidget,
+        final Finder lastSaid = find.text(
+          'Claude: The button is now just Cut, and it opens a sheet for '
+          'choosing what to cut.',
         );
+        await tester.pumpUntil(
+          () => lastSaid.evaluate().isNotEmpty,
+          what: 'the list shows what was said last',
+        );
+        expect(lastSaid, findsOneWidget);
         if (name == 'iphone') {
           await updateScreenshot(tester, 'conversation-list-$name');
           await tester.tap(find.textContaining('workouts · ').first);
@@ -2246,9 +2234,9 @@ void main() {
           'Now the sheet covers the clock.',
         );
         await tester.runAsync(() => tester.tap(find.text('Add pictures')));
-        await pumpUntil(
-          tester,
+        await tester.pumpUntil(
           () => find.byTooltip('Mark up picture 2').evaluate().isNotEmpty,
+          what: 'the second picture is added',
         );
         await tester.tap(find.byTooltip('Mark up picture 1'));
         await tester.pump();
@@ -2271,9 +2259,9 @@ void main() {
         await updateScreenshot(tester, 'follow-up-$name');
 
         await tester.runAsync(() => tester.tap(find.text('Send')));
-        await pumpUntil(
-          tester,
+        await tester.pumpUntil(
           () => find.byType(FollowUpComposer).evaluate().isEmpty,
+          what: 'the composer closes',
         );
         await tester.pump(const Duration(milliseconds: 400));
         expect(find.byType(FollowUpComposer), findsNothing);
@@ -2299,8 +2287,15 @@ void main() {
       addTearDown(checkouts.delete);
       addTearDown(() => tester.pumpWidget(const SizedBox()));
 
-      /// Opens the app afresh and reads the icons its list shows.
-      Future<List<int>> listedIconSizes({required bool isMacAsleep}) async {
+      List<int> iconSizes() => [
+        for (final tile in tester.widgetList<ProjectAppIconTile>(
+          find.byType(ProjectAppIconTile),
+        ))
+          ?tile.iconPngBytes?.length,
+      ];
+
+      /// Opens the app afresh.
+      Future<void> openList({required bool isMacAsleep}) async {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           EApp(
@@ -2337,24 +2332,29 @@ void main() {
             ),
           ),
         );
-        for (var frame = 0; frame < 10; frame++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 20)),
-          );
-          await tester.pump(const Duration(milliseconds: 20));
-        }
-        return [
-          for (final tile in tester.widgetList<ProjectAppIconTile>(
-            find.byType(ProjectAppIconTile),
-          ))
-            ?tile.iconPngBytes?.length,
-        ];
+        await tester.pumpUntil(
+          () => find.textContaining('About books').evaluate().isNotEmpty,
+          what: 'the list shows',
+        );
       }
 
-      expect(await listedIconSizes(isMacAsleep: true), isEmpty);
-      final List<int> listed = await listedIconSizes(isMacAsleep: false);
-      expect(listed, isNotEmpty);
-      expect(await listedIconSizes(isMacAsleep: true), listed);
+      await openList(isMacAsleep: true);
+      expect(iconSizes(), isEmpty);
+
+      await openList(isMacAsleep: false);
+      final remembered = File('${checkouts.flutterRoot.path}/synced_apps.json');
+      await tester.pumpUntil(
+        () => iconSizes().isNotEmpty && remembered.existsSync(),
+        what: 'the icons are listed and kept',
+      );
+      final List<int> listed = iconSizes();
+
+      await openList(isMacAsleep: true);
+      await tester.pumpUntil(
+        () => iconSizes().isNotEmpty,
+        what: 'the kept icons show',
+      );
+      expect(iconSizes(), listed);
     },
   );
 
@@ -2967,20 +2967,25 @@ void main() {
             ),
           ),
         );
+
+        /// For what moves or opens by itself.
         Future<void> settle() async {
           for (var frame = 0; frame < 5; frame++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 20)),
-            );
             await tester.pump(const Duration(milliseconds: 100));
           }
         }
 
-        await settle();
+        Future<void> untilShown(Finder awaited) => tester.pumpUntil(
+          () => awaited.evaluate().isNotEmpty,
+          what: '$awaited',
+        );
+
         if (name == 'iphone') {
+          await untilShown(find.text(running.message));
           await tester.tap(find.text(running.message));
-          await settle();
         }
+        await untilShown(find.text('Interrupt now'));
+        await settle();
         await tester.ensureVisible(find.text('Interrupt now'));
         await settle();
         expect(
@@ -3001,12 +3006,17 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Send after this step'), findsOneWidget);
         await tester.runAsync(() => tester.tap(find.text('Stop and send')));
+        await tester.pumpUntil(
+          () => find.byType(FollowUpComposer).evaluate().isEmpty,
+          what: 'the composer closes',
+        );
         await settle();
         expect(followUps.single['interrupt'], isTrue);
         expect(find.byType(FollowUpComposer), findsNothing);
 
         await tester.ensureVisible(find.text('Interrupt now'));
         await tester.runAsync(() => tester.tap(find.text('Interrupt now')));
+        await untilShown(find.textContaining('Interrupting.'));
         await settle();
         expect(interrupts.single, '/feedback/running-tests/interrupt');
         expect(find.textContaining('Interrupting.'), findsOneWidget);
@@ -3016,7 +3026,7 @@ void main() {
         expect(find.text('Unsend'), findsNWidgets(2));
         await tester.ensureVisible(find.text('Unsend').first);
         await tester.runAsync(() => tester.tap(find.text('Unsend').first));
-        await settle();
+        await untilShown(find.text('Unsending'));
         expect(
           unsends.single,
           '/feedback/running-tests/follow-ups/round-minutes',

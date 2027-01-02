@@ -83,10 +83,6 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 100)),
-      );
-      await tester.pump();
       if (windowWidth == null) {
         await tester.tap(find.text('Source').last);
         await tester.pump();

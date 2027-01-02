@@ -462,9 +462,6 @@ void main() {
         ),
       ),
     );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
     await tester.pumpAndSettle();
     // Icons decode, and their name tints are sampled, off the test's clock.
     for (final image in tester.widgetList<Image>(find.byType(Image))) {
@@ -475,9 +472,6 @@ void main() {
         ),
       );
     }
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
     await tester.pumpAndSettle();
     addTearDown(() => tester.pumpWidget(const SizedBox()));
     return stoppedOwnerIds;
@@ -1279,9 +1273,6 @@ void main() {
           clock: () => now,
         ),
       ),
-    );
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
     await tester.pumpAndSettle();
     addTearDown(() => tester.pumpWidget(const SizedBox()));

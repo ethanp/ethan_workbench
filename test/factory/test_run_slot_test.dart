@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/factory/test_run_slot.dart';
 
+import '../support/wait_until.dart';
+
 void main() {
   late Directory activeRoot;
   late String folder;
@@ -33,14 +35,16 @@ void main() {
     log: (_) {},
   );
 
-  Future<void> aMoment() =>
-      Future<void>.delayed(const Duration(milliseconds: 50));
+  Future<void> untilOneWaits() => until(
+    () => slots(1).underWay(activeRoot.path).any((run) => run.isWaiting),
+    what: 'a test run waits for a slot',
+  );
 
   test('a test run waits while every slot is taken', () async {
     final TestRunSlot first = await take(slots(1));
     TestRunSlot? second;
     final Future<void> waiting = take(slots(1)).then((slot) => second = slot);
-    await aMoment();
+    await untilOneWaits();
     expect(second, isNull);
     await first.release();
     await waiting;
@@ -57,7 +61,7 @@ void main() {
     TestRunSlot? second;
     final Future<void> waiting = take(oneAtOnce())
         .then((slot) => second = slot);
-    await aMoment();
+    await untilOneWaits();
     expect(second, isNull);
     await first.release();
     await waiting;
@@ -73,7 +77,7 @@ void main() {
     final TestRunSlot first = await take(slots(2));
     TestRunSlot? second;
     final Future<void> waiting = take(slots(2)).then((slot) => second = slot);
-    await aMoment();
+    await untilOneWaits();
     expect(second, isNull);
     for (final trainRun in trainRuns) {
       await trainRun.release();
@@ -96,7 +100,7 @@ void main() {
 
     final TestRunSlot held = await take(slots(1), runFolder: activeRoot.path);
     final Future<TestRunSlot> waiting = take(slots(1), runFolder: inCopy);
-    await aMoment();
+    await untilOneWaits();
     expect(underWay().toString(), '[([], false), ([aaaa1111], true)]');
 
     await held.release();

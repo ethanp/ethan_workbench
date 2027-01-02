@@ -15,6 +15,7 @@ import 'package:workbench/mac_link/mac_link_socket.dart';
 import 'package:workbench/server/password_auth_middleware.dart';
 
 import '../support/feedback_service_process.dart';
+import '../support/wait_until.dart';
 
 /// The real service and the real daemon end, over loopback. Only what the
 /// daemon answers is a stand-in, behind the daemon's own password check.
@@ -26,17 +27,6 @@ void main() {
 
   /// What the daemon answers, by path.
   late Map<String, FutureOr<Response> Function(Request request)> answers;
-
-  Future<void> until(
-    FutureOr<bool> Function() holds, {
-    required String what,
-  }) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 15));
-    while (!await holds()) {
-      if (DateTime.now().isAfter(deadline)) fail('Never: $what');
-      await Future<void>.delayed(const Duration(milliseconds: 5));
-    }
-  }
 
   Future<Map<String, dynamic>> linkStatus() => service.served('/mac-link');
 
@@ -475,7 +465,8 @@ void main() {
   group('silence', () {
     const pulse = MacLinkPulse(
       beatEvery: Duration(milliseconds: 50),
-      goneAfter: Duration(milliseconds: 400),
+      // Longer than a busy Mac holds up this test, which would read as silence.
+      goneAfter: Duration(seconds: 1),
     );
 
     test('a Mac that goes silent is away, its requests included', () async {
@@ -563,29 +554,24 @@ void main() {
     }) async {
       var time = DateTime(2027, 1, 1, 9);
       return withClock(Clock(() => time), () async {
-        var looks = 0;
+        final dials = _DialCount();
         final link = MacLink(
           serviceUrls: [url ?? 'http://127.0.0.1:1'],
           feedbackPassword: feedbackPassword,
           daemonPassword: daemonPassword,
           firstRedialAfter: const Duration(milliseconds: 1),
           handler: (_) => Response.ok(''),
-          listNetworkInterfaces: () async {
-            looks++;
-            return const [];
-          },
-        )..start();
+          listNetworkInterfaces: () async => const [],
+        );
+        HttpOverrides.runWithHttpOverrides(link.start, dials);
         addTearDown(link.stop);
-        // A minute at a time, as the link dials on.
+        // A minute at a time, each once the link has dialed in the last: a
+        // longer gap between two dials reads as the Mac having slept.
         final DateTime end = time.add(after);
         while (time.isBefore(end)) {
           time = time.add(const Duration(minutes: 1));
-          final int looksBefore = looks;
-          if (url == null) {
-            await until(() => looks > looksBefore + 1, what: 'it dials again');
-          } else {
-            await Future<void>.delayed(const Duration(milliseconds: 50));
-          }
+          final int dialsBefore = dials.count;
+          await until(() => dials.count > dialsBefore, what: 'it dials again');
         }
         return link.outage?.reason;
       });
@@ -617,4 +603,16 @@ void main() {
       );
     });
   });
+}
+
+/// Counts the attempts of a link started under it: each makes one client for
+/// its only address.
+class _DialCount() extends HttpOverrides {
+  int count = 0;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    count++;
+    return super.createHttpClient(context);
+  }
 }

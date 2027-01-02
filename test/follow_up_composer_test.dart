@@ -9,6 +9,8 @@ import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/follow_up_composer.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 
+import 'support/wait_until.dart';
+
 /// Never sent to here.
 class _UnusedOutbox() implements FeedbackOutbox {
   @override
@@ -37,15 +39,17 @@ void main() {
     'a follow-up takes a pasted picture, outlasts a click outside and closes '
     'on Esc',
     (tester) async {
-      /// Pictures are decoded off the fake clock.
       Future<void> settle() async {
         for (var frame = 0; frame < 5; frame++) {
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(milliseconds: 100)),
-          );
           await tester.pump(const Duration(milliseconds: 100));
         }
       }
+
+      /// Pictures are read and decoded off the fake clock.
+      Future<void> untilShown(Finder awaited) => tester.pumpUntil(
+        () => awaited.evaluate().isNotEmpty,
+        what: '$awaited',
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -75,14 +79,14 @@ void main() {
         ),
       );
       await tester.tap(find.text('Follow up on it'));
+      await untilShown(find.text('Picture on the clipboard'));
       await settle();
-      expect(find.text('Picture on the clipboard'), findsOneWidget);
 
       await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await untilShown(find.byTooltip('Mark up picture 1'));
       await settle();
-      expect(find.byTooltip('Mark up picture 1'), findsOneWidget);
 
       await tester.tapAt(const Offset(5, 5));
       await settle();

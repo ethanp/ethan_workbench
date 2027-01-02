@@ -23,6 +23,7 @@ import 'package:workbench/version_skew/workbench_version.dart';
 
 import 'support/feedback_service_process.dart';
 import 'support/route_through_home_server_sample.dart';
+import 'support/wait_until.dart';
 
 const _daemonPassword = 'daemon password';
 
@@ -43,17 +44,6 @@ void main() {
     /// What the daemon answers, by path.
     late Map<String, FutureOr<Response> Function(Request request)> answers;
     final clients = <DeployServerClient>[];
-
-    Future<void> until(
-      FutureOr<bool> Function() holds, {
-      required String what,
-    }) async {
-      final deadline = DateTime.now().add(const Duration(seconds: 15));
-      while (!await holds()) {
-        if (DateTime.now().isAfter(deadline)) fail('Never: $what');
-        await Future<void>.delayed(const Duration(milliseconds: 5));
-      }
-    }
 
     Future<void> untilConnected() => until(
       () async => (await service.served('/mac-link'))['isConnected'] == true,
