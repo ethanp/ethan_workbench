@@ -2,7 +2,9 @@
 // to Claude Code through the feedback MCP server.
 //
 //   PUT  /feedback/<uuid>              an app, or send_feedback, sends; repeating
-//                                      it is harmless
+//                                      it is harmless. blockedOn: [{ onId,
+//                                      reason }] has it wait for those items
+//                                      from the start, or refuses all of it
 //   POST /flaky-tests                  { itemOpening, sentAt, tests: [{ heading,
 //                                      app, details }] } the release train's:
 //                                      lists them in the flaky tests item no
@@ -576,6 +578,13 @@ class FeedbackServer({
         if (body['ownSession'] == true) 'ownSession': true,
       },
       firstRound: {if (body['urgent'] == true) 'urgent': true},
+      blockers: switch (body['blockedOn']) {
+        null => const [],
+        final List<dynamic> blockers => [
+          for (final blocker in blockers) _decodeBlocker(blocker),
+        ],
+        _ => throw const FeedbackRefusal(400, 'blockedOn must be a list'),
+      },
       screenshot: screenshot,
       markedScreenshot: markedScreenshot,
       pictures: attached,
@@ -1749,32 +1758,32 @@ class FeedbackServer({
     _arrivals.note();
   }
 
+  /// What `{ onId, reason }` of a request asks to wait for, from now on.
+  StoredBlocker _decodeBlocker(Object? blocker) {
+    if (blocker case {'onId': final String onId, 'reason': final String reason}
+        when reason.trim().isNotEmpty) {
+      return StoredBlocker({
+        'onId': onId,
+        'at': now().asServiceTime,
+        'reason': reason.trim(),
+      });
+    }
+    throw const FeedbackRefusal(
+      400,
+      'onId must name an item, and reason must say why it waits',
+    );
+  }
+
   Future<void> _block(HttpRequest request, StoredFeedback feedback) async {
     final Map<String, dynamic> body = await _readJson(request);
-    final Object? onId = body['onId'];
-    final Object? reason = body['reason'];
-    if (onId is! String || reason is! String || reason.trim().isEmpty) {
-      throw const FeedbackRefusal(
-        400,
-        'onId must name an item, and reason must say why it waits',
-      );
-    }
+    final StoredBlocker blocker = _decodeBlocker(body);
     Never refuse(String why) => throw FeedbackRefusal(409, why);
-    final List<StoredFeedback> all = await store.all();
-    final StoredFeedback? blocker = all.firstWhereOrNull(
-      (other) => other.id == onId,
-    );
-    if (blocker == null) refuse('There is no item $onId to block it on');
-    if (blocker.id == feedback.id || blocker.waitsOn(feedback.id, all)) {
-      refuse('That would make it wait on itself');
-    }
-    if (blocker.isResolved) refuse('$onId is resolved already');
     if (feedback.isResolved) refuse('Already resolved');
     final Map<String, dynamic>? joint = feedback.currentRound.joint;
     if (joint != null) {
       refuse('It is worked as one with ${joint['withId']}: split it first');
     }
-    if (all.joinedTo(feedback.id).isNotEmpty) {
+    if ((await store.all()).joinedTo(feedback.id).isNotEmpty) {
       refuse('Others are worked as one with it: split them first');
     }
     if (feedback.currentRound.shipment != null) {
@@ -1787,7 +1796,7 @@ class FeedbackServer({
     if (body['byUser'] == true && feedback.holdsBay(now())) {
       refuse('A session is at work on it: stop it first');
     }
-    await store.block(feedback.id, onId: blocker.id, reason: reason.trim());
+    await store.block(feedback.id, blocker);
     _arrivals.note();
   }
 

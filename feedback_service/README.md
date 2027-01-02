@@ -164,6 +164,11 @@ bay and none is started for it. `blockedOn` has the `id` and `reason` of the
 first item still open, and `blockers`, every one recorded as `{ id, reason,
 isOpen }`.
 
+A new item can be blocked from the start: `PUT /feedback/<uuid>` takes
+`blockedOn`, a list of `{ onId, reason }` (`send_feedback` has the same). The
+item and its blocks are saved as one, so no session can take it in between, and
+when one of them is refused nothing is filed.
+
 Resolving or dropping one of them closes its entry. Once none is open the block
 goes and the item waits for a session again; reopening one later does not bring
 it back. `POST /feedback/:id/unblock` `{ onId? }` (`unblock_feedback`, or
@@ -697,7 +702,8 @@ screenshot, the last two optional.
 
 Add `"designFirst": true` to pick a design before anything is built, and
 `"ownSession": true` to have it worked on apart: it joins no session at work, and
-no other item joins its own.
+no other item joins its own. `"blockedOn": [{ "onId": "...", "reason": "..." }]`
+has it [wait for other items](#an-item-blocked-on-another) from the start.
 
 The MCP server's `send_feedback` sends this way too, so you can ask Claude Code to
 file items. Each gets `ownSession`, and `MCP` as its platform.

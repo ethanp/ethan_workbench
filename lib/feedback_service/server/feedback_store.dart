@@ -98,16 +98,19 @@ class FeedbackStore(final String root) {
       : null;
 
   /// Keeps the first save of an id, so a sender that missed the reply can send
-  /// again.
+  /// again, whatever became of its [blockers] since. It is blocked on those from
+  /// the start; when one is refused, nothing is saved.
   Future<void> save(
     Map<String, dynamic> feedback, {
     Uint8List? screenshot,
     Uint8List? markedScreenshot,
     List<AttachedPicture> pictures = const [],
     Map<String, Object?> firstRound = const {},
-  }) async {
+    List<StoredBlocker> blockers = const [],
+  }) => _inTurn(() async {
     final String id = feedback.text('id')!;
     if (await find(id) != null) return;
+    await _requireBlocksCanLift(id, blockers);
     await Directory(path.join(root, id)).create(recursive: true);
     if (screenshot != null) {
       await _file(id, 'screenshot.png').writeAsBytes(screenshot);
@@ -126,11 +129,22 @@ class FeedbackStore(final String root) {
         ...feedback,
         if (kept.isNotEmpty) 'pictures': kept,
         'rounds': [
-          {'sessions': <Map<String, dynamic>>[], ...firstRound},
+          {
+            'sessions': <Map<String, dynamic>>[],
+            ...firstRound,
+            if (blockers.isNotEmpty)
+              'blocks': [
+                // Named twice, an item keeps the last reason, as in [block].
+                for (final blocker in {
+                  for (final blocker in blockers) blocker.onId: blocker,
+                }.values)
+                  blocker.json,
+              ],
+          },
         ],
       }),
     );
-  }
+  });
 
   /// Lists [tests] in the flaky tests item that no session has started, or in a
   /// new one, leaving out those an open item already lists. It takes its turn
@@ -144,70 +158,66 @@ class FeedbackStore(final String root) {
     /// Past this many characters of message, a test is listed by the last line
     /// of its details alone.
     required int maxLength,
-  }) {
-    final Future<FlakyFiling> filing = _changes.then((_) async {
-      final DateTime now = DateTime.parse(sentAt);
-      final List<StoredFeedback> open = [
-        for (final feedback in await all())
-          if (feedback.flakyTests.isNotEmpty &&
-              feedback.statusAt(now) != FeedbackStatus.resolved)
-            feedback,
-      ];
-      final Set<String> listed = {
-        for (final feedback in open) ...feedback.flakyTests,
-      };
-      final List<ListedFlakyTest> added = {
-        for (final test in tests)
-          if (!listed.contains(test.heading)) test.heading: test,
-      }.values.toList();
-      if (added.isEmpty) return const FlakyFiling();
-      final StoredFeedback? unstarted = open.firstWhereOrNull(
-        (feedback) => feedback.isUnstartedAt(now),
-      );
-      final String message = added.fold(unstarted?.message ?? itemOpening, (
-        message,
-        test,
-      ) {
-        final String whole = '\n\n## ${test.heading}\n${test.details}';
-        return message.length + whole.length <= maxLength
-            ? '$message$whole'
-            : '$message\n\n## ${test.heading}\n${test.details.split('\n').last}';
-      });
-      final Set<String> apps = {
-        if (unstarted != null) unstarted.app,
-        for (final test in added) test.app,
-      };
-      final Map<String, Object?> changes = {
-        'app': apps.length == 1 ? apps.single : 'workbench',
-        'message': message,
-        'flakyTests': [
-          ...?unstarted?.flakyTests,
-          for (final test in added) test.heading,
-        ],
-      };
-      final StoredFeedback item =
-          unstarted?.patched(changes) ??
-          StoredFeedback({
-            'id': randomId(),
-            'sentAt': sentAt,
-            'platform': 'release train',
-            'hasScreenshot': false,
-            'ownSession': true,
-            'rounds': [
-              {'sessions': <Map<String, dynamic>>[]},
-            ],
-            ...changes,
-          });
-      await Directory(path.join(root, item.id)).create(recursive: true);
-      await _write(item);
-      return FlakyFiling(
-        id: item.id,
-        added: [for (final test in added) test.heading],
-      );
+  }) => _inTurn(() async {
+    final DateTime now = DateTime.parse(sentAt);
+    final List<StoredFeedback> open = [
+      for (final feedback in await all())
+        if (feedback.flakyTests.isNotEmpty &&
+            feedback.statusAt(now) != FeedbackStatus.resolved)
+          feedback,
+    ];
+    final Set<String> listed = {
+      for (final feedback in open) ...feedback.flakyTests,
+    };
+    final List<ListedFlakyTest> added = {
+      for (final test in tests)
+        if (!listed.contains(test.heading)) test.heading: test,
+    }.values.toList();
+    if (added.isEmpty) return const FlakyFiling();
+    final StoredFeedback? unstarted = open.firstWhereOrNull(
+      (feedback) => feedback.isUnstartedAt(now),
+    );
+    final String message = added.fold(unstarted?.message ?? itemOpening, (
+      message,
+      test,
+    ) {
+      final String whole = '\n\n## ${test.heading}\n${test.details}';
+      return message.length + whole.length <= maxLength
+          ? '$message$whole'
+          : '$message\n\n## ${test.heading}\n${test.details.split('\n').last}';
     });
-    _changes = filing.then((_) {}, onError: (Object _) {});
-    return filing;
-  }
+    final Set<String> apps = {
+      if (unstarted != null) unstarted.app,
+      for (final test in added) test.app,
+    };
+    final Map<String, Object?> changes = {
+      'app': apps.length == 1 ? apps.single : 'workbench',
+      'message': message,
+      'flakyTests': [
+        ...?unstarted?.flakyTests,
+        for (final test in added) test.heading,
+      ],
+    };
+    final StoredFeedback item =
+        unstarted?.patched(changes) ??
+        StoredFeedback({
+          'id': randomId(),
+          'sentAt': sentAt,
+          'platform': 'release train',
+          'hasScreenshot': false,
+          'ownSession': true,
+          'rounds': [
+            {'sessions': <Map<String, dynamic>>[]},
+          ],
+          ...changes,
+        });
+    await Directory(path.join(root, item.id)).create(recursive: true);
+    await _write(item);
+    return FlakyFiling(
+      id: item.id,
+      added: [for (final test in added) test.heading],
+    );
+  });
 
   /// Oldest first.
   Future<List<StoredFeedback>> all() async {
@@ -289,21 +299,40 @@ class FeedbackStore(final String root) {
   Future<void> split(String id) =>
       _update(id, (feedback) => feedback.withCurrentRound({'joint': null}));
 
-  /// It waits until [onId] is resolved too, and its session, if it has one, is
-  /// over. One the user had stopped or taken back goes on by itself then. A
-  /// second block on the same item replaces its reason.
-  Future<void> block(
-    String id, {
-    required String onId,
-    required String reason,
-  }) => _update(id, (feedback) {
+  /// Refuses [blockers] of the item [id], saved or about to be, that would never
+  /// lift. Called in turn, so that none is resolved before the block is written:
+  /// resolving it is what lifts the block.
+  Future<void> _requireBlocksCanLift(
+    String id,
+    List<StoredBlocker> blockers,
+  ) async {
+    if (blockers.isEmpty) return;
+    Never refuse(String why) => throw FeedbackRefusal(409, why);
+    final List<StoredFeedback> everyItem = await all();
+    for (final StoredBlocker(:onId) in blockers) {
+      final StoredFeedback? blockingItem = everyItem.firstWhereOrNull(
+        (feedback) => feedback.id == onId,
+      );
+      if (blockingItem == null) refuse('There is no item $onId to block it on');
+      if (onId == id || blockingItem.waitsOn(id, everyItem)) {
+        refuse('That would make it wait on itself');
+      }
+      if (blockingItem.isResolved) refuse('$onId is resolved already');
+    }
+  }
+
+  /// It waits until the item [added] names is resolved too, and its session, if
+  /// it has one, is over. One the user had stopped or taken back goes on by
+  /// itself then. A second block on the same item replaces its reason. Refused
+  /// when it would never lift.
+  Future<void> block(String id, StoredBlocker added) => _update(id, (feedback) {
     final List<Map<String, dynamic>> sessions = feedback.sessionsEnded(
       'blocked',
     );
     return _withBlockers(feedback, [
       for (final blocker in feedback.currentRound.blockers)
-        if (blocker.onId != onId) blocker.json,
-      {'onId': onId, 'at': DateTime.now().asServiceTime, 'reason': reason},
+        if (blocker.onId != added.onId) blocker.json,
+      added.json,
     ]).withCurrentRound({
       'routing': null,
       'sessions': [
@@ -314,7 +343,7 @@ class FeedbackStore(final String root) {
               : session,
       ],
     });
-  });
+  }, requiring: () => _requireBlocksCanLift(id, [added]));
 
   /// Stops it waiting for [onId], or for anything when that is null.
   Future<void> unblock(String id, {String? onId}) => _update(
@@ -1261,19 +1290,25 @@ class FeedbackStore(final String root) {
   }
 
   /// The feedback as [changedFrom] what it was, written; nothing happens when
-  /// there is none with that id. One change at a time, so a progress report
-  /// cannot write over a resolve.
+  /// there is none with that id, or [requiring] refuses it.
   Future<void> _update(
     String id,
-    StoredFeedback Function(StoredFeedback feedback) changedFrom,
-  ) {
-    final Future<void> change = _changes.then((_) async {
-      final StoredFeedback? feedback = await find(id);
-      if (feedback == null) return;
-      await _write(changedFrom(feedback));
-    });
-    _changes = change.then((_) {}, onError: (Object _) {});
-    return change;
+    StoredFeedback Function(StoredFeedback feedback) changedFrom, {
+    Future<void> Function()? requiring,
+  }) => _inTurn(() async {
+    final StoredFeedback? feedback = await find(id);
+    if (feedback == null) return;
+    await requiring?.call();
+    await _write(changedFrom(feedback));
+  });
+
+  /// Runs [change] once those before it are written: one at a time, so a
+  /// progress report cannot write over a resolve. A [change] that awaits another
+  /// one in turn never ends.
+  Future<T> _inTurn<T>(Future<T> Function() change) {
+    final Future<T> written = _changes.then((_) => change());
+    _changes = written.then((_) {}, onError: (Object _) {});
+    return written;
   }
 
   File _file(String id, String name) => File(path.join(root, id, name));

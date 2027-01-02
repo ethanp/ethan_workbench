@@ -359,6 +359,42 @@ void main() {
     expect(await told(), contains('Blocked on $second until it is resolved'));
   });
 
+  test('steps are filed in order, each waiting for the ones before', () async {
+    await session.tool('send_feedback', {'app': 'books', 'message': 'One'});
+    final first = (await firstListed())['id'] as String;
+    Map<String, String> on(String id) => {'onId': id, 'reason': 'Comes first'};
+
+    final second = await session.tool('send_feedback', {
+      'app': 'books',
+      'message': 'Two',
+      'blockedOn': [on(first)],
+    });
+    final secondId = second.text.split('\n').first;
+    final third = await session.tool('send_feedback', {
+      'app': 'books',
+      'message': 'Three',
+      'blockedOn': [on(first), on(secondId)],
+    });
+
+    expect(
+      second.text,
+      contains('Blocked on $first until it is resolved: Comes first'),
+    );
+    expect(
+      third.text,
+      contains('- $first (open): Comes first\n- $secondId (open): Comes first'),
+    );
+
+    final refused = await session.tool('send_feedback', {
+      'app': 'books',
+      'message': 'Four',
+      'blockedOn': [on('gone')],
+    });
+    expect(refused.isError, isTrue);
+    expect(refused.text, contains('There is no item gone'));
+    expect(await session.service.listed(), hasLength(3));
+  });
+
   test('ordinary feedback asks for no review', () async {
     final id = randomId();
     await session.service.send(id);

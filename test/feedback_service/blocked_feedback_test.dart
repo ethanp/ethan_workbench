@@ -251,4 +251,81 @@ void main() {
       contains('blocked'),
     );
   });
+
+  group('filed blocked', () {
+    const filedLate = '55555555-5555-4555-8555-555555555555';
+    Future<int> file(Object? blockedOn) async =>
+        (await service.call('PUT', '/feedback/$filedLate', {
+          'app': 'workouts',
+          'message': 'Step two',
+          'sentAt': '2026-12-24T17:00:00Z',
+          'platform': 'MCP',
+          'blockedOn': blockedOn,
+        })).statusCode;
+    Map<String, String> on(String id, [String reason = 'Needs it']) => {
+      'onId': id,
+      'reason': reason,
+    };
+
+    test('on one item, it takes its turn once that is resolved', () async {
+      expect(await file([on(_blocker)]), 200);
+
+      expect(await statusOf(filedLate), 'blocked');
+      // It was sent first, so it would be next were it not blocked.
+      expect(await next(), _waiting);
+
+      await resolve(_blocker);
+
+      expect(await statusOf(filedLate), 'waiting');
+      expect(await next(), filedLate);
+      // A sender that missed the reply sends it again.
+      expect(await file([on(_blocker)]), 200);
+      expect(await statusOf(filedLate), 'waiting');
+    });
+
+    test('on several, it waits until all are resolved', () async {
+      await file([on(_blocker), on(_third, 'And that'), on(_blocker, 'Last')]);
+
+      expect(
+        ((await service.item(filedLate))['blockedOn'] as Map)['blockers'],
+        [
+          {'id': _blocker, 'reason': 'Last', 'isOpen': true},
+          {'id': _third, 'reason': 'And that', 'isOpen': true},
+        ],
+      );
+      await resolve(_third);
+      expect(await statusOf(filedLate), 'blocked');
+      await resolve(_blocker);
+      expect(await statusOf(filedLate), 'waiting');
+    });
+
+    test('a refused block files nothing', () async {
+      await resolve(_third);
+      for (final (Object blockedOn, int status) in [
+        ([on(_blocker), on('gone')], 409),
+        ([on(_blocker), on(_third)], 409),
+        ([on(filedLate)], 409),
+        ([on(_blocker, ' ')], 400),
+        ([_blocker], 400),
+        (_blocker, 400),
+      ]) {
+        expect(await file(blockedOn), status, reason: '$blockedOn');
+        expect(
+          (await service.call('GET', '/feedback/$filedLate')).statusCode,
+          404,
+        );
+      }
+    });
+
+    test('while its blocker is being resolved, it is never left waiting for a '
+        'resolved item', () async {
+      final (int filed, _) = await (
+        file([on(_blocker)]),
+        resolve(_blocker),
+      ).wait;
+
+      if (filed == 409) return;
+      expect(await statusOf(filedLate), 'waiting');
+    });
+  });
 }

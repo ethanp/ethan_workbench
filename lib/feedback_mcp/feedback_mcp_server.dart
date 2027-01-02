@@ -160,6 +160,17 @@ class FeedbackMcpServer({
     'additionalProperties': false,
   };
   static const _textProperty = {'type': 'string'};
+  static const _blockProperties = {
+    'onId': {
+      'type': 'string',
+      'description': 'Id of the unresolved item it waits for.',
+    },
+    'reason': {
+      'type': 'string',
+      'maxLength': 200,
+      'description': 'Why it has to wait, in a sentence the user reads.',
+    },
+  };
 
   @override
   String get serverName => 'feedback';
@@ -169,7 +180,9 @@ class FeedbackMcpServer({
       'Feedback the user sent from inside their own apps while using them. Call '
       'list_feedback when asked about feedback, then get_feedback to see the '
       'screenshot before changing anything. Call send_feedback only when the '
-      'user asks to file some. Call start_feedback when you begin on an item: it '
+      'user asks to file some. Items can wait for each other: file work that '
+      'must happen in order as separate items, each blockedOn the one before, '
+      'and use block_feedback for items already filed. Call start_feedback when you begin on an item: it '
       'then reads as in progress, so the user and other sessions can see it is '
       'taken. The user can add a follow-up at any time, also to an item that was '
       'resolved, which reopens it. Resolve an item only once its fix is made and '
@@ -228,6 +241,7 @@ class FeedbackMcpServer({
       'ownSession': true,
       'designFirst': ?arguments['designFirst'],
       'urgent': ?arguments['urgent'],
+      'blockedOn': ?arguments['blockedOn'],
       'pictures': await Future.wait([
         for (final file
             in arguments['picturePaths'] as List<dynamic>? ?? const [])
@@ -656,7 +670,9 @@ class FeedbackMcpServer({
       'File new feedback, as an app does, when the user asks for it. It gets a '
           'session of its own, which fixes, ships and resolves it without the '
           'user. That session sees only what is sent here, so write the message '
-          'to stand alone. One call files one item.',
+          'to stand alone. One call files one item. File work that must happen '
+          'in order as separate items, first to last, each with blockedOn '
+          'naming the one before.',
       properties: {
         'app': {
           'type': 'string',
@@ -679,6 +695,21 @@ class FeedbackMcpServer({
         'urgent': {
           'type': 'boolean',
           'description': 'True only when the user calls it urgent: it takes a work slot at once, stopping other work when all are held, and ships on a release train of its own.',
+        },
+        'blockedOn': {
+          'type': 'array',
+          'minItems': 1,
+          'items': {
+            'type': 'object',
+            'properties': _blockProperties,
+            'required': ['onId', 'reason'],
+            'additionalProperties': false,
+          },
+          'description':
+              'The unresolved items this one cannot be done before, such as the '
+              'step before it. No session takes it until all of them are '
+              'resolved or dropped; then one does by itself. If any is unknown '
+              'or already resolved, nothing is filed.',
         },
       },
       required: ['app', 'message'],
@@ -824,25 +855,15 @@ class FeedbackMcpServer({
     ),
     _tool(
       'block_feedback',
-      'Record that an item cannot be done until another one is resolved, when '
-          'you find that out or the user says so. Call it once for each item it '
+      'Record that an item already filed cannot be done until another one is '
+          'resolved, when you find that out or the user says so. To file a new '
+          'one that waits, use blockedOn of send_feedback. Call it once for each item it '
           'waits for: they add up. It reads as blocked, takes no session and '
           'holds no bay, and waits for a session again by itself once all of '
-          'them are resolved or dropped. Its session is over: commit '
-          'nothing of it, take its changes out of a copy that other items ship '
-          'from, and do nothing more for it.',
-      properties: {
-        'id': _idProperty,
-        'onId': {
-          'type': 'string',
-          'description': 'Id of the unresolved item it waits for.',
-        },
-        'reason': {
-          'type': 'string',
-          'maxLength': 200,
-          'description': 'Why it has to wait, in a sentence the user reads.',
-        },
-      },
+          'them are resolved or dropped. If you are its session, that is over: '
+          'commit nothing of it, take its changes out of a copy that other '
+          'items ship from, and do nothing more for it.',
+      properties: {'id': _idProperty, ..._blockProperties},
       required: ['id', 'onId', 'reason'],
       run: (arguments) async {
         await feedbackService.post('${_pathOf(arguments['id'])}/block', {
@@ -850,8 +871,9 @@ class FeedbackMcpServer({
           'reason': arguments['reason'],
         });
         return McpToolResult.text(
-          'Blocked on ${arguments['onId']}. Do nothing more for it; end your '
-          'turn once you have no other item.',
+          'Blocked on ${arguments['onId']}. It waits for a session by itself '
+          'once all it is blocked on is resolved. If you were its session, do '
+          'nothing more for it, and end your turn once you have no other item.',
         );
       },
     ),
