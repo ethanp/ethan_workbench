@@ -154,7 +154,7 @@ class SessionStarter({
     List<ServedFeedback> open,
     DateTime now,
   ) async {
-    if (next.answeredReview == null) {
+    if (next.answeredReview == null && !next.isAnswerDue) {
       final int working = _working(
         await steps.claudeSessions(),
         open,
@@ -183,7 +183,9 @@ class SessionStarter({
     List<ServedFeedback> open,
     DateTime now,
   ) async {
-    if (urgent.answeredReview != null || await steps.holdReason() != null) {
+    if (urgent.answeredReview != null ||
+        urgent.isAnswerDue ||
+        await steps.holdReason() != null) {
       return;
     }
     final List<ClaudeSession> working = _working(
@@ -282,6 +284,52 @@ class SessionStarter({
     );
   }
 
+  /// Has the session that asked on [next] go on with the user's answer, whatever
+  /// has become of its hook and its process, or a new one when Claude Code no
+  /// longer has it. Null when the hook took the answer there after all, or the
+  /// session would not stop: two must not work in one copy of the code.
+  Future<StartedWork?> _bringAnswer(ServedFeedback next) async {
+    final ClaudeSession? asker = next.claudeSession == null
+        ? null
+        : await _sessionWith(next.claudeSession!);
+    if (asker?.sessionId != null) {
+      // Recorded before it is stopped, as the hook can no longer take it then.
+      try {
+        await _tell(next, 'resume-answered');
+      } on FeedbackServiceFailure catch (failure) {
+        if (failure.statusCode != 409) rethrow;
+        return null;
+      }
+      try {
+        await steps.stopSession(asker!.id);
+      } on Exception catch (error) {
+        log('Could not stop ${asker!.id} to bring it the answer: $error');
+        await _tell(next, 'progress', {
+          'step': 'You answered, and its session could not be continued',
+          'hasStopped': true,
+        });
+        return null;
+      }
+      try {
+        await steps.resumeSession(asker, tellOfAnsweredQuestion(next));
+        return StartedWork(
+          feedbackId: next.id,
+          claudeSession: asker.id,
+          isContinued: true,
+        );
+      } on Exception catch (error) {
+        log('Could not continue ${asker.id}: $error');
+        // It may have begun all the same.
+        await steps.stopSession(asker.id);
+        await _tell(next, 'never-began');
+      }
+    }
+    return StartedWork(
+      feedbackId: next.id,
+      claudeSession: await _startSession(next),
+    );
+  }
+
   /// Stops the sessions that are finished with their work and have been quiet
   /// for 10 minutes. Each keeps its conversation, and can be continued.
   Future<void> stopFinishedSessions({DateTime? now}) async {
@@ -364,9 +412,9 @@ class SessionStarter({
     final Object? served = (await feedbackService.get('/next'))['feedback'];
     if (served == null) return null;
     final next = ServedFeedback(served as Map<String, dynamic>);
-    // An urgent item gets a session of its own, and one that was stopped goes
-    // back to its own.
-    if (!next.isUrgent && next.bumpedSession == null) {
+    // An urgent item gets a session of its own, and one that was stopped or
+    // answered goes back to its own.
+    if (!next.isUrgent && next.bumpedSession == null && !next.isAnswerDue) {
       try {
         final StartedWork? joined = await _joinSessionAtWork(next);
         if (joined != null) return joined;
@@ -386,6 +434,7 @@ class SessionStarter({
       return null;
     }
     if (next.bumpedSession != null) return _resumeBumped(next, atWork);
+    if (next.isAnswerDue) return _bringAnswer(next);
     final ClaudeSession? asker = await steps.sessionToContinue(next, passAt);
     if (asker != null && await _continueSession(next, asker)) {
       return StartedWork(
@@ -431,6 +480,12 @@ class SessionStarter({
   Future<void> _settle(List<ServedFeedback> open, DateTime now) async {
     // Items that share a session are interrupted by one stop and continue.
     final Set<String?> interrupted = {};
+    // One that waits for the user's answer has not ended without finishing, also
+    // for its other items. A follow-up it cannot read needs a session now.
+    final Set<String?> asking = {
+      for (final item in open)
+        if (item.isAskingUser && !item.hasUnreadFollowUps) item.claudeSession,
+    };
     for (final feedback in open) {
       if (feedback.isStopRequested) {
         await _stopAsAsked(feedback);
@@ -442,7 +497,7 @@ class SessionStarter({
           for (final item in open)
             if (item.claudeSession == feedback.claudeSession) item,
         ]);
-      } else {
+      } else if (!asking.contains(feedback.claudeSession)) {
         try {
           await _reportSilentSession(feedback, now);
         } on Exception catch (error) {

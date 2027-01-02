@@ -125,6 +125,12 @@
 //   GET  /questions                    the open ones, oldest first
 //   POST /questions/<session uuid>/answer   { id, answers }
 //   DELETE /questions/<session uuid>   it was dealt with in the session
+//                                      with ?isSessionOver=true only its session's
+//                                      process ended: `isKept` says whether the
+//                                      question stays open with its feedback
+//   POST /feedback/<uuid>/resume-answered
+//                                      the Mac brings the session the answer that
+//                                      no hook came for; 409 when one did
 //   GET  /mac-link                    { isConnected, isRestarting, lastSeenAt },
 //                                      or as a WebSocket, the daemon's end of
 //                                      the Mac link: see lib/mac_link
@@ -1037,6 +1043,7 @@ class FeedbackServer({
     final DateTime time = now();
     final List<Map<String, dynamic>> open = [
       ..._questions.open(),
+      for (final feedback in all) ?feedback.openSessionQuestion,
       for (final feedback in all)
         if (feedback.openReview != null) feedback.reviewQuestion,
       for (final feedback in all)
@@ -1051,7 +1058,10 @@ class FeedbackServer({
 
   Future<Uint8List?> _questionPicture(String sessionId, int index) async {
     final StoredFeedback? feedback = await _inReview(sessionId);
-    if (feedback == null) return _questions.picture(sessionId, index);
+    if (feedback == null) {
+      return await store.questionPicture(sessionId, index) ??
+          _questions.picture(sessionId, index);
+    }
     final List<Map<String, dynamic>> pictures = feedback.openReview!.objects(
       'pictures',
     );
@@ -1095,13 +1105,18 @@ class FeedbackServer({
         return {'ok': true};
       }
     }
-    final Map<String, dynamic>? question = _questions.open().firstWhereOrNull(
-      (open) => open['sessionId'] == sessionId,
+    final Map<String, dynamic>? question = (await _allQuestions())
+        .firstWhereOrNull((open) => open['sessionId'] == sessionId);
+    final bool isOnItem = await store.answerQuestion(
+      sessionId,
+      questionId,
+      answers,
     );
-    if (!_questions.answer(sessionId, questionId, answers)) {
+    if (!isOnItem && !_questions.answer(sessionId, questionId, answers)) {
       throw const FeedbackRefusal(409, 'That question is no longer open');
     }
     await _keepAnswers(question!, answers);
+    if (isOnItem) _arrivals.note();
     return {'ok': true};
   }
 
@@ -1125,7 +1140,9 @@ class FeedbackServer({
       if (_imageType(bytes) == null) {
         throw const FeedbackRefusal(400, 'A picture must be a PNG or JPEG');
       }
-      if (!_questions.keepPicture(sessionId, int.parse(pictureIndex), bytes)) {
+      final int index = int.parse(pictureIndex);
+      if (!await store.keepQuestionPicture(sessionId, index, bytes) &&
+          !_questions.keepPicture(sessionId, index, bytes)) {
         throw const FeedbackRefusal(404, 'No such picture');
       }
       return {'ok': true};
@@ -1147,8 +1164,19 @@ class FeedbackServer({
         'Permission',
         'Plan',
       ].contains((prompts.first as Map)['header']);
-      if (isAboutItsWork && !_questions.holds(sessionId, asked.text('id')!)) {
-        await store.reopenForQuestion(sessionId);
+      if (isAboutItsWork) {
+        final String questionId = asked.text('id')!;
+        if (!_questions.holds(sessionId, questionId) &&
+            !await store.hasKeptQuestion(sessionId, questionId)) {
+          await store.reopenForQuestion(
+            asked.text('claudeSession') ?? sessionId,
+          );
+        }
+        final Map<String, dynamic>? kept = await store.keepQuestion(
+          sessionId,
+          asked,
+        );
+        if (kept != null) return kept;
       }
       return _questions.keep(sessionId, asked);
     }
@@ -1166,6 +1194,10 @@ class FeedbackServer({
     }
     if (request.method == 'DELETE' && !isAnswer) {
       _questions.withdraw(sessionId);
+      if (request.uri.queryParameters['isSessionOver'] == 'true') {
+        return {'ok': true, 'isKept': await store.outlastsSession(sessionId)};
+      }
+      await store.withdrawQuestion(sessionId);
       return {'ok': true};
     }
     return null;
@@ -1523,6 +1555,7 @@ class FeedbackServer({
       'urgent',
       'bump',
       'resume-bumped',
+      'resume-answered',
       'wins',
     ].contains(action)) {
       throw const FeedbackRefusal(404, 'Not found');
@@ -1601,6 +1634,10 @@ class FeedbackServer({
           throw const FeedbackRefusal(409, 'No session was stopped on it');
         }
         await store.resumeBumped(id);
+      case 'resume-answered':
+        if (!await store.resumeAnswered(id, now())) {
+          throw const FeedbackRefusal(409, 'No answer waits to be brought');
+        }
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
         await _followCampaignUpdate(id);

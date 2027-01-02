@@ -1,5 +1,6 @@
 import '../campaign.dart';
 import 'conversation.dart';
+import 'session_question.dart';
 import 'stored_json.dart';
 
 /// Feedback as `feedback.json` holds it: what was sent, the conversation since,
@@ -50,11 +51,12 @@ import 'stored_json.dart';
 /// and a session, which is one attempt by one Claude Code session:
 ///
 ///     { startedAt, claudeSession?, isIsolated?, hasJoined?, joinReason?, isUnread?,
-///       progress?, claudeAppSession?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
+///       progress?, question?, claudeAppSession?, stoppedAt?, stopRequestedAt?, interruptRequestedAt?, endedAt?, end? }
 ///
 /// `claudeSession` is its short id in `claude agents`; only sessions that the
 /// starter began have one. `isIsolated` says it works in a copy of the code of
-/// its own, or in one it shares with the session's other items. `hasJoined`
+/// its own, or in one it shares with the session's other items. `question` is
+/// what it last asked the user: see [SessionQuestion]. `hasJoined`
 /// says the session was at work on something else when it was given this, and
 /// `isUnread` that it has yet to read it. `stoppedAt` is when its turn ended
 /// with the feedback still open; it may go on from there. `stopRequestedAt` is
@@ -69,6 +71,8 @@ import 'stored_json.dart';
 ///   shipped      it left a finished change to the factory
 ///   bumped       it was stopped to free its bay for an urgent item, which
 ///                `bumpedFor` names; the same session goes on once one is free
+///   asked        the user answered what it asked when no hook was left to bring
+///                the answer; the same session goes on with it
 ///   neverBegan   it ended, or was given up on, before it did anything
 ///   replaced     another session took the feedback over, or it was stopped for
 ///                another item it shared
@@ -132,6 +136,13 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   FeedbackSession? get openSession {
     final FeedbackSession? session = currentRound.sessions.lastOrNull;
     return session?.end != null ? null : session;
+  }
+
+  /// What the session that has it asks the user or was answered, until that is
+  /// settled.
+  SessionQuestion? get unsettledQuestion {
+    final SessionQuestion? question = openSession?.question;
+    return question == null || question.isSettled ? null : question;
   }
 
   /// The sessions of every round, oldest first.
@@ -258,10 +269,22 @@ extension type const FeedbackSession(Map<String, dynamic> json)
     implements Object {
   String get startedAt => json.text('startedAt')!;
   String? get claudeSession => json.text('claudeSession');
+
+  /// Whether it is the Claude Code session with the full id [sessionId], of which
+  /// [claudeSession] is the start.
+  bool isOf(String sessionId) =>
+      claudeSession != null &&
+      claudeSession!.isNotEmpty &&
+      sessionId.startsWith(claudeSession!);
   bool get isIsolated => json['isIsolated'] == true;
   bool get hasJoined => json['hasJoined'] == true;
   bool get isUnread => json['isUnread'] == true;
   Map<String, dynamic>? get progress => json.object('progress');
+  SessionQuestion? get question => json.object('question') as SessionQuestion?;
+
+  /// Whether the question it asked last is the one with these ids.
+  bool hasAsked(String filedUnder, Object? id) =>
+      question?.filedUnder == filedUnder && question?.id == id;
   int get tokensUsed => (progress?.object('tokens')?.values ?? const []).fold(
     0,
     (sum, count) => sum + (count as int),

@@ -620,6 +620,36 @@ machine can read the service's password, and could otherwise approve its own
 requests. A request of any length is listed in full. One from an unattended run
 (`claude -p`) is not listed; it is refused at once as before.
 
+What a session asks about its piece of feedback is kept on disk with that item,
+on the record of the session that asked (`session_question.dart`). It stays listed
+until you answer it, it is dealt with in the session, or that session no longer has
+the item: the item is closed, you stop the session, or another one takes over. The
+hook ending, its session's process ending and a restart of the Mac or the service
+do not remove it. This is what happens around it:
+
+| What ends | What Claude Code does | The question |
+|---|---|---|
+| The hook, at its `timeout` | Sends it `SIGTERM`. The dialog stays, and the session stays `blocked` | Stays |
+| The session's process, by `claude stop` or a restart | Runs `SessionEnd`. The dialog is gone, and the session can be resumed | Stays |
+| An idle session, after 8 hours | Ends its process. Not seen on a session at a dialog, but it would be the case above | Stays |
+
+An answer is kept with the time it was given. The hook has 30 seconds to take it.
+After that the item is `waiting`, and the session starter stops the session that
+asked and resumes it, however long ago it asked. It is told to read the answer with
+`get_feedback`. If Claude Code no longer lists that session or cannot resume it, a
+new one gets the item, with the question and the answer in its conversation. Like an
+answered review, this does not wait for a free bay. The service hands an answer to
+the hook or to the session starter, never to both.
+
+A permission prompt, a plan, and a question of a session on no feedback have
+nobody but the hook to bring the answer, so they are listed only while it asks for
+one, as before. They leave the list at the hook's time limit, though the session
+may still show its dialog.
+
+When a question is dealt with in the session while the service cannot be reached,
+its file in `~/.claude/open-questions` says so, and the session's next hook tells
+the service.
+
 The first of a question's `questions` carries `stepsHeldUp`: how many steps wait
 for the answer. It is the steps left on the session's progress checklist, if it
 keeps one. Without a checklist, a dialog or prompt counts as 1 and a reply that
@@ -645,7 +675,8 @@ Register it for `PermissionRequest` (no matcher), `Stop` (with
 `AskUserQuestion|mcp__hearthbot__post_message`, the second being the message
 tool of project threads), `UserPromptSubmit` and
 `SessionEnd`, with `FEEDBACK_URLS` and `FEEDBACK_PASSWORD` set. Give the first
-two a long `timeout`: the answer can take hours.
+two a long `timeout`: the answer can take hours, and only a question about a piece
+of feedback outlasts it.
 
 ## The Dashboard's copy
 

@@ -27,6 +27,7 @@
 - **Backups is a view of the project list, between Deploy and Run.** The owner asked for it to move from the bottom bar to the selector and to match the other views there.
 - **A project row turns red only for a backup more than 40 hours old.** Backups are nightly, so a 24-hour limit turned healthy rows red each morning until the next copy. Showing the backup age on every row was tried first. Healthy backups now stay silent.
 - **The project list is always alphabetical.** An app keeps its place whatever its state.
+- **A question about feedback waits for its answer, not for its session.** It is kept with the item, so a day, a restart or an ended session does not drop it. Questions of other sessions still go with the session: nothing could carry on from the answer.
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
 - **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.
 - **Design first is a choice for each piece of feedback.** Other feedback still ships without asking. Your own follow-up can waive both reviews; a session cannot, since it has to quote words only you can send.

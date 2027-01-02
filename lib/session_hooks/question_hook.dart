@@ -19,8 +19,10 @@ import 'transcript.dart';
 ///                                           too, but can only be denied there
 ///     Stop (with asyncRewake)               a reply ending in "?" waits, then
 ///                                           wakes
-///     UserPromptSubmit, PostToolUse,
-///     SessionEnd                            the question was dealt with here
+///     UserPromptSubmit, PostToolUse
+///                                           the question was dealt with here
+///     SessionEnd                            so it was, unless it is about a piece
+///                                           of feedback, which keeps it
 ///     PostToolUse (a tool that messages the user, as in a Claude project
 ///     thread)                               a question in the message is sent
 ///                                           back to be asked as a dialog
@@ -45,10 +47,14 @@ class QuestionHook({
 
   late final Map<String, dynamic> _event;
 
-  /// One empty file per question (not permission prompt) a session is waiting
-  /// on, `<session id>.<question id>`. Removing it tells the hook waiting there
-  /// that it was dealt with.
+  /// One file per question (not permission prompt) a session is waiting on,
+  /// `<session id>.<question id>`: empty, until it says [_dealtWith]. That tells
+  /// the hook waiting there, and the file goes once the service has heard too.
+  /// Until then each later hook of the session tells it again, as the service
+  /// keeps a question about a piece of feedback until it is told.
   String get _stateFolder => path.join(homeFolder, '.claude', 'open-questions');
+
+  static const _dealtWith = 'dealt with';
 
   String _stateFileOf(String questionId) =>
       path.join(_stateFolder, '${_event['session_id']}.$questionId');
@@ -68,7 +74,7 @@ class QuestionHook({
           ? const HookReply()
           : _decision({'behavior': 'deny', 'message': reason});
     }
-    await _withdraw();
+    await _withdraw(isSessionOver: eventName == 'SessionEnd');
     if (eventName != 'Stop') return const HookReply();
     return _askAboutTheReply();
   }
@@ -168,26 +174,49 @@ class QuestionHook({
   /// several of one session's can be open at once.
   String _servedPathOf(String questionId) => '/questions/$questionId';
 
-  Future<void> _close(String questionId) async {
+  /// It was dealt with. Or, with [isSessionOver], only its session's process
+  /// ended: what was asked about a piece of feedback then stays open, and so does
+  /// its state file, by which the session withdraws it should it go on.
+  Future<void> _close(String questionId, {bool isSessionOver = false}) async {
     final state = File(_stateFileOf(questionId));
-    if (state.existsSync()) await state.delete();
     try {
-      await feedbackService.delete(_servedPathOf(questionId));
+      if (isSessionOver && !await _isDealtWith(state)) {
+        final Map<String, dynamic> closed = await feedbackService.delete(
+          '${_servedPathOf(questionId)}?isSessionOver=true',
+        );
+        if (closed['isKept'] == true) return;
+      } else {
+        if (state.existsSync()) await state.writeAsString(_dealtWith);
+        await feedbackService.delete(_servedPathOf(questionId));
+      }
+      await state.delete();
     } on Exception {
-      // The service drops a question nobody keeps up.
+      // Another hook of the session had removed the file, or the service could
+      // not be reached. The next hook of the session tells it again.
+    }
+  }
+
+  static Future<bool> _isDealtWith(File state) async {
+    try {
+      return await state.readAsString() == _dealtWith;
+    } on FileSystemException {
+      return true;
     }
   }
 
   /// Closes the session's questions. A permission prompt closes once it is
   /// settled.
-  Future<void> _withdraw() async {
+  Future<void> _withdraw({required bool isSessionOver}) async {
     final folder = Directory(_stateFolder);
     if (!folder.existsSync()) return;
     final String prefix = '${_event['session_id']}.';
     await Future.wait([
       for (final entry in folder.listSync())
         if (path.basename(entry.path).startsWith(prefix))
-          _close(path.basename(entry.path).substring(prefix.length)),
+          _close(
+            path.basename(entry.path).substring(prefix.length),
+            isSessionOver: isSessionOver,
+          ),
     ]);
   }
 
@@ -333,9 +362,10 @@ class QuestionHook({
       await File(_stateFileOf(id)).writeAsString('');
     }
     final Future<bool> Function() isDealtWith =
-        isSettled ?? () async => !File(_stateFileOf(id)).existsSync();
+        isSettled ?? () => _isDealtWith(File(_stateFileOf(id)));
     final Map<String, Object?> question = {
       'id': id,
+      'claudeSession': _event['session_id'],
       'title': await _sessionTitle(),
       'context': context,
       'questions': [
@@ -367,7 +397,7 @@ class QuestionHook({
       }
       await Future<void>.delayed(pollEvery);
     }
-    await _close(id);
+    await _close(id, isSessionOver: !await isDealtWith());
     return null;
   }
 

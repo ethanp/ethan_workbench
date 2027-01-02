@@ -1,13 +1,14 @@
 import 'package:collection/collection.dart';
 
 import 'feedback_standing.dart';
+import 'session_question.dart';
 import 'stored_feedback.dart';
 import 'stored_json.dart';
 
-/// The questions the service itself puts to the user about a piece of feedback,
-/// each in the shape `GET /questions` lists a session's. They are filed under
-/// the feedback's own id, which no session shares, and titled with the name its
-/// sessions have, by which Workbench finds the feedback.
+/// The questions kept with a piece of feedback, each in the shape `GET
+/// /questions` lists: what its session asks, and what the service itself puts to
+/// the user, filed under the feedback's own id, which no session shares. All are
+/// titled with the name its sessions have, by which Workbench finds the feedback.
 extension FeedbackQuestions on StoredFeedback {
   static const _ownSessionLabel = 'Its own session';
 
@@ -74,6 +75,23 @@ extension FeedbackQuestions on StoredFeedback {
       });
     }
     return options;
+  }
+
+  /// What its session asks, or null when nothing is left to answer.
+  Map<String, dynamic>? get openSessionQuestion {
+    final SessionQuestion? asked = unsettledQuestion;
+    if (asked == null || !asked.isOpen) return null;
+    return {
+      'sessionId': asked.filedUnder,
+      'id': asked.id,
+      'title': _title,
+      'askedAt': asked.askedAt,
+      'context': ?asked.json['context'],
+      'questions': asked.json['questions'],
+      'pictures': [
+        for (final picture in asked.pictures) {...picture}..remove('file'),
+      ],
+    };
   }
 
   /// The open routing question, which [FeedbackStanding.openRouting] says it has.

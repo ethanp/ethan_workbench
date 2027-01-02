@@ -149,6 +149,8 @@ A repo chooses what counts in its own `line_age.yaml` ([what counts](RULES.md#wh
 3. For several questions together, or one that allows several choices, fill in all of them and press **Answer**. Anything you type replaces the chosen options.
 4. The next question opens.
 
+A question about a piece of feedback waits for as long as you need. Answer it days later, and the session that asked goes on with your answer, within about two minutes. If that session no longer exists, a new one takes the item and reads your answer. [How long each question stays](RULES.md#what-needs-you-lists)
+
 The question can also be answered in the session itself. Whichever comes first counts, and it leaves the list. If sending fails, the question stays and says so.
 
 ## Settle a permission prompt or plan

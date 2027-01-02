@@ -73,6 +73,17 @@ class FeedbackServiceProcess._(final Directory root) {
     _httpClient = http.Client();
   }
 
+  /// Runs [action] while nothing answers at its address.
+  Future<void> whileUnreachable(Future<Object?> Function() action) async {
+    final int port = _server.port;
+    _httpClient.close();
+    _httpClient = http.Client();
+    await _feedbackServer.macRelay.close();
+    await _server.close(force: true);
+    await action();
+    await _listen(port: port);
+  }
+
   Future<void> stop() async {
     _httpClient.close();
     await _feedbackServer.macRelay.close();

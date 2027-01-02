@@ -102,21 +102,24 @@ void main() {
   Future<DashboardReport> reportAt(DateTime at) =>
       withClock(Clock.fixed(at), () => recorder().report(at));
 
-  ReceivedFeedback working({required DateTime stepStartedAt}) =>
-      ReceivedFeedback(
-        id: 'abcdef00-0000-0000-0000-000000000000',
-        app: 'books',
-        message: 'Make it quicker',
-        sentAt: now.subtract(const Duration(hours: 2)),
-        platform: 'ios',
-        status: FeedbackStatus.working,
-        hasScreenshot: false,
-        progress: FeedbackProgress(
-          step: 'Running tests',
-          updatedAt: stepStartedAt,
-          stepStartedAt: stepStartedAt,
-        ),
-      );
+  ReceivedFeedback working({
+    required DateTime stepStartedAt,
+    DateTime? questionAskedAt,
+  }) => ReceivedFeedback(
+    id: 'abcdef00-0000-0000-0000-000000000000',
+    app: 'books',
+    message: 'Make it quicker',
+    sentAt: now.subtract(const Duration(hours: 2)),
+    platform: 'ios',
+    status: FeedbackStatus.working,
+    hasScreenshot: false,
+    questionAskedAt: questionAskedAt,
+    progress: FeedbackProgress(
+      step: 'Running tests',
+      updatedAt: stepStartedAt,
+      stepStartedAt: stepStartedAt,
+    ),
+  );
 
   test('the Mac apps among the projects are the ones measured', () async {
     projects = [
@@ -164,6 +167,19 @@ void main() {
     feedback = [working(stepStartedAt: now)];
     expect((await reportAt(now)).alerts, isEmpty);
   });
+
+  test(
+    'a question whose session is gone still needs you, and is not stuck',
+    () async {
+      final DateTime askedAt = now.subtract(const Duration(hours: 30));
+      feedback = [working(stepStartedAt: askedAt, questionAskedAt: askedAt)];
+
+      final DashboardAlert alert = (await reportAt(now)).alerts.single;
+
+      expect([alert.kind, alert.title], [AlertKind.needsYou, 'Question']);
+      expect(alert.since, askedAt);
+    },
+  );
 
   test('a passed limit raises one alert until back under it', () async {
     launchSeconds = 1.9;

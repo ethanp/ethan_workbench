@@ -212,13 +212,11 @@ class const DashboardCircumstances({
     final Set<String> itemsListed = {};
     for (final item in _openItems) {
       if (!item.status.isAtWork) continue;
-      final AgentWork? agent = _agentOf(item);
-      final bool isWaiting = agent?.state == AgentState.waitingForAnswer;
       itemsListed.add(item.id.substring(0, 8));
       sessions.add(
         DashboardSession(
           name: item.listName,
-          state: isWaiting
+          state: _isAsking(item)
               ? 'waiting'
               : item.progress?.isLikelyStuckAt(now) ?? false
               ? 'stuck'
@@ -246,6 +244,13 @@ class const DashboardCircumstances({
   AgentWork? _agentOf(ReceivedFeedback item) => agents.firstWhereOrNull(
     (agent) => agent.feedbackIdStart == item.id.substring(0, 8),
   );
+
+  /// A question outlasts its session's process. A permission prompt does not,
+  /// and only the agent's state tells of it.
+  bool _isAsking(ReceivedFeedback item) =>
+      item.questionAskedAt != null ||
+      (item.status.isAtWork &&
+          _agentOf(item)?.state == AgentState.waitingForAnswer);
 
   Iterable<DashboardAlert> get _failedDeploys sync* {
     final Map<(String, String), DeployRunRecord> newest = {};
@@ -314,20 +319,20 @@ class const DashboardCircumstances({
   Iterable<DashboardAlert> get _waitingOnUser sync* {
     final Set<String> itemIdStarts = {};
     for (final item in _openItems) {
-      final AgentWork? agent = _agentOf(item);
-      final bool isAsking =
-          item.status.isAtWork && agent?.state == AgentState.waitingForAnswer;
+      final bool isAsking = _isAsking(item);
+      final DateTime? askedAt =
+          item.questionAskedAt ?? _agentOf(item)?.stateSince;
       if (!item.status.needsUser && !isAsking) continue;
       itemIdStarts.add(item.id.substring(0, 8));
       yield DashboardAlert(
         cause: 'item:${item.id}',
         kind: AlertKind.needsYou,
-        title: item.status.needsUserLabel ?? 'Question',
+        title: isAsking ? 'Question' : item.status.needsUserLabel!,
         detail: item.listName,
-        since: isAsking ? agent!.stateSince : item.progress?.updatedAt,
+        since: isAsking ? askedAt : item.progress?.updatedAt,
         // A new question, or a new thing it waits for, is a new happening.
         occurrence: isAsking
-            ? agent!.stateSince?.toUtc().toIso8601String() ?? ''
+            ? askedAt?.toUtc().toIso8601String() ?? ''
             : item.status.name,
         grain: DashboardGrain.agents,
         evidence: AlertEvidence.feedback,

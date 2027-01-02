@@ -37,6 +37,14 @@ String tellOfAnswer(ServedFeedback feedback) =>
     'Write a plan for that step with report_plan, do only that step as your instructions say, then end your turn.'
     '\n\nFeedback id: ${feedback.id}';
 
+/// What a session is told when the user answered its question after its hook was
+/// gone. The answer stays out, as every message of the user's does.
+String tellOfAnsweredQuestion(ServedFeedback feedback) =>
+    'The user answered the question you asked, and you go on now, in the same copy of the code. Time may have passed since '
+    'you asked: check what it left before you build on it. Read the answer with the feedback MCP\'s get_feedback, in what was '
+    'said since, do not ask the same again, and carry on with the job.'
+    '\n\nFeedback id: ${feedback.id}';
+
 /// What a session is told when it goes on after it was stopped to make room for
 /// an urgent item.
 String tellOfResume(ServedFeedback feedback, List<String> itemIds) =>

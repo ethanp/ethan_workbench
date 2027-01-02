@@ -13,6 +13,7 @@ import 'conversation.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
 import 'session_progress_record.dart';
+import 'session_question.dart';
 import 'stored_feedback.dart';
 import 'stored_json.dart';
 
@@ -560,36 +561,68 @@ class FeedbackStore._(final String root) {
           }),
   );
 
-  /// The session that was stopped for an urgent item goes on with it. Its plan
-  /// carries over; what it did before stays with the stretch that ended, so that
-  /// the wait does not count as work.
-  Future<void> resumeBumped(String id) {
+  /// The session that was stopped for an urgent item goes on with it.
+  Future<void> resumeBumped(String id) => _update(id, (feedback) {
+    final FeedbackSession? bumped = feedback.bumpedSession;
+    if (bumped == null) return feedback;
+    return _withSessionGoingOn(
+      feedback,
+      bumped,
+      step: bumped.json['bumpedFor'] == null
+          ? 'Going on, as the Mac is free again'
+          : 'Going on after making room for an urgent item',
+    );
+  });
+
+  /// The session starter brings the session on it the answer to what it asked.
+  /// False when its hook took the answer there after all.
+  Future<bool> resumeAnswered(String id, DateTime now) async {
+    bool isTaken = false;
+    await _update(id, (feedback) {
+      if (!(feedback.unsettledQuestion?.isAnswerDue(now) ?? false)) {
+        return feedback;
+      }
+      isTaken = true;
+      final FeedbackSession asker = feedback.openSession!;
+      return _withSessionGoingOn(
+        feedback.withCurrentRound({
+          'sessions': feedback.sessionsEnded('asked'),
+        }),
+        asker,
+        step: 'Going on with your answer',
+      );
+    });
+    return isTaken;
+  }
+
+  /// With [earlier], whose record has ended, on it again. Its plan carries over;
+  /// what it did before stays with the stretch that ended, so that the wait does
+  /// not count as work.
+  static StoredFeedback _withSessionGoingOn(
+    StoredFeedback feedback,
+    FeedbackSession earlier, {
+    required String step,
+  }) {
     final String at = DateTime.now().asServiceTime;
-    return _update(id, (feedback) {
-      final FeedbackSession? bumped = feedback.bumpedSession;
-      if (bumped == null) return feedback;
-      return feedback.withCurrentRound({
-        'sessions': [
-          ...feedback.currentRound.sessions.map((session) => session.json),
-          {
-            'startedAt': at,
-            for (final field in const [
-              'claudeSession',
-              'isIsolated',
-              'hasJoined',
-              'joinReason',
-            ])
-              field: ?bumped.json[field],
-            'progress': {
-              'plan': ?bumped.progress?['plan'],
-              'step': bumped.json['bumpedFor'] == null
-                  ? 'Going on, as the Mac is free again'
-                  : 'Going on after making room for an urgent item',
-              'updatedAt': at,
-            },
+    return feedback.withCurrentRound({
+      'sessions': [
+        ...feedback.currentRound.sessions.map((session) => session.json),
+        {
+          'startedAt': at,
+          for (final field in const [
+            'claudeSession',
+            'isIsolated',
+            'hasJoined',
+            'joinReason',
+          ])
+            field: ?earlier.json[field],
+          'progress': {
+            'plan': ?earlier.progress?['plan'],
+            'step': step,
+            'updatedAt': at,
           },
-        ],
-      });
+        },
+      ],
     });
   }
 
@@ -821,19 +854,16 @@ class FeedbackStore._(final String root) {
   /// finished: the feedback it closed last is its own again, until it resolves
   /// it again. One that still has other feedback open asks under that.
   Future<void> reopenForQuestion(String claudeSessionId) async {
-    bool isOfAsker(FeedbackSession? session) {
-      final String? claudeSession = session?.claudeSession;
-      return claudeSession != null &&
-          claudeSession.isNotEmpty &&
-          claudeSessionId.startsWith(claudeSession);
-    }
-
     final List<StoredFeedback> every = await all();
-    if (every.any((feedback) => isOfAsker(feedback.openSession))) return;
+    if (every.any(
+      (feedback) => feedback.openSession?.isOf(claudeSessionId) ?? false,
+    )) {
+      return;
+    }
     final List<StoredFeedback> closedByAsker = [
       for (final feedback in every)
         if (feedback.currentRound.sessions.lastOrNull case final resolving?
-            when resolving.end == 'resolved' && isOfAsker(resolving))
+            when resolving.end == 'resolved' && resolving.isOf(claudeSessionId))
           feedback,
     ];
     mergeSort(
@@ -858,6 +888,172 @@ class FeedbackStore._(final String root) {
           });
     });
   }
+
+  /// Keeps what a session asks with the item it is on, or keeps that up, and
+  /// returns what its hook is told: the answers once there are some, which are
+  /// then taken, and which pictures are still to be sent. Null, and nothing is
+  /// kept, when the session has no open item.
+  ///
+  /// [asked] is as [QuestionBoard.keep] takes it, and names the asking session as
+  /// `claudeSession`. A hook that does not is known by the `title`, the name of
+  /// the session started for an item.
+  Future<Map<String, dynamic>?> keepQuestion(
+    String filedUnder,
+    Map<String, dynamic> asked,
+  ) => _inTurn(() async {
+    final List<StoredFeedback> every = await all();
+    final StoredFeedback? keeper = every.firstWhereOrNull(
+      (feedback) => feedback.sessionsOfAllRounds.any(
+        (session) => session.hasAsked(filedUnder, asked['id']),
+      ),
+    );
+    if (keeper == null) {
+      final StoredFeedback? about = _itemAskedAbout(asked, every);
+      if (about == null) return null;
+      final question = SessionQuestion({
+        'id': asked['id'],
+        'filedUnder': filedUnder,
+        'askedAt': DateTime.now().asServiceTime,
+        'context': ?asked['context'],
+        'questions': asked['questions'],
+        'pictures': [
+          for (final (index, picture) in asked.objects('pictures').indexed)
+            {...picture, 'file': 'question_${filedUnder}_$index'},
+        ],
+      });
+      await _write(about.withLatestSession({'question': question.json}));
+      return {
+        'answers': null,
+        'missingPictures': await _missingPictures(about.id, question),
+      };
+    }
+    final SessionQuestion? question = keeper.openSession?.question;
+    // Closed since: whoever has the item now got the answer another way.
+    if (question == null ||
+        !keeper.openSession!.hasAsked(filedUnder, asked['id'])) {
+      return const {'answers': null, 'missingPictures': <int>[]};
+    }
+    if (!question.isSettled && question.answers != null) {
+      await _write(_withQuestionSettled(keeper, 'byHook'));
+    }
+    return {
+      // Told again to a hook that missed the reply.
+      'answers': !question.isSettled || question.wasTakenByHook
+          ? question.answers
+          : null,
+      'missingPictures': question.isOpen
+          ? await _missingPictures(keeper.id, question)
+          : const <int>[],
+    };
+  });
+
+  /// The open item that the session asking [asked] has: of several, the one it
+  /// was started for.
+  static StoredFeedback? _itemAskedAbout(
+    Map<String, dynamic> asked,
+    List<StoredFeedback> every,
+  ) {
+    final String? asker = asked.text('claudeSession');
+    bool isNamedFor(StoredFeedback feedback) =>
+        asked['title'] == 'Feedback ${feedback.id.substring(0, 8)}';
+    final List<StoredFeedback> its = [
+      for (final feedback in every)
+        if (feedback.openSession case final session?
+            when asker != null && session.claudeSession != null
+                ? session.isOf(asker)
+                : isNamedFor(feedback))
+          feedback,
+    ];
+    return its.firstWhereOrNull(isNamedFor) ?? its.firstOrNull;
+  }
+
+  Future<List<int>> _missingPictures(
+    String id,
+    SessionQuestion question,
+  ) async => [
+    for (final (index, picture) in question.pictures.indexed)
+      if (!await _file(id, picture.text('file')!).exists()) index,
+  ];
+
+  static StoredFeedback _withQuestionSettled(
+    StoredFeedback feedback,
+    String settled,
+  ) => feedback.withLatestSession({
+    'question': feedback.openSession!.question!.json.patched({
+      'settled': settled,
+      'settledAt': DateTime.now().asServiceTime,
+    }),
+  });
+
+  /// Whether that question was ever kept with an item.
+  Future<bool> hasKeptQuestion(String filedUnder, String id) async =>
+      (await all()).any(
+        (feedback) => feedback.sessionsOfAllRounds.any(
+          (session) => session.hasAsked(filedUnder, id),
+        ),
+      );
+
+  Future<StoredFeedback?> _withUnsettledQuestion(String filedUnder) async =>
+      (await all()).firstWhereOrNull(
+        (feedback) => feedback.unsettledQuestion?.filedUnder == filedUnder,
+      );
+
+  /// False when no item has such a picture of a question.
+  Future<bool> keepQuestionPicture(
+    String filedUnder,
+    int index,
+    Uint8List bytes,
+  ) async {
+    final StoredFeedback? feedback = await _withUnsettledQuestion(filedUnder);
+    final Map<String, dynamic>? picture = feedback?.unsettledQuestion?.pictures
+        .elementAtOrNull(index);
+    if (picture == null) return false;
+    await _file(feedback!.id, picture.text('file')!).writeAsBytes(bytes);
+    return true;
+  }
+
+  Future<Uint8List?> questionPicture(String filedUnder, int index) async {
+    final StoredFeedback? feedback = await _withUnsettledQuestion(filedUnder);
+    final Map<String, dynamic>? picture = feedback?.unsettledQuestion?.pictures
+        .elementAtOrNull(index);
+    return picture == null
+        ? null
+        : _readOrNull(feedback!.id, picture.text('file')!);
+  }
+
+  /// False when no item has that question open.
+  Future<bool> answerQuestion(
+    String filedUnder,
+    Object? questionId,
+    Map<String, dynamic> answers,
+  ) => _inTurn(() async {
+    final StoredFeedback? feedback = await _withUnsettledQuestion(filedUnder);
+    final SessionQuestion? question = feedback?.unsettledQuestion;
+    if (question == null || !question.isOpen || question.id != questionId) {
+      return false;
+    }
+    await _write(
+      feedback!.withLatestSession({
+        'question': question.json.patched({
+          'answers': answers,
+          'answeredAt': DateTime.now().asServiceTime,
+        }),
+      }),
+    );
+    return true;
+  });
+
+  /// It was dealt with in the session.
+  Future<void> withdrawQuestion(String filedUnder) => _inTurn(() async {
+    final StoredFeedback? feedback = await _withUnsettledQuestion(filedUnder);
+    if (feedback != null) {
+      await _write(_withQuestionSettled(feedback, 'inSession'));
+    }
+  });
+
+  /// Whether an item keeps the question though its session's process is over.
+  Future<bool> outlastsSession(String filedUnder) async =>
+      await _withUnsettledQuestion(filedUnder) != null;
 
   /// Writes what the user attached to [messageId], and returns how it is listed.
   Future<List<Map<String, dynamic>>> _keepPictures(

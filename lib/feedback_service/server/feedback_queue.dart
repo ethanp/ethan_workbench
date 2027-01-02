@@ -48,8 +48,9 @@ class const FeedbackQueue._({
     int rankOf(StoredFeedback feedback) {
       if (feedback.isUrgentWork(all)) return 0;
       if (feedback.currentRound.reviews.any(
-        (review) => review['answeredAt'] != null,
-      )) {
+            (review) => review['answeredAt'] != null,
+          ) ||
+          feedback.unsettledQuestion?.answeredAt != null) {
         return 1;
       }
       if (feedback.bumpedSession != null) return 2;

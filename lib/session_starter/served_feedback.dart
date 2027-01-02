@@ -40,6 +40,16 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   bool get isStopRequested => json['stopRequestedAt'] != null;
   bool get isInterruptDue => json['isInterruptDue'] == true;
 
+  Map<String, dynamic>? get _question =>
+      json['question'] as Map<String, dynamic>?;
+
+  /// Whether its session asked the user something and has yet to get the answer.
+  /// It waits for that however long it takes, also once its process is gone.
+  bool get isAskingUser => _question != null;
+
+  /// Whether the user has answered that, and no hook is left to bring it.
+  bool get isAnswerDue => _question?['isAnswerDue'] == true;
+
   /// The session the user picked for it, when asked which takes it.
   Map<String, dynamic>? get route => json['route'] as Map<String, dynamic>?;
 

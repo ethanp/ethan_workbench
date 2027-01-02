@@ -107,6 +107,14 @@ Example: the last round ran Monday at 3:30 AM. If Tuesday's never reaches the Ma
 
 So an empty list does not prove that no session is waiting.
 
+How long it stays:
+
+| Asked by | Stays until |
+| --- | --- |
+| A session on a piece of feedback: a question | You answer it, it is answered in the session, you stop the session, or the item is closed or goes to another session. Days, a restart of the Mac and a session that has ended do not remove it |
+| Any other session: a question | The same, but for at most 24 hours, and only while the session runs. After that no answer from here could reach it: answer in the session |
+| Any session: a permission prompt or plan | It is settled in the session or turned down here, for at most 24 hours and only while the session runs |
+
 Workbench's own question of [which session takes new feedback](WORKFLOWS.md#say-where-new-feedback-goes) is listed too, for 2 minutes. It holds up no steps.
 
 The question holding up the most steps comes first, and among equals the one waiting longest.

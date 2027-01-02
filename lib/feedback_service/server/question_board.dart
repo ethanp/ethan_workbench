@@ -4,9 +4,11 @@ import 'package:collection/collection.dart';
 
 import 'stored_json.dart';
 
-/// Questions that Claude Code sessions are waiting on, one per session. Held in
-/// memory only: a question exists while its hook keeps asking for the answer, so
-/// whatever a restart loses is put back by the next ask.
+/// What nobody but the hook that asks can bring an answer to: permission
+/// prompts, plans, and the questions of sessions on no feedback. What a session
+/// asks about its item is kept with the item instead: see [SessionQuestion]. Held
+/// in memory only: a question exists while its hook keeps asking for the answer,
+/// so whatever a restart loses is put back by the next ask.
 class QuestionBoard({final DateTime Function() now = DateTime.now}) {
   /// The hook asks every few seconds; silence this long means nobody is
   /// listening.

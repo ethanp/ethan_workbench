@@ -177,6 +177,10 @@ extension FeedbackStanding on StoredFeedback {
           ? FeedbackStatus.stopped
           : FeedbackStatus.waiting;
     }
+    // Nobody is left to bring its session the answer but the session starter.
+    if (unsettledQuestion?.isAnswerDue(now) ?? false) {
+      return FeedbackStatus.waiting;
+    }
     final String? stoppedAt = session.stoppedAt;
     if (stoppedAt == null) return FeedbackStatus.working;
     // Its own session is told first. One that does not go on will not be.
@@ -544,6 +548,16 @@ extension FeedbackStanding on StoredFeedback {
       'supersededSessions': superseded.isEmpty ? null : superseded,
       'reviewAskerSession': _reviewAskerSession,
       'sessionStartedAt': session?.json['startedAt'],
+      // What its session asks the user, until the answer has reached it.
+      'question': switch (unsettledQuestion) {
+        null => null,
+        final question => {
+          'askedAt': question.askedAt,
+          'answeredAt': ?question.answeredAt,
+          // For the Mac: no hook is left to bring the answer.
+          if (question.isAnswerDue(now)) 'isAnswerDue': true,
+        },
+      },
       'progress': progress == null
           ? null
           : SessionProgressRecord(progress).served(

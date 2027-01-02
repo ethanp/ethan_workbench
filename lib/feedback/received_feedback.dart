@@ -234,6 +234,10 @@ class const ReceivedFeedback({
   /// Every design and build review it has had, oldest first.
   final List<FeedbackReview> reviews = const [],
 
+  /// Since when its session waits for the user's answer, also once that
+  /// session's process is gone; null when it asks nothing.
+  final DateTime? questionAskedAt,
+
   /// Whether a session is on it that the service can have stopped.
   final bool canStop = false,
 
@@ -405,6 +409,11 @@ class const ReceivedFeedback({
     reviews: (json['reviews'] as List<dynamic>? ?? const []).readEach(
       FeedbackReview.fromJson,
     ),
+    questionAskedAt: switch (json['question']) {
+      {'answeredAt': String()} => null,
+      {'askedAt': final String askedAt} => DateTime.parse(askedAt),
+      _ => null,
+    },
     canStop: json['canStop'] as bool? ?? false,
     isUrgent: json['urgent'] as bool? ?? false,
     stoppedForFeedbackId: json['bumpedFor'] as String?,
