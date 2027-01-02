@@ -13,7 +13,11 @@ import 'support/projects_screen_sample.dart';
 
 /// Backups in the Actions project list, on the phone and on the Mac.
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests
+        : ETheme.loadFontsForWidgetTests,
+  );
 
   final DateTime now = screenshotMoment;
   final DateTime lastRoundAt = now.subtract(const Duration(hours: 9));

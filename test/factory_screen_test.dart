@@ -40,7 +40,11 @@ import 'package:workbench/feedback/feedback_changes.dart';
 
 /// The Factory tab on the phone and on the Mac.
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests
+        : ETheme.loadFontsForWidgetTests,
+  );
 
   Finder atStation(FactoryStep step, String text) => find.descendant(
     of: find.byKey(ValueKey(step)),

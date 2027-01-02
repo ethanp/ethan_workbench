@@ -11,7 +11,7 @@ import 'package:workbench/feedback/picture_mark.dart';
 import 'package:workbench/feedback/question_picture.dart';
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   /// Shows a picture of [size] with [marks], 380 wide as on the phone.
   Future<void> show(

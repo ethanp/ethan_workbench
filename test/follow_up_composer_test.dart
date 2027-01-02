@@ -31,7 +31,7 @@ class _CopiedPicture(final Uint8List _picture) implements PictureClipboard {
 }
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   testWidgets(
     'a follow-up takes a pasted picture, outlasts a click outside and closes '

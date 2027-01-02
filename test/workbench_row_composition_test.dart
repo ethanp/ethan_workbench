@@ -13,7 +13,7 @@ import 'support/workbench_test_list.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
   const columns = WorkbenchRowColumns(
     platforms: WorkbenchTestList.platforms,
     entries: [

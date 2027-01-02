@@ -7,7 +7,7 @@ import 'package:workbench/projects/projects_screen.dart';
 import 'support/projects_screen_sample.dart';
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   testWidgets('the phone lists one verb at a time', (tester) async {
     EScreenFixture.ethansIphone.apply(tester);

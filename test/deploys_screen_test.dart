@@ -26,7 +26,11 @@ import 'support/screens_drawn_this_run.dart';
 /// queue can be managed, a failed deploy can be done again, and earlier
 /// batches open.
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests
+        : ETheme.loadFontsForWidgetTests,
+  );
 
   DeployRunRecord deploy(
     String projectName,

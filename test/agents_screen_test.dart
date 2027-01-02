@@ -30,7 +30,11 @@ const _appKey = ValueKey('app');
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    _reviewDir.isEmpty
+        ? ETheme.loadFontsForWidgetTests
+        : ETheme.loadAssetsForWidgetTests,
+  );
 
   late SampleCheckouts checkouts;
   late List<ETabBadge?> badges;

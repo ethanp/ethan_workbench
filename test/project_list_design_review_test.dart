@@ -21,7 +21,11 @@ enum _Activity({required final bool deploy, required final bool run}) {
 }
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    _reviewDir.isEmpty
+        ? ETheme.loadFontsForWidgetTests
+        : ETheme.loadAssetsForWidgetTests,
+  );
 
   final fixtures = <EScreenFixture>[
     EScreenFixture.ethansIphone,

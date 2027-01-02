@@ -7,7 +7,7 @@ import 'package:workbench/commit/repo_working_tree.dart';
 import 'support/working_tree_samples.dart';
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(ETheme.loadFontsForWidgetTests);
 
   testWidgets('a finished commit closes the commit screen on its own', (
     tester,

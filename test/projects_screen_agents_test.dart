@@ -18,7 +18,11 @@ import 'support/projects_screen_sample.dart';
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    _reviewDir.isEmpty
+        ? ETheme.loadFontsForWidgetTests
+        : ETheme.loadAssetsForWidgetTests,
+  );
 
   for (final double? windowWidth in [null, 620, 860, 1400]) {
     final String window = windowWidth == null

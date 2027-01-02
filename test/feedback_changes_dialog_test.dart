@@ -25,7 +25,9 @@ import 'support/feedback_service_sample.dart';
 /// The Changes button of an item's heading and the diff it opens.
 void main() {
   setUpAll(() async {
-    await ETheme.loadAssetsForWidgetTests();
+    await (autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests()
+        : ETheme.loadFontsForWidgetTests());
     // The diff's font, which would otherwise draw as blocks.
     final codeFont = FontLoader('SeriousShanns Nerd Font Mono')
       ..addFont(rootBundle.load('fonts/SeriousShannsNerdFontMono-Regular.otf'));

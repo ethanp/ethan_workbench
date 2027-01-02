@@ -31,7 +31,11 @@ import 'support/projects_screen_sample.dart';
 
 /// The signed-in phone app's tab bar against a Mac server's answers.
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    autoUpdateGoldenFiles
+        ? ETheme.loadAssetsForWidgetTests
+        : ETheme.loadFontsForWidgetTests,
+  );
 
   DeployRunRecord failedDeploy() {
     final DateTime startedAt = screenshotMoment.subtract(

@@ -24,7 +24,11 @@ import 'support/working_tree_samples.dart';
 const _reviewDir = String.fromEnvironment('REVIEW_DIR');
 
 void main() {
-  setUpAll(ETheme.loadAssetsForWidgetTests);
+  setUpAll(
+    _reviewDir.isEmpty
+        ? ETheme.loadFontsForWidgetTests
+        : ETheme.loadAssetsForWidgetTests,
+  );
 
   late Directory workspace;
   setUp(() => workspace = Directory.systemTemp.createTempSync('commit_all_'));
