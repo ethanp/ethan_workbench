@@ -25,7 +25,7 @@ import 'stored_json.dart';
 ///
 /// `shipment` is what the session that shipped it left for the factory: `{ at,
 /// apps, resolution, changeSummary, preApprovalQuote?, before?, after?,
-/// landed? }`, `landed` being what the release train answered. The
+/// screens?, landed? }`, `landed` being what the release train answered. The
 /// session ends with it. The factory lands, installs and resolves it, or takes
 /// the shipment back, and then another session is needed.
 ///

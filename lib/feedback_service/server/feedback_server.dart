@@ -70,7 +70,9 @@
 //   POST /feedback/<uuid>/interrupted  the Mac has done so
 //   POST /feedback/<uuid>/ship         { apps, resolution, ... } a committed
 //                                      change left to the factory, under a new
-//                                      shipment id; reopens resolved feedback
+//                                      shipment id; reopens resolved feedback.
+//                                      screenshots?: [{ label, data }] of all
+//                                      the finished screens
 //   POST /feedback/<uuid>/hand-over    { app, message, apps, resolution,
 //                                      changeSummary } files a new item that is
 //                                      already built and committed in its copy,
@@ -83,8 +85,8 @@
 //                                      shipmentId
 //   POST /feedback/<uuid>/resolve      { resolution, changeSummary?,
 //                                      preApprovalQuote?: the user's own words
-//                                      from a follow-up, which stand in for the
-//                                      reviews of design-first feedback,
+//                                      from a follow-up or their answer to the
+//                                      designs, where none was picked as drawn,
 //                                      beforeScreenshotPngBase64?,
 //                                      afterScreenshotPngBase64? } what was done,
 //                                      in full and in one short sentence for
@@ -152,6 +154,7 @@ import 'package:crypto/crypto.dart';
 import '../campaign.dart';
 import '../random_id.dart';
 import '../../dashboard/dashboard_report.dart';
+import '../../feedback/design_first_step.dart';
 import '../../feedback/feedback_review.dart';
 import '../../feedback/feedback_status.dart';
 import '../../mac_link/mac_link_frame.dart';
@@ -241,7 +244,7 @@ class FeedbackServer({
 
   static final _feedbackPath = RegExp('^/feedback/($_uuid)(?:/([a-z-]+))?\$');
   static final _picturePath = RegExp(
-    r'^/feedback/([0-9a-f-]{36})/pictures/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after))$',
+    r'^/feedback/([0-9a-f-]{36})/pictures/((?:review|message)_[0-9a-f-]{36}_\d{1,2}(?:_marked)?|result_\d+_(?:before|after|screen_\d{1,2}))$',
   );
   static final _followUpPath = RegExp(
     '^/feedback/($_uuid)/follow-ups/($_uuid)\$',
@@ -933,7 +936,8 @@ class FeedbackServer({
     if (joining.openReview != null) {
       refuse('It waits for the user to answer its review');
     }
-    if (joining.isAwaitingApprovalOfBuild) {
+    if (joining.isDesignFirst &&
+        joining.designFirstStep != DesignFirstStep.ship) {
       refuse(
         "Its designs are the user's to pick, so it needs a session of its own",
       );
@@ -987,22 +991,7 @@ class FeedbackServer({
         'A build review needs the option "$shipItAnswer"',
       );
     }
-    final List<PictureForReview> shown = [
-      for (final picture in pictures.cast<Map<String, dynamic>>())
-        if ((picture['label'], _bytesOfBase64(picture['data']))
-            case (final String label, final Uint8List bytes)
-            when _isText(label) && _imageType(bytes) != null)
-          PictureForReview(
-            label: label,
-            bytes: bytes,
-            option: picture['option'] as String?,
-          )
-        else
-          throw const FeedbackRefusal(
-            400,
-            'Each picture needs a label and a PNG or JPEG',
-          ),
-    ];
+    final List<PictureForReview> shown = _checkedPictures(pictures);
     if (feedback.isResolved) {
       throw const FeedbackRefusal(409, 'Already resolved');
     }
@@ -1031,6 +1020,23 @@ class FeedbackServer({
       pictures: shown,
     );
   }
+
+  static List<PictureForReview> _checkedPictures(List<dynamic> pictures) => [
+    for (final picture in pictures.cast<Map<String, dynamic>>())
+      if ((picture['label'], _bytesOfBase64(picture['data']))
+          case (final String label, final Uint8List bytes)
+          when _isText(label) && _imageType(bytes) != null)
+        PictureForReview(
+          label: label,
+          bytes: bytes,
+          option: picture['option'] as String?,
+        )
+      else
+        throw const FeedbackRefusal(
+          400,
+          'Each picture needs a label and a PNG or JPEG',
+        ),
+  ];
 
   /// The feedback with this id whose review the user has yet to answer.
   Future<StoredFeedback?> _inReview(String id) async {
@@ -1224,11 +1230,10 @@ class FeedbackServer({
       );
     }
     if (quote != null &&
-        (quote is! String ||
-            !feedback.conversation.isQuotedInFollowUpOfThisRound(quote))) {
+        (quote is! String || !feedback.isInWordsOfUser(quote))) {
       throw const FeedbackRefusal(
         409,
-        'preApprovalQuote must be words from a follow-up the user sent since it was last resolved',
+        'preApprovalQuote must be words from the user\'s answer to the designs, or from a follow-up they sent since it was last resolved',
       );
     }
     return _SaidResolution(
@@ -1238,10 +1243,17 @@ class FeedbackServer({
     );
   }
 
-  static const _unapprovedBuild = FeedbackRefusal(
-    409,
-    'The user has not approved what was built yet. Ask with review_build first',
-  );
+  static void _checkApproved(StoredFeedback feedback, _SaidResolution said) {
+    // What was resolved before, also when a question reopened it, was approved
+    // or needed no approval.
+    if (feedback.isResolved || feedback.currentRound.earlierResult != null) {
+      return;
+    }
+    final String? reason = feedback.reasonNotApproved(
+      isQuotingUser: said.preApprovalQuote != null,
+    );
+    if (reason != null) throw FeedbackRefusal(409, reason);
+  }
 
   static bool _isChanges(Object? changes) {
     if (changes is! Map) return false;
@@ -2073,12 +2085,15 @@ class FeedbackServer({
         'Ship what is joined to it first, or split it off: ${unshipped.map((other) => other.id).join(', ')}',
       );
     }
-    // What was resolved before was approved, or needed no approval.
-    if (said.preApprovalQuote == null &&
-        !feedback.isResolved &&
-        feedback.currentRound.earlierResult == null &&
-        feedback.isAwaitingApprovalOfBuild) {
-      throw _unapprovedBuild;
+    _checkApproved(feedback, said);
+    final Object screens = body['screenshots'] ?? const <Object>[];
+    if (screens is! List ||
+        screens.length > maxShippedScreens ||
+        !screens.every((screen) => screen is Map)) {
+      throw const FeedbackRefusal(
+        400,
+        'screenshots must list at most $maxShippedScreens pictures',
+      );
     }
     await store.ship(
       feedback.id,
@@ -2087,6 +2102,7 @@ class FeedbackServer({
       changeSummary: said.changeSummary,
       preApprovalQuote: said.preApprovalQuote,
       screenshots: _decodeFixScreenshots(body),
+      screens: _checkedPictures(screens),
     );
     // The factory and the session starter both act on it.
     _arrivals.note();
@@ -2103,16 +2119,8 @@ class FeedbackServer({
     }
     final said = _checkedResolution(body, feedback);
     final bool isDropped = body['isDropped'] == true;
-    // What a question reopened was approved, or needed no approval, when first
-    // resolved.
-    final bool wasResolved =
-        feedback.isResolved || feedback.currentRound.earlierResult != null;
-    if (!wasResolved &&
-        feedback.currentRound.shipment == null &&
-        !isDropped &&
-        said.preApprovalQuote == null &&
-        feedback.isAwaitingApprovalOfBuild) {
-      throw _unapprovedBuild;
+    if (feedback.currentRound.shipment == null && !isDropped) {
+      _checkApproved(feedback, said);
     }
     final bool hasUpdatedList = feedback.isCampaignUpdate && !isDropped;
     if (hasUpdatedList) {

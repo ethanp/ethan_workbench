@@ -1,10 +1,13 @@
 // What the feedback service and the programs of a session must agree on.
 
-/// The answer to a build review that lets it ship.
+/// The answer to a build review that lets it ship as it was described.
 const shipItAnswer = 'Ship it';
 
 /// How many designs a design-first item is shown.
 const designCount = 5;
+
+/// The most finished screens a ship can show.
+const maxShippedScreens = 12;
 
 /// The follow-ups of a served item that no session has been told of.
 List<Map<String, dynamic>> unreadFollowUpsIn(Map<String, dynamic> feedback) => [

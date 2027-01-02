@@ -65,7 +65,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Answer Claude's questions | An option, a picture, or your own words | The answer reaches the waiting session. The next question opens |
 | Unstick the release train | **Needs you** lists the uncommitted files in its way, with who wrote them. **Hand over to the train** | They move to a branch and go through the train as [an item already built](RULES.md#when-uncommitted-files-hold-the-train) |
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
-| Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, then a build to approve |
+| Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, and your pick ships once built |
 | File feedback through Claude | Ask a Claude Code session to file one or more items | Each is listed as sent from **MCP** and gets a session of its own. Steps that must happen in order are filed [blocked](PRODUCT.md) on the one before |
 | Correct what you sent | **Edit** on an item that has not started, or ask Claude to | It keeps its place in line, pictures and blocks. [Earlier versions](WORKFLOWS.md#edit-before-it-starts) stay readable |
 | Follow feedback | Open an item | Plan, proofs and **How it went** refresh every 5 seconds. [Install status](RULES.md#what-feedback-says-about-an-install) per device |
@@ -75,7 +75,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | See where a shipped change is | Open the item while the factory has it | Waiting for the train, on it or installing, live in **How it went** |
 | Stop a session | **Stop** on an item in progress | Its work is kept, and the item reads Stopped until a follow-up |
 | Take an item back | **Take back** on an item its session has not read | That session goes on without it, and the item waits until you press **Start** |
-| Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
+| Look back at design-first work | Press a step of the item | The designs you were shown, your answers, and the screens it shipped with |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
 | Get each repo's best next changes | **Campaigns** on **Factory** | A list per repo of at most 10 recommended changes, [updated on your schedule](RULES.md#campaigns), each with a design doc |

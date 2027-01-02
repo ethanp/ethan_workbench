@@ -22,7 +22,7 @@ enum FeedbackStatus({
   /// Its session ended without finishing it, and does not go on by itself.
   stopped(needsUser: true),
 
-  /// The user has a design to pick or a build to approve.
+  /// The user has a design to pick or a question on a build to answer.
   review(needsUser: true),
   resolved(),
 

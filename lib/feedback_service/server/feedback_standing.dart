@@ -35,8 +35,14 @@ extension FeedbackStanding on StoredFeedback {
 
   /// Where design-first feedback is, or null for any other. `design`, `build`
   /// and `ship` are a session's to do; `pick` and `review` wait for the user.
+  /// Most builds go from `build` to `ship` without a `review`.
   DesignFirstStep? get designFirstStep {
     if (!isDesignFirst) return null;
+    final Map<String, dynamic>? result = currentRound.result;
+    if (currentRound.shipment != null ||
+        (result != null && result['isDropped'] != true)) {
+      return DesignFirstStep.ship;
+    }
     final Map<String, dynamic>? built = buildReview;
     if (built != null) {
       if (built['answeredAt'] == null) return DesignFirstStep.review;
@@ -51,11 +57,40 @@ extension FeedbackStanding on StoredFeedback {
         : DesignFirstStep.pick;
   }
 
-  /// Whether the user has yet to approve what a session would ship.
-  bool get isAwaitingApprovalOfBuild => switch (designFirstStep) {
-    null || DesignFirstStep.ship => false,
-    _ => true,
-  };
+  /// The user chose one of the designs last drawn, as it is.
+  bool get _isPickedAsDrawn {
+    final Map<String, dynamic>? drawn = designReview;
+    return drawn != null &&
+        drawn
+            .objects('options')
+            .any((option) => option['label'] == drawn['answer']);
+  }
+
+  /// Whether the user wrote [quote], in a follow-up of this round or as their
+  /// answer to the designs last drawn.
+  bool isInWordsOfUser(String quote) =>
+      conversation.isQuotedInFollowUpOfThisRound(quote) ||
+      (quote.trim().isNotEmpty &&
+          (designReview?.text('answer')?.contains(quote.trim()) ?? false));
+
+  /// Why the user has not approved what a session would ship; null when they
+  /// have, or need not. A design picked as drawn approves its build, and so
+  /// does an answer about the build. Whether an answer in words settles the
+  /// design is the session's to judge, so it has to say so: [isQuotingUser] is
+  /// whether it gave words that pass [isInWordsOfUser].
+  String? reasonNotApproved({required bool isQuotingUser}) {
+    // No words stand in for the answer: a follow-up would have been it.
+    if (openReview != null) return 'It waits for the user to answer a review';
+    if (!isDesignFirst || isQuotingUser || buildReview != null) return null;
+    if (designReview == null) {
+      return 'The user has not picked a design yet. Ask with review_designs first';
+    }
+    return _isPickedAsDrawn
+        ? null
+        : 'The user picked none of the designs as drawn. If their answer '
+              'settles the design, quote the words that do as preApprovalQuote. '
+              'If it does not, call review_designs again';
+  }
 
   /// The review the user has yet to answer, or null.
   Map<String, dynamic>? get openReview {
@@ -133,7 +168,7 @@ extension FeedbackStanding on StoredFeedback {
   /// working   a session is on it, or the factory is finishing what one shipped
   /// stopped   its session ended without finishing, or the user stopped it or
   ///           took it back, and only the user can say how to go on
-  /// review    the user has a design to pick or a build to approve
+  /// review    the user has a design to pick or a question on a build
   /// resolved
   FeedbackStatus statusAt(DateTime now) {
     final List<FeedbackSession> sessions = currentRound.sessions;
@@ -584,6 +619,7 @@ extension FeedbackStanding on StoredFeedback {
       'resolvedAt': result?['at'],
       'resolution': result?['resolution'],
       'changeSummary': result?['changeSummary'],
+      'shippedScreens': (result ?? currentRound.shipment)?['screens'],
       'hasBeforeScreenshot': result?['before'] != null ? true : null,
       'hasAfterScreenshot': result?['after'] != null ? true : null,
     });

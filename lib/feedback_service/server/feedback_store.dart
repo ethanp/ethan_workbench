@@ -1311,15 +1311,25 @@ class FeedbackStore._(final String root) {
     String? changeSummary,
     String? preApprovalQuote,
     FixScreenshots screenshots = const FixScreenshots(),
+    List<PictureForReview> screens = const [],
   }) async {
     final StoredFeedback? found = await find(id);
     if (found == null) return;
     if (unreadFollowUpsIn(found.json).isNotEmpty) throw _unreadFollowUp;
+    final int round = found.isResolved
+        ? found.rounds.length
+        : found.rounds.length - 1;
     final Map<String, String> kept = await _keepFixScreenshots(
       found,
       screenshots,
-      round: found.isResolved ? found.rounds.length : found.rounds.length - 1,
+      round: round,
     );
+    final List<Map<String, String>> keptScreens = [];
+    for (final (index, screen) in screens.indexed) {
+      final String file = 'result_${round}_screen_$index';
+      await _file(id, file).writeAsBytes(screen.bytes);
+      keptScreens.add({'label': screen.label, 'file': file});
+    }
     await _update(id, (feedback) {
       // Again, for one that came while the pictures were being written.
       if (unreadFollowUpsIn(feedback.json).isNotEmpty) {
@@ -1348,6 +1358,7 @@ class FeedbackStore._(final String root) {
           'changeSummary': ?changeSummary,
           'preApprovalQuote': ?preApprovalQuote,
           ...kept,
+          if (keptScreens.isNotEmpty) 'screens': keptScreens,
         },
       });
     });
@@ -1519,7 +1530,12 @@ class FeedbackStore._(final String root) {
             // had.
             if (shipment != null) ...{
               'shippedAt': shipment['at'],
-              for (final field in const ['before', 'after', 'preApprovalQuote'])
+              for (final field in const [
+                'before',
+                'after',
+                'screens',
+                'preApprovalQuote',
+              ])
                 if (shipment[field] != null) field: shipment[field],
             },
             'at': result?['at'] ?? DateTime.now().asServiceTime,
@@ -1814,6 +1830,7 @@ class FeedbackStore._(final String root) {
       if (result['before'] != null)
         {'label': 'Before', 'file': result['before']},
       if (result['after'] != null) {'label': 'After', 'file': result['after']},
+      ...result.objects('screens'),
     ];
     return conversation.withMessage(
       at: result.text('at'),

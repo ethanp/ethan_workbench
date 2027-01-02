@@ -62,7 +62,7 @@ from one copy of the code are the exception, and are delivered together.
 | --- | --- | --- | --- |
 | Waiting for a session | The starter gives it a new session, or adds it to one at work on the same thing | No open bay (3, less one each while a [release train or deploys run](RULES.md#bays-held-while-the-factory-ships)), factory paused, under 20 GB free, a question about which session takes it, or a [block on other items](../../feedback_service/README.md#an-item-blocked-on-another) | |
 | Session | It reads, changes and tests, then commits in its copy, ships (`ship_feedback`, with what was done) and ends | Test slots, a build lock | 3 bays, more once you [answer](RULES.md#what-the-factory-runs); 2 timed test runs, 1 while [memory is short](RULES.md#an-overloaded-mac) (a bare `flutter test` is [refused](RULES.md#what-a-test-run-records)) |
-| Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
+| Waits for you | You answer, pick a design, or answer about a build that [cannot be as drawn](RULES.md#when-a-picked-design-asks-again). A build that matches your pick ships without this stage. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued, analyzes and tests what the change reaches and [builds what its native code needs](RULES.md#what-a-train-builds) | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A [migration or server deploy the app depends on](RULES.md#when-a-deploy-waits-for-the-server) that has not succeeded, a hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
 | Installed | The factory queues any deploy the train could not, applies new migrations and deploys the server if it changed, [before those apps can deploy](#the-server-goes-first), ships the [daily bank pull](#the-daily-bank-pull) if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration, server deploy, bank pull deploy or app deploy, which sends it back to Waiting | |
@@ -187,7 +187,7 @@ Items worked as one share one card, named with each of them.
 | Design | A design-first session drawing designs, whatever it runs meanwhile, and designs waiting for your pick |
 | Implement | A session at work with no test run, and one that asked you something or stopped |
 | Wait to test | Its run through the timing script waits for a test slot |
-| Test | A run of it holds a slot, or its build waits for your approval |
+| Test | A run of it holds a slot, or its build waits for your answer |
 | Wait for train | Shipped, and no train has taken it |
 | Board train | The running train is stacking it on main, before any check |
 | Ride train | The running train is checking it |

@@ -129,7 +129,7 @@ what each item's `status` is, so nothing else has to work it out:
 | `waiting` | A session starts on it next |
 | `blocked` | [Waits for another item](#an-item-blocked-on-another), or is ready for a session but another item holds the queue. `blockedOn` has that item's `id`, `isAwaitingReview` when it waits for your build review, and `aheadCount`, how many blocked items start first |
 | `working` | A session is on it |
-| `review` | Waits for you to pick a design or approve a build |
+| `review` | Waits for you to pick a design, or to answer about a build that departs from it |
 | `stopped` | The user stopped its session or took the item back, or it ended without resolving it, or three in a row never began. A follow-up starts a new one |
 | `resolved` | Done |
 
@@ -204,7 +204,7 @@ its own and is never started. `POST /feedback/:id/split` (`split_feedback`, or
 **Split them**) ends that, and it waits for a session again.
 
 - The other item cannot itself be joined to a third, and an item others are joined
-  to cannot join. A design-first build that is not approved, or an item with an
+  to cannot join. A design-first item that has not shipped and whose build you have not approved, or an item with an
   open review, cannot be joined.
 - An item with others joined to it cannot be shipped until they are shipped or
   split, nor resolved until the factory has them, or they are resolved or split.
@@ -478,19 +478,33 @@ session that cannot be continued reads as stopped, and a new one takes over.
 
 ## Pick a design before anything is built
 
-Feedback sent with `"designFirst": true` goes through two reviews. A session
-draws five designs and hands them over with the `review_designs` tool. Once you
-pick one, a session builds it and shows the finished screens with
-`review_build`. It can resolve the item only after you answer **Ship it**; any
-other answer goes to a session as the changes to make.
+Feedback sent with `"designFirst": true` waits for a pick. A session draws
+five designs and hands them over with the `review_designs` tool. Once you pick
+one, a session builds it and ships it with `ship_feedback`, without asking again.
+It sends the finished screens as `screenshots`, served as `shippedScreens`.
+
+It asks with `review_build` only when the build cannot be as you would expect from
+the drawing, and the question is just that. Your answer approves what it asks for.
+
+The service refuses to ship or resolve an item (409):
+
+- with no answered designs;
+- whose designs you answered in words, unless `preApprovalQuote` has words of that
+  answer. The session gives those that settle the design, and draws again when none
+  do;
+- with a review still open. No quote stands in for that answer.
+
+`preApprovalQuote` can also be words of a follow-up of yours that says to ship
+without designs. It is not needed once you picked a design as drawn. A build review
+opened before a pick approved its build stays open until you answer it.
 
 The session that asked goes on, so that it need not read everything again:
 [see below](#sessions-that-handed-over).
 
-Both reviews are listed at `GET /questions` under the feedback's own id, and are
+Reviews are listed at `GET /questions` under the feedback's own id, and are
 answered like any other question. They are kept on disk with the feedback, so no
 session has to wait for the answer. Every review and its answer is kept and served
-as `reviews`, oldest first. While a build waits for its review,
+as `reviews`, oldest first. While a build waits for your answer,
 the session starter starts nothing else, unless each item has its own copy of the
 code.
 

@@ -255,15 +255,19 @@ A question is one card: what you originally asked and what led up to the questio
 
 ![Five designs to pick from on the Mac](../../screenshots/design-pick-mac.png)
 
-Feedback sent as **Design first** asks twice. First come five designs, each with its idea, after what the feature is for. Select a picture to compare them full size.
+Feedback sent as **Design first** asks for a pick, which approves shipping it. Five designs come, each with its idea, after what the feature is for. Select a picture to compare them full size.
 
-![A finished build to approve on the Mac](../../screenshots/design-review-mac.png)
+![A build that cannot be as drawn, on the Mac](../../screenshots/design-review-mac.png)
 
-Then come the finished screens, beside the design you picked. Nothing ships until you choose **Ship it**.
+Only a build that [cannot be as drawn](RULES.md#when-a-picked-design-asks-again) asks again, about that alone, with its screens beside the design you picked. It waits for your answer.
 
 ![What was shown at Pick, during the build](../../screenshots/design-history-mac.png)
 
 The item keeps its steps. Here the build is running, **Stop the build** ends it, and **Pick** is open: the designs numbered, the chosen one marked, and the answer.
+
+<img src="../../screenshots/design-shipped-iphone.png" alt="The screens a picked design shipped with, on iPhone" width="300">
+
+Once shipped, **Build** has the finished screens. **Review** reads **Not needed** when nothing was asked.
 
 <img src="../../screenshots/design-steps-iphone.png" alt="The steps of design-first work on iPhone" width="300">
 

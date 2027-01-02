@@ -228,13 +228,14 @@ It is not offered while the session commits, pushes or installs, for a session W
 
 1. In the app you want it in, open the feedback form and tick **Design first**. On the Mac, press **Feedback** in the top bar or ⌘⇧F; on the iPhone, hold three fingers on the screen. Say what it should let you do and why. Workbench's own form also takes up to six pictures: paste with Cmd+V, or press and hold in the message and choose **Paste**. A picture already on the clipboard is offered with an **Add** button, and iOS may ask you to allow reading it. Select a picture to crop it or mark it up.
 2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
-3. A session builds your pick in its own copy of the code and checks it there. Nothing reaches your apps yet.
-4. The finished screens appear under **Needs you** beside the design you picked. Choose **Ship it**, or write what to change, which brings it back here once changed. Other feedback goes on meanwhile.
 
-   Answer a pick or a review within about 55 minutes and the session that asked goes on, which uses fewer tokens. Later, a new session does. The item reads **Your review** until you answer and **In progress** once a session is on it.
-5. A session puts it on the newest code, pushes and deploys it, then resolves the item. If it no longer looks as you saw it, you get it to review again.
+   Answer within about 55 minutes and the session that asked goes on, which uses fewer tokens. Later, a new session does. The item reads **Your review** until you answer and **In progress** once a session is on it.
+3. Your pick approves shipping it. A session builds it in its own copy of the code, compares the finished screens with the drawing, puts it on the newest code and ships it without asking again. What you wrote instead of picking counts as the pick if it settles the design. Otherwise you get new drawings.
+4. The item resolves with a list of what differs from the drawing, and its finished screens under **Build**. If something is not right, send a follow-up, which reopens it.
 
-To skip the pick and the review, say so in a follow-up, such as **just ship it, don't ask me**. The session builds, checks the screens itself and ships, and the item resolves without waiting for you. It keeps the words that allowed it.
+You are asked about the build only when it cannot be as you would expect from the drawing: [see the rule](RULES.md#when-a-picked-design-asks-again). The question is under **Needs you**, beside the design you picked. Choose **Ship it**, or write what to do instead. Either way the session does what you said and ships. Nothing of it ships while the question is open.
+
+To skip the designs, say so in a follow-up, such as **just ship it, don't ask me**. The session builds, checks the screens itself and ships, and the item resolves without waiting for you. It keeps the words that allowed it.
 
 The item shows these steps as Design, Pick, Build, Review and Ship. Press a step to see what you saw at it, at any time, also after the item is resolved:
 
@@ -242,12 +243,12 @@ The item shows these steps as Design, Pick, Build, Review and Ship. Press a step
 | --- | --- |
 | Design | What the feature is for and the five designs, each at full size |
 | Pick | The same five side by side, your pick marked, and what you answered |
-| Build | What was built, with its screens at full size |
-| Review | The same side by side, and what you answered |
+| Build | The screens it shipped with, and any build you were asked about, at full size |
+| Review | The build you were asked about, side by side with what you answered. Reads **Not needed** when it shipped on your pick |
 
-Every set of designs and every build you were shown is listed, newest first. While work goes on, the latest step with something to show is already open.
+Every set of designs and every build you were asked about is listed, newest first. While work goes on, the latest step with something to show is already open.
 
-Items do not wait on each other, and neither does a build that waits for your review, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved. Only an item whose session has no copy holds others up. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it.
+Items do not wait on each other, and neither does a build that waits for your answer, because each session has its own copy of the code. The copy is made when a session starts and removed after the item is resolved. Only an item whose session has no copy holds others up. An item held up reads **Blocked**, not In progress, and is listed under **Blocked**. It says **Blocked on** the other item, with that item's message as a link that opens it.
 
 An item reads **Stopped** when you [stop its session](#stop-a-session) or [take it back](#take-an-item-back), when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 

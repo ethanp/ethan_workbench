@@ -238,6 +238,10 @@ class const ReceivedFeedback({
   /// session's process is gone; null when it asks nothing.
   final DateTime? questionAskedAt,
 
+  /// The finished screens a design-first build shipped with, to compare with
+  /// the design. Empty until it ships, and when its session sent none.
+  final List<ReviewPicture> shippedScreens = const [],
+
   /// Whether a session is on it that the service can have stopped.
   final bool canStop = false,
 
@@ -414,6 +418,8 @@ class const ReceivedFeedback({
       {'askedAt': final String askedAt} => DateTime.parse(askedAt),
       _ => null,
     },
+    shippedScreens: (json['shippedScreens'] as List<dynamic>? ?? const [])
+        .readEach(ReviewPicture.fromJson),
     canStop: json['canStop'] as bool? ?? false,
     isUrgent: json['urgent'] as bool? ?? false,
     stoppedForFeedbackId: json['bumpedFor'] as String?,

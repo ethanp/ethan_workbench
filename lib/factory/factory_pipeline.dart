@@ -511,7 +511,7 @@ class _PipelineReading({
       stage: PipelineStage.waiting,
       step: switch (item.designFirstStep) {
         DesignFirstStep.design || DesignFirstStep.pick => FactoryStep.design,
-        // Built and tested: your OK is what stands before shipping it.
+        // Built and tested: your answer is what stands before shipping it.
         DesignFirstStep.review => FactoryStep.test,
         DesignFirstStep.build ||
         DesignFirstStep.ship ||
@@ -525,7 +525,7 @@ class _PipelineReading({
           ? 'stopped: needs you'
           : item.designFirstStep == DesignFirstStep.pick
           ? 'your pick of 5 designs'
-          : 'your approval to ship',
+          : 'your answer on the build',
       needsUser: true,
     );
   }
@@ -539,13 +539,12 @@ class _PipelineReading({
         usual == null || startedAt == null || item.designFirstStep != null
         ? null
         : startedAt.add(usual);
-    // Its first design or its build still has to be approved, which no past
-    // time says anything about.
-    final bool stopsForReview =
+    // No past time says how long designing takes, or building a pick.
+    final bool isDesigningOrBuildingPick =
         item.designFirstStep == DesignFirstStep.design ||
         item.designFirstStep == DesignFirstStep.build;
     final DateTime? resolvedBy =
-        stopsForReview ||
+        isDesigningOrBuildingPick ||
             (firstEstimate == null &&
                 item.designFirstStep != DesignFirstStep.ship)
         ? null

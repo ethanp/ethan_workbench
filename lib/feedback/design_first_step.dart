@@ -11,7 +11,8 @@ enum DesignFirstStep({
   pick(isUsers: true),
   build(),
 
-  /// The user looks at what was built, and lets it ship or asks for changes.
+  /// The user answers a question about a build that departs from the design.
+  /// Passed over by a build that matches it.
   review(isUsers: true),
   ship(),
 }

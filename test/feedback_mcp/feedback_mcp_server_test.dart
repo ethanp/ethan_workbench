@@ -128,7 +128,7 @@ void main() {
     },
   );
 
-  test('design-first feedback is picked, built, reviewed, changed, approved and only then resolved', () async {
+  test('a build that departs from the picked design asks, waits, and ships on the answer', () async {
     final id = randomId();
     final other = randomId();
     await session.service.send(id, {'designFirst': true});
@@ -146,7 +146,12 @@ void main() {
       (await session.tool('get_feedback', {'id': id})).text,
       matches(RegExp(r'DESIGN FIRST[\s\S]*Change no app code')),
     );
-    final build = {'id': id, 'summary': 'Built', 'screenshots': screenshots()};
+    final build = {
+      'id': id,
+      'summary': 'Built',
+      'question': 'No room for labels. Ship it with a list below?',
+      'screenshots': screenshots(),
+    };
     expect((await session.tool('review_build', build)).isError, isTrue);
     final tooFew = {'id': id, 'need': 'Why', 'designs': designs.sublist(1)};
     expect((await session.tool('review_designs', tooFew)).isError, isTrue);
@@ -216,11 +221,12 @@ void main() {
     await session.service.send(older, {'sentAt': '2026-12-24T17:00:00Z'});
     await session.tool('review_build', {...build, 'summary': 'Built it'});
     final review = (await session.openQuestions()).first;
+    expect(review['questions'][0]['question'], build['question']);
     expect(
       [for (final picture in review['pictures']) picture['label']],
       ['The design you picked', 'iPhone'],
     );
-    // Unapproved work is in the checkout, so nothing else may start, however long it waits.
+    // Unanswered work is in the checkout, so nothing else may start, however long it waits.
     expect((await listedAs(older))['blockedOn'], {
       'id': id,
       'isAwaitingReview': true,
@@ -239,15 +245,7 @@ void main() {
       (await session.tool('get_feedback', {'id': id})).text,
       contains('answered: Make the title smaller'),
     );
-    expect(
-      (await session.tool('resolve_feedback', resolution(id))).isError,
-      isTrue,
-    );
-
-    await session.tool('review_build', {...build, 'summary': 'Smaller title'});
-    await answerTheReview('Ship it');
-    expect(await step(), 'ship');
-    expect(await session.startNext(), id);
+    // The answer approves what it asks for: no second question.
     expect(
       (await session.tool('resolve_feedback', resolution(id))).isError,
       isFalse,
@@ -258,6 +256,44 @@ void main() {
       startedAt,
     );
   });
+
+  test(
+    'a picked design ships with no second question, and its screens are kept',
+    () async {
+      final id = randomId();
+      await session.service.send(id, {'designFirst': true});
+      Future<ToolReply> ship() => session.tool('ship_feedback', {
+        ...resolution(id, 'Built as drawn, with the button lower.'),
+        'apps': ['workouts'],
+        'screenshots': screenshots(),
+      });
+      expect((await ship()).text, contains('not picked a design yet'));
+      await session.tool('review_designs', {
+        'id': id,
+        'need': 'Why',
+        'designs': fiveDesigns(),
+      });
+      expect((await ship()).text, contains('waits for the user'));
+      await answerTheReview('Two');
+      expect(
+        (await session.tool('get_feedback', {'id': id})).text,
+        contains('call ship_feedback without asking'),
+      );
+
+      final shipped = await ship();
+      expect(shipped.isError, isFalse, reason: shipped.text);
+      expect(await session.openQuestions(), isEmpty);
+      final listed = await firstListed();
+      expect(listed['designFirstStep'], 'ship');
+      final screen = listed['shippedScreens'][0] as Map;
+      expect(screen['label'], 'iPhone');
+      final picture = await session.service.call(
+        'GET',
+        '/feedback/$id/pictures/${screen['file']}',
+      );
+      expect(picture.bodyBytes, pictureBytes('One'));
+    },
+  );
 
   test(
     'a written answer to the designs reaches the session with every design',
@@ -296,6 +332,7 @@ void main() {
       Future<void> reviewBuild(String summary) => session.tool('review_build', {
         'id': id,
         'summary': summary,
+        'question': 'Ship it like this?',
         'screenshots': screenshots(),
       });
 

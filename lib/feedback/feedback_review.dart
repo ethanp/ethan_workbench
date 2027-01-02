@@ -21,7 +21,13 @@ class const ReviewPicture({
 
   /// The design it shows; null on a build review.
   final String? design,
-});
+}) {
+  factory fromJson(Map<String, dynamic> json) => ReviewPicture(
+    label: json['label'] as String,
+    file: json['file'] as String,
+    design: json['option'] as String?,
+  );
+}
 
 /// One time design-first feedback was handed to the user, with what they said.
 class const FeedbackReview({
@@ -63,11 +69,7 @@ class const FeedbackReview({
       ],
       pictures: [
         for (final picture in json['pictures'] as List<dynamic>)
-          ReviewPicture(
-            label: (picture as Map<String, dynamic>)['label'] as String,
-            file: picture['file'] as String,
-            design: picture['option'] as String?,
-          ),
+          ReviewPicture.fromJson(picture as Map<String, dynamic>),
       ],
       answer: json['answer'] as String?,
       answeredAt: DateTime.tryParse(json['answeredAt'] as String? ?? ''),

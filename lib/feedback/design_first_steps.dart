@@ -78,12 +78,30 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     DesignFirstStep.pick => _reviewsOf(
       FeedbackReviewKind.design,
     ).whereL((review) => review.answeredAt != null),
-    DesignFirstStep.build => _reviewsOf(FeedbackReviewKind.build),
+    DesignFirstStep.build => [
+      ?_shippedBuild,
+      ..._reviewsOf(FeedbackReviewKind.build),
+    ],
     DesignFirstStep.review => _reviewsOf(
       FeedbackReviewKind.build,
     ).whereL((review) => review.answeredAt != null),
     DesignFirstStep.ship => const [],
   };
+
+  /// The build as it shipped, shown like one the user was asked about.
+  FeedbackReview? get _shippedBuild {
+    final ReceivedFeedback feedback = widget.feedback;
+    final DateTime? shippedAt = feedback.shippedAt ?? feedback.resolvedAt;
+    if (feedback.shippedScreens.isEmpty || shippedAt == null) return null;
+    return FeedbackReview(
+      id: 'shipped',
+      kind: FeedbackReviewKind.build,
+      askedAt: shippedAt,
+      prose: '',
+      designs: const [],
+      pictures: feedback.shippedScreens,
+    );
+  }
 
   List<FeedbackReview> _reviewsOf(FeedbackReviewKind kind) => [
     for (final review in _reviews.reversed)
@@ -186,7 +204,7 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
         DesignFirstStep.pick => latest.pickedDesign ?? 'Your notes',
         DesignFirstStep.build => 'Built',
         DesignFirstStep.review =>
-          latest.answer == shipItAnswer ? 'Approved' : 'Changes asked',
+          latest.answer == shipItAnswer ? 'Approved' : 'You answered',
         DesignFirstStep.ship => '',
       };
       final DateTime moment = step.isUsers
@@ -197,7 +215,12 @@ class _DesignFirstStepsState() extends State<DesignFirstSteps> {
     if (step == DesignFirstStep.ship && isResolved) {
       return 'Resolved\n${feedback.resolvedAt!.relativeTimeAgo()}';
     }
-    return step.isUsers && step.index == current.index + 1 ? 'Yours next' : '–';
+    if (step == DesignFirstStep.review) {
+      return current.index > step.index ? 'Not needed' : 'If needed';
+    }
+    return step == DesignFirstStep.pick && current == DesignFirstStep.design
+        ? 'Yours next'
+        : '–';
   }
 
   List<Widget> _review(DesignFirstStep step, FeedbackReview review) {

@@ -192,6 +192,25 @@ As the window narrows, the list first changes shape, from table to card to tall 
 
 One repo sends at most 4,000 lines at first. The files past that open with **Show all**. All of them are committed, however much is shown.
 
+## When a picked design asks again
+
+[Picking a design](WORKFLOWS.md#pick-a-design-before-anything-is-built) approves shipping the build that matches it.
+
+| The build | What happens |
+|---|---|
+| Matches the drawing | It ships |
+| Differs in small things the drawing left open, such as how overlapping labels are spread | It ships, and the resolution lists them |
+| Has a control moved to fit another change that landed first | It ships, and the resolution says so |
+| Cannot have something you picked, or has to work or look in a way you would not expect from the drawing | It asks about that alone, and waits for you |
+
+The feedback service refuses to ship an item:
+
+- before you have answered a set of designs, unless a follow-up of yours says to go without;
+- when you answered in words, unless the session quotes the ones that settle the design;
+- while a question about its build is open, whatever you wrote earlier.
+
+A build that was already waiting for your approval when this rule came in (January 2027) still waits for your answer.
+
 ## Room for more work
 
 The Dashboard's first line says **Room for more work**, or **No room:** and the one thing holding it, the first of: intake is closed, disk is under 20 GB, the Mac is hot, memory is short, Claude's week or 5-hour limit is 95% used, all 3 bays are busy, or the free bay is held for a release train or a deploy. Beside it are the bays in use, Claude's use as read within the past hour, and the free disk.
@@ -560,7 +579,7 @@ What waits is in the feedback service's queue order: what you have reviewed firs
 | Working or testing, with [changed files](#what-a-change-is-charged-for) | When its usual session ends, and never before now, then what its change is charged for |
 | Merging | On the running train: when it left plus that train's usual time. Waiting for the next: the next train's usual time after that. Then what its change is charged for, past the train |
 | Deploying | Its place in the deploy queue, by [usual deploy times](#time-left) |
-| Blocked, waiting while intake is closed or the disk is nearly full, waiting for you, designed and not yet approved, or a session you opened | None |
+| Blocked, waiting while intake is closed or the disk is nearly full, waiting for you, being designed or built from your pick, or a session you opened | None |
 
 ### What a change is charged for
 

@@ -25,11 +25,16 @@ class FeedbackMcpServer({
     'design':
         'Make $designCount different designs and call review_designs. Change no app code yet.',
     'pick': 'It waits for the user to pick a design. Nothing to do.',
-    'build': 'Build what the user\'s last answer asks for, without committing or deploying, then call review_build.',
-    'review': 'It waits for the user to review what was built. Nothing to do.',
+    'build':
+        'Build what the user\'s last answer asks for, check the finished screens '
+        'against the drawing, commit, and call ship_feedback without asking: the '
+        'pick approved it. Call review_build only if you cannot build something '
+        'they picked, or would have to change how it works or looks in a way '
+        'they would not expect from the drawing.',
+    'review': 'It waits for the user to answer a question about what was built. Nothing to do.',
     'ship':
-        'The user approved the build. Commit it as it is and call ship_feedback. '
-        'If the user has asked for a change since, make it and call review_build again instead.',
+        'The user approved the build. Commit it, with any change they have asked '
+        'for since, and call ship_feedback without asking again.',
   };
   static const _handedOver =
       'The user has it now, in Workbench. End your turn: when they answer, you '
@@ -38,6 +43,26 @@ class FeedbackMcpServer({
   static const _idProperty = {
     'type': 'string',
     'description': 'Id from list_feedback.',
+  };
+  static const _preApprovalQuoteDescription =
+      'For DESIGN FIRST feedback where the user picked none of the designs as '
+      'drawn: their words, copied exactly, from the answer that settles the '
+      'design, or from a follow-up that says to ship without showing designs. '
+      'Leave out once they picked one.';
+  static const _screenshotsProperty = {
+    'type': 'array',
+    'items': {
+      'type': 'object',
+      'properties': {
+        'label': {
+          'type': 'string',
+          'description': 'Such as "iPhone" or "Mac, empty".',
+        },
+        'imagePath': {'type': 'string', 'description': 'PNG or JPEG file.'},
+      },
+      'required': ['label', 'imagePath'],
+      'additionalProperties': false,
+    },
   };
   static const _winIdProperty = {
     'type': 'string',
@@ -439,8 +464,8 @@ class FeedbackMcpServer({
     Future<void> Function(String route) addPicture,
   ) async {
     reply.addText(
-      'DESIGN FIRST. The user wants to approve a design before it is built, and '
-      'the build before it ships.\nNow: ${_nowDo[feedback['designFirstStep']]}',
+      'DESIGN FIRST. The user picks a design before it is built, which approves '
+      'shipping a build that matches it.\nNow: ${_nowDo[feedback['designFirstStep']]}',
     );
     final review = feedback['designReview'] as Map<String, dynamic>?;
     if (review != null && review['answeredAt'] != null) {
@@ -455,8 +480,9 @@ class FeedbackMcpServer({
             ? 'The user picked the design "${picked['label']}": ${picked['description']}'
             : 'The user picked none as it is, and wrote: $answer\n'
                   'They see the designs numbered as below. If that settles the '
-                  'design, build it. If it asks for other ideas, call '
-                  'review_designs again. The designs were:\n'
+                  'design, build and ship it, quoting the words that settle it '
+                  'as preApprovalQuote. If it does not, or asks for other '
+                  'ideas, call review_designs again. The designs were:\n'
                   '${[for (final (index, option) in options.indexed) '${index + 1}. ${option['label']}: ${option['description']}'].join('\n')}',
       );
       for (final picture
@@ -558,24 +584,28 @@ class FeedbackMcpServer({
   Future<McpToolResult> _reviewBuild(Map<String, dynamic> arguments) async =>
       _requestReview(arguments, {
         'kind': 'build',
-        'question': 'Is this ready to ship?',
+        'question': arguments['question'],
         'context': arguments['summary'],
         'options': [
           {
             'label': shipItAnswer,
-            'description': 'Commit, push and deploy it. To change something first, write it below.',
+            'description': 'Ship it as described. To have something else done, write it below.',
           },
         ],
-        'pictures': [
-          for (final screenshot
-              in (arguments['screenshots'] as List<dynamic>)
-                  .cast<Map<String, dynamic>>())
-            {
-              'label': screenshot['label'],
-              'data': await _base64Of(screenshot['imagePath']),
-            },
-        ],
+        'pictures': await _labeledPictures(arguments['screenshots']),
       });
+
+  Future<List<Map<String, Object?>>> _labeledPictures(
+    Object? screenshots,
+  ) async => [
+    for (final screenshot
+        in (screenshots as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>())
+      {
+        'label': screenshot['label'],
+        'data': await _base64Of(screenshot['imagePath']),
+      },
+  ];
 
   Future<Map<String, Object?>> _fixPictures(
     Map<String, dynamic> arguments,
@@ -596,6 +626,8 @@ class FeedbackMcpServer({
       'resolution': arguments['resolution'],
       'changeSummary': arguments['changeSummary'],
       'preApprovalQuote': ?arguments['preApprovalQuote'],
+      if (arguments['screenshots'] != null)
+        'screenshots': await _labeledPictures(arguments['screenshots']),
       ...await _fixPictures(arguments),
     });
     return McpToolResult.text(
@@ -1098,39 +1130,36 @@ class FeedbackMcpServer({
     ),
     _tool(
       'review_build',
-      'For DESIGN FIRST feedback whose design was picked: show the user what was '
-          'built and checked, before it is committed or deployed. Call it again '
-          'after changing what they asked to change.',
+      'For DESIGN FIRST feedback whose design was picked, and only when the build '
+          'departs from it: you cannot build something the user picked, or would '
+          'have to change how it works or looks in a way they would not expect '
+          'from the drawing. Otherwise ship without asking: small choices the '
+          'drawing left open, and a control that moves to fit another change that '
+          'landed first, go in the resolution. What they answer approves what it '
+          'asks for, so do that and ship.',
       properties: {
         'id': _idProperty,
         'summary': {
           'type': 'string',
-          'description': 'What was built, and anything that differs from the picked design.',
+          'description': 'What was built, and why it cannot be as drawn.',
+        },
+        'question': {
+          'type': 'string',
+          'description':
+              'Just the departure, as a question "$shipItAnswer" answers with '
+              'yes, such as "The chart has no room for labels on the iPhone. Ship '
+              'it with the labels in a list below?" Never whether the whole build '
+              'is ready.',
         },
         'screenshots': {
-          'type': 'array',
+          ..._screenshotsProperty,
           'description':
-              'The finished screens: each size and state worth judging. Leave '
-              'empty only for an app the user forbids capturing, and then '
-              'describe the screens in the summary.',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'label': {
-                'type': 'string',
-                'description': 'Such as "iPhone" or "Mac, empty".',
-              },
-              'imagePath': {
-                'type': 'string',
-                'description': 'PNG or JPEG file.',
-              },
-            },
-            'required': ['label', 'imagePath'],
-            'additionalProperties': false,
-          },
+              'The finished screens the question is about. Leave empty only for '
+              'an app the user forbids capturing, and then describe the screens '
+              'in the summary.',
         },
       },
-      required: ['id', 'summary', 'screenshots'],
+      required: ['id', 'summary', 'question', 'screenshots'],
       run: _reviewBuild,
     ),
     _tool(
@@ -1149,7 +1178,10 @@ class FeedbackMcpServer({
         },
         'resolution': {
           'type': 'string',
-          'description': 'What was done about it, in a sentence. The user reads it in the app.',
+          'description':
+              'What was done about it, in a sentence. The user reads it in the '
+              'app. For DESIGN FIRST feedback, also list what differs from the '
+              'drawing.',
         },
         'changeSummary': {
           'type': 'string',
@@ -1166,7 +1198,16 @@ class FeedbackMcpServer({
         },
         'preApprovalQuote': {
           'type': 'string',
-          'description': 'For DESIGN FIRST feedback the user told you to ship without reviewing: their words, copied exactly.',
+          'description': _preApprovalQuoteDescription,
+        },
+        'screenshots': {
+          ..._screenshotsProperty,
+          'maxItems': maxShippedScreens,
+          'description':
+              'For DESIGN FIRST feedback: the finished screens, each size and '
+              'state the drawing is to be compared with. Leave out for an app the '
+              'user forbids capturing, and describe the screens in the '
+              'resolution.',
         },
       },
       required: ['id', 'apps', 'resolution', 'changeSummary'],
@@ -1205,10 +1246,7 @@ class FeedbackMcpServer({
         },
         'preApprovalQuote': {
           'type': 'string',
-          'description':
-              'For DESIGN FIRST feedback the user told you, in a follow-up, to '
-              'ship without reviewing: their words saying so, copied exactly. It '
-              'then resolves without review_designs or review_build.',
+          'description': _preApprovalQuoteDescription,
         },
         'afterScreenshotPath': {
           'type': 'string',

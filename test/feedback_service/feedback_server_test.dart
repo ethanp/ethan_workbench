@@ -904,6 +904,12 @@ void main() {
         'design',
         'build',
       ]);
+      expect(
+        await resolve(id, {'resolution': 'Shipped'}),
+        409,
+        reason: 'it was asked about before a pick approved its build',
+      );
+      expect(await openQuestions(), hasLength(1));
       expect(await answerFirstQuestion('Ship it'), 200);
       expect((await service.listed()).single['designFirstStep'], 'ship');
     },
@@ -1085,6 +1091,84 @@ void main() {
     await followUpRead('the colors are wrong');
     await service.call('POST', '/feedback/$id/start');
     expect(await resolveOn('just ship'), 409);
+  });
+
+  group('design-first feedback', () {
+    late String id;
+    setUp(() async {
+      id = _newId();
+      await service.send(id, {'designFirst': true});
+    });
+    Future<int> ship([Map<String, Object?> also = const {}]) =>
+        status('POST', '/feedback/$id/ship', {
+          'apps': ['workouts'],
+          'resolution': 'Built',
+          ...also,
+        });
+    Future<void> pick(String answer) async {
+      await service.call('POST', '/feedback/$id/review', designs());
+      await answerFirstQuestion(answer);
+    }
+
+    Future<int> askAboutBuild() => status('POST', '/feedback/$id/review', {
+      'kind': 'build',
+      'question': 'No room for labels. Ship it without?',
+      'options': [
+        {'label': 'Ship it'},
+      ],
+      'pictures': <Object>[],
+    });
+    Future<Object?> step() async => (await service.item(id))['designFirstStep'];
+
+    test('sent back over a conflict ships again with no question', () async {
+      await pick('C');
+      expect(await ship(), 200);
+      final shipment = (await service.item(id))['shipment'] as Map;
+      await service.call('POST', '/feedback/$id/send-back', {
+        'shipmentId': shipment['id'],
+        'reason': 'It conflicts with another change',
+      });
+      expect(await step(), 'build');
+      expect(await ship(), 200);
+      expect(await openQuestions(), isEmpty);
+    });
+
+    test('answered in words ships only on the words that settle it', () async {
+      await pick('B, but with the bar of D');
+      expect(await ship(), 409);
+      expect(await ship({'preApprovalQuote': 'B as it is'}), 409);
+      expect(await ship({'preApprovalQuote': 'B, but with the bar of D'}), 200);
+    });
+
+    test('drawn again waits for the new pick', () async {
+      await pick('None of these');
+      await service.call('POST', '/feedback/$id/review', designs());
+      expect(await ship({'preApprovalQuote': 'None of these'}), 409);
+      await answerFirstQuestion('A');
+      expect(await ship(), 200);
+    });
+
+    test('whose build asked something waits for the answer, whatever was '
+        'said before', () async {
+      await followUp(id, 'just ship it');
+      await readAll(id);
+      await pick('C');
+      expect(await askAboutBuild(), 200);
+      expect(await ship(), 409);
+      expect(await ship({'preApprovalQuote': 'just ship it'}), 409);
+      expect(await step(), 'review');
+      expect(await answerFirstQuestion('Put them in a list'), 200);
+      expect(await ship(), 200);
+    });
+
+    test('reopened by a follow-up ships again on its pick', () async {
+      await pick('C');
+      await resolve(id, {'resolution': 'Built'});
+      await followUp(id, 'Bigger title');
+      await readAll(id);
+      expect(await step(), 'build');
+      expect(await ship(), 200);
+    });
   });
 
   test('a question asked after resolving reopens the item until it is resolved again', () async {

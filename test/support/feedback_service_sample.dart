@@ -176,6 +176,10 @@ FeedbackService sampleFeedbackService({
                       'takenBackAt': ?feedback.takenBackAt
                           ?.toUtc()
                           .toIso8601String(),
+                      'shippedScreens': [
+                        for (final screen in feedback.shippedScreens)
+                          {'label': screen.label, 'file': screen.file},
+                      ],
                       'reviews': [
                         for (final review in feedback.reviews)
                           {

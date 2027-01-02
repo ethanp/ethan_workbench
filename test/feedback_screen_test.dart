@@ -747,7 +747,7 @@ void main() {
   }
 
   testWidgetsAtScreenshotMoment(
-    'a finished build is shown beside the design, to ship or change',
+    'a build that departs from the design asks about it beside the design',
     (tester) async {
       final posted = <String>[];
       await openFeedback(
@@ -759,18 +759,18 @@ void main() {
             {
               ...designReview,
               'context':
-                  'Built the balance view. The bars are thinner so that '
-                  'seven days fit.',
+                  'Built the balance view. Seven full-width bars do not fit '
+                  'on the iPhone.',
               'questions': [
                 {
-                  'question': 'Is this ready to ship?',
+                  'question': 'Ship it with thinner bars?',
                   'header': 'Review',
                   'options': [
                     {
                       'label': 'Ship it',
                       'description':
-                          'Commit, push and deploy it. To change something '
-                          'first, write it below.',
+                          'Ship it as described. To have something else '
+                          'done, write it below.',
                     },
                   ],
                 },
@@ -828,6 +828,7 @@ void main() {
     for (final step in ['Design', 'Pick', 'Build', 'Review', 'Ship']) {
       expect(find.text(step), findsOneWidget);
     }
+    expect(find.text('If needed'), findsOneWidget);
     expectNothingElseCutOff(tester);
     await updateScreenshot(tester, 'design-steps-iphone');
   });
@@ -860,7 +861,7 @@ void main() {
           doneAt: ago(const Duration(minutes: 9)),
         ),
         const PlanStep(title: 'Run the tests'),
-        const PlanStep(title: 'Hand over the build'),
+        const PlanStep(title: 'Ship it'),
       ],
       diary: [
         SessionSentence(
@@ -1034,6 +1035,9 @@ void main() {
               changeSummary: 'Shipped the balance view.',
               designFirstStep: DesignFirstStep.ship,
               reviews: built.reviews,
+              shippedScreens: const [
+                ReviewPicture(label: 'iPhone', file: 'Built'),
+              ],
             ),
           ],
         ),
@@ -1048,7 +1052,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       await tester.loadImages();
       expect(find.text('✓ 2 · Balance first'), findsOneWidget);
+      expect(find.text('Not needed'), findsOneWidget);
+
+      await tester.tap(find.text('Build'));
+      await tester.pumpAndSettle();
+      await tester.loadImages();
+      expect(find.text('What you were shown at Build'), findsOneWidget);
+      expect(find.text('iPhone'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await updateScreenshot(tester, 'design-shipped-iphone');
     },
   );
 
