@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
+import '../feedback_service/campaign.dart';
 import '../feedback_service/feedback_service_client.dart';
 import 'claude_session.dart';
 import 'continued_session.dart';
@@ -54,8 +55,12 @@ abstract interface class StarterSteps {
   /// The bays kept from new work while the factory ships.
   Future<List<BayHold>> bayHolds();
 
-  /// Why Claude's own limits leave no room for a campaign step now, or null.
+  /// Why Claude's own limits leave no room for a campaign's updates now, or
+  /// null.
   Future<String?> campaignHoldReason();
+
+  /// The commit that each repo is at, by its name.
+  Future<Map<String, String>> repoHeads();
 }
 
 /// What one start came to. With [isAsked] the user was asked which session
@@ -298,10 +303,49 @@ class SessionStarter({
     }
   }
 
+  /// Files the updates of every campaign whose time has come. They are due in
+  /// this Mac's time, and say at which commit each repo is. One that fails
+  /// keeps no feedback from its session, and is tried again the next pass.
+  Future<void> _runDueCampaigns(DateTime passAt) async {
+    try {
+      final Map<String, dynamic> served = await feedbackService.get(
+        '/campaigns',
+      );
+      final List<String> knownRepos = (served['repos'] as List<dynamic>)
+          .cast<String>();
+      final Map<Campaign, DateTime> dueAtByCampaign = {
+        for (final campaign in served['campaigns'] as List<dynamic>)
+          if (Campaign.fromJson(campaign as Map<String, dynamic>)
+              case final Campaign due when due.dueRun(passAt) != null)
+            due: due.dueRun(passAt)!,
+      };
+      final Map<String, String> heads = await steps.repoHeads();
+      if (!const SetEquality<String>().equals(
+        knownRepos.toSet(),
+        heads.keys.toSet(),
+      )) {
+        await feedbackService.put('/campaigns/repos', {
+          'repos': heads.keys.toList(),
+        });
+      }
+      for (final MapEntry(key: campaign, value: dueAt)
+          in dueAtByCampaign.entries) {
+        await feedbackService.post('/campaigns/${campaign.id}/run', {
+          'dueAt': dueAt.toUtc().toIso8601String(),
+          'heads': heads,
+        });
+        log('Ran the campaign ${campaign.name}');
+      }
+    } on Exception catch (error) {
+      log('Could not run the campaigns: $error');
+    }
+  }
+
   /// Settles what is under way, then finds a session for what comes next. Null
   /// when nothing can start.
   Future<StartedWork?> startNext({DateTime? now}) async {
     final DateTime passAt = now ?? DateTime.now();
+    await _runDueCampaigns(passAt);
     final List<ServedFeedback> all = await feedbackWith('all');
     await _removeSupersededSessions(all);
     final List<ServedFeedback> open = [
@@ -311,8 +355,7 @@ class SessionStarter({
     await _settle(open, passAt);
     // Read only while one waits: unless it is said here, none starts.
     if (open.any(
-      (item) =>
-          item.campaignId != null && item.status == FeedbackStatus.waiting,
+      (item) => item.isCampaignUpdate && item.status == FeedbackStatus.waiting,
     )) {
       await feedbackService.put('/campaigns/clearance', {
         'reason': await steps.campaignHoldReason(),

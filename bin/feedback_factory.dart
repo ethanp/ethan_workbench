@@ -20,8 +20,6 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/feedback_mcp/feedback_mcp_server.dart';
 import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
-import 'package:workbench/journeys/journey_looks.dart';
-import 'package:workbench/release_train/campaign_guard.dart';
 import 'package:workbench/release_train/check_runner.dart';
 import 'package:workbench/release_train/feedback_copies.dart';
 import 'package:workbench/release_train/mac_train_steps.dart';
@@ -86,13 +84,6 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
           message: message,
         ),
     holdReason: factoryHold.reason,
-    campaignRefusal: (rider) {
-      final List<String> sharers = copies.sharersOf(rider.name);
-      return campaignGuard.refusal(
-        rider,
-        itemPrefixes: sharers.isEmpty ? [rider.name] : sharers,
-      );
-    },
     urgentFeedbackIds: () async {
       try {
         return {
@@ -110,19 +101,6 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
         return const {};
       }
     },
-  );
-
-  late final CampaignGuard campaignGuard = CampaignGuard(
-    copiesRoot: copies.root,
-    feedbackItems: () async =>
-        ((await feedbackService.get('/feedback?status=all'))['feedback']
-                as List<dynamic>)
-            .cast<Map<String, dynamic>>(),
-    campaign: (id) => feedbackService.get('/campaigns/$id'),
-    workbenchBefore: (revision) =>
-        releaseTrain.copyAt('Flutter/workbench', revision),
-    measuredAgainst: JourneyLooks.overLimitsOrWorse,
-    passesFile: path.join(releaseTrain.queue.folder, 'campaign_passes.jsonl'),
   );
 
   late final UnreportedStarts unreportedStarts = UnreportedStarts(

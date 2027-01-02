@@ -236,9 +236,7 @@ you gives it up, and what you answer goes on at once, even past 3.
 | `FEEDBACK_SESSION_DIR` | Folder the session works in |
 | `FEEDBACK_SESSION_PROMPT` | File with the session's instructions. The id of each item is added |
 | `FEEDBACK_DESIGN_FIRST_PROMPT` | File with what a session is told as well when its item is design-first |
-| `FEEDBACK_INVESTIGATION_PROMPT` | File with what a session is told as well when its item investigates a campaign |
-| `FEEDBACK_CAMPAIGN_CHANGE_PROMPT` | The same, for a change a campaign filed |
-| `FEEDBACK_EVALUATION_PROMPT` | The same, for the evaluation of such a change |
+| `FEEDBACK_CAMPAIGN_PROMPT` | File with what a session is told as well when its item updates a campaign's list |
 | `FEEDBACK_SESSION_SETTINGS` | Optional file of Claude Code settings (JSON) for these sessions only, such as `autoMode` rules |
 | `CLAUDE_BIN` | The `claude` command, signed in. Default `claude` |
 
@@ -620,19 +618,27 @@ cause's records (`unreadCauseStarts`).
 
 ## Campaigns
 
-`GET /campaigns` lists them, newest first; `PUT /campaigns/<id>` commissions one
-and files its item, except about Viant or Tagger, which it refuses;
-`POST /campaigns/<id>/{pause,hold,resume,stop,note,limits,seen}` and
-`POST /campaigns/<id>/opportunities/<id>/{dismiss,file,revert}` change it;
-`PUT /campaigns/<id>/opportunities` is the investigation's report, and
-`POST /campaigns/<id>/opportunities/<id>/outcome` an evaluation's. The service
-files an improving campaign's changes itself, as steps finish, and
-starts or ends the rounds of one at level Campaign. The session
-starter says every pass whether a step may start (`PUT /campaigns/clearance`),
-from what the daemon's `GET /claude-limits` reads. The daemon commissions the
-idle cycles (`isIdleCycle`, with a `brief` for the investigation), and `hold`s
-one while the Mac is not free: its session stops and the same one goes on after
-`resume` ([rules](../docs/product/RULES.md#campaigns)).
+Kept in `campaign_lists.json` ([rules](../docs/product/RULES.md#campaigns)).
+
+| Request | Does |
+| --- | --- |
+| `GET /campaigns` | Lists them with each repo's wins, without the designs, and the `repos` there are |
+| `PUT /campaigns/<id>` | Makes or changes one: `name`, `words`, `weekdays` (1 is Monday), `minuteOfDay`, `isOn`, `leftOutRepos` |
+| `DELETE /campaigns/<id>` | Deletes it with its lists |
+| `POST /campaigns/<id>/request-run` | Asks the Mac to update the lists now |
+| `POST /campaigns/<id>/run` | Files the updates of the run due at `dueAt`, given each repo's commit as `heads`. Once for each `dueAt` |
+| `GET /campaigns/<id>/wins/<id>` | One win with its design |
+| `GET /campaigns/<id>/lists/<repo>` | A repo's list as its update's session reads it |
+| `POST /campaigns/<id>/wins/<id>/take-off` | Takes a win off, with a `reason` |
+| `POST /campaigns/<id>/file` | Files `winIds` of a `repo`, as one with `isOne`, or `words` about its list |
+| `POST /feedback/<id>/wins` | The list an update's session reports |
+| `PUT /campaigns/clearance` | Why no update may start now, or null |
+| `PUT /campaigns/repos` | The repos there are |
+
+The session starter asks for the runs that are due on every pass, since only the
+Mac knows its time zone and the repos' commits, and says whether an update may
+start from what the daemon's `GET /claude-limits` reads. An update must report a
+list before it resolves, and cannot ship.
 
 ## Phone alerts
 

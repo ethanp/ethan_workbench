@@ -10,7 +10,7 @@ import 'package:workbench/factory/bay_hold.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback_service/server/dashboard_looks.dart';
-import 'package:workbench/idle_cycle/idle_cycles_status.dart';
+import 'package:workbench/claude_limits/claude_plan_limits.dart';
 
 void main() {
   final now = DateTime(2027, 1, 10, 15);

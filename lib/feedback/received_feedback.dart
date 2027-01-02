@@ -1,4 +1,3 @@
-import '../feedback_service/campaign.dart';
 import '../finishing/shipped_change.dart';
 import 'design_first_step.dart';
 import 'feedback_changes.dart';
@@ -155,9 +154,8 @@ class const ReceivedFeedback({
   /// Where it was seen, such as `iOS 430x932`.
   required final String platform,
 
-  /// The campaign whose step it is, when it is a campaign's.
-  final String? campaignId,
-  final CampaignStep? campaignStep,
+  /// The repo whose list of wins it updates, when a campaign filed it for that.
+  final String? campaignRepo,
   required final FeedbackStatus status,
   required final bool hasScreenshot,
 
@@ -307,6 +305,9 @@ class const ReceivedFeedback({
 
   bool get isUnreadBySession => sharedSession?.isUnread ?? false;
 
+  /// Whether a campaign filed it to update a repo's list of wins.
+  bool get isCampaignUpdate => campaignRepo != null;
+
   /// Whether no session has it any more and it is not resolved yet.
   /// Nothing more happens until the user does something: a review, a stopped
   /// session, or a shipment the factory keeps failing at.
@@ -343,11 +344,7 @@ class const ReceivedFeedback({
     message: json['message'] as String,
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
-    campaignId: json['campaignId'] as String?,
-    campaignStep: CampaignStep.of(
-      campaignId: json['campaignId'] as String?,
-      stored: json['campaignStep'],
-    ),
+    campaignRepo: json['campaignRepo'] as String?,
     // Shipped, it has no session: the factory has it until it is resolved.
     status:
         json['isShipping'] == true ||

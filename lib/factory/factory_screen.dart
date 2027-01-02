@@ -8,16 +8,14 @@ import 'package:material_ui/material_ui.dart';
 import '../agents/agent_work.dart';
 import '../app_identity.dart';
 import '../campaigns/campaign_requests.dart';
+import '../campaigns/campaign_schedule_screen.dart';
+import '../campaigns/campaign_screen.dart';
 import '../campaigns/campaigns_card.dart';
-import '../campaigns/new_campaign_dialog.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
-import '../feedback/received_feedback.dart';
 import '../feedback/received_feedback_feed.dart';
-import '../feedback_service/campaign.dart';
-import '../idle_cycle/idle_cycles_status.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
@@ -70,14 +68,11 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   FactoryReport? _report;
 
   /// Read from the home server, apart from the Mac's report.
-  List<Campaign>? _campaigns;
+  CampaignsReading? _campaigns;
   Object? _campaignsError;
 
-  /// Null until the Mac answers.
-  IdleCyclesStatus? _idleCycles;
-
-  /// How the feed last had the investigations.
-  String? _investigationsSeen;
+  /// How the feed last had the updates of the campaigns' lists.
+  String? _campaignUpdatesSeen;
 
   /// Also what the release train's own screen redraws from.
   final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
@@ -136,7 +131,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   Future<void> _loadCampaigns() async {
     try {
-      final List<Campaign> campaigns = await widget.feed.service
+      final CampaignsReading campaigns = await widget.feed.service
           .fetchCampaigns();
       if (!mounted) return;
       setState(() {
@@ -149,32 +144,9 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     }
   }
 
-  Future<void> _loadIdleCycles() async {
-    try {
-      final IdleCyclesStatus? idleCycles = await widget.trigger.fetchIdleCycles
-          ?.call();
-      if (mounted) setState(() => _idleCycles = idleCycles);
-    } catch (error, stackTrace) {
-      _log.warn('Could not read the idle cycles', error, stackTrace);
-      if (mounted) setState(() => _idleCycles = null);
-    }
-  }
-
-  Future<void> _switchIdleCycles(bool isOn) async {
-    try {
-      final IdleCyclesStatus switched = await widget.trigger.switchIdleCycles!(
-        isOn,
-      );
-      if (mounted) setState(() => _idleCycles = switched);
-    } catch (error, stackTrace) {
-      errorBus.add(AppError('Switch improving when idle', error, stackTrace));
-    }
-  }
-
   Future<void> _load() async {
     // Not waited for: the Mac may not answer, and these are not its.
     unawaited(_loadCampaigns());
-    unawaited(_loadIdleCycles());
     try {
       final (
         FactoryReport report,
@@ -254,10 +226,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     setState(_readPipeline);
     final String seen = [
       for (final feedback in widget.feed.received ?? const [])
-        if (feedback.campaignId != null) '${feedback.id} ${feedback.status}',
+        if (feedback.isCampaignUpdate) '${feedback.id} ${feedback.status}',
     ].join();
-    if (seen == _investigationsSeen) return;
-    _investigationsSeen = seen;
+    if (seen == _campaignUpdatesSeen) return;
+    _campaignUpdatesSeen = seen;
     unawaited(_loadCampaigns());
   }
 
@@ -333,39 +305,43 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     await _act('Stop factory work', widget.trigger.stopFactory);
   }
 
-  Future<void> _startCampaign() async {
-    final NewCampaign? asked = await NewCampaignDialog.show(
-      context,
-      apps: {
-        for (final ReceivedFeedback feedback in widget.feed.received ?? [])
-          feedback.app,
-      }.toList()..sort(),
+  Future<void> _makeCampaign() async {
+    final CampaignsReading? made = await Navigator.of(context).push(
+      MaterialPageRoute<CampaignsReading>(
+        builder: (_) => CampaignScheduleScreen(
+          service: widget.feed.service,
+          repos: _campaigns!.repos,
+        ),
+      ),
     );
-    if (asked == null || !mounted) return;
-    try {
-      await widget.feed.service.commissionCampaign(
-        objective: asked.objective,
-        app: asked.app,
-        isFactory: asked.isFactory,
-        level: asked.level,
-      );
-      await widget.feed.refresh();
-    } catch (error, stackTrace) {
-      errorBus.add(AppError('Start campaign', error, stackTrace));
-    }
+    if (made != null && mounted) setState(() => _campaigns = made);
+  }
+
+  Future<void> _showCampaignScreen(String campaignId) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CampaignScreen(
+          campaignId: campaignId,
+          opened: _campaigns!,
+          feed: widget.feed,
+          iconsByRepo: {
+            for (final project in _projects ?? const <WorkbenchProject>[])
+              if (project.iconPngBytes != null)
+                project.name: project.iconPngBytes,
+            ...?_projects?.iconsBySyncApp,
+          },
+          onFeedbackSelected: widget.onFeedbackSelected,
+        ),
+      ),
+    );
     await _loadCampaigns();
   }
 
-  Widget _campaignsCard({required bool isCompact}) => CampaignsCard(
-    campaigns: _campaigns,
+  Widget _campaignsCard() => CampaignsCard(
+    campaigns: _campaigns?.campaigns,
     loadError: _campaignsError,
-    isCompact: isCompact,
-    idleCycles: _idleCycles,
-    onIdleCyclesSwitched: (isOn) => unawaited(_switchIdleCycles(isOn)),
-    now: widget.clock(),
-    onNewSelected: () => unawaited(_startCampaign()),
-    // The Feedback screen answers with the campaign's page.
-    onSelected: (campaign) => widget.onFeedbackSelected(campaign.itemId),
+    onNewSelected: _campaigns == null ? null : () => unawaited(_makeCampaign()),
+    onSelected: (campaign) => unawaited(_showCampaignScreen(campaign.id)),
   );
 
   void _showDeploysScreen() {
@@ -416,10 +392,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
               error: _loadError!,
               onRetry: () => unawaited(_load()),
             );
-      if (_campaigns?.isNotEmpty != true) return waitingForMac;
+      if (_campaigns?.campaigns.isNotEmpty != true) return waitingForMac;
       return Column(
         children: [
-          _campaignsCard(isCompact: isCompact),
+          _campaignsCard(),
           Expanded(child: waitingForMac),
         ],
       );
@@ -451,7 +427,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
                 ReleaseTrainPanel(pipeline: pipeline),
             ],
             ELayout.vSpace.md,
-            _campaignsCard(isCompact: isCompact),
+            _campaignsCard(),
           ],
         ),
       ),

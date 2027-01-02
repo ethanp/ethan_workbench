@@ -1,7 +1,6 @@
 import 'package:collection/collection.dart';
 
 import '../../feedback/feedback_status.dart';
-import '../session_contract.dart';
 import 'feedback_standing.dart';
 import 'stored_feedback.dart';
 
@@ -23,14 +22,14 @@ class const FeedbackQueue._({
     List<StoredFeedback> all,
     DateTime now, {
 
-    /// Campaign items that may not have a session now.
-    Set<String> heldCampaignItemIds = const {},
+    /// Items that may not have a session now.
+    Set<String> heldItemIds = const {},
   }) {
-    // One campaign session at a time. One that asks the user something holds the
-    // rest of its campaign up no more than a review does.
-    final bool isCampaignAtWork = all.any(
+    // One list is updated at a time. An update that asks the user something holds
+    // the others up no more than a review does.
+    final bool isUpdateAtWork = all.any(
       (feedback) =>
-          feedback.campaignId != null &&
+          feedback.isCampaignUpdate &&
           feedback.holdsBay(now) &&
           !feedback.isAskingUser,
     );
@@ -39,24 +38,22 @@ class const FeedbackQueue._({
       for (final feedback in all)
         if (feedback.statusAt(now) == FeedbackStatus.waiting &&
             feedback.openRouting(now) == null &&
-            !(feedback.campaignId != null &&
-                (isCampaignAtWork ||
-                    heldCampaignItemIds.contains(feedback.id))))
+            !(isUpdateAtWork && feedback.isCampaignUpdate) &&
+            !heldItemIds.contains(feedback.id))
           feedback,
     ];
     // Urgent items first. Then work the user has looked at, then work a session
-    // was stopped in the middle of, before anything new. A campaign's
-    // investigation comes after all of it, and an idle cycle's steps last.
+    // was stopped in the middle of, before anything new. The
+    // updates of campaigns' lists come after all of it.
     int rankOf(StoredFeedback feedback) {
       if (feedback.isUrgentWork(all)) return 0;
-      if (feedback.platform == idleCyclePlatform) return 5;
       if (feedback.currentRound.reviews.any(
         (review) => review['answeredAt'] != null,
       )) {
         return 1;
       }
       if (feedback.bumpedSession != null) return 2;
-      return feedback.campaignId != null ? 4 : 3;
+      return feedback.isCampaignUpdate ? 4 : 3;
     }
 
     final List<StoredFeedback> inOrder = [...waiting];

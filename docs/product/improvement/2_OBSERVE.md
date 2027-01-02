@@ -1,5 +1,7 @@
 # Iteration 2: Observe
 
+**Replaced** on January 1, 2027 by [campaigns on a schedule](../RULES.md#campaigns): the owner got little use out of campaigns that chose and built by themselves, and wanted a list for each repo to choose from. Kept for what was learned.
+
 [Overview](../IMPROVEMENT_ITERATION.md). Builds on [iteration 1](1_FIRST_IMPROVEMENTS.md), the [journeys](../../../journeys/README.md) and the [baseline findings](BASELINE_FINDINGS_2027-01-01.md).
 
 Built January 1, 2027, after re-evaluating the design against what [iteration 1](1_FIRST_IMPROVEMENTS.md) shipped.

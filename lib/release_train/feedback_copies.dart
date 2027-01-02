@@ -70,10 +70,6 @@ class FeedbackCopies(
   /// The copy of main that whole suites owed after a landing run in.
   static const fullSuiteId = '00000001';
 
-  /// The copy of the code as it was before a campaign's change, to compare its
-  /// screens with.
-  static const beforeChangeId = '00000002';
-
   /// Its hooks point every agent's rules and skills at the checkout they run
   /// in, so a copy of it would take over the live ones. It is edited in place.
   static const _repoWithoutCopy = 'agent-rules';
@@ -158,8 +154,9 @@ class FeedbackCopies(
     return name;
   }
 
-  /// Every repo that is copied, by its path under the code root.
-  List<String> repos() {
+  /// Every repo there is, the one with the agents' rules included, by its path
+  /// under the code root.
+  List<String> reposWithRules() {
     Iterable<String> under(String folder) =>
         Directory(path.join(codeRoot, folder))
             .listSync(followLinks: false)
@@ -171,10 +168,15 @@ class FeedbackCopies(
             );
     return [
       for (final repo in [...under('.'), ...under('Flutter')])
-        if (repo != _repoWithoutCopy && _isCheckout(path.join(codeRoot, repo)))
-          repo,
+        if (_isCheckout(path.join(codeRoot, repo))) repo,
     ]..sort();
   }
+
+  /// Every repo that is copied, by its path under the code root.
+  List<String> repos() => [
+    for (final repo in reposWithRules())
+      if (repo != _repoWithoutCopy) repo,
+  ];
 
   /// The ids, cut to 8, whose feedback works in the copy [name].
   List<String> sharersOf(String name) => [
@@ -875,7 +877,7 @@ class FeedbackCopies(
   Future<List<String>> prune(List<String> idsToKeep) async {
     if (!Directory(root).existsSync()) return [];
     final Set<String> kept = {
-      for (final id in [...idsToKeep, stagingId, fullSuiteId, beforeChangeId])
+      for (final id in [...idsToKeep, stagingId, fullSuiteId])
         path.basename(folderOf(id)),
     };
     final List<String> names = [

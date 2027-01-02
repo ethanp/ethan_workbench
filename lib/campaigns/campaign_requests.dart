@@ -3,96 +3,93 @@ import 'dart:convert';
 import 'package:ethan_sync/ethan_sync.dart';
 
 import '../feedback_service/campaign.dart';
-import '../feedback_service/random_id.dart';
+
+/// Every campaign as it stands, and every repo one can cover.
+class const CampaignsReading({
+  required final List<Campaign> campaigns,
+  required final List<String> repos,
+}) {
+  factory _of(String body) {
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    return CampaignsReading(
+      campaigns: [
+        for (final campaign in json['campaigns'] as List<dynamic>)
+          Campaign.fromJson(campaign as Map<String, dynamic>),
+      ],
+      // Left out by a service from before campaigns kept lists.
+      repos: (json['repos'] as List<dynamic>? ?? const []).cast<String>(),
+    );
+  }
+}
 
 /// What the apps ask of the feedback service about campaigns. Each throws as
-/// [FeedbackService.request] does.
+/// [FeedbackService.request] does, and each change answers with how all then
+/// stand.
 extension CampaignRequests on FeedbackService {
-  /// Newest first.
-  Future<List<Campaign>> fetchCampaigns() async => [
-    for (final campaign
-        in (jsonDecode((await request('GET', '/campaigns')).body)
-                as Map<String, dynamic>)['campaigns']
-            as List<dynamic>)
-      Campaign.fromJson(campaign as Map<String, dynamic>),
-  ];
+  Future<CampaignsReading> fetchCampaigns() async =>
+      CampaignsReading._of((await request('GET', '/campaigns')).body);
 
-  Future<Campaign> fetchCampaign(String id) =>
-      _campaignAnswer('GET', '/campaigns/$id');
+  /// With its design.
+  Future<Win> fetchWin(String campaignId, String winId) async => Win.fromJson(
+    jsonDecode(
+      (await request('GET', '/campaigns/$campaignId/wins/$winId')).body,
+    ) as Map<String, dynamic>,
+  );
 
-  Future<Campaign> commissionCampaign({
-    required String objective,
-    required String app,
-    required bool isFactory,
-    required CampaignLevel level,
-  }) => _campaignAnswer('PUT', '/campaigns/${randomId()}', {
-    'objective': objective,
-    'app': app,
-    'isFactory': isFactory,
-    'level': level.name,
+  /// Makes the campaign when there is none with its id.
+  Future<CampaignsReading> saveCampaign(Campaign campaign) =>
+      _change('PUT', campaign.id, '', {
+        'name': campaign.name,
+        'words': campaign.words,
+        'weekdays': campaign.schedule.weekdays.toList(),
+        'minuteOfDay': campaign.schedule.minuteOfDay,
+        'leftOutRepos': campaign.leftOutRepos.toList(),
+        'isOn': campaign.isOn,
+      });
+
+  Future<CampaignsReading> deleteCampaign(String campaignId) =>
+      _change('DELETE', campaignId, '');
+
+  /// The Mac then files the updates within a minute, when it is awake.
+  Future<CampaignsReading> updateListsNow(String campaignId) =>
+      _change('POST', campaignId, '/request-run', const {});
+
+  /// Files the wins of [repo] named by [winIds] as the user's feedback, as one
+  /// item or one each, with their [words]. Without [winIds], the words alone
+  /// say what of the list to file. The same [requestId] files once.
+  Future<CampaignsReading> fileWins(
+    String campaignId, {
+    required String requestId,
+    required String repo,
+    required List<String> winIds,
+    required String words,
+    required bool isOne,
+  }) => _change('POST', campaignId, '/file', {
+    'id': requestId,
+    'repo': repo,
+    'winIds': winIds,
+    'words': words,
+    'isOne': isOne,
   });
 
-  Future<Campaign> pauseCampaign(String id) =>
-      _campaignAnswer('POST', '/campaigns/$id/pause');
+  /// It never comes back on a list.
+  Future<CampaignsReading> takeWinOff(
+    String campaignId,
+    String winId, {
+    required String reason,
+  }) =>
+      _change('POST', campaignId, '/wins/$winId/take-off', {'reason': reason});
 
-  Future<Campaign> resumeCampaign(String id) =>
-      _campaignAnswer('POST', '/campaigns/$id/resume');
-
-  Future<Campaign> stopCampaign(String id) =>
-      _campaignAnswer('POST', '/campaigns/$id/stop');
-
-  Future<Campaign> dismissOpportunity(
-    String id,
-    String opportunityId, {
-    String reason = '',
-  }) => _campaignAnswer(
-    'POST',
-    '/campaigns/$id/opportunities/$opportunityId/dismiss',
-    {'reason': reason},
-  );
-
-  /// Files the reverting of what its change shipped.
-  Future<Campaign> revertOpportunity(String id, String opportunityId) =>
-      _campaignAnswer(
-        'POST',
-        '/campaigns/$id/opportunities/$opportunityId/revert',
-      );
-
-  /// Files it as feedback of the user's.
-  Future<Campaign> fileOpportunity(String id, String opportunityId) =>
-      _campaignAnswer(
-        'POST',
-        '/campaigns/$id/opportunities/$opportunityId/file',
-      );
-
-  /// What the user says to it: a session at work on the investigation reads it,
-  /// a finished campaign takes another round, and one under way at level
-  /// Campaign keeps it for its next step.
-  Future<Campaign> redirectCampaign(String id, String note) => _campaignAnswer(
-    'POST',
-    '/campaigns/$id/note',
-    {'id': randomId(), 'text': note},
-  );
-
-  /// One that had run out of them goes on.
-  Future<Campaign> limitCampaign(String id, CampaignLimits limits) =>
-      _campaignAnswer('POST', '/campaigns/$id/limits', limits.toJson());
-
-  /// What its account says now is no longer new.
-  Future<void> markCampaignSeen(String id) =>
-      request('POST', '/campaigns/$id/seen');
-
-  Future<Campaign> _campaignAnswer(
+  Future<CampaignsReading> _change(
     String method,
-    String path, [
+    String campaignId,
+    String action, [
     Map<String, Object?>? body,
-  ]) async => Campaign.fromJson(
-    jsonDecode(
-      (await request(
-        method,
-        path,
-        body: body == null ? null : jsonEncode(body),
-      )).body,
-    ) as Map<String, dynamic>,
+  ]) async => CampaignsReading._of(
+    (await request(
+      method,
+      '/campaigns/$campaignId$action',
+      body: body == null ? null : jsonEncode(body),
+    )).body,
   );
 }

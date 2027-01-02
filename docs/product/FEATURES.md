@@ -78,7 +78,8 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Look back at design-first work | Press a step of the item | The designs and builds you were shown, and your answers |
 | Follow up on feedback | In an item, add words and marked-up pictures at any time | Claude is told. A resolved item reopens |
 | Cut in with a follow-up | **Stop and send** while writing, or **Interrupt now** on an unread one | What the session runs is cut off, and the same session reads it and goes on |
-| Have the apps improve themselves | **Improve the factory when idle** on **Factory**, **Campaigns** | One small change a day at most, [only while the factory is idle and Claude's limits have room](RULES.md#idle-cycles). Each asks you before it ships |
+| Get each repo's best next changes | **Campaigns** on **Factory** | A list per repo of at most 10 recommended changes, [updated on your schedule](RULES.md#campaigns), each with a design doc |
+| Build from those lists | **File**, or pick numbers and say how | One item, one each, or what your words say |
 | See what the Mac has left | **Dashboard**, **Mac**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
 
 ## Outside the app

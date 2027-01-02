@@ -50,9 +50,7 @@ import '../projects/source_changes_progress.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/owed_server_steps.dart';
 import '../run/local_run_registry.dart';
-import '../idle_cycle/mac_idle_cycles.dart';
-import '../idle_cycle/idle_cycles.dart';
-import '../idle_cycle/idle_cycles_status.dart';
+import '../claude_limits/claude_limits_reader.dart';
 import '../sync/deploy_ledger.dart';
 import 'deploy_http_server.dart';
 import 'known_repos.dart';
@@ -125,7 +123,7 @@ class DeployServer({
       agentRoutes: _agentRoutes,
       factoryCommand: _factoryCommand,
       dashboardRecorder: _dashboardRecorder,
-      idleCycles: _idleCycles,
+      claudeLimits: _claudeLimits,
       requestOrigin: RequestOrigin(openSessions: _agentsAtWork.openSessions),
     );
   }
@@ -162,22 +160,14 @@ class DeployServer({
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
     hold: FactoryHold.onThisMac(),
     readFreeDiskGB: FactoryHold.freeDiskGB,
-    readClaudeLimits: () => _idleCycles.status.limits,
+    readClaudeLimits: () => _claudeLimits.latest,
     readBayHolds: _readBayHolds,
     coreCount: Platform.numberOfProcessors,
   );
 
-  late final IdleCycles _idleCycles = MacIdleCycles(
-    flutterRoot: _config.flutterRoots.first,
-    listProjects: listProjects,
-    readSeries: (now) async => (await _dashboardRecorder.report(now)).series,
-    fetchFeedback: _fetchAllFeedback,
-    feedbackService: () => _feedbackService,
-    readPower: () => _readPower?.call() ?? const MacPowerReading(),
-    listDeploys: listDeployHistory,
-    readTrains: _readTrains,
-    readBayHolds: _readBayHolds,
-  ).idleCycles;
+  late final ClaudeLimitsReader _claudeLimits = ClaudeLimitsReader.onThisMac(
+    folder: FactoryHold.onThisMac().folder,
+  );
 
   Future<List<BayHold>> _readBayHolds() async => BayHold.whileShipping(
     isTrainRunning:
@@ -259,8 +249,6 @@ class DeployServer({
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,
     fetchDashboard: fetchDashboard,
-    fetchIdleCycles: fetchIdleCycles,
-    switchIdleCycles: switchIdleCycles,
     fetchHeldCheckouts: _factoryCommand.heldCheckouts,
     handOverCheckout: _factoryCommand.handOver,
     pauseFactory: _factoryCommand.pause,
@@ -324,13 +312,6 @@ class DeployServer({
   Future<DashboardReport> fetchDashboard() =>
       _dashboardRecorder.report(clock.now());
 
-  Future<IdleCyclesStatus> fetchIdleCycles() async => _idleCycles.status;
-
-  Future<IdleCyclesStatus> switchIdleCycles(bool isOn) async {
-    _idleCycles.switchTo(isOn: isOn, now: clock.now());
-    return _idleCycles.status;
-  }
-
   Future<BackupReport> fetchBackupReport() => _backupReportReader.read();
 
   Future<DeployQueue> fetchDeployQueue() async => DeployQueue(
@@ -381,7 +362,6 @@ class DeployServer({
 
   Timer? _vitalsSampling;
   Timer? _dashboardRecording;
-  Timer? _idleCycleTicking;
 
   /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
@@ -394,19 +374,6 @@ class DeployServer({
       const Duration(minutes: 5),
       (_) => unawaited(_recordDashboard()),
     );
-    _idleCycleTicking ??= Timer.periodic(
-      const Duration(minutes: 5),
-      (_) => unawaited(_followIdleCycles()),
-    );
-  }
-
-  Future<void> _followIdleCycles() async {
-    try {
-      await _idleCycles.tick(clock.now());
-      // Errors too, as for the Dashboard's timer.
-    } catch (error, stackTrace) {
-      _log.warn('Could not follow the idle cycles', error, stackTrace);
-    }
   }
 
   /// Records the day's figures and leaves the home server a copy, which the
@@ -432,8 +399,6 @@ class DeployServer({
     _vitalsSampling = null;
     _dashboardRecording?.cancel();
     _dashboardRecording = null;
-    _idleCycleTicking?.cancel();
-    _idleCycleTicking = null;
     return _httpServer.stop();
   }
 

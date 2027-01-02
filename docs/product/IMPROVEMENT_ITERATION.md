@@ -1,5 +1,7 @@
 # Autonomous product improvement
 
+Iterations 2 to 5 were built, and then **replaced** the same day by [campaigns on a schedule](RULES.md#campaigns), which list changes for each repo and build only what you file. What this page says about campaigns that choose and build by themselves is no longer how it works. The baseline, journeys and Dashboard stay.
+
 Proposed January 1, 2027. Of it, the [baseline](improvement/0_BASELINE.md), the [self-improvement pass](improvement/0_SELF_IMPROVEMENT.md) and iterations [1](improvement/1_FIRST_IMPROVEMENTS.md) to [5](improvement/5_IDLE_CYCLE.md) are built. This page holds what all six iterations share; each iteration has its own design.
 
 ## Outcome
@@ -354,7 +356,7 @@ January 1, 2027:
 - Starting a campaign is my go-ahead for it to file work within its scope and budget. Observe files only its own investigation. The workspace rule [Design here, then file feedback](../../../../agent-rules/rules/design-here-then-file-feedback.md) needs that exception before iteration 3.
 - Improve ships **everything reversible**, visible changes included. Consequential design choices still wait for me.
 - Campaigns live in **Factory**.
-- **Viant and Tagger never improve themselves.** No idle cycle or campaign picks them, in any area or level. Feedback I send about them works as before. [How it is now](RULES.md#campaigns).
+- **Viant and Tagger never improve themselves.** No idle cycle or campaign picks them, in any area or level. Feedback I send about them works as before. Since replaced: both now get lists, and nothing is built for them unless you file it.
 
 ## Open
 

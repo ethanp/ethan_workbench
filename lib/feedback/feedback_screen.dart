@@ -1,5 +1,3 @@
-import '../feedback_service/campaign.dart';
-
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -9,7 +7,6 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../campaigns/campaign_screen.dart';
 import '../hand_over/held_checkout.dart';
 import '../hand_over/held_checkout_detail.dart';
 import '../app_identity.dart';
@@ -139,7 +136,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     unawaited(_loadTestRuns());
     unawaited(_loadHeldCheckouts());
     widget.feed.addListener(_showReceived);
-    widget.pageOpener?.onPageRequested = _showFromAnotherTab;
+    widget.pageOpener?.onPageRequested = _showItemScreen;
     // The feed tells only of later answers, and may already hold one.
     if (widget.feed.received != null) scheduleMicrotask(_showReceived);
     unawaited(_recallApps());
@@ -691,31 +688,6 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   /// beside: always a screen.
   void _showItemScreen(String feedbackId) =>
       _showEntryOnScreen(_entryIdOf(feedbackId), onRelated: _showItemScreen);
-
-  /// A campaign's investigation opens as its campaign, unless its session is
-  /// asking something.
-  void _showFromAnotherTab(String feedbackId) {
-    final ReceivedFeedback? feedback = _queue?.find(feedbackId);
-    final String? campaignId =
-        feedback?.campaignStep == CampaignStep.investigate
-        ? feedback?.campaignId
-        : null;
-    if (campaignId == null || _entryIdOf(feedbackId) != feedbackId) {
-      _showItemScreen(feedbackId);
-      return;
-    }
-    unawaited(
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CampaignScreen(
-            campaignId: campaignId,
-            feed: widget.feed,
-            onFeedbackSelected: _showItemScreen,
-          ),
-        ),
-      ),
-    );
-  }
 
   String _entryIdOf(String feedbackId) =>
       _questions

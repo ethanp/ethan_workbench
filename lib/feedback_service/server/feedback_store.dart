@@ -385,22 +385,6 @@ class FeedbackStore(final String root) {
     return isTaken;
   }
 
-  /// Says anew what came of resolved [id], as of [at]: its campaign ended after
-  /// it was resolved. Nothing changes when it is open again.
-  Future<void> summarizeResult(
-    String id, {
-    required String changeSummary,
-    required String at,
-  }) => _update(
-    id,
-    (feedback) => switch (feedback.currentRound.result) {
-      final Map<String, dynamic> result => feedback.withCurrentRound({
-        'result': result.patched({'changeSummary': changeSummary, 'at': at}),
-      }),
-      null => feedback,
-    },
-  );
-
   /// Its session is over, or cannot start, and had done nothing.
   Future<void> neverBegan(String id) => _update(
     id,

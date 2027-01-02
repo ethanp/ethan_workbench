@@ -68,8 +68,6 @@ class WorkbenchLanSession({
       fetchTestRuns: deployServerClient.fetchTestRuns,
       fetchFactoryTimeline: deployServerClient.fetchFactoryTimeline,
       fetchDashboard: deployServerClient.fetchDashboard,
-      fetchIdleCycles: deployServerClient.fetchIdleCycles,
-      switchIdleCycles: deployServerClient.switchIdleCycles,
       fetchHeldCheckouts: deployServerClient.fetchHeldCheckouts,
       handOverCheckout: deployServerClient.handOverCheckout,
       pauseFactory: deployServerClient.pauseFactory,

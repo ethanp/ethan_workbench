@@ -130,25 +130,16 @@ extension type const StoredFeedback(Map<String, dynamic> json)
   Iterable<FeedbackSession> get sessionsOfAllRounds =>
       rounds.expand((round) => round.sessions);
 
-  /// The campaign whose step it is, when it is a campaign's.
+  /// The campaign that filed it to update a list, and the repo whose list that
+  /// is. An item from before campaigns kept lists has the first alone.
   String? get campaignId => json.text('campaignId');
+  String? get campaignRepo => json.text('campaignRepo');
+  bool get isCampaignUpdate => campaignRepo != null;
 
-  CampaignStep? get campaignStep =>
-      CampaignStep.of(campaignId: campaignId, stored: json['campaignStep']);
-
-  /// Filed by a campaign as needing the user's answer before it changes
-  /// anything.
-  bool get asksFirst => json['asksFirst'] == true;
-
-  /// Whether the user has answered a question a session asked about it, a
-  /// permission or plan prompt not counted.
-  bool get hasAnsweredQuestion => conversation.messages.any(
-    (message) =>
-        message['from'] == 'user' &&
-        message['question'] is String &&
-        !(message['question'] as String).startsWith('Asked for permission:') &&
-        !(message['question'] as String).startsWith('Proposed this plan:'),
-  );
+  /// Whether its session has used more than an update of one list may.
+  bool get passedUpdateTokenCap =>
+      isCampaignUpdate &&
+      (openSession?.tokensUsed ?? 0) > Campaign.updateTokenCap;
 
   /// Whether its session has a dialog open for the user to answer.
   bool get isAskingUser =>
@@ -159,10 +150,6 @@ extension type const StoredFeedback(Map<String, dynamic> json)
           'waiting';
 
   bool get isDropped => currentRound.result?['isDropped'] == true;
-
-  /// The tokens every session on it used, what they reread included.
-  int get tokensUsed =>
-      sessionsOfAllRounds.fold(0, (sum, session) => sum + session.tokensUsed);
 
   /// Every review of the feedback, oldest first.
   List<Map<String, dynamic>> get allReviews => [

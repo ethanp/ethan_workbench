@@ -485,13 +485,6 @@ extension FeedbackStanding on StoredFeedback {
       'queuePosition': queuePosition,
       'sharedSession': _sharedSession(all),
       'joint': joint,
-      // For the release train, of a campaign's items alone.
-      'hasAnsweredQuestion': campaignId != null && hasAnsweredQuestion
-          ? true
-          : null,
-      'isBuildUnapproved': campaignId != null && isAwaitingApprovalOfBuild
-          ? true
-          : null,
       // For the Mac: what was decided about an item the user was asked about.
       'route': status == FeedbackStatus.waiting ? _settledRoute(now) : null,
       'designFirstStep': designFirstStep?.name,

@@ -41,8 +41,6 @@ class FeedbackQueue({
     FeedbackStatus.resolved,
   )..sort((a, b) => b.resolvedAt!.compareTo(a.resolvedAt!));
 
-  /// Every app that sent some.
-
   bool get isEmpty => _received.isEmpty;
 
   /// Null when it is gone from the service.
@@ -107,6 +105,9 @@ class FeedbackQueue({
         .firstOrNull;
   }
 
-  List<ReceivedFeedback> _withStatus(FeedbackStatus status) =>
-      _received.whereL((feedback) => feedback.status == status);
+  /// Without the updates of campaigns' lists, which come every day: the
+  /// campaign shows how those stand.
+  List<ReceivedFeedback> _withStatus(FeedbackStatus status) => _received.whereL(
+    (feedback) => feedback.status == status && !feedback.isCampaignUpdate,
+  );
 }

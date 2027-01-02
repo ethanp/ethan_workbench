@@ -28,8 +28,8 @@ class OwedServerSteps(
     'feedback_service/Dockerfile',
     'feedback_service/build-server.sh',
     'lib/backups/backup_problem_labels.dart',
+    'lib/claude_limits/claude_plan_limits.dart',
     'lib/dashboard/dashboard_report.dart',
-    'lib/idle_cycle/idle_cycles_status.dart',
     'lib/feedback/design_first_step.dart',
     'lib/feedback/feedback_review.dart',
     'lib/feedback/feedback_status.dart',
@@ -38,6 +38,8 @@ class OwedServerSteps(
     'lib/feedback_service/random_id.dart',
     'lib/feedback_service/server/',
     'lib/feedback_service/session_contract.dart',
+    'lib/feedback_service/uml_diagram.dart',
+    'lib/feedback_service/win_design.dart',
   ];
   static final _migration = RegExp(r'^Flutter/([^/]+)/db/migrations/.+\.sql$');
 

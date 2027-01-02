@@ -219,8 +219,8 @@ class FeedbackServer({
   late final Campaigns _campaigns = Campaigns(store: store, now: now);
   static final _campaignPath = RegExp(
     '^/campaigns/($_uuid)'
-    '(?:/(pause|hold|resume|stop|note|limits|seen|opportunities)'
-    '(?:/($_uuid)/(dismiss|file|revert|outcome))?)?\$',
+    '(?:/(run|request-run|file|lists)(?:/([A-Za-z0-9_-]+))?'
+    '|/wins/($_uuid)(/take-off)?)?\$',
   );
   late final DashboardLooks _dashboardLooks = DashboardLooks(
     folder: store.root,
@@ -341,12 +341,6 @@ class FeedbackServer({
   Future<HttpServer> listen(Object address, int port) async {
     final HttpServer server = await HttpServer.bind(address, port);
     server.listen((request) => unawaited(_serve(request)));
-    unawaited(
-      _campaigns.advanceAll().onError<Object>(
-        (error, stackTrace) =>
-            log('Could not go on with the campaigns: $error\n$stackTrace'),
-      ),
-    );
     return server;
   }
 
@@ -800,7 +794,7 @@ class FeedbackServer({
     final FeedbackQueue queue = FeedbackQueue(
       all,
       time,
-      heldCampaignItemIds: await _campaigns.heldItemIds(),
+      heldItemIds: await _campaigns.heldItemIds(),
     );
     return [
       for (final feedback in all)
@@ -1181,7 +1175,7 @@ class FeedbackServer({
       final StoredFeedback? next = FeedbackQueue(
         await store.all(),
         time,
-        heldCampaignItemIds: await _campaigns.heldItemIds(),
+        heldItemIds: await _campaigns.heldItemIds(),
       ).next;
       return _sendJson(request, {'feedback': next?.served(now: time)});
     }
@@ -1204,7 +1198,11 @@ class FeedbackServer({
     }
 
     if (path == '/campaigns' && method == 'GET') {
-      return _sendJson(request, {'campaigns': await _campaigns.served()});
+      return _sendJson(request, await _campaigns.served());
+    }
+    if (path == '/campaigns/repos' && method == 'PUT') {
+      await _campaigns.noteRepos((await _readJson(request))['repos']);
+      return _sendJson(request, {'ok': true});
     }
     if (path == '/campaigns/clearance' && method == 'PUT') {
       final Object? reason = (await _readJson(request))['reason'];
@@ -1311,74 +1309,55 @@ class FeedbackServer({
     return _sendJson(request, await _servedWithId(id) ?? const {});
   }
 
-  /// Commissions, reads or changes the campaign the path names.
+  /// Reads or changes the campaign the path names. A change answers with all of
+  /// them, as they then stand.
   Future<Map<String, dynamic>> _answerCampaign(
     HttpRequest request,
     RegExpMatch path,
   ) async {
     final String id = path.group(1)!;
     final String? part = path.group(2);
-    final String? opportunityId = path.group(3);
-    switch ((request.method, part, path.group(4))) {
-      case ('GET', null, _):
-        break;
-      case ('PUT', null, _):
-        await _campaigns.commission(id, await _readJson(request));
-      case ('POST', 'pause', _):
-        await _campaigns.pause(id);
-      case ('POST', 'hold', _):
-        await _campaigns.holdForMac(
-          id,
-          _checkedReason(await _readJson(request)),
-        );
-      case ('POST', 'resume', _):
-        await _campaigns.resume(id);
-      case ('POST', 'stop', _):
-        await _campaigns.stop(id);
-      case ('POST', 'limits', _):
-        await _campaigns.setLimits(id, await _readJson(request));
-      case ('POST', 'seen', _):
-        await _campaigns.noteSeen(id);
-      case ('POST', 'note', _):
-        final Map<String, dynamic> body = await _readJson(request);
-        final (Object? messageId, Object? text) = (body['id'], body['text']);
-        if (messageId is! String ||
-            !RegExp('^$_uuid\$').hasMatch(messageId) ||
-            !_isText(text) ||
-            (text as String).length > _maxMessageLength) {
-          throw const FeedbackRefusal(400, 'A note needs an id and its text');
-        }
-        await _campaigns.note(id, messageId, text.trim());
-      case ('PUT', 'opportunities', null):
-        await _campaigns.report(id, await _readJson(request));
-      case ('POST', 'opportunities', 'dismiss'):
-        // The reason is optional, and so is the body that holds it.
-        final Object? reason = request.contentLength == 0
-            ? null
-            : (await _readJson(request))['reason'];
-        await _campaigns.dismiss(
-          id,
-          opportunityId!,
-          reason: reason is String && reason.trim().isNotEmpty
-              ? reason.trim()
-              : null,
-        );
-      case ('POST', 'opportunities', 'revert'):
-        await _campaigns.revert(id, opportunityId!);
-      case ('POST', 'opportunities', 'outcome'):
-        await _campaigns.reportOutcome(
-          id,
-          opportunityId!,
-          await _readJson(request),
-        );
-      case ('POST', 'opportunities', 'file'):
-        await _campaigns.file(id, opportunityId!);
+    final String? repo = path.group(3);
+    final String? winId = path.group(4);
+    final bool isTakingOff = path.group(5) != null;
+    if (request.method == 'GET') {
+      if (winId != null && !isTakingOff) return _campaigns.servedWin(id, winId);
+      if (repo != null && part == 'lists') {
+        return _campaigns.servedList(id, repo);
+      }
+      throw const FeedbackRefusal(404, 'Not found');
+    }
+    if (winId != null) {
+      if (request.method != 'POST' || !isTakingOff) {
+        throw const FeedbackRefusal(404, 'Not found');
+      }
+      final Object? reason = (await _readJson(request))['reason'];
+      await _campaigns.takeOff(
+        id,
+        winId,
+        reason: reason is String && reason.trim().isNotEmpty
+            ? reason.trim()
+            : null,
+      );
+      return _campaigns.served();
+    }
+    switch ((request.method, part, repo)) {
+      case ('PUT', null, null):
+        await _campaigns.save(id, await _readJson(request));
+      case ('DELETE', null, null):
+        await _campaigns.delete(id);
+      case ('POST', 'request-run', null):
+        await _campaigns.requestRun(id);
+      case ('POST', 'run', null):
+        await _campaigns.run(id, await _readJson(request));
+      case ('POST', 'file', null):
+        await _campaigns.file(id, await _readJson(request));
       default:
         throw const FeedbackRefusal(404, 'Not found');
     }
-    // Nothing waits for what the user has seen.
-    if (request.method != 'GET' && part != 'seen') _arrivals.note();
-    return _campaigns.servedWithId(id);
+    // The Mac acts on every one of these.
+    _arrivals.note();
+    return _campaigns.served();
   }
 
   Future<void> _answerReading(
@@ -1463,6 +1442,7 @@ class FeedbackServer({
       'urgent',
       'bump',
       'resume-bumped',
+      'wins',
     ].contains(action)) {
       throw const FeedbackRefusal(404, 'Not found');
     }
@@ -1534,8 +1514,7 @@ class FeedbackServer({
         await store.resumeBumped(id);
       case 'progress':
         await store.progress(id, _checkedProgress(await _readJson(request)));
-        await _capCampaignStep(id);
-        await _followCampaignStep(id);
+        await _followCampaignUpdate(id);
       case 'said-summary':
         final Map<String, dynamic> body = await _readJson(request);
         final Object? at = body['at'];
@@ -1564,13 +1543,13 @@ class FeedbackServer({
         await store.requestStop(id);
         _arrivals.note();
       case 'stopped':
-        if (await _campaigns.isHeldForMac(feedback)) {
-          await store.bump(id, forId: null);
-        } else {
-          await store.stopped(id);
-        }
-        await _campaigns.dropIfEnded(feedback);
-        await _campaigns.followStep(id);
+        await store.stopped(id);
+        await _campaigns.dropIfUnfinished(
+          feedback,
+          problem: feedback.passedUpdateTokenCap
+              ? 'Stopped past ${Campaign.updateTokenCap ~/ 1000000}M tokens'
+              : 'Its update was stopped',
+        );
       case 'interrupt':
         if ((await _servedWithId(id))?['canInterrupt'] != true ||
             unreadFollowUpsIn(feedback.json).isEmpty) {
@@ -1590,7 +1569,8 @@ class FeedbackServer({
         await _keepSaid(request, id);
       case 'review':
         await _askReview(request, feedback);
-        await _campaigns.followStep(id);
+      case 'wins':
+        await _campaigns.report(feedback, await _readJson(request));
       case 'ship':
         await _ship(request, feedback);
       case 'landed':
@@ -1629,34 +1609,24 @@ class FeedbackServer({
     }
   }
 
-  /// Stops a campaign step whose session has used more than its tokens.
-  Future<void> _capCampaignStep(String id) async {
+  /// Stops an update of a campaign's list whose session has used more than its
+  /// tokens, and drops one whose session ended without reporting.
+  Future<void> _followCampaignUpdate(String id) async {
     final StoredFeedback? feedback = await store.find(id);
-    final String? campaignId = feedback?.campaignId;
-    if (campaignId == null ||
-        feedback!.openSession?.stopRequestedAt != null ||
-        !feedback.holdsBay(now()) ||
-        feedback.openSession!.tokensUsed <= feedback.campaignStep!.tokenCap) {
+    if (feedback == null || !feedback.isCampaignUpdate) return;
+    if (feedback.statusAt(now()) == FeedbackStatus.stopped &&
+        unreadFollowUpsIn(feedback.json).isEmpty) {
+      await _campaigns.dropIfUnfinished(
+        feedback,
+        problem: 'Its session ended before it had a list',
+      );
+    } else if (feedback.passedUpdateTokenCap &&
+        feedback.holdsBay(now()) &&
+        feedback.openSession?.stopRequestedAt == null) {
+      await store.requestHold(id);
+    } else {
       return;
     }
-    await _campaigns.pause(
-      campaignId,
-      reason: 'Its session passed the token cap for one step and was stopped.',
-    );
-    await store.requestStop(id);
-    _arrivals.note();
-  }
-
-  /// Lets a campaign go on once its step has stopped or asks the user something,
-  /// which are the only reports it can act on.
-  Future<void> _followCampaignStep(String id) async {
-    final StoredFeedback? feedback = await store.find(id);
-    if (feedback?.campaignId == null ||
-        !feedback!.isAskingUser &&
-            feedback.statusAt(now()) != FeedbackStatus.stopped) {
-      return;
-    }
-    await _campaigns.followStep(id);
     _arrivals.note();
   }
 
@@ -1953,16 +1923,12 @@ class FeedbackServer({
   }
 
   Future<void> _ship(HttpRequest request, StoredFeedback feedback) async {
-    if (feedback.campaignId != null) {
-      final String? hold = await _campaigns.landingHold(feedback);
-      if (hold != null) throw FeedbackRefusal(409, hold);
-      if (feedback.asksFirst && !feedback.hasAnsweredQuestion) {
-        throw const FeedbackRefusal(
-          409,
-          'The campaign filed this as one to ask the user about first. Ask '
-          'with AskUserQuestion and do what they answer',
-        );
-      }
+    if (feedback.isCampaignUpdate) {
+      throw const FeedbackRefusal(
+        409,
+        'This updates a list and changes no code. Call report_wins, then '
+        'resolve_feedback',
+      );
     }
     final Map<String, dynamic> body = await _readJson(request);
     final Object? apps = body['apps'];
@@ -2022,10 +1988,8 @@ class FeedbackServer({
         feedback.isAwaitingApprovalOfBuild) {
       throw _unapprovedBuild;
     }
-    final String? campaignId = feedback.campaignId;
-    final bool isInvestigation =
-        feedback.campaignStep == CampaignStep.investigate;
-    if (campaignId != null && !isDropped) {
+    final bool hasUpdatedList = feedback.isCampaignUpdate && !isDropped;
+    if (hasUpdatedList) {
       final String? hold = await _campaigns.resolveHold(feedback);
       if (hold != null) throw FeedbackRefusal(409, hold);
     }
@@ -2033,16 +1997,14 @@ class FeedbackServer({
       feedback.id,
       said.resolution,
       shipmentId: body['shipmentId'] as String?,
-      changeSummary: !isInvestigation || isDropped
-          ? said.changeSummary
-          : await _campaigns.resultCaption(campaignId!),
+      changeSummary: hasUpdatedList
+          ? await _campaigns.resultCaption(feedback)
+          : said.changeSummary,
       isDropped: isDropped,
       preApprovalQuote: said.preApprovalQuote,
       changes: changes as Map<String, dynamic>?,
       screenshots: _decodeFixScreenshots(body),
     );
-    // A finished step makes room for the next.
-    if (campaignId != null) await _campaigns.advance(campaignId);
   }
 }
 

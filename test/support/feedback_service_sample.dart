@@ -8,6 +8,41 @@ import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
 
+import 'campaign_sample.dart';
+import 'win_design_sample.dart';
+
+http.Response _listCampaigns(List<Map<String, Object?>> campaigns) =>
+    http.Response.bytes(
+      utf8.encode(
+        jsonEncode({'campaigns': campaigns, 'repos': sampleCampaignRepos}),
+      ),
+      200,
+      headers: const {'content-type': 'application/json; charset=utf-8'},
+    );
+
+/// A win is answered with a design; every change leaves all as it was.
+http.Response _answerAboutCampaign(
+  http.Request request,
+  List<Map<String, Object?>> campaigns,
+  void Function(http.Request change)? onChanged,
+) {
+  if (request.method != 'GET') {
+    onChanged?.call(request);
+    return _listCampaigns(campaigns);
+  }
+  final [_, campaignId, _, winId] = request.url.pathSegments;
+  final Map<String, Object?> win =
+      (campaigns.singleWhere((each) => each['id'] == campaignId)['lists']!
+              as List<Map<String, Object?>>)
+          .expand((list) => list['wins']! as List<Map<String, Object?>>)
+          .singleWhere((each) => each['id'] == winId);
+  return http.Response.bytes(
+    utf8.encode(jsonEncode({...win, 'design': winDesignSample()})),
+    200,
+    headers: const {'content-type': 'application/json; charset=utf-8'},
+  );
+}
+
 /// The nucbox's feedback service answering with [received], in its own JSON.
 FeedbackService sampleFeedbackService({
   List<ReceivedFeedback> received = const [],
@@ -33,6 +68,7 @@ FeedbackService sampleFeedbackService({
 
   /// What `GET /campaigns` lists, in the service's JSON.
   List<Map<String, Object?>> campaigns = const [],
+  void Function(http.Request change)? onCampaignChanged,
 
   /// When the Dashboard was last looked at.
   DateTime? dashboardMark,
@@ -53,23 +89,9 @@ FeedbackService sampleFeedbackService({
       isReachable?.call() ?? true ? 'http://nucbox.test:3005' : null,
   httpClient: MockClient(
     (request) async => request.url.path == '/campaigns'
-        ? http.Response.bytes(
-            utf8.encode(jsonEncode({'campaigns': campaigns})),
-            200,
-            headers: const {'content-type': 'application/json; charset=utf-8'},
-          )
+        ? _listCampaigns(campaigns)
         : request.url.path.startsWith('/campaigns/')
-        ? http.Response.bytes(
-            utf8.encode(
-              jsonEncode(
-                campaigns.singleWhere(
-                  (each) => each['id'] == request.url.pathSegments[1],
-                ),
-              ),
-            ),
-            200,
-            headers: const {'content-type': 'application/json; charset=utf-8'},
-          )
+        ? _answerAboutCampaign(request, campaigns, onCampaignChanged)
         : request.url.path == '/dashboard-look'
         ? http.Response(jsonEncode({'mark': _utcOrNull(dashboardMark)}), 200)
         : request.url.path == '/dashboard-dismissals'

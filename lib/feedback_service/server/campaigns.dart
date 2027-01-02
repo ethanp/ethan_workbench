@@ -4,41 +4,64 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:path/path.dart' as path;
 
-import '../../feedback/feedback_status.dart';
 import '../campaign.dart';
 import '../random_id.dart';
-import '../session_contract.dart';
-import 'campaign_account.dart';
-import 'campaign_rounds.dart';
+import '../win_design.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
 import 'feedback_store.dart';
 import 'stored_feedback.dart';
 import 'stored_json.dart';
 
-/// The campaigns, kept beside the feedback they work through. A campaign holds
-/// only what its investigating item cannot say: whether it runs, is done and
-/// what it has cost are read off the item.
+/// The campaigns and the lists of wins they keep, beside the feedback they
+/// file. The Mac says when one is due and what each repo is at, as only it can
+/// see the repos; what to file is decided here.
 class Campaigns({
   required final FeedbackStore store,
   required final DateTime Function() now,
 }) {
-  /// How long word that a campaign step may start holds.
+  /// How long word that an update may start holds.
   static const _clearanceHolds = Duration(minutes: 15);
 
-  static const _maxObjectiveLength = 500;
-  static const _maxBriefLength = 6000;
-  static const _maxOpportunities = 30;
-  static const _maxTextLength = 2000;
+  static const _maxNameLength = 60;
+  static const _maxWordsLength = 4000;
+  static const _maxTitleLength = 90;
+  static const _maxWhyLength = 200;
+
+  /// What the user asked for, there from the start.
+  static const _firstCampaigns = <Map<String, dynamic>>[
+    {
+      'id': '5d1d2c9e-7a54-4b0e-9c43-0d6c1f5a8e21',
+      'name': 'Deep interfaces',
+      'words':
+          'Update a document that has the 10 biggest DDD-focused deep '
+          'interface wins.',
+      'weekdays': [1, 2, 3, 4, 5, 6, 7],
+      'minuteOfDay': 6 * 60,
+      'isOn': true,
+      'lists': <String, dynamic>{},
+    },
+    {
+      'id': 'b0a3f6d4-2c18-4e7b-8d95-61e27c4f9a30',
+      'name': 'Product backlog',
+      'words':
+          'Groom the product backlog, and create a design doc for each of '
+          'the 10 items most worth building next.',
+      'weekdays': [1, 2, 3, 4, 5, 6, 7],
+      'minuteOfDay': 6 * 60,
+      'isOn': true,
+      'lists': <String, dynamic>{},
+    },
+  ];
 
   /// Settles when the latest change has been written.
   Future<void> _changes = Future.value();
 
-  File get _recordFile => File(path.join(store.root, 'campaigns.json'));
+  File get _recordFile => File(path.join(store.root, 'campaign_lists.json'));
 
   Future<Map<String, dynamic>> _read() async => await _recordFile.exists()
       ? jsonDecode(await _recordFile.readAsString()) as Map<String, dynamic>
-      : {};
+      : {'campaigns': _firstCampaigns};
 
   /// One change at a time, so that none is lost under another.
   Future<void> _change(
@@ -48,9 +71,9 @@ class Campaigns({
       final Map<String, dynamic> record = await _read();
       await apply(record);
       await Directory(store.root).create(recursive: true);
-      await File('${_recordFile.path}.writing')
-          .writeAsString(jsonEncode(record));
-      await File('${_recordFile.path}.writing').rename(_recordFile.path);
+      final writing = File('${_recordFile.path}.writing');
+      await writing.writeAsString(jsonEncode(record));
+      await writing.rename(_recordFile.path);
     });
     _changes = changed.then((_) {}, onError: (_) {});
     return changed;
@@ -68,39 +91,173 @@ class Campaigns({
       ..[index] = await changed(campaigns[index]);
   });
 
-  Future<Map<String, dynamic>> _campaign(String id) async =>
-      (await _read())
-          .objects('campaigns')
-          .firstWhereOrNull((each) => each['id'] == id) ??
-      (throw FeedbackRefusal(404, 'No campaign $id'));
+  Future<void> _changeList(
+    String id,
+    String repo,
+    Future<Map<String, dynamic>> Function(Map<String, dynamic> list) changed,
+  ) => _changeCampaign(
+    id,
+    (campaign) async => campaign.patched({
+      'lists': {
+        ...?campaign.object('lists'),
+        repo: await changed(_listOf(campaign, repo)),
+      },
+    }),
+  );
 
-  /// The items that may not have a session now: their campaign is paused or
-  /// stopped, or nothing has lately said there is room for one.
-  Future<Set<String>> heldItemIds() async {
+  static Map<String, dynamic> _listOf(
+    Map<String, dynamic> campaign,
+    String repo,
+  ) => campaign.object('lists')?.object(repo) ?? const {};
+
+  Future<Map<String, dynamic>?> _find(String id) async => (await _read())
+      .objects('campaigns')
+      .firstWhereOrNull((each) => each['id'] == id);
+
+  static Set<String> _leftOutRepos(Map<String, dynamic> campaign) =>
+      (campaign['leftOutRepos'] as List<dynamic>? ?? const [])
+          .cast<String>()
+          .toSet();
+
+  /// Every campaign without the designs of its wins, and the repos the Mac
+  /// last said it has.
+  Future<Map<String, dynamic>> served() async {
     final Map<String, dynamic> record = await _read();
-    final bool isCleared = _holdReason(record) == null;
-    final Set<Object?> held = {
-      for (final campaign in record.objects('campaigns'))
-        if (!isCleared ||
-            campaign['pausedAt'] != null ||
-            campaign['stoppedAt'] != null)
-          campaign['id'],
-    };
+    final List<StoredFeedback> items = await store.all();
+    final List<String> repos = (record['repos'] as List<dynamic>? ?? const [])
+        .cast<String>();
     return {
-      for (final item in await store.all())
-        if (held.contains(item.campaignId)) item.id,
+      'repos': repos,
+      'campaigns': [
+        for (final campaign in record.objects('campaigns'))
+          _served(campaign, repos, items, _holdReason(record)),
+      ],
     };
   }
 
-  /// Why the factory may not land what [item], a campaign's, committed; null
-  /// when nothing of the campaign's stands against it.
-  Future<String?> landingHold(StoredFeedback item) async {
-    final Map<String, dynamic> campaign = await _campaign(item.campaignId!);
-    if (item.campaignStep != CampaignStep.change) {
-      return 'A ${item.campaignStep!.name} step changes no code.';
+  Map<String, dynamic> _served(
+    Map<String, dynamic> campaign,
+    List<String> repos,
+    List<StoredFeedback> items,
+    String? holdReason,
+  ) {
+    final Map<String, StoredFeedback> updatesByRepo = {
+      for (final item in items)
+        if (item.isCampaignUpdate &&
+            item.campaignId == campaign['id'] &&
+            !item.isResolved)
+          item.campaignRepo!: item,
+    };
+    final bool isAnyAtWork = updatesByRepo.values.any(
+      (item) => item.holdsBay(now()),
+    );
+    final Map<String, StoredFeedback> itemsById = {
+      for (final item in items) item.id: item,
+    };
+    final Set<String> leftOut = _leftOutRepos(campaign);
+    return campaign.patched({
+      'holdReason': updatesByRepo.isEmpty || isAnyAtWork ? null : holdReason,
+      'lists': [
+        for (final repo in repos)
+          if (!leftOut.contains(repo))
+            _servedList(
+              repo,
+              _listOf(campaign, repo),
+              updatesByRepo[repo],
+              itemsById,
+            ),
+      ],
+    });
+  }
+
+  Map<String, dynamic> _servedList(
+    String repo,
+    Map<String, dynamic> list,
+    StoredFeedback? update,
+    Map<String, StoredFeedback> itemsById,
+  ) {
+    final String updatedAt = list.text('updatedAt') ?? '';
+    return <String, dynamic>{'repo': repo}.patched({
+      'updatedAt': list['updatedAt'],
+      'problem': list['problem'],
+      'updateItemId': update?.id,
+      'update': update == null
+          ? null
+          : (update.holdsBay(now())
+                    ? WinListUpdate.atWork
+                    : WinListUpdate.waiting)
+                .name,
+      'wins': [
+        for (final win in list.objects('wins'))
+          // Done with before the list was last updated, it is old news.
+          if ((itemsById[win['filedItemId']]?.currentRound.result?.text('at') ??
+                      updatedAt)
+                  .compareTo(updatedAt) >=
+              0)
+            _servedWin(win, itemsById),
+      ],
+    });
+  }
+
+  static Map<String, dynamic> _servedWin(
+    Map<String, dynamic> win,
+    Map<String, StoredFeedback> itemsById,
+  ) => win.patched({
+    'design': null,
+    'filedState': win['filedItemId'] == null
+        ? null
+        : switch (itemsById[win['filedItemId']]) {
+            final item? when item.isDropped => FiledWinState.dropped,
+            final item? when item.isResolved => FiledWinState.shipped,
+            _ => FiledWinState.open,
+          }.name,
+  });
+
+  /// One win with its design, also once it has left the list as filed.
+  Future<Map<String, dynamic>> servedWin(String id, String winId) async {
+    final Map<String, dynamic>? campaign = await _find(id);
+    for (final list in campaign?.object('lists')?.values ?? const <dynamic>[]) {
+      for (final win in (list as Map<String, dynamic>).objects('wins')) {
+        if (win['id'] != winId) continue;
+        return _servedWin(win, {
+          for (final item in await store.all()) item.id: item,
+        }).patched({'design': win['design']});
+      }
     }
-    if (campaign['stoppedAt'] != null) return 'Its campaign was stopped.';
-    return null;
+    throw FeedbackRefusal(
+      404,
+      'No win $winId: its list has been updated since',
+    );
+  }
+
+  /// What a session that updates [repo]'s list goes on from: the wins in it,
+  /// with their designs, and what the user took off it.
+  Future<Map<String, dynamic>> servedList(String id, String repo) async {
+    final Map<String, dynamic>? campaign = await _find(id);
+    if (campaign == null) throw FeedbackRefusal(404, 'No campaign $id');
+    final Map<String, dynamic> list = _listOf(campaign, repo);
+    final Map<String, StoredFeedback> itemsById = {
+      for (final item in await store.all()) item.id: item,
+    };
+    return {
+      'name': campaign['name'],
+      'words': campaign['words'],
+      'wins': [
+        for (final win in list.objects('wins'))
+          _servedWin(win, itemsById).patched({'design': win['design']}),
+      ],
+      'takenOff': list.objects('takenOff'),
+    };
+  }
+
+  /// The updates that may not have a session now: nothing has lately said there
+  /// is room for one.
+  Future<Set<String>> heldItemIds() async {
+    if (_holdReason(await _read()) == null) return const {};
+    return {
+      for (final item in await store.all())
+        if (item.isCampaignUpdate) item.id,
+    };
   }
 
   String? _holdReason(Map<String, dynamic> record) {
@@ -113,1154 +270,493 @@ class Campaigns({
     return clearance.text('reason');
   }
 
-  /// [reason] is why no campaign step may start now; null when one may.
+  /// [reason] is why no update may start now; null when one may.
   Future<void> clear(String? reason) => _change((record) async {
     record['clearance'] = {'at': now().asServiceTime, 'reason': ?reason};
   });
 
-  /// Newest first.
-  Future<List<Map<String, dynamic>>> served() async {
-    final Map<String, dynamic> record = await _read();
-    return [
-      for (final campaign in record.objects('campaigns').reversed)
-        await _served(campaign, record),
-    ];
+  /// The repos there are now, so that the schedule can offer them before
+  /// anything has run.
+  Future<void> noteRepos(Object? repos) async {
+    if (repos is! List || !repos.every((repo) => repo is String)) {
+      throw const FeedbackRefusal(400, 'repos must be a list of names');
+    }
+    final List<String> sorted = repos.cast<String>().sorted();
+    await _change((record) async => record['repos'] = sorted);
   }
 
-  Future<Map<String, dynamic>> servedWithId(String id) async =>
-      _served(await _campaign(id), await _read());
-
-  Future<Map<String, dynamic>> _served(
-    Map<String, dynamic> campaign,
-    Map<String, dynamic> record,
-  ) async {
-    final Map<String, StoredFeedback> stepItems = {
-      for (final item in await store.all())
-        if (item.campaignId == campaign['id']) item.id: item,
+  /// Makes the campaign, or changes it. What it is asked for anew, by turning
+  /// it on or by another schedule, first runs at the next such time.
+  Future<void> save(String id, Map<String, dynamic> body) async {
+    final Object? name = body['name'];
+    final Object? words = body['words'];
+    final Object? weekdays = body['weekdays'];
+    final Object? minuteOfDay = body['minuteOfDay'];
+    final Object? leftOutRepos = body['leftOutRepos'] ?? const <dynamic>[];
+    final Object? isOn = body['isOn'];
+    if (name is! String ||
+        name.trim().isEmpty ||
+        name.length > _maxNameLength ||
+        words is! String ||
+        words.trim().isEmpty ||
+        words.length > _maxWordsLength) {
+      throw const FeedbackRefusal(
+        400,
+        'A campaign needs a name of at most $_maxNameLength characters and '
+        'words of at most $_maxWordsLength',
+      );
+    }
+    if (weekdays is! List ||
+        weekdays.isEmpty ||
+        !weekdays.every((day) => day is int && day >= 1 && day <= 7) ||
+        minuteOfDay is! int ||
+        minuteOfDay < 0 ||
+        minuteOfDay >= Duration.minutesPerDay) {
+      throw const FeedbackRefusal(
+        400,
+        'weekdays must hold 1 to 7, and minuteOfDay be within a day',
+      );
+    }
+    if (leftOutRepos is! List ||
+        !leftOutRepos.every((repo) => repo is String) ||
+        isOn is! bool) {
+      throw const FeedbackRefusal(
+        400,
+        'leftOutRepos must be names, and isOn true or false',
+      );
+    }
+    final Map<String, dynamic> settings = {
+      'name': name.trim(),
+      'words': words.trim(),
+      'weekdays': weekdays.cast<int>().toSet().sorted((a, b) => a - b),
+      'minuteOfDay': minuteOfDay,
+      'leftOutRepos': leftOutRepos,
+      'isOn': isOn,
     };
-    final Iterable<StoredFeedback> unresolved = stepItems.values.where(
-      (item) => !item.isResolved,
-    );
-    final bool hasRounds = campaign['level'] == CampaignLevel.campaign.name;
-    final rounds = CampaignRounds(
-      campaign: campaign,
-      items: stepItems,
-      now: now(),
-    );
-    final account = CampaignAccount(rounds);
-    // What an ended campaign still waits for the user with is listed in its
-    // account, and goes on when they answer.
-    final bool isOver = hasRounds
-        ? rounds.ending != null && unresolved.every(rounds.waitsForUser)
-        : unresolved.isEmpty;
-    final CampaignState state = campaign['stoppedAt'] != null
-        ? CampaignState.stopped
-        : isOver
-        ? CampaignState.done
-        : campaign['pausedAt'] != null
-        ? CampaignState.paused
-        : CampaignState.running;
-    final StoredFeedback? working = unresolved.firstWhereOrNull(
-      (item) => item.holdsBay(now()) && !item.isAskingUser,
-    );
-    return campaign.patched({
-      'state': state.name,
-      'workingStep': working?.campaignStep!.name,
-      'tokens': stepItems.values.fold<int>(
-        0,
-        (tokens, item) => tokens + item.tokensUsed,
-      ),
-      'rounds': rounds.round,
-      'isWaitingForUser':
-          unresolved.isNotEmpty && unresolved.every(rounds.waitsForUser)
-          ? true
-          : null,
-      if (hasRounds) ...{
-        'ending': rounds.ending?.name,
-        'limits': rounds.limits.toJson(),
-        'minutesWorked': rounds.timeWorked.inMinutes,
-        'shippedCount': account.shippedCount,
-        'account': account.served,
-      },
-      'seenAccount': null,
-      'opportunities': [
-        for (final opportunity in campaign.objects('opportunities'))
-          opportunity.patched({
-            'progress': _progressOf(opportunity, stepItems)?.name,
-          }),
-      ],
-      'holdReason': switch (state) {
-        CampaignState.paused => campaign.text('pauseReason'),
-        CampaignState.running
-            when working == null &&
-                unresolved.any(
-                  (item) => item.statusAt(now()) == FeedbackStatus.waiting,
-                ) =>
-          _holdReason(record),
-        _ => null,
-      },
-    });
-  }
-
-  /// Null when the campaign did not file [opportunity] as a change of its own.
-  static OpportunityProgress? _progressOf(
-    Map<String, dynamic> opportunity,
-    Map<String, StoredFeedback> stepItems,
-  ) {
-    final StoredFeedback? change = stepItems[opportunity['filedItemId']];
-    if (change == null) return null;
-    if (change.isDropped ||
-        // The user turned an idle cycle's change down when it asked.
-        change.platform == idleCyclePlatform &&
-            change.isResolved &&
-            change.currentRound.result?['shippedAt'] == null) {
-      return OpportunityProgress.dropped;
-    }
-    if (opportunity['outcome'] case final Map<String, dynamic> outcome) {
-      return outcome['worked'] == true
-          ? OpportunityProgress.worked
-          : OpportunityProgress.didNotWork;
-    }
-    return change.isResolved
-        ? OpportunityProgress.evaluating
-        : OpportunityProgress.building;
-  }
-
-  /// Records the campaign and files the item that investigates it. Commissioning
-  /// an id again changes nothing.
-  Future<void> commission(String id, Map<String, dynamic> body) async {
-    final Object? objective = body['objective'];
-    final Object? app = body['app'];
-    final bool isFactory = body['isFactory'] == true;
-    final bool isIdleCycle = body['isIdleCycle'] == true;
-    final Object brief = body['brief'] ?? '';
-    final CampaignLevel? level = CampaignLevel.values
-        .asNameMap()[body['level'] ?? 'observe'];
-    if (objective is! String ||
-        objective.trim().isEmpty ||
-        objective.length > _maxObjectiveLength ||
-        app is! String ||
-        app.trim().isEmpty ||
-        brief is! String ||
-        brief.length > _maxBriefLength) {
-      throw const FeedbackRefusal(
-        400,
-        'A campaign needs an app and an objective of at most '
-        '$_maxObjectiveLength characters, and a brief at most '
-        '$_maxBriefLength',
-      );
-    }
-    if (neverImprovesItself(app)) {
-      throw const FeedbackRefusal(
-        400,
-        'Viant and Tagger never improve themselves: no campaign may be about '
-        'them',
-      );
-    }
-    if (isIdleCycle && level != CampaignLevel.improve) {
-      throw const FeedbackRefusal(400, 'An idle cycle is at level improve');
-    }
-    if (level == null ||
-        level.isShipping &&
-            !isIdleCycle &&
-            !canImprove(app: app.trim(), isFactory: isFactory)) {
-      throw const FeedbackRefusal(
-        400,
-        'Only on Workbench or the factory can a campaign ship changes',
-      );
-    }
-    await _change((record) async {
-      final List<Map<String, dynamic>> campaigns = record.objects('campaigns');
-      if (campaigns.any((each) => each['id'] == id)) return;
-      final String itemId = randomId();
-      final String at = now().asServiceTime;
-      await store.save({
-        'id': itemId,
-        'app': app.trim(),
-        'message':
-            '${isIdleCycle ? '' : 'Campaign, ${level.said}: '}'
-            '${objective.trim()}\n\n'
-            'Investigate ${isFactory ? 'the factory' : app.trim()} for this '
-            'objective and report ranked opportunities. No code changes.'
-            '${brief.isEmpty ? '' : '\n\n$brief'}',
-        'sentAt': at,
-        'platform': isIdleCycle ? idleCyclePlatform : 'MCP',
-        'hasScreenshot': false,
-        'campaignId': id,
-        'campaignStep': CampaignStep.investigate.name,
-        // Never given to a session at work on something else.
-        'ownSession': true,
-      }, firstRound: {});
-      record['campaigns'] = [
-        ...campaigns,
-        {
-          'id': id,
-          'objective': objective.trim(),
-          'app': app.trim(),
-          if (isFactory) 'isFactory': true,
-          if (isIdleCycle) 'isIdleCycle': true,
-          if (level == CampaignLevel.campaign)
-            'limits': const CampaignLimits().toJson(),
-          'level': level.name,
-          'createdAt': at,
-          'itemId': itemId,
-          'opportunities': <Object>[],
-        },
-      ];
-    });
-  }
-
-  Future<void> pause(String id, {String? reason}) => _changeCampaign(
-    id,
-    (campaign) async => campaign.patched({
-      'pausedAt': now().asServiceTime,
-      'pauseReason': reason,
-      'isHeldForMac': null,
-    }),
-  );
-
-  /// Pauses it until [resume] and stops its session at work, which then goes on
-  /// where it was. One asking the user something, or shipped, is left be. Does
-  /// nothing to a campaign that is paused already.
-  Future<void> holdForMac(String id, String reason) async {
-    if ((await _campaign(id))['pausedAt'] != null) return;
-    await _changeCampaign(
-      id,
-      (campaign) async => campaign.patched({
-        'pausedAt': now().asServiceTime,
-        'pauseReason': reason,
-        'isHeldForMac': true,
-      }),
-    );
-    for (final item in await _unresolvedItems(id)) {
-      if (item.holdsBay(now()) &&
-          !item.isAskingUser &&
-          item.currentRound.shipment == null &&
-          item.openSession?.stopRequestedAt == null) {
-        await store.requestHold(item.id);
-      }
-    }
-  }
-
-  /// Whether [item]'s session is stopped only because the Mac is not free.
-  Future<bool> isHeldForMac(StoredFeedback item) async =>
-      item.campaignId != null &&
-      (await _campaign(item.campaignId!))['isHeldForMac'] == true;
-
-  /// Also takes up again any step whose session was stopped, and files what
-  /// waited for the campaign to go on.
-  Future<void> resume(String id) async {
-    await _changeCampaign(
-      id,
-      (campaign) async => campaign.patched({
-        'pausedAt': null,
-        'pauseReason': null,
-        'isHeldForMac': null,
-      }),
-    );
-    for (final item in await _unresolvedItems(id)) {
-      if (item.statusAt(now()) != FeedbackStatus.stopped) continue;
-      await store.followUp(
-        item.id,
-        randomId(),
-        at: now().asServiceTime,
-        text: 'Go on with it.',
-      );
-    }
-    await advance(id);
-  }
-
-  /// Ends it for good. A session at work is asked to stop, and its item is
-  /// dropped once it has; with none, the item is dropped now.
-  Future<void> stop(String id) async {
-    await _changeCampaign(
-      id,
-      (campaign) async => campaign.patched({'stoppedAt': now().asServiceTime}),
-    );
-    for (final item in await _unresolvedItems(id)) {
-      await _end(item);
-    }
-  }
-
-  Future<List<StoredFeedback>> _unresolvedItems(String campaignId) async => [
-    for (final item in await store.all())
-      if (item.campaignId == campaignId && !item.isResolved) item,
-  ];
-
-  /// Drops [item] once no session holds it. One already shipped is the
-  /// factory's, and finishes.
-  Future<void> _end(StoredFeedback item) async {
-    if (item.currentRound.shipment != null) return;
-    if (item.holdsBay(now())) return store.requestStop(item.id);
-    await store.resolve(
-      item.id,
-      'The campaign or the opportunity was ended.',
-      changeSummary: 'Campaign step dropped',
-      isDropped: true,
-    );
-  }
-
-  /// Resolves [item] as dropped when its campaign was stopped, or the
-  /// opportunity it changes was dismissed.
-  Future<void> dropIfEnded(StoredFeedback item) async {
-    if (item.campaignId == null) return;
-    final Map<String, dynamic> campaign = await _campaign(item.campaignId!);
-    final bool isDismissed = campaign
-        .objects('opportunities')
-        .any(
-          (each) =>
-              each['filedItemId'] == item.id && each['dismissedAt'] != null,
-        );
-    if (campaign['stoppedAt'] == null && !isDismissed) return;
-    await store.resolve(
-      item.id,
-      'The campaign or the opportunity was ended.',
-      changeSummary: 'Campaign step dropped',
-      isDropped: true,
-    );
-  }
-
-  /// The most changes of one campaign under way, and of those design choices,
-  /// which wait for the user and must not hold up the rest.
-  static const _maxChangesUnderWay = 3;
-  static const _maxDesignsUnderWay = 1;
-
-  /// Files the next changes of an improving campaign, as many as there is room
-  /// for, each with the evaluation that waits for it; and drops the evaluation
-  /// of a change that was dropped. A [CampaignLevel.campaign] then also starts
-  /// its next round, or ends. Safe to call again.
-  Future<void> advance(String id) async {
     await _change((record) async {
       final List<Map<String, dynamic>> campaigns = record.objects('campaigns');
       final int index = campaigns.indexWhere((each) => each['id'] == id);
-      if (index < 0) return;
-      final Map<String, dynamic> campaign = campaigns[index];
-      final CampaignLevel level = CampaignLevel.values.byName(
-        campaign.text('level') ?? CampaignLevel.observe.name,
-      );
-      if (!level.isShipping) return;
-      final List<StoredFeedback> items = await store.all();
-      final Map<String, StoredFeedback> byId = {
-        for (final item in items) item.id: item,
-      };
-      final List<Map<String, dynamic>> opportunities = [
-        ...campaign.objects('opportunities'),
-      ];
-      for (final opportunity in opportunities) {
-        final StoredFeedback? evaluation =
-            byId[opportunity['evaluationItemId']];
-        if (byId[opportunity['filedItemId']]?.isDropped == true &&
-            evaluation != null &&
-            !evaluation.isResolved) {
-          await _end(evaluation);
-        }
-      }
-      final bool hasRounds = level == CampaignLevel.campaign;
-      final bool isIdleCycle = campaign['isIdleCycle'] == true;
-      // However its one change ended, an idle cycle files no other.
-      if (isIdleCycle &&
-          opportunities.any((each) => byId[each['filedItemId']] != null)) {
-        return;
-      }
-      CampaignRounds roundsOf(Map<String, dynamic> campaign) => CampaignRounds(
-        campaign: campaign,
-        items: {
-          for (final item in byId.values)
-            if (item.campaignId == id) item.id: item,
-        },
-        now: now(),
-      );
-      final CampaignRounds rounds = roundsOf(campaign);
-      if (hasRounds && (rounds.investigation?.isDropped ?? false)) {
-        // Turned down by the user, so there is nothing to go on from.
-        record['campaigns'] = [...campaigns]
-          ..[index] = campaign.patched({
-            'stoppedAt': campaign['stoppedAt'] ?? now().asServiceTime,
-          });
-        return;
-      }
-      if (!rounds.isInvestigated ||
-          hasRounds && rounds.ending != null ||
-          campaign['pausedAt'] != null ||
-          campaign['stoppedAt'] != null) {
-        return;
-      }
-      final List<Map<String, dynamic>> underWay = [
-        for (final opportunity in opportunities)
-          if (byId[opportunity['filedItemId']] case final StoredFeedback item
-              when !item.isResolved &&
-                  !(hasRounds && rounds.waitsForUser(item)))
-            opportunity,
-      ];
-      int changes = underWay.length;
-      // One waiting for the user is under way too: they get one at a time.
-      int designs = opportunities
-          .where(
-            (each) =>
-                each['kind'] == OpportunityKind.designQuestion.name &&
-                byId[each['filedItemId']]?.isResolved == false,
-          )
-          .length;
-      int leftInRound = !hasRounds
-          ? opportunities.length
-          : rounds.isMet || !rounds.hasTimeLeft || rounds.hasUnheardNote
-          ? 0
-          : _changesPerRound - rounds.changesOf(rounds.round).length;
-      bool hasHeldBack = false;
-      final Set<String> taken = _takenFingerprints(record, items, campaign);
-      for (final (int at, Map<String, dynamic> opportunity)
-          in opportunities.indexed) {
-        if (changes >= (isIdleCycle ? 1 : _maxChangesUnderWay) ||
-            leftInRound <= 0) {
-          break;
-        }
-        final bool isDesign =
-            opportunity['kind'] == OpportunityKind.designQuestion.name;
-        if (opportunity['kind'] == OpportunityKind.notWorthDoing.name ||
-            opportunity['dismissedAt'] != null ||
-            opportunity['filedItemId'] != null ||
-            taken.contains(_fingerprint(opportunity['title'] as String))) {
-          continue;
-        }
-        // Left on the campaign's page for the user to file: drawing designs
-        // nobody asked for is not worth its tokens.
-        if (isIdleCycle &&
-            opportunity['approval'] == OpportunityApproval.design.name) {
-          continue;
-        }
-        if (isDesign && designs >= _maxDesignsUnderWay) {
-          hasHeldBack = true;
-          continue;
-        }
-        taken.add(_fingerprint(opportunity['title'] as String));
-        opportunities[at] = (await _fileChange(
-          campaign,
-          opportunity,
-          items,
-        )).patched({if (hasRounds) 'round': rounds.round});
-        changes += 1;
-        leftInRound -= 1;
-        if (isDesign) designs += 1;
-      }
-      Map<String, dynamic> advanced = campaign.patched({
-        'opportunities': opportunities,
-      });
-      if (hasRounds) {
-        for (final item in await store.all()) {
-          byId[item.id] = item;
-        }
-        advanced = await _endOrStartRound(
-          advanced,
-          roundsOf(advanced),
-          hasHeldBack: hasHeldBack,
-        );
-      }
-      record['campaigns'] = [...campaigns]..[index] = advanced;
-    });
-  }
-
-  /// The most changes one round builds before it is investigated again.
-  static const _changesPerRound = 3;
-
-  Future<Map<String, dynamic>> _endOrStartRound(
-    Map<String, dynamic> campaign,
-    CampaignRounds rounds, {
-    required bool hasHeldBack,
-  }) async {
-    final String itemId = campaign.text('itemId')!;
-    final String at = now().asServiceTime;
-    final next = rounds.next(hasHeldBack: hasHeldBack);
-    if (next.startsRound) {
-      await store.followUp(
-        itemId,
-        randomId(),
-        at: at,
-        text:
-            'Round ${rounds.round + 1} of the campaign. Read what became of '
-            'the changes so far, and investigate again.',
-      );
-      return campaign;
-    }
-    final CampaignEnding? ending = next.ending;
-    if (ending == null) return campaign;
-    await store.summarizeResult(
-      itemId,
-      changeSummary: _shortened(
-        'Campaign over, ${ending.said.toLowerCase()}: '
-        '${campaign.text('objective')}',
-      ),
-      at: at,
-    );
-    return campaign.patched({
-      'ended': {'round': rounds.round, 'at': at, 'ending': ending.name},
-    });
-  }
-
-  /// What the user says to it. A session at work on the investigation reads it;
-  /// a finished campaign takes another round on it. Between, a
-  /// [CampaignLevel.campaign] keeps it for its next step, and starts another
-  /// round on it rather than end.
-  Future<void> note(String id, String messageId, String text) async {
-    bool isForNextStep = false;
-    await _changeCampaign(id, (campaign) async {
-      if (campaign.objects('notes').any((note) => note['id'] == messageId)) {
-        isForNextStep = true;
-        return campaign;
-      }
-      final rounds = CampaignRounds(
-        campaign: campaign,
-        items: await _itemsOf(id),
-        now: now(),
-      );
-      isForNextStep =
-          campaign['level'] == CampaignLevel.campaign.name &&
-          rounds.isInvestigated &&
-          rounds.ending == null;
-      return campaign.patched({
-        'notes': [
-          ...campaign.objects('notes'),
+      if (index < 0) {
+        record['campaigns'] = [
+          ...campaigns,
           {
-            'id': messageId,
-            'at': now().asServiceTime,
-            'text': text,
-            if (isForNextStep) 'afterRound': rounds.round,
+            'id': id,
+            ...settings,
+            'lastRunAt': now().asServiceTime,
+            'lists': <String, dynamic>{},
           },
-        ],
-      });
-    });
-    if (isForNextStep) return advance(id);
-    final Map<String, dynamic> campaign = await _campaign(id);
-    await store.followUp(
-      campaign.text('itemId')!,
-      messageId,
-      at: now().asServiceTime,
-      text: text,
-    );
-  }
-
-  Future<Map<String, StoredFeedback>> _itemsOf(String campaignId) async => {
-    for (final item in await store.all())
-      if (item.campaignId == campaignId) item.id: item,
-  };
-
-  /// One that ended for want of rounds or hours goes on when it now has both.
-  Future<void> setLimits(String id, Map<String, dynamic> body) async {
-    bool isWithin(Object? count, int most) =>
-        count is int && count >= 1 && count <= most;
-    if (!isWithin(body['rounds'], _maxRounds) ||
-        !isWithin(body['hours'], _maxHours)) {
-      throw const FeedbackRefusal(
-        400,
-        'rounds must be 1 to $_maxRounds and hours 1 to $_maxHours',
-      );
-    }
-    await _changeCampaign(id, (campaign) async {
-      if (campaign['level'] != CampaignLevel.campaign.name) {
-        throw const FeedbackRefusal(409, 'It has no rounds or hours to limit');
+        ];
+        return;
       }
-      return campaign.patched({
-        'limits': CampaignLimits(
-          rounds: body['rounds'] as int,
-          hours: body['hours'] as int,
-        ).toJson(),
-        if (campaign.object('ended')?['ending'] ==
-            CampaignEnding.limitReached.name)
-          'ended': null,
-      });
+      final Map<String, dynamic> earlier = campaigns[index];
+      final bool startsAnew =
+          isOn &&
+          (earlier['isOn'] != true ||
+              earlier['minuteOfDay'] != minuteOfDay ||
+              !const ListEquality<Object?>().equals(
+                earlier['weekdays'] as List<dynamic>,
+                settings['weekdays'] as List<dynamic>,
+              ));
+      record['campaigns'] = [...campaigns]
+        ..[index] = earlier.patched({
+          ...settings,
+          if (startsAnew) 'lastRunAt': now().asServiceTime,
+        });
     });
-    await advance(id);
+    await _endUnwantedUpdates();
   }
 
-  static const _maxRounds = 20;
-  static const _maxHours = 100;
+  /// Removes it with its lists. What was filed from them stays.
+  Future<void> delete(String id) async {
+    await _change((record) async {
+      record['campaigns'] = [
+        for (final campaign in record.objects('campaigns'))
+          if (campaign['id'] != id) campaign,
+      ];
+    });
+    await _endUnwantedUpdates();
+  }
 
-  /// The user has the campaign open, and so has seen its account as it is.
-  Future<void> noteSeen(String id) => _changeCampaign(
+  /// The user wants its lists updated now. The Mac's next look runs it.
+  Future<void> requestRun(String id) => _changeCampaign(
     id,
-    (campaign) async => campaign.patched({
-      'seenAccount': CampaignAccount(
-        CampaignRounds(
-          campaign: campaign,
-          items: await _itemsOf(id),
-          now: now(),
-        ),
-      ).seenMarks,
-    }),
+    (campaign) async => campaign.patched({'isRunRequested': true}),
   );
 
-  /// How often a step whose session ended too soon is taken up again by itself.
-  static const _maxRetries = 2;
-
-  /// Call when the session on [itemId] stopped or asks the user something.
-  /// A [CampaignLevel.campaign] takes a step that ended too soon up again, and
-  /// goes on with what does not wait for the user.
-  Future<void> followStep(String itemId) async {
-    final StoredFeedback? item = await store.find(itemId);
-    if (item?.campaignId == null || item!.isResolved) return;
-    final String id = item.campaignId!;
-    final Map<String, dynamic> campaign = await _campaign(id);
-    if (campaign['level'] != CampaignLevel.campaign.name ||
-        campaign['stoppedAt'] != null ||
-        campaign['pausedAt'] != null) {
-      return;
-    }
-    final FeedbackSession? session = item.currentRound.sessions.lastOrNull;
-    final bool endedTooSoon =
-        item.statusAt(now()) == FeedbackStatus.stopped &&
-        session?.stopRequestedAt == null;
-    final int retries = campaign.object('retries')?[itemId] as int? ?? 0;
-    if (endedTooSoon && retries < _maxRetries) {
-      await _changeCampaign(
-        id,
-        (campaign) async => campaign.patched({
-          'retries': {...?campaign.object('retries'), itemId: retries + 1},
-        }),
+  /// Files an update for each of its repos, given at which commit each is, the
+  /// one updated longest ago first. Leaves out a repo whose last update still
+  /// has to finish, and one where nothing was committed and nothing asked
+  /// differently since. [dueAt] is the time of its schedule this is for: each
+  /// runs once.
+  Future<void> run(String id, Map<String, dynamic> body) async {
+    final DateTime? dueAt = DateTime.tryParse(body['dueAt'] as String? ?? '');
+    final Object? heads = body['heads'];
+    if (dueAt == null ||
+        heads is! Map<String, dynamic> ||
+        !heads.values.every((head) => head is String)) {
+      throw const FeedbackRefusal(
+        400,
+        'A run needs dueAt and heads, the commit of each repo by its name',
       );
-      await store.followUp(
-        itemId,
-        randomId(),
-        at: now().asServiceTime,
-        text: 'The session ended before the step did. Go on with it.',
-      );
-      return;
     }
-    await advance(id);
-  }
-
-  /// Takes up whatever a service that went down left half done.
-  Future<void> advanceAll() async {
-    for (final campaign in (await _read()).objects('campaigns')) {
-      if (campaign['level'] == CampaignLevel.campaign.name) {
-        await advance(campaign.text('id')!);
+    await _change((record) async {
+      final List<Map<String, dynamic>> campaigns = record.objects('campaigns');
+      final int index = campaigns.indexWhere((each) => each['id'] == id);
+      if (index < 0) throw FeedbackRefusal(404, 'No campaign $id');
+      final Map<String, dynamic> campaign = campaigns[index];
+      final DateTime? lastRunAt = DateTime.tryParse(
+        campaign.text('lastRunAt') ?? '',
+      );
+      if (campaign['isRunRequested'] != true &&
+          (campaign['isOn'] != true ||
+              lastRunAt != null && !lastRunAt.isBefore(dueAt))) {
+        return;
       }
-    }
-  }
-
-  /// Why [item], a campaign's, may not be resolved yet; null when it may. What
-  /// it found is what the campaign goes on from.
-  Future<String?> resolveHold(StoredFeedback item) async {
-    final Map<String, dynamic> campaign = await _campaign(item.campaignId!);
-    if (campaign['level'] != CampaignLevel.campaign.name) return null;
-    return switch (item.campaignStep!) {
-      CampaignStep.investigate
-          when campaign['reportedRound'] != item.rounds.length =>
-        'Call report_opportunities for this round first',
-      CampaignStep.evaluate
-          when !campaign
-              .objects('opportunities')
-              .any(
-                (each) =>
-                    each['evaluationItemId'] == item.id &&
-                    each['outcome'] != null,
-              ) =>
-        'Call report_outcome first',
-      _ => null,
-    };
-  }
-
-  static String _fingerprint(String title) =>
-      title.toLowerCase().replaceAll(RegExp('[^a-z0-9]+'), ' ').trim();
-
-  /// What must not be filed again on this campaign's app: what any campaign
-  /// on it filed, dismissed or saw fail, and what an open item already says.
-  static Set<String> _takenFingerprints(
-    Map<String, dynamic> record,
-    List<StoredFeedback> items,
-    Map<String, dynamic> campaign,
-  ) => {
-    for (final other in record.objects('campaigns'))
-      if (other['app'] == campaign['app'])
-        for (final opportunity in other.objects('opportunities'))
-          if (opportunity['dismissedAt'] != null ||
-              opportunity['filedItemId'] != null)
-            _fingerprint(opportunity['title'] as String),
-    for (final item in items)
-      if (!item.isResolved && item.app == campaign['app'])
-        _fingerprint(item.message.split('\n').first),
-  };
-
-  /// Files the change [opportunity] asks for and, blocked on it from the start,
-  /// the step that evaluates it.
-  Future<Map<String, dynamic>> _fileChange(
-    Map<String, dynamic> campaign,
-    Map<String, dynamic> opportunity,
-    List<StoredFeedback> items,
-  ) async {
-    // Filed before a service that went down could record it: taken up as it is.
-    String idOf(CampaignStep step) =>
-        items
-            .firstWhereOrNull(
-              (item) =>
-                  item.json['opportunityId'] == opportunity['id'] &&
-                  item.campaignStep == step,
-            )
-            ?.id ??
-        randomId();
-    final bool isIdleCycle = campaign['isIdleCycle'] == true;
-    final String changeId = idOf(CampaignStep.change);
-    final String at = now().asServiceTime;
-    await store.save({
-      ..._itemOf(campaign, opportunity, changeId, at),
-      'message': _changeMessage(campaign, opportunity),
-      'campaignStep': CampaignStep.change.name,
-      if (opportunity['approval'] == OpportunityApproval.design.name)
-        'designFirst': true,
-      if (isIdleCycle ||
-          opportunity['approval'] == OpportunityApproval.question.name)
-        'asksFirst': true,
-    }, firstRound: {});
-    // The daemon reads an idle cycle's figure again a week later, which takes
-    // no session.
-    if (isIdleCycle) return opportunity.patched({'filedItemId': changeId});
-    final String evaluationId = idOf(CampaignStep.evaluate);
-    await store.save(
-      {
-        ..._itemOf(campaign, opportunity, evaluationId, at),
-        'message': [
-          'Campaign, evaluate: ${opportunity['title']}',
-          '',
-          'Change item: $changeId. Opportunity: ${opportunity['id']}.',
-          'Task: ${opportunity['task']}. Before: ${opportunity['effortNow']}. '
-              'Aim: ${opportunity['effortAfter']}.',
-          'No code changes.',
-        ].join('\n'),
-        'campaignStep': CampaignStep.evaluate.name,
-      },
-      firstRound: {
-        'blocks': [
-          {
-            'onId': changeId,
-            'at': at,
-            'reason': 'Evaluates the change once it is installed.',
-          },
-        ],
-      },
-    );
-    return opportunity.patched({
-      'filedItemId': changeId,
-      'evaluationItemId': evaluationId,
+      final Set<String?> underWay = {
+        for (final item in await store.all())
+          if (item.campaignId == id && !item.isResolved) item.campaignRepo,
+      };
+      final Set<String> leftOut = _leftOutRepos(campaign);
+      String updatedAt(String repo) =>
+          _listOf(campaign, repo).text('updatedAt') ?? '';
+      final List<String> due = [
+        for (final repo in heads.keys)
+          if (!leftOut.contains(repo) &&
+              !underWay.contains(repo) &&
+              (_listOf(campaign, repo)['head'] != heads[repo] ||
+                  _listOf(campaign, repo)['words'] != campaign['words']))
+            repo,
+      ].sortedBy(updatedAt);
+      for (final (int position, String repo) in due.indexed) {
+        await store.save({
+          'id': randomId(),
+          'app': repo,
+          'message':
+              '${campaign['words']}\n\n'
+              'For $repo, from the campaign ${campaign['name']}.',
+          // Apart, so that they keep this order.
+          'sentAt': now().add(Duration(milliseconds: position)).asServiceTime,
+          'platform': 'campaign',
+          'hasScreenshot': false,
+          'campaignId': id,
+          'campaignRepo': repo,
+          'campaignHead': heads[repo],
+          'campaignWords': campaign['words'],
+          // Never given to a session at work on something else.
+          'ownSession': true,
+        }, firstRound: {});
+      }
+      record['repos'] = heads.keys.sorted();
+      record['campaigns'] = [...campaigns]
+        ..[index] = campaign.patched({
+          'lastRunAt': dueAt.asServiceTime,
+          'isRunRequested': null,
+        });
     });
   }
 
-  static Map<String, dynamic> _itemOf(
-    Map<String, dynamic> campaign,
-    Map<String, dynamic> opportunity,
-    String id,
-    String at,
-  ) => {
-    'id': id,
-    'app': campaign.text('app'),
-    'sentAt': at,
-    'platform': campaign['isIdleCycle'] == true ? idleCyclePlatform : 'MCP',
-    'hasScreenshot': false,
-    'campaignId': campaign['id'],
-    'opportunityId': opportunity['id'],
-    'ownSession': true,
-  };
-
-  static String _changeMessage(
-    Map<String, dynamic> campaign,
-    Map<String, dynamic> opportunity,
-  ) {
-    final List<String> evidence =
-        (opportunity['evidence'] as List<dynamic>? ?? const []).cast<String>();
-    return [
-      '${opportunity['title']}',
-      '',
-      '${opportunity['problem']}',
-      if (opportunity['task'] case final String task)
-        'Task: $task. Now: ${opportunity['effortNow']}. '
-            'Expected: ${opportunity['effortAfter']}.',
-      if (evidence.isNotEmpty) ...[
-        '',
-        'Evidence:',
-        for (final each in evidence) '- $each',
-      ],
-      '',
-      'From the campaign "${campaign.text('objective')}".',
-      if (opportunity['approval'] == OpportunityApproval.design.name)
-        'This is a design choice: it serves ${opportunity['serves']} and '
-            'strains ${opportunity['strains']}.',
-      if (opportunity['approval'] == OpportunityApproval.question.name)
-        'Ask me before changing anything: ${opportunity['approvalReason']}',
-      if (campaign['isIdleCycle'] == true)
-        'Ask me before you ship it: a dialog with what changed and the figure '
-            'before and after, and pictures when it shows on screen. If I say '
-            'no, ship nothing and resolve it saying so.',
-    ].join('\n');
+  /// Keeps what the session on [item] found as the new list, best first. A win
+  /// that was there before, by its id or title, keeps its id. Refuses one the
+  /// user filed or took off the list: it would come back every day.
+  Future<void> report(StoredFeedback item, Map<String, dynamic> body) async {
+    if (!item.isCampaignUpdate || item.isResolved) {
+      throw const FeedbackRefusal(409, 'This updates no list');
+    }
+    final Object? reported = body['wins'];
+    if (reported is! List ||
+        reported.length > Campaign.maxWins ||
+        !reported.every((win) => win is Map<String, dynamic>)) {
+      throw const FeedbackRefusal(
+        400,
+        'wins must list at most ${Campaign.maxWins}',
+      );
+    }
+    await _changeList(item.campaignId!, item.campaignRepo!, (list) async {
+      final List<Map<String, dynamic>> earlier = list.objects('wins');
+      final Set<String> titles = {};
+      final List<Map<String, dynamic>> wins = [];
+      for (final win in reported.cast<Map<String, dynamic>>()) {
+        final Map<String, dynamic> checked = _checkedWin(win);
+        final String title = checked.text('title')!;
+        if (!titles.add(_folded(title))) {
+          throw FeedbackRefusal(400, 'Listed twice: $title');
+        }
+        final Map<String, dynamic>? before = earlier.firstWhereOrNull(
+          (each) =>
+              each['id'] == win['id'] ||
+              _folded(each.text('title')!) == _folded(title),
+        );
+        if (before?['filedItemId'] != null) {
+          throw FeedbackRefusal(409, 'The user has filed this already: $title');
+        }
+        if (list
+            .objects('takenOff')
+            .any((each) => _folded(each.text('title')!) == _folded(title))) {
+          throw FeedbackRefusal(409, 'The user took this off the list: $title');
+        }
+        wins.add({
+          'id': before?['id'] ?? randomId(),
+          ...checked,
+          // Nothing stands out in a first list.
+          if (before == null && list['updatedAt'] != null) 'isNew': true,
+        });
+      }
+      return list.patched({
+        'wins': [
+          ...wins,
+          for (final win in earlier)
+            if (win['filedItemId'] != null) win,
+        ],
+        'updatedAt': now().asServiceTime,
+        'updatedBy': item.id,
+        'head': item.json['campaignHead'],
+        'words': item.json['campaignWords'],
+        'problem': null,
+      });
+    });
   }
 
-  /// What the evaluation of [opportunityId]'s change found.
-  Future<void> reportOutcome(
-    String id,
-    String opportunityId,
-    Map<String, dynamic> body,
-  ) async {
-    final Object? worked = body['worked'];
-    final Object? why = body['why'];
-    final Object before = body['before'] ?? '';
-    final Object after = body['after'] ?? '';
-    final Object? guide = body['guide'];
-    final String? met = _checkedMet(body);
-    final List<Map<String, dynamic>> runs = _checkedRuns(body['runs']);
-    if (worked is! bool ||
+  static String _folded(String title) => title.trim().toLowerCase();
+
+  static Map<String, dynamic> _checkedWin(Map<String, dynamic> win) {
+    final Object? title = win['title'];
+    final Object? why = win['why'];
+    final Object? design = win['design'];
+    if (title is! String ||
+        title.trim().isEmpty ||
+        title.length > _maxTitleLength ||
         why is! String ||
         why.trim().isEmpty ||
-        before is! String ||
-        after is! String ||
-        guide is! String? ||
-        [
-          why,
-          before,
-          after,
-          guide ?? '',
-        ].any((text) => text.length > _maxTextLength)) {
+        why.length > _maxWhyLength) {
       throw const FeedbackRefusal(
         400,
-        'An outcome needs worked (true or false) and why; before and after '
-        'are text',
+        'A win needs a title of at most $_maxTitleLength characters and a why '
+        'of at most $_maxWhyLength',
       );
     }
-    await _changeOpportunity(
-      id,
-      opportunityId,
-      (opportunity, campaign) async => opportunity.patched({
-        'outcome': {
-          'worked': worked,
-          'why': why.trim(),
-          'before': before,
-          'after': after,
-          'guide': ?guide,
-          if (runs.isNotEmpty) 'runs': runs,
-        },
-      }),
+    if (design is! Map<String, dynamic>) {
+      throw FeedbackRefusal(400, '$title: design is needed');
+    }
+    try {
+      return {
+        'title': title.trim(),
+        'why': why.trim(),
+        'design': WinDesign.fromJson(design).toJson(),
+      };
+    } on FormatException catch (wrong) {
+      throw FeedbackRefusal(400, '$title: ${wrong.message}');
+    }
+  }
+
+  /// Takes a win the user does not want off its list for good.
+  Future<void> takeOff(String id, String winId, {String? reason}) =>
+      _changeWin(id, winId, (list, win) {
+        if (win['filedItemId'] != null) {
+          throw const FeedbackRefusal(409, 'It has been filed');
+        }
+        return list.patched({
+          'wins': [
+            for (final each in list.objects('wins'))
+              if (each['id'] != winId) each,
+          ],
+          'takenOff': [
+            ...list.objects('takenOff'),
+            {'title': win['title'], 'reason': ?reason},
+          ],
+        });
+      });
+
+  Future<void> _changeWin(
+    String id,
+    String winId,
+    Map<String, dynamic> Function(
+      Map<String, dynamic> list,
+      Map<String, dynamic> win,
+    )
+    changed,
+  ) async {
+    final Map<String, dynamic>? campaign = await _find(id);
+    for (final MapEntry(key: repo, value: list)
+        in (campaign?.object('lists') ?? const <String, dynamic>{}).entries) {
+      if (!(list as Map<String, dynamic>)
+          .objects('wins')
+          .any((win) => win['id'] == winId)) {
+        continue;
+      }
+      return _changeList(id, repo, (current) async {
+        final Map<String, dynamic>? win = current
+            .objects('wins')
+            .firstWhereOrNull((each) => each['id'] == winId);
+        return win == null ? current : changed(current, win);
+      });
+    }
+    throw FeedbackRefusal(
+      404,
+      'No win $winId: its list has been updated since',
     );
-    if (met != null) await _noteMet(id, met);
   }
 
-  /// Why the objective is met, when [body] says that it is.
-  static String? _checkedMet(Map<String, dynamic> body) {
-    final Object? met = body['objectiveMet'];
-    if (met == null) return null;
-    if (met is! String || met.trim().isEmpty || met.length > _maxTextLength) {
+  /// Files feedback of the user's from wins of one repo: an item for each, or
+  /// one for all of them when `isOne`. Their `words` go with every item; with
+  /// words alone, the one item holds the whole list they speak of. Sending the
+  /// same `id` again changes nothing.
+  Future<void> file(String id, Map<String, dynamic> body) async {
+    final Object? requestId = body['id'];
+    final Object? repo = body['repo'];
+    final Object winIds = body['winIds'] ?? const <dynamic>[];
+    final Object words = body['words'] ?? '';
+    if (requestId is! String ||
+        repo is! String ||
+        winIds is! List ||
+        words is! String ||
+        words.length > _maxWordsLength ||
+        winIds.isEmpty && words.trim().isEmpty) {
       throw const FeedbackRefusal(
         400,
-        'objectiveMet must say which journeys show it',
+        'Filing needs an id, a repo, and winIds or words of at most '
+        '$_maxWordsLength characters',
       );
     }
-    return met.trim();
-  }
-
-  Future<void> _noteMet(String id, String why) => _changeCampaign(
-    id,
-    (campaign) async => campaign.patched({
-      'met': {
-        'round': CampaignRounds(
-          campaign: campaign,
-          items: await _itemsOf(id),
-          now: now(),
-        ).round,
-        'why': why,
-      },
-    }),
-  );
-
-  /// The journey runs of a report, with the fields that are kept of each.
-  static List<Map<String, dynamic>> _checkedRuns(Object? runs) {
-    if (runs == null) return const [];
-    bool isRun(Object? run) =>
-        run is Map<String, dynamic> &&
-        run['journey'] is String &&
-        run['size'] is String &&
-        DateTime.tryParse('${run['at']}') != null &&
-        run['right'] is bool &&
-        const [
-          'actions',
-          'screens',
-          'estimatedPersonSeconds',
-        ].every((count) => run[count] is int);
-    if (runs is! List || !runs.every(isRun)) {
-      throw const FeedbackRefusal(
-        400,
-        'runs must be what journey runs recorded in run.json',
-      );
-    }
-    return [
-      for (final run in runs.cast<Map<String, dynamic>>())
-        {
-          for (final field in JourneyRun.keptFields)
-            if (run[field] != null) field: run[field],
-        },
-    ];
-  }
-
-  /// What the Dashboard and the feedback list say of a finished investigation.
-  Future<String?> resultCaption(String id) async {
-    final Map<String, dynamic> campaign = await _campaign(id);
-    final int count = campaign
-        .objects('opportunities')
-        .where((each) => each['kind'] != OpportunityKind.notWorthDoing.name)
-        .length;
-    final String caption =
-        '${count == 0 ? 'Nothing worth changing' : '$count ${count == 1 ? 'opportunity' : 'opportunities'}'}: '
-        '${campaign.text('objective')}';
-    return _shortened(caption);
-  }
-
-  /// As much of [caption] as a change summary may hold.
-  static String _shortened(String caption) =>
-      caption.length <= 90 ? caption : '${caption.substring(0, 87)}...';
-
-  /// Replaces what the investigation found. One reported before under the same
-  /// title keeps its id, and what the user decided about it.
-  Future<void> report(String id, Map<String, dynamic> body) async {
-    final Object? reported = body['opportunities'];
-    final Object learned = body['learned'] ?? '';
-    if (reported is! List ||
-        reported.length > _maxOpportunities ||
-        !reported.every((each) => each is Map<String, dynamic>) ||
-        learned is! String) {
-      throw const FeedbackRefusal(
-        400,
-        'opportunities must list at most $_maxOpportunities objects',
-      );
-    }
-    final List<Map<String, dynamic>> checked = [
-      for (final opportunity in reported.cast<Map<String, dynamic>>())
-        _checked(opportunity),
-    ];
-    final String? met = _checkedMet(body);
-    await _changeCampaign(id, (campaign) async {
-      // A later round must not lose what an earlier one has under way.
-      final Map<Object?, Map<String, dynamic>> earlier = {
-        for (final each in campaign.objects('opportunities'))
-          each['title']: each,
-      };
-      final Set<Object?> reportedTitles = {
-        for (final each in checked) each['title'],
-      };
-      return campaign.patched({
-        'learned': learned,
-        'reportedRound': (await store.find(campaign.text('itemId')!))
-            ?.rounds
-            .length,
-        'opportunities': [
-          ...mergedInRank(checked, earlier),
-          for (final each in earlier.values)
-            if ((each['filedItemId'] != null ||
-                    each['dismissedAt'] != null ||
-                    campaign['level'] == CampaignLevel.campaign.name &&
-                        each['kind'] == OpportunityKind.notWorthDoing.name) &&
-                !reportedTitles.contains(each['title']))
-              each,
+    await _changeList(id, repo, (list) async {
+      if (await store.find(requestId) != null) return list;
+      final List<Map<String, dynamic>> open = [
+        for (final win in list.objects('wins'))
+          if (win['filedItemId'] == null) win,
+      ];
+      final List<Map<String, dynamic>> picked = [
+        for (final win in open)
+          if (winIds.contains(win['id'])) win,
+      ];
+      if (picked.length < winIds.length) {
+        throw const FeedbackRefusal(
+          409,
+          'The list has changed since. Look at it again',
+        );
+      }
+      final Map<String, String> filedAs = {};
+      final List<List<Map<String, dynamic>>> items = picked.isEmpty
+          ? [const []]
+          : body['isOne'] == true
+          ? [picked]
+          : [
+              for (final win in picked) [win],
+            ];
+      for (final (int position, List<Map<String, dynamic>> wins)
+          in items.indexed) {
+        final String itemId = position == 0 ? requestId : randomId();
+        final List<Map<String, dynamic>> named = wins.isEmpty ? open : wins;
+        await store.save({
+          'id': itemId,
+          'app': repo,
+          'message': _message(wins, open: open, words: words.trim()),
+          'sentAt': now().add(Duration(milliseconds: position)).asServiceTime,
+          'platform': 'campaign',
+          'hasScreenshot': false,
+          'designDocs': {
+            'campaignId': id,
+            'wins': [
+              for (final win in named) {'id': win['id'], 'title': win['title']},
+            ],
+          },
+        }, firstRound: {});
+        for (final win in wins) {
+          filedAs[win.text('id')!] = itemId;
+        }
+      }
+      return list.patched({
+        'wins': [
+          for (final win in list.objects('wins'))
+            win.patched({
+              'filedItemId': filedAs[win['id']] ?? win['filedItemId'],
+            }),
         ],
       });
     });
-    if (met != null) await _noteMet(id, met);
   }
 
-  static List<Map<String, dynamic>> mergedInRank(
-    List<Map<String, dynamic>> reported,
-    Map<Object?, Map<String, dynamic>> earlier,
-  ) {
-    final List<Map<String, dynamic>> ranked = [
-      for (final opportunity in reported)
-        opportunity.patched({
-          'id': earlier[opportunity['title']]?['id'] ?? randomId(),
-          'dismissedAt': earlier[opportunity['title']]?['dismissedAt'],
-          for (final field in const [
-            'filedItemId',
-            'evaluationItemId',
-            'outcome',
-            'revertItemId',
-            'dismissedReason',
-            'round',
-          ])
-            field: earlier[opportunity['title']]?[field],
-        }),
-    ];
-    mergeSort(
-      ranked,
-      compare: (left, right) => OpportunityKind.values
-          .byName(left['kind'] as String)
-          .index
-          .compareTo(
-            OpportunityKind.values.byName(right['kind'] as String).index,
-          ),
-    );
-    return ranked;
-  }
+  static String _message(
+    List<Map<String, dynamic>> wins, {
+    required List<Map<String, dynamic>> open,
+    required String words,
+  }) => [
+    if (wins case [final win])
+      '${win['title']}\n\n${win['why']}'
+    else if (wins.isNotEmpty)
+      [
+        'Do these as one change:',
+        for (final win in wins) '• ${win['title']}: ${win['why']}',
+      ].join('\n'),
+    if (words.isNotEmpty) words,
+    if (wins.isEmpty && open.isNotEmpty)
+      [
+        'The list this is about:',
+        for (final (int index, Map<String, dynamic> win) in open.indexed)
+          '${index + 1}. ${win['title']}',
+      ].join('\n'),
+  ].join('\n\n');
 
-  static Map<String, dynamic> _checked(Map<String, dynamic> opportunity) {
-    final OpportunityKind? kind = OpportunityKind.values
-        .asNameMap()[opportunity['kind']];
-    bool says(String field) {
-      final Object? text = opportunity[field];
-      return text is String &&
-          text.trim().isNotEmpty &&
-          text.length <= _maxTextLength;
-    }
-
-    final List<String> required = [
-      'title',
-      'problem',
-      if (kind != OpportunityKind.notWorthDoing) ...[
-        'task',
-        'effortNow',
-        'effortAfter',
-        'benefit',
-        'cost',
-        'confidence',
-      ],
-      if (kind == OpportunityKind.designQuestion) ...['serves', 'strains'],
-    ];
-    final List<String> missing = required.whereNot(says).toList();
-    final Object evidence = opportunity['evidence'] ?? const [];
-    // A design question is always the user's to pick.
-    final OpportunityApproval? approval = kind == OpportunityKind.designQuestion
-        ? OpportunityApproval.design
-        : OpportunityApproval.values.asNameMap()[opportunity['approval'] ??
-              'nothing'];
-    if (kind == null ||
-        approval == null ||
-        approval == OpportunityApproval.question && !says('approvalReason') ||
-        missing.isNotEmpty ||
-        evidence is! List ||
-        !evidence.every((each) => each is String) ||
-        ['cost', 'confidence'].any(
-          (field) =>
-              opportunity[field] != null &&
-              !OpportunityLevel.values.asNameMap().containsKey(
-                opportunity[field],
-              ),
-        )) {
-      throw FeedbackRefusal(
-        400,
-        kind == null
-            ? 'kind must be one of ${OpportunityKind.values.asNameMap().keys.join(', ')}'
-            : 'A ${kind.name} needs ${required.join(', ')}; cost and '
-                  'confidence are low, medium or high; evidence lists text; '
-                  'approval is nothing, design or question, and question '
-                  'needs approvalReason. '
-                  'Missing: ${missing.join(', ')}',
-      );
-    }
-    return {
-      'kind': kind.name,
-      for (final field in const [
-        'title',
-        'problem',
-        'task',
-        'effortNow',
-        'effortAfter',
-        'benefit',
-        'cost',
-        'confidence',
-        'serves',
-        'strains',
-      ])
-        if (opportunity[field] != null) field: opportunity[field],
-      if (approval != OpportunityApproval.nothing) 'approval': approval.name,
-      if (approval != OpportunityApproval.nothing &&
-          opportunity['approvalReason'] != null)
-        'approvalReason': opportunity['approvalReason'],
-      'evidence': evidence,
-      if (opportunity['runs'] != null)
-        'runs': _checkedRuns(opportunity['runs']),
-    };
-  }
-
-  /// Remembers why the user does not want it, and ends its change when that is
-  /// not yet shipped.
-  Future<void> dismiss(
-    String id,
-    String opportunityId, {
-    String? reason,
-  }) async {
-    String? changeId;
-    await _changeOpportunity(id, opportunityId, (opportunity, campaign) async {
-      changeId = opportunity['filedItemId'] as String?;
-      return opportunity.patched({
-        'dismissedAt': now().asServiceTime,
-        'dismissedReason': reason,
-      });
-    });
-    final StoredFeedback? change = changeId == null
+  /// Why [item], an update, may not be resolved yet; null when it may.
+  Future<String?> resolveHold(StoredFeedback item) async {
+    final Map<String, dynamic>? campaign = await _find(item.campaignId!);
+    return campaign == null ||
+            _listOf(campaign, item.campaignRepo!)['updatedBy'] == item.id
         ? null
-        : await store.find(changeId!);
-    if (change != null && change.campaignId == id && !change.isResolved) {
-      await _end(change);
-    }
-    await advance(id);
+        : 'Call report_wins first. An empty list is fine when nothing is '
+              'worth recommending';
   }
 
-  /// Files the opportunity as feedback of the user's, once.
-  Future<void> file(String id, String opportunityId) =>
-      _changeOpportunity(id, opportunityId, (opportunity, campaign) async {
-        if (opportunity['filedItemId'] != null) return opportunity;
-        final String itemId = randomId();
-        await store.save({
-          'id': itemId,
-          'app': campaign.text('app'),
-          'message': _changeMessage(campaign, opportunity),
-          'sentAt': now().asServiceTime,
-          'platform': 'MCP',
-          'hasScreenshot': false,
-          if (opportunity['approval'] == OpportunityApproval.design.name)
-            'designFirst': true,
-        }, firstRound: {});
-        return opportunity.patched({'filedItemId': itemId});
-      });
+  /// What [item], an update that reported, came to, for lists of feedback.
+  Future<String> resultCaption(StoredFeedback item) async {
+    final Map<String, dynamic>? campaign = await _find(item.campaignId!);
+    final List<Map<String, dynamic>> open = [
+      if (campaign != null)
+        for (final win in _listOf(campaign, item.campaignRepo!).objects('wins'))
+          if (win['filedItemId'] == null) win,
+    ];
+    final int newCount = open.where((win) => win['isNew'] == true).length;
+    return '${open.length} ${open.length == 1 ? 'win' : 'wins'} in '
+        '${item.campaignRepo}${newCount == 0 ? '' : ', $newCount new'}';
+  }
 
-  /// Files, as feedback of the user's, the reverting of what the opportunity's
-  /// change shipped. Once.
-  Future<void> revert(String id, String opportunityId) =>
-      _changeOpportunity(id, opportunityId, (opportunity, campaign) async {
-        if (opportunity['revertItemId'] != null) return opportunity;
-        final StoredFeedback? change = await store.find(
-          opportunity['filedItemId'] as String? ?? '',
-        );
-        if (change == null || !change.isResolved || change.isDropped) {
-          throw const FeedbackRefusal(409, 'Nothing of it has shipped');
-        }
-        final String itemId = randomId();
-        await store.save({
-          'id': itemId,
-          'app': campaign.text('app'),
-          'message': [
-            'Revert: ${opportunity['title']}',
-            '',
-            'Revert the commits that feedback ${change.id} landed, so that '
-                'behavior and data are as before it.',
-          ].join('\n'),
-          'sentAt': now().asServiceTime,
-          'platform': 'MCP',
-          'hasScreenshot': false,
-        }, firstRound: {});
-        return opportunity.patched({'revertItemId': itemId});
-      });
+  /// Call when the session on [item] is over. An update it did not finish is
+  /// dropped, and its list stays as it was: the next run tries again.
+  Future<void> dropIfUnfinished(
+    StoredFeedback item, {
+    required String problem,
+  }) async {
+    if (!item.isCampaignUpdate || item.isResolved) return;
+    await _drop(item, problem);
+    if (await _find(item.campaignId!) == null) return;
+    await _changeList(
+      item.campaignId!,
+      item.campaignRepo!,
+      (list) async => list.patched({'problem': problem}),
+    );
+  }
 
-  Future<void> _changeOpportunity(
-    String id,
-    String opportunityId,
-    Future<Map<String, dynamic>> Function(
-      Map<String, dynamic> opportunity,
-      Map<String, dynamic> campaign,
-    )
-    changed,
-  ) => _changeCampaign(id, (campaign) async {
-    final List<Map<String, dynamic>> opportunities = campaign.objects(
-      'opportunities',
-    );
-    final int index = opportunities.indexWhere(
-      (each) => each['id'] == opportunityId,
-    );
-    if (index < 0) {
-      throw FeedbackRefusal(404, 'No opportunity $opportunityId');
+  Future<void> _drop(StoredFeedback item, String why) => store.resolve(
+    item.id,
+    why,
+    changeSummary: 'List of ${item.campaignRepo} left as it was',
+    isDropped: true,
+  );
+
+  /// Ends the updates whose campaign is gone or off, or no longer covers their
+  /// repo. One at work is stopped, and dropped once it has.
+  Future<void> _endUnwantedUpdates() async {
+    for (final item in await store.all()) {
+      if (!item.isCampaignUpdate || item.isResolved) continue;
+      final Map<String, dynamic>? campaign = await _find(item.campaignId!);
+      if (campaign != null &&
+          (campaign['isOn'] == true || campaign['isRunRequested'] == true) &&
+          !_leftOutRepos(campaign).contains(item.campaignRepo)) {
+        continue;
+      }
+      if (item.holdsBay(now())) {
+        await store.requestHold(item.id);
+      } else {
+        await _drop(item, 'Its campaign no longer updates this list.');
+      }
     }
-    return campaign.patched({
-      'opportunities': [...opportunities]
-        ..[index] = await changed(opportunities[index], campaign),
-    });
-  });
+  }
 }

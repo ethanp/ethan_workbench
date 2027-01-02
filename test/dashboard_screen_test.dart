@@ -14,7 +14,7 @@ import 'package:workbench/factory/session_bays/session_bays_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
-import 'package:workbench/idle_cycle/idle_cycles_status.dart';
+import 'package:workbench/claude_limits/claude_plan_limits.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/projects/workbench_project.dart';
 

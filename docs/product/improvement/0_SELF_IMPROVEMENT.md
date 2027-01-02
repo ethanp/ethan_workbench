@@ -1,6 +1,8 @@
 # Iteration 0: self-improvement pass
 
-[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, and since taken over by the [idle cycle](5_IDLE_CYCLE.md), which says how it works now.
+**Replaced** on January 1, 2027 by [campaigns on a schedule](../RULES.md#campaigns): the owner got little use out of campaigns that chose and built by themselves, and wanted a list for each repo to choose from. Kept for what was learned.
+
+[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, and since taken over by the [idle cycle](5_IDLE_CYCLE.md).
 
 ## You get
 
@@ -32,7 +34,7 @@ A session that finds nothing worth changing says so and changes nothing.
 
 **Improve itself** on the Dashboard, off until you turn it on, with Claude's weekly and 5-hour use beside it and, when it is holding back, why. There is no budget to set.
 
-The daemon reads those limits from `claude -p /usage`, which the CLI answers itself at no token cost. It is text meant for people: if Claude rewords it, the limits read as unknown and no pass starts. [How it is now](../RULES.md#idle-cycles).
+The daemon reads those limits from `claude -p /usage`, which the CLI answers itself at no token cost. It is text meant for people: if Claude rewords it, the limits read as unknown and no pass starts.
 
 Turning it on is your standing go-ahead for the items it files and for building them, not for shipping them. The workspace rule against filing without a go-ahead states that exception.
 

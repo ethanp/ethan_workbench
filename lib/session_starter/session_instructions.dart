@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-import '../feedback_service/campaign.dart';
 import '../release_train/feedback_copies.dart';
 import 'served_feedback.dart';
 
@@ -20,13 +19,13 @@ extension SessionSetup on ServedFeedback {
   String sessionInstructions({
     required String promptPath,
     String? designFirstPromptPath,
-    Map<CampaignStep, String> campaignPromptPaths = const {},
+    String? campaignPromptPath,
     String? copyFolder,
   }) => [
     for (final prompt in [
       promptPath,
       if (isDesignFirst) designFirstPromptPath!,
-      if (campaignStep case final step?) campaignPromptPaths[step]!,
+      if (isCampaignUpdate) campaignPromptPath!,
     ])
       File(prompt).readAsStringSync().trim(),
     if (copyFolder != null) 'Your copy of the code: $copyFolder',
@@ -38,7 +37,6 @@ extension SessionSetup on ServedFeedback {
       'An earlier session had this item together with others. What it left unfinished is in ${path.join(copyFolder, FeedbackCopies.earlierCopy)}. '
           'Take over from there only what belongs to this item, and change nothing in that folder.',
     'Feedback id: $id',
-    if (campaignId != null) 'Campaign id: $campaignId',
   ].join('\n\n');
 
   /// Settings for this item's session alone: it reports its progress and what is

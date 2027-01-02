@@ -7,9 +7,7 @@ import 'package:path/path.dart' as path;
 import 'evaluator_agent.dart';
 import 'journey.dart';
 import 'journey_host_process.dart';
-import 'journey_runner.dart';
 import 'journey_step.dart';
-import 'resource_limits.dart';
 
 /// Draws every screen the journeys pass at phone, narrow and wide sizes, and
 /// has a reviewer that built none of it say what is wrong with their looks.
@@ -134,98 +132,6 @@ picture), "plausible" or "preference".''';
         .writeAsStringSync(encoder.convert(review));
     reviewedFile.writeAsStringSync(encoder.convert(reviewed.toList()));
     return review;
-  }
-
-  static const _comparisonPrompt = '''
-You compare an app's screens before and after a change you did not make, used by
-one person who wants it dense, crisp and immediately legible. For each pair of
-pictures, before_ and after_ of one name, say only what the after makes worse:
-overflow, clipping, overlap, truncation, misalignment, uneven or cramped
-layout, lost content, weaker hierarchy. A picture with no before is new: say
-what is broken in it. Read every picture named. Answer with nothing but a JSON
-array of objects with "picture", "finding" (one sentence) and "label":
-"demonstrated" (plainly broken in the picture), "plausible" or "preference".
-Answer [] when nothing got worse.''';
-
-  /// What the change between the app folders [before] and [after] puts over a
-  /// resource limit or plainly breaks on screen, one line each; empty when
-  /// nothing. The limits are those of [before], so that a change cannot raise
-  /// its own. A screen that cannot be drawn counts as broken. Only the walk
-  /// through every tab and the journeys whose code [changed] (paths in the app)
-  /// touches are drawn: no other can differ by more than the tabs show.
-  static Future<List<String>> overLimitsOrWorse({
-    required String before,
-    required String after,
-    required List<String> changed,
-  }) async {
-    try {
-      final measuredAfter = JourneyLooks(after);
-      final List<String> exceeded = ResourceLimits.read(
-        File(path.join(before, 'journeys', 'resources', 'limits.json')),
-      ).exceededBy(await measuredAfter.resources());
-      if (exceeded.isNotEmpty) return exceeded;
-      List<Journey> affected(String appFolder) => [
-        for (final journey in JourneyRunner(appFolder).journeys(const []))
-          if (journey.codePaths.any(
-            (codePath) => changed.any((file) => file.startsWith(codePath)),
-          ))
-            journey,
-      ];
-      return await measuredAfter._brokenSince(
-        await JourneyLooks(before).renders(affected(before)),
-        await measuredAfter.renders(affected(after)),
-      );
-    } on Exception catch (error) {
-      return ['The screens could not be measured: $error'];
-    } on StateError catch (error) {
-      return ['The screens could not be measured: ${error.message}'];
-    }
-  }
-
-  /// What the reviewer finds plainly broken in the pictures of [later] that
-  /// differ from [earlier]'s. No model runs when none differs.
-  Future<List<String>> _brokenSince(
-    Map<String, File> earlier,
-    Map<String, File> later,
-  ) async {
-    String contentOf(File picture) =>
-        sha1.convert(picture.readAsBytesSync()).toString();
-    final Set<String> seenBefore = {
-      for (final picture in earlier.values) contentOf(picture),
-    };
-    final folder = Directory(path.join(_records, 'compared'));
-    if (folder.existsSync()) folder.deleteSync(recursive: true);
-    folder.createSync(recursive: true);
-    final List<List<String>> pairs = [
-      for (final MapEntry(key: name, value: picture) in later.entries)
-        if (!seenBefore.contains(contentOf(picture)))
-          [
-            if (earlier[name] case final File was)
-              path.basename(
-                was.copySync(path.join(folder.path, 'before_$name')).path,
-              ),
-            path.basename(
-              picture.copySync(path.join(folder.path, 'after_$name')).path,
-            ),
-          ],
-    ];
-    final broken = <String>[];
-    for (var at = 0; at < pairs.length; at += _picturesPerReview ~/ 2) {
-      final EvaluatorReply
-      reply = await EvaluatorAgent(model: model, maxUsd: 1).ask(
-        'Compare these pictures in your working directory:\n'
-        '${pairs.skip(at).take(_picturesPerReview ~/ 2).expand((pair) => pair).join('\n')}',
-        folder: folder.path,
-        systemPrompt: _comparisonPrompt,
-        builtInTools: 'Read',
-      );
-      broken.addAll([
-        for (final finding in _findingsIn(reply))
-          if ((finding as Map<String, dynamic>)['label'] == 'demonstrated')
-            '${finding['picture']}: ${finding['finding']}',
-      ]);
-    }
-    return broken;
   }
 
   static List<dynamic> _findingsIn(EvaluatorReply reply) {

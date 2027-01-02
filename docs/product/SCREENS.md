@@ -116,26 +116,29 @@ A headline gives when every change should be resolved, installed and its feedbac
 
 <img src="../../screenshots/factory_phone.png" alt="Factory on iPhone" width="300">
 
-Below the line and the release train, the **Campaigns** card lists [campaigns](RULES.md#campaigns), newest first, each with its app and where it stands, and **New**. It is read from the home server, so it shows while the Mac does not answer.
+Below the line and the release train, the **Campaigns** card lists the [campaigns](RULES.md#campaigns), each with its schedule and how many wins wait on its lists, and **New**. It is read from the home server, so it shows while the Mac does not answer.
 
-At its top is **Improve the factory when idle**: the switch, why no [idle cycle](RULES.md#idle-cycles) starts now, and what the past four weeks' cycles used and came to. The Mac runs them, so without it this part is not shown. Each cycle is a campaign in the list.
+<img src="../../screenshots/campaigns-card-phone.png" alt="The Campaigns card on iPhone" width="300">
 
-<img src="../../screenshots/campaigns-card-phone.png" alt="The Campaigns card with idle cycles on iPhone" width="300">
+### A campaign
 
+One page for each repo. Swipe, or press a repo in the strip, whose numbers say how many wins each has; on a wide window the repos stand in a column. Press a win to read its [design doc](#a-design-doc), **File** to file it, or its number to pick it with others. The bar at the bottom then files them [as one or one each](RULES.md#campaigns), with your words. Picks and words are kept for each repo while the page is open. Wins you filed stand below the list; press where one stands to open its feedback.
 
-Pressing one opens its page: the objective, its level and what it cost, **Pause**, **Stop** and **Session ›**, then **Design questions**, **Smaller** and **Not worth doing**, each with **Dismiss** and its evidence (**File it** where the campaign does not file by itself), and a field to redirect it. One an Improve campaign filed shows where it stands instead: under way, shipped and being evaluated, worked or **Did not work** with before and after, each with **The change ›**, which holds its before and after pictures, and **Revert** once shipped. Dashboard lines about its investigation open this page too.
+<img src="../../screenshots/campaign-phone.png" alt="One repo's wins on iPhone, two of them picked" width="300">
 
-At level Campaign the page starts with [the account](RULES.md#a-campaign-of-rounds): rounds, changes, tokens and hours, then a line for each result, whose press goes to the opportunity that holds its evidence, and the limits with **One more round** and **4 more hours**.
+![One repo's wins on the Mac](../../screenshots/campaign-mac.png)
 
-![The account of a campaign on the Mac](../../screenshots/campaign-account-mac.png)
+**Schedule ›** opens what it asks, when, and of which repos, with the switch, **Update the lists now** and **Delete campaign**.
 
-<img src="../../screenshots/campaign-account-phone.png" alt="The account of a campaign on iPhone" width="300">
+<img src="../../screenshots/campaign-schedule-phone.png" alt="A campaign's schedule on iPhone" width="300">
 
-![A campaign on the Mac](../../screenshots/campaign-mac.png)
+### A design doc
 
-<img src="../../screenshots/campaign-phone.png" alt="A campaign on iPhone" width="300">
+What a win would change, to judge without opening the code: the **Benefit**, the **Intention** and the **Domain**, which says what concept is at stake, who owns its rules and what callers no longer need to know. Then **Today** and **Proposed**, each in words, a UML diagram of classes or of who calls whom, and code; and what it **costs**. **File it** and **Not worth it** are at the bottom, both with your words if you add any.
 
-![An improving campaign on the Mac](../../screenshots/campaign-improve-mac.png)
+<img src="../../screenshots/design-doc-phone.png" alt="The start of a design doc on iPhone" width="300">
+
+![A design doc on the Mac](../../screenshots/design-doc-mac.png)
 
 ## Dashboard
 

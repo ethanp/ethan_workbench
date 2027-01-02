@@ -47,13 +47,9 @@ An [urgent item](../../feedback_service/README.md#urgent-items) cuts the line
 at both ends: it takes a bay at once, stopping the session least far along when
 all are held, and ships on a release train of its own.
 
-A [campaign](RULES.md#campaigns)'s steps go the other way: they wait behind
-every item you sent, and an [idle cycle](RULES.md#idle-cycles)'s behind those,
-also when its session was stopped midway. A campaign's changes ship
-as any item does, after the train's [campaign checks](RULES.md#what-the-release-train-checks);
-its investigation and evaluations ship nothing. At level Campaign the service
-itself [starts the next round or ends it](RULES.md#a-campaign-of-rounds) as steps
-finish.
+A [campaign](RULES.md#campaigns)'s updates go the other way: they wait behind
+every item you sent, one at a time, and ship nothing. What you file from its
+lists is your feedback, in line like any other.
 
 The unit is one piece of feedback. A session can hold several, each still
 its own item. The release train only carries and lands: what travels on it is

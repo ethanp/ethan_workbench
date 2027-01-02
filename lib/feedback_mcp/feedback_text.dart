@@ -43,9 +43,12 @@ extension ToldFeedback on Map<String, dynamic> {
           '${this['hasScreenshot'] == true ? ', with a screenshot' : ''}'
           '${pictureCount == null ? '' : ', with $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}'}',
       message.isEmpty ? '(no message)' : message,
-      if (this['campaignId'] != null)
-        "A campaign's step ${this['campaignStep'] ?? 'investigate'}, campaign "
-            "${this['campaignId']}",
+      if (this['campaignRepo'] case final repo?)
+        "Updates a campaign's list of wins in $repo: see get_wins",
+      if (this['designDocs'] case {'wins': final List<dynamic> wins})
+        'Filed from a list of wins. Read get_design_docs before building: '
+            'they hold the design. Design docs: '
+            '${wins.map((win) => '${(win as Map<String, dynamic>)['title']} [${win['id']}]').join('; ')}',
       if (this['designFirstStep'] != null && this['status'] != 'resolved')
         'Design first, at the step: ${this['designFirstStep']}',
       if (this['urgent'] == true && this['status'] != 'resolved') 'Urgent',

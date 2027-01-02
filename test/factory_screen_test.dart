@@ -20,8 +20,6 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/factory/factory_step.dart';
 import 'package:workbench/factory/release_train.dart';
 import 'package:workbench/factory/factory_screen.dart';
-import 'package:workbench/idle_cycle/idle_cycle_switch.dart';
-import 'package:workbench/idle_cycle/idle_cycles_status.dart';
 import 'package:workbench/projects/project_app_icon_tile.dart';
 import 'package:workbench/factory/factory_utilization_chart.dart';
 import 'package:workbench/factory/factory_vital_chart.dart';
@@ -407,7 +405,6 @@ void main() {
   }) async {
     screen.apply(tester);
     final stoppedOwnerIds = <String?>[];
-    IdleCyclesStatus idleCycles = sampleIdleCycles(now);
     // The app colors are read from the icons in real time, ahead of the frames
     // that show them.
     await tester.runAsync(
@@ -435,9 +432,6 @@ void main() {
               deployQueue: deployQueue ?? queue,
               stoppedOwnerIds: stoppedOwnerIds,
               openAgents: OpenAgents(agents: agents),
-              fetchIdleCycles: () async => idleCycles,
-              switchIdleCycles: (isOn) async =>
-                  idleCycles = IdleCyclesStatus(isOn: isOn),
             );
             final feed = ReceivedFeedbackFeed(
               sampleFeedbackService(
@@ -500,24 +494,6 @@ void main() {
       );
     });
   }
-
-  testWidgetsAtScreenshotMoment('the idle cycles switch off on the Campaigns '
-      'card', (tester) async {
-    await openFactory(tester, screen: EScreenFixture.ethansIphone);
-    final Finder idleSwitch = find.descendant(
-      of: find.byType(IdleCycleSwitch),
-      matching: find.byType(Switch),
-    );
-    await tester.scrollUntilVisible(
-      idleSwitch,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    expect(find.text('One a day at most.'), findsOneWidget);
-    await tester.tap(idleSwitch);
-    await tester.pumpAndSettle();
-    expect(tester.widget<Switch>(idleSwitch).value, isFalse);
-  });
 
   TrainTest trainTest(String name, TrainTestState state, {int runs = 20}) =>
       TrainTest(

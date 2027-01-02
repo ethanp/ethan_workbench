@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/feedback_service/random_id.dart';
 
 import '../support/feedback_session.dart';
+import '../support/win_design_sample.dart';
 
 void main() {
   late FeedbackSession session;
@@ -399,46 +399,66 @@ void main() {
     );
   });
 
-  test('a campaign\'s figures are read from the runs, not told', () async {
-    const campaign = '22222222-2222-4222-8222-222222222222';
-    await session.service.call('PUT', '/campaigns/$campaign', {
-      'objective': 'Make a failed deploy easy to diagnose',
-      'app': 'workbench',
-      'level': 'campaign',
+  test("a campaign's list is read, reported and built from over MCP", () async {
+    await session.service.call('PUT', '/campaigns/repos', {
+      'repos': ['workouts'],
     });
-    final String runFile = session.file(
-      'runs/one/run.json',
-      utf8.encode(
-        jsonEncode({
-          'journey': 'failed_deploy',
-          'size': 'phone',
-          'at': '2027-01-01T12:00:00.000Z',
-          'actions': 9,
-          'screens': 2,
-          'estimatedPersonSeconds': 20,
-          'right': true,
-        }),
-      ),
-    );
-    final reported = await session.tool('report_opportunities', {
-      'id': campaign,
-      'opportunities': [
+    final campaign =
+        ((await session.service.served('/campaigns'))['campaigns'] as List)
+                .first
+            as Map<String, dynamic>;
+    await session.service.call('POST', '/campaigns/${campaign['id']}/run', {
+      'dueAt': '2027-01-01T12:00:00Z',
+      'heads': {'workouts': 'abc'},
+    });
+    final update = await firstListed();
+
+    final asked = await session.tool('get_wins', {'id': update['id']});
+    expect(asked.text, contains('The list is empty.'));
+    final refused = await session.tool('report_wins', {
+      'id': update['id'],
+      'wins': [
         {
-          'kind': 'notWorthDoing',
-          'title': 'A retry button',
-          'problem': 'It saves seconds.',
-          'runFolders': [File(runFile).parent.path],
+          'title': 'One RestTimer',
+          'why': 'Four steps in order',
+          'design': {...winDesignSample(), 'benefit': ''},
+        },
+      ],
+    });
+    expect(refused.isError, isTrue);
+    expect(refused.text, contains('One RestTimer: benefit is needed'));
+    final reported = await session.tool('report_wins', {
+      'id': update['id'],
+      'wins': [
+        {
+          'title': 'One RestTimer',
+          'why': 'Four steps in order',
+          'design': winDesignSample(),
         },
       ],
     });
     expect(reported.isError, isFalse, reason: reported.text);
-
-    final Map<String, dynamic> kept = await session.service.served(
-      '/campaigns/$campaign',
+    final resolved = await session.tool(
+      'resolve_feedback',
+      resolution(update['id'] as String, 'Found one.'),
     );
-    expect(kept['opportunities'][0]['runs'][0]['actions'], 9);
-    final described = await session.tool('get_campaign', {'id': campaign});
-    expect(described.text, contains('Round: 1 of 3'));
-    expect(described.text, contains('Left out: 1 not worth its cost'));
+    expect(resolved.isError, isFalse, reason: resolved.text);
+
+    final listed =
+        ((await session.service.served('/campaigns'))['campaigns'] as List)
+                .first
+            as Map<String, dynamic>;
+    final win = listed['lists'][0]['wins'][0] as Map<String, dynamic>;
+    final String filedId = randomId();
+    await session.service.call('POST', '/campaigns/${campaign['id']}/file', {
+      'id': filedId,
+      'repo': 'workouts',
+      'winIds': [win['id']],
+    });
+    final filed = await session.tool('get_feedback', {'id': filedId});
+    expect(filed.text, contains('get_design_docs'));
+    final docs = await session.tool('get_design_docs', {'id': filedId});
+    expect(docs.text, contains('restTimer.restAfter(set);'));
+    expect(docs.text, contains('RestTimer owns Countdown'));
   });
 }

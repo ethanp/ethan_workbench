@@ -2,7 +2,7 @@
 /// daemon builds it, and the phone may read a copy of it from the home server.
 library;
 
-import '../idle_cycle/idle_cycles_status.dart';
+import '../claude_limits/claude_plan_limits.dart';
 
 /// The levels things are watched at, coarsest first.
 enum DashboardGrain({required final String title}) {

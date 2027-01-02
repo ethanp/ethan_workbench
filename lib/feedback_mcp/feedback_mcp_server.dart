@@ -1,12 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:path/path.dart' as path;
-
 import '../feedback_service/campaign.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../feedback_service/random_id.dart';
 import '../feedback_service/session_contract.dart';
+import '../feedback_service/uml_diagram.dart';
+import '../feedback_service/win_design.dart';
 import '../mcp/stdio_mcp_server.dart';
 import '../release_train/feedback_copies.dart';
 import 'feedback_text.dart';
@@ -39,18 +39,125 @@ class FeedbackMcpServer({
     'type': 'string',
     'description': 'Id from list_feedback.',
   };
-  static const _runFoldersProperty = {
-    'type': 'array',
-    'items': {'type': 'string'},
-    'description':
-        'The folder of each journey run it rests on, as `journeys run` and '
-        '`journeys replay` print them. Their figures are read from there.',
-  };
-  static const _objectiveMetProperty = {
+  static const _winIdProperty = {
     'type': 'string',
+    'description': 'The id of a win, as the list or the feedback names it.',
+  };
+  static const _diagramProperty = {
+    'type': 'object',
     'description':
-        'Only once the journeys show the campaign\'s whole objective is met: '
-        'which ones, and how. It ends a campaign at level Campaign.',
+        'A UML diagram, drawn in the app. Of kind class: classes and '
+        'relations. Of kind sequence: participants and messages, in order.',
+    'properties': {
+      'kind': {
+        'type': 'string',
+        'enum': ['class', 'sequence'],
+      },
+      'classes': {
+        'type': 'array',
+        'maxItems': UmlClassDiagram.maxClasses,
+        'items': {
+          'type': 'object',
+          'properties': {
+            'name': _textProperty,
+            'stereotype': {
+              'type': 'string',
+              'description':
+                  'What it is in the domain, such as aggregate, entity, value '
+                  'object, service, screen or repository.',
+            },
+            'members': {
+              'type': 'array',
+              'items': _textProperty,
+              'description':
+                  'Only the members the point rests on, each one short line '
+                  'such as "restAfter(set)".',
+            },
+          },
+          'required': ['name'],
+          'additionalProperties': false,
+        },
+      },
+      'relations': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'from': _textProperty,
+            'to': _textProperty,
+            'kind': {
+              'type': 'string',
+              'enum': [
+                'composition',
+                'association',
+                'dependency',
+                'inheritance',
+              ],
+            },
+            'label': {'type': 'string', 'description': 'A word or two.'},
+          },
+          'required': ['from', 'to', 'kind'],
+          'additionalProperties': false,
+        },
+      },
+      'participants': {
+        'type': 'array',
+        'items': _textProperty,
+        'maxItems': UmlSequenceDiagram.maxParticipants,
+      },
+      'messages': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'properties': {
+            'from': _textProperty,
+            'to': _textProperty,
+            'label': _textProperty,
+            'isReply': {'type': 'boolean'},
+          },
+          'required': ['from', 'to', 'label'],
+          'additionalProperties': false,
+        },
+      },
+    },
+    'required': ['kind'],
+    'additionalProperties': false,
+  };
+  static const _designSideProperty = {
+    'type': 'object',
+    'properties': {
+      'summary': {'type': 'string', 'description': 'One to three sentences.'},
+      'snippets': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': DesignSide.maxSnippets,
+        'items': {
+          'type': 'object',
+          'properties': {
+            'caption': {
+              'type': 'string',
+              'description':
+                  'The file it is from, with its line, or what it shows.',
+            },
+            'code': {
+              'type': 'string',
+              'description':
+                  'At most some 15 lines of at most 60 characters, cut to what '
+                  'makes the point.',
+            },
+            'language': {
+              'type': 'string',
+              'description': 'The file ending, such as dart, sh or rb.',
+            },
+          },
+          'required': ['caption', 'code', 'language'],
+          'additionalProperties': false,
+        },
+      },
+      'diagram': _diagramProperty,
+    },
+    'required': ['summary', 'snippets', 'diagram'],
+    'additionalProperties': false,
   };
   static const _textProperty = {'type': 'string'};
 
@@ -134,125 +241,101 @@ class FeedbackMcpServer({
     );
   }
 
-  Future<McpToolResult> _getCampaign(Map<String, dynamic> arguments) async {
-    final List<Campaign> campaigns = [
-      for (final campaign
-          in (await feedbackService.get('/campaigns'))['campaigns']
-              as List<dynamic>)
-        Campaign.fromJson(campaign as Map<String, dynamic>),
-    ];
-    final Campaign? campaign = campaigns
-        .where((each) => each.id == arguments['id'])
-        .firstOrNull;
-    if (campaign == null) {
+  /// The list that the update [arguments] names goes on from.
+  Future<McpToolResult> _getWins(Map<String, dynamic> arguments) async {
+    final Map<String, dynamic> update = await feedbackService.get(
+      _pathOf(arguments['id']),
+    );
+    final Object? repo = update['campaignRepo'];
+    if (repo == null) {
       return McpToolResult.text(
-        'No campaign ${arguments['id']}',
+        'That feedback updates no list of wins.',
         isError: true,
       );
     }
-    String line(Opportunity opportunity) {
-      final String decided = opportunity.outcome?.worked == false
-          ? ' (did not work: ${opportunity.outcome!.why})'
-          : opportunity.dismissedAt != null
-          ? ' (dismissed by the user'
-                '${opportunity.dismissedReason.isEmpty ? '' : ': ${opportunity.dismissedReason}'})'
-          : opportunity.outcome != null
-          ? ' (worked: ${opportunity.outcome!.why})'
-          : opportunity.filedItemId != null
-          ? ' (filed as ${opportunity.filedItemId}'
-                '${opportunity.progress == null ? '' : ', ${opportunity.progress!.said.toLowerCase()}'})'
-          : '';
-      return '- ${opportunity.kind.name}: ${opportunity.title}$decided '
-          '[${opportunity.id}]';
-    }
-
+    final Map<String, dynamic> list = await feedbackService.get(
+      '/campaigns/${update['campaignId']}/lists/$repo',
+    );
+    final List<Map<String, dynamic>> wins = (list['wins'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    final List<Map<String, dynamic>> takenOff =
+        (list['takenOff'] as List<dynamic>).cast<Map<String, dynamic>>();
     return McpToolResult.text(
       [
-        'Objective: ${campaign.objective}',
-        'Level: ${campaign.level.said}'
-            '${campaign.isIdleCycle ? ', an idle cycle' : ''}',
-        'App: ${campaign.appCaption}',
-        if (campaign.level == CampaignLevel.campaign)
-          'Round: ${campaign.rounds} of ${campaign.limits.rounds}; '
-              '${campaign.timeWorked.inMinutes} minutes of '
-              '${campaign.limits.hours} hours of work used'
+        'Repo: $repo',
+        'What the user wants: ${list['words']}',
+        if (wins.every((win) => win['filedItemId'] != null))
+          'The list is empty.'
         else
-          'Round: ${campaign.rounds}',
-        if (campaign.notes.isNotEmpty) ...[
-          'What the user said to it, the latest last. It wins over the '
-              'objective:',
-          for (final note in campaign.notes) '- $note',
-        ],
-        if (campaign.account.isNotEmpty) ...[
-          'Results so far:',
-          for (final line in campaign.account)
-            '- ${line.kind.said}: ${line.text}',
-        ],
-        if (campaign.opportunities.isNotEmpty) ...[
-          'Found so far:',
-          ...campaign.opportunities.map(line),
-        ],
-        if (campaign.learned.isNotEmpty) 'Learned: ${campaign.learned}',
-        'Dismissed or filed in other campaigns on it (do not report again):',
-        for (final other in campaigns)
-          if (other.id != campaign.id &&
-              other.app == campaign.app &&
-              other.isFactory == campaign.isFactory)
-            for (final opportunity in other.opportunities)
-              if (opportunity.dismissedAt != null ||
-                  opportunity.filedItemId != null)
-                line(opportunity),
-      ].join('\n'),
+          'On the list now, best first. Each is reported again with its id and '
+              'a design that still holds, or left out:',
+        for (final win in wins)
+          if (win['filedItemId'] == null) _described(win),
+        if (wins.any((win) => win['filedItemId'] != null))
+          'Filed by the user, and not to be reported again:',
+        for (final win in wins)
+          if (win['filedItemId'] != null)
+            '- ${win['title']} (${win['filedState']}, feedback '
+                '${win['filedItemId']})',
+        if (takenOff.isNotEmpty)
+          'Taken off by the user, and not to be reported again, in other words '
+              'either:',
+        for (final win in takenOff)
+          '- ${win['title']}${win['reason'] == null ? '' : ': ${win['reason']}'}',
+      ].join('\n\n'),
     );
   }
 
-  Future<McpToolResult> _reportOpportunities(
-    Map<String, dynamic> arguments,
-  ) async {
-    await feedbackService.put('/campaigns/${arguments['id']}/opportunities', {
-      'opportunities': [
-        for (final opportunity
-            in (arguments['opportunities'] as List<dynamic>)
-                .cast<Map<String, dynamic>>())
-          {
-            ...opportunity,
-            if (opportunity['runFolders'] case final List<dynamic> folders)
-              'runs': await _journeyRuns(folders),
-          }..remove('runFolders'),
-      ],
-      'learned': ?arguments['learned'],
-      'objectiveMet': ?arguments['objectiveMet'],
+  static String _described(Map<String, dynamic> win) => [
+    '# ${win['title']}\n${win['why']}\nWin id: ${win['id']}',
+    WinDesign.fromJson(win['design'] as Map<String, dynamic>).asText,
+  ].join('\n\n');
+
+  Future<McpToolResult> _reportWins(Map<String, dynamic> arguments) async {
+    await feedbackService.post('${_pathOf(arguments['id'])}/wins', {
+      'wins': arguments['wins'],
     });
-    return McpToolResult.text('Recorded.');
+    return McpToolResult.text('The list is updated.');
   }
 
-  /// What the journey runs in [folders] recorded. Read here rather than told by
-  /// the session, so that a campaign's figures are the runs' own.
-  Future<List<Object?>> _journeyRuns(List<dynamic> folders) => Future.wait([
-    for (final folder in folders)
-      () async {
-        return jsonDecode(
-          await File(path.join(folder as String, 'run.json')).readAsString(),
-        );
-      }(),
-  ]);
-
-  Future<McpToolResult> _reportOutcome(Map<String, dynamic> arguments) async {
-    await feedbackService.post(
-      '/campaigns/${arguments['id']}/opportunities/'
-      '${arguments['opportunityId']}/outcome',
-      {
-        'worked': arguments['worked'],
-        'why': arguments['why'],
-        'before': ?arguments['before'],
-        'after': ?arguments['after'],
-        'guide': ?arguments['guide'],
-        'objectiveMet': ?arguments['objectiveMet'],
-        if (arguments['runFolders'] case final List<dynamic> folders)
-          'runs': await _journeyRuns(folders),
-      },
+  /// The design docs of the wins that the feedback [arguments] names was filed
+  /// from.
+  Future<McpToolResult> _getDesignDocs(Map<String, dynamic> arguments) async {
+    final filed =
+        (await feedbackService.get(_pathOf(arguments['id'])))['designDocs']
+            as Map<String, dynamic>?;
+    if (filed == null) {
+      return McpToolResult.text(
+        'That feedback was not filed from a list of wins.',
+        isError: true,
+      );
+    }
+    final Object? wanted = arguments['winId'];
+    return McpToolResult.text(
+      [
+        for (final win in (filed['wins'] as List<dynamic>))
+          if (wanted == null || (win as Map<String, dynamic>)['id'] == wanted)
+            await _designDocOf(
+              filed['campaignId'],
+              win as Map<String, dynamic>,
+            ),
+      ].join('\n\n'),
     );
-    return McpToolResult.text('Recorded.');
+  }
+
+  /// A win that was only named, not filed, may have left its list since.
+  Future<String> _designDocOf(
+    Object? campaignId,
+    Map<String, dynamic> win,
+  ) async {
+    try {
+      return _described(
+        await feedbackService.get('/campaigns/$campaignId/wins/${win['id']}'),
+      );
+    } on FeedbackServiceFailure catch (failure) {
+      if (failure.statusCode != 404) rethrow;
+      return '# ${win['title']}\nNo longer on the list: its design is gone.';
+    }
   }
 
   Future<McpToolResult> _get(Map<String, dynamic> arguments) async {
@@ -609,142 +692,98 @@ class FeedbackMcpServer({
       run: _get,
     ),
     _tool(
-      'get_campaign',
-      'For a campaign step: its objective, what the user said to it, what was '
-          'found and came of it so far, and what they dismissed or filed from '
-          'earlier campaigns on the same app.',
+      'get_wins',
+      "For feedback that updates a campaign's list: what the user wants of the "
+          'list, the wins on it with their design docs, and those the user '
+          'filed or took off it.',
       isReadOnly: true,
-      run: _getCampaign,
+      run: _getWins,
     ),
     _tool(
-      'report_opportunities',
-      'For a campaign investigation: record what was found, ranked best first. '
-          'It replaces what this campaign held, keeping what the user decided '
-          'about a title reported before. Then resolve the feedback.',
+      'report_wins',
+      "For feedback that updates a campaign's list: the list as it should now "
+          'be, best first. It replaces what was there. Only what you recommend '
+          'doing belongs on it. Then resolve the feedback.',
       properties: {
-        'id': {..._idProperty, 'description': 'The campaign id.'},
-        'learned': {
-          'type': 'string',
-          'description':
-              'What a later round should know and no opportunity says: what '
-              'was looked at, what was not checked, whether efforts are '
-              'measured or estimated.',
-        },
-        'objectiveMet': _objectiveMetProperty,
-        'opportunities': {
+        'id': _idProperty,
+        'wins': {
           'type': 'array',
-          'maxItems': 30,
+          'maxItems': Campaign.maxWins,
           'items': {
             'type': 'object',
             'properties': {
-              'kind': {
-                'type': 'string',
-                'enum': [for (final kind in OpportunityKind.values) kind.name],
+              'id': {
+                ..._winIdProperty,
+                'description': 'Of a win that stays on the list, its win id.',
               },
-              'title': {'type': 'string', 'description': 'A short plain line.'},
-              'problem': {
+              'title': {
                 'type': 'string',
                 'description':
-                    'What is wrong, in a sentence or two; for notWorthDoing, '
-                    'why it is left.',
+                    'What would change, in a few plain words, such as "Let a '
+                    'Set decide if it is a record".',
               },
-              'task': {
-                'type': 'string',
-                'description': 'The real task it makes easier.',
-              },
-              'effortNow': {
-                'type': 'string',
-                'description': 'Such as "9 actions".',
-              },
-              'effortAfter': {'type': 'string'},
-              'benefit': {
+              'why': {
                 'type': 'string',
                 'description':
-                    'A range, saying whose time: attention, waiting or machine, '
-                    'such as "attention 2-5 min a week".',
+                    'What is wrong now, in one short line, such as "5 screens '
+                    'compare weights themselves".',
               },
-              'cost': {
-                'type': 'string',
-                'enum': [
-                  for (final level in OpportunityLevel.values) level.name,
+              'design': {
+                'type': 'object',
+                'description': 'Its full design doc.',
+                'properties': {
+                  'benefit': {
+                    'type': 'string',
+                    'description': 'What gets better, for whom and how often.',
+                  },
+                  'intention': {
+                    'type': 'string',
+                    'description':
+                        'What the change sets out to do, and what it leaves '
+                        'alone.',
+                  },
+                  'domain': {
+                    'type': 'string',
+                    'description':
+                        'The domain-driven design in it: which concept of the '
+                        "app's own language it names, which object then owns "
+                        'the rule, and what callers need no longer know.',
+                  },
+                  'today': _designSideProperty,
+                  'proposed': _designSideProperty,
+                  'cost': {
+                    'type': 'string',
+                    'description':
+                        'What it touches, how large it is, and what could go '
+                        'wrong.',
+                  },
+                },
+                'required': [
+                  'benefit',
+                  'intention',
+                  'domain',
+                  'today',
+                  'proposed',
+                  'cost',
                 ],
+                'additionalProperties': false,
               },
-              'confidence': {
-                'type': 'string',
-                'enum': [
-                  for (final level in OpportunityLevel.values) level.name,
-                ],
-              },
-              'serves': {
-                'type': 'string',
-                'description':
-                    'designQuestion: what it serves in What this app is for.',
-              },
-              'strains': {'type': 'string'},
-              'approval': {
-                'type': 'string',
-                'enum': [
-                  for (final approval in OpportunityApproval.values)
-                    approval.name,
-                ],
-                'description':
-                    'What the user must say before it ships: nothing (a '
-                    'reversible change, the default), design (a consequential '
-                    'design choice), or question (irreversible, security, '
-                    'personal data, a migration or server change, or anything '
-                    'visible outside their devices).',
-              },
-              'approvalReason': {
-                'type': 'string',
-                'description': 'Why that approval is needed.',
-              },
-              'evidence': {
-                'type': 'array',
-                'items': {'type': 'string'},
-                'description':
-                    'Journey runs, record figures, file and line, guide text.',
-              },
-              'runFolders': _runFoldersProperty,
             },
-            'required': ['kind', 'title', 'problem'],
+            'required': ['title', 'why', 'design'],
             'additionalProperties': false,
           },
         },
       },
-      required: ['id', 'opportunities'],
-      run: _reportOpportunities,
+      required: ['id', 'wins'],
+      run: _reportWins,
     ),
     _tool(
-      'report_outcome',
-      'For a campaign evaluation: whether the shipped change met its aim. Then '
-          'resolve the feedback.',
-      properties: {
-        'id': {..._idProperty, 'description': 'The campaign id.'},
-        'opportunityId': {'type': 'string'},
-        'worked': {
-          'type': 'boolean',
-          'description':
-              'False when it missed its aim, or made another task, a size or '
-              "a screen's looks worse.",
-        },
-        'why': {'type': 'string'},
-        'before': {
-          'type': 'string',
-          'description':
-              'What was measured or judged before, such as "9 actions".',
-        },
-        'after': {'type': 'string'},
-        'runFolders': _runFoldersProperty,
-        'guide': {
-          'type': 'string',
-          'description':
-              'What the section What this app is for says differently since the '
-              'change, in a sentence. Leave it out when it is as it was.',
-        },
-        'objectiveMet': _objectiveMetProperty,
-      },
-      required: ['id', 'opportunityId', 'worked', 'why'],
-      run: _reportOutcome,
+      'get_design_docs',
+      "For feedback the user filed from a campaign's list: the design docs of "
+          'the wins it names, or of one of them.',
+      properties: {'id': _idProperty, 'winId': _winIdProperty},
+      isReadOnly: true,
+      run: _getDesignDocs,
     ),
     _tool(
       'hand_back_feedback',

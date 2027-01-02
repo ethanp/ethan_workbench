@@ -7,10 +7,9 @@ import '../deploy/deploy_run_record.dart';
 import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
-import '../feedback_service/campaign.dart';
 import '../feedback/received_feedback.dart';
 import '../power/mac_power_reading.dart';
-import '../idle_cycle/idle_cycles_status.dart';
+import '../claude_limits/claude_plan_limits.dart';
 import 'dashboard_report.dart';
 
 /// Everything the Dashboard's room, alerts, sessions and changes are decided
@@ -122,9 +121,7 @@ class const DashboardCircumstances({
             title: item.changeSummary ?? item.listName,
             at: resolvedAt,
             feedbackId: item.id,
-            isUnderTheHood:
-                !item.hasAfterScreenshot &&
-                item.campaignStep != CampaignStep.investigate,
+            isUnderTheHood: !item.hasAfterScreenshot && !item.isCampaignUpdate,
           ),
   ].sorted((left, right) => right.at.compareTo(left.at));
 

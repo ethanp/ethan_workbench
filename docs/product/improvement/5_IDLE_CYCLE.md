@@ -1,6 +1,8 @@
 # Iteration 5: idle cycle
 
-[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, on [iteration 4](4_CAMPAIGN.md); how it behaves is in the [rules](../RULES.md#idle-cycles).
+**Replaced** on January 1, 2027 by [campaigns on a schedule](../RULES.md#campaigns): the owner got little use out of campaigns that chose and built by themselves, and wanted a list for each repo to choose from. Kept for what was learned.
+
+[Overview](../IMPROVEMENT_ITERATION.md). Built on January 1, 2027, on [iteration 4](4_CAMPAIGN.md).
 
 ## You get
 

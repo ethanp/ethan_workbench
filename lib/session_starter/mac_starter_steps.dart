@@ -7,8 +7,8 @@ import '../cli/workbench_daemon_client.dart';
 import '../deploy/deploy_queue.dart';
 import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
-import '../feedback_service/campaign.dart';
 import '../release_train/feedback_copies.dart';
+import '../release_train/git_checkout.dart';
 import '../release_train/train_queue.dart';
 import 'claude_session.dart';
 import 'continued_session.dart';
@@ -199,6 +199,22 @@ class MacStarterSteps({
   }
 
   @override
+  Future<Map<String, String>> repoHeads() async {
+    final Map<String, String> heads = {};
+    for (final repo in copies.reposWithRules()) {
+      try {
+        heads[path.basename(repo)] = await GitCheckout(
+          path.join(copies.codeRoot, repo),
+        ).run(['rev-parse', 'HEAD']);
+      } on GitFailure catch (failure) {
+        // Just made, it has no commit yet, and so nothing to look at.
+        log('Left $repo out of the campaigns: $failure');
+      }
+    }
+    return heads;
+  }
+
+  @override
   Future<List<BayHold>> bayHolds() async => BayHold.whileShipping(
     isTrainRunning: TrainQueue(copies.root).running() != null,
     deployQueue: await _deployQueue(),
@@ -308,11 +324,7 @@ class MacStarterSteps({
     final String instructions = feedback.sessionInstructions(
       promptPath: _setting('FEEDBACK_SESSION_PROMPT'),
       designFirstPromptPath: _setting('FEEDBACK_DESIGN_FIRST_PROMPT'),
-      campaignPromptPaths: {
-        CampaignStep.investigate: _setting('FEEDBACK_INVESTIGATION_PROMPT'),
-        CampaignStep.change: _setting('FEEDBACK_CAMPAIGN_CHANGE_PROMPT'),
-        CampaignStep.evaluate: _setting('FEEDBACK_EVALUATION_PROMPT'),
-      },
+      campaignPromptPath: _setting('FEEDBACK_CAMPAIGN_PROMPT'),
       copyFolder: copyFolder,
     );
     final String? ownerSettingsFile = environment['FEEDBACK_SESSION_SETTINGS'];

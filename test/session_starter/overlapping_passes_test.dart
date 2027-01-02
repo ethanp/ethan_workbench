@@ -60,9 +60,7 @@ startPass() async {
       'FEEDBACK_SESSION_DIR': home.path,
       'FEEDBACK_SESSION_PROMPT': inHome('prompt.md').path,
       'FEEDBACK_DESIGN_FIRST_PROMPT': inHome('prompt.md').path,
-      'FEEDBACK_INVESTIGATION_PROMPT': inHome('prompt.md').path,
-      'FEEDBACK_CAMPAIGN_CHANGE_PROMPT': inHome('prompt.md').path,
-      'FEEDBACK_EVALUATION_PROMPT': inHome('prompt.md').path,
+      'FEEDBACK_CAMPAIGN_PROMPT': inHome('prompt.md').path,
       'FEEDBACK_PROGRESS_HOOK': '/usr/bin/true',
     },
   );

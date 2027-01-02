@@ -218,95 +218,37 @@ The daemon records every 5 minutes, into `~/.workbench-factory/dashboard-history
 
 ## Campaigns
 
-**New** on the Factory tab's **Campaigns** card takes an objective, an app or the factory, and a level.
+A campaign asks the same thing of every repo on a schedule, and keeps a list of the answers for you to choose from. The factory starts with two, both every day at 6:00:
 
-| Level | What it does |
+| Campaign | Each repo's list holds |
 |---|---|
-| Observe | One feedback item investigates and reports at most 30 opportunities, and changes no code |
-| Improve | Also files what it found as changes, which are built and shipped, and evaluates each. Workbench and the factory only: other apps have no journeys to check a change with |
-| Campaign | Improves over [several rounds](#a-campaign-of-rounds) and ends with a short account. Workbench and the factory only |
+| **Deep interfaces** | The changes that would hide the most behind the least, in the domain's words |
+| **Product backlog** | The repo's backlog, groomed: the entries most worth building next. Entries that are built, no longer apply or wait on a decision of yours are left out. A repo without a backlog file is judged by what its guide, README and open feedback say is wanted |
 
-Viant and Tagger never improve themselves: **New** does not offer them, the service refuses a campaign about either at any level, and no [idle cycle](#idle-cycles) picks them. Feedback you send about them, their deploys, backups and Dashboard figures work as for any app.
+You write others: a name, your words, days, a time and the repos. Every repo is in until you leave it out, libraries, `infra`, Viant and Tagger included, and a new repo joins by itself.
 
-Starting one is your go-ahead for the items of that campaign.
+Each run files one item per repo, an **update**. Its session reads the code and changes nothing. It hands in at most 10 changes it recommends, best first, called **wins**, each with a [design doc](SCREENS.md#a-design-doc). What it does not recommend is left out, so a list can be short or empty. **Nothing is built until you file it.**
 
 | Rule | Meaning |
 |---|---|
-| When a step starts | A bay is open, none of your feedback waits, no other campaign session is at work (one asking you something does not count), and [Claude's own limits](#idle-cycles) have room. Unread limits mean wait; the campaign says why. Room is read only while one waits, and holds for 15 minutes |
-| Cost | A session past its tokens, rereads included, is stopped and the campaign paused: 8 million for an investigation or evaluation, 30 million for a change |
-| Filing | When the investigation resolves, and again as changes finish: in its ranking, at most 3 changes under way, 1 of them a design choice. Never one any campaign on the app filed or dismissed, or that an open item already says |
-| Evaluation | Filed with its change and blocked on it, so it starts after the install. It reruns the journeys the change affects and records **worked** or **Did not work**, with why, before and after. It changes no code |
-| What ships without you | What reverting its commits undoes. A design choice is filed design first. One that is irreversible, security or personal data, a migration or server change, or visible outside your devices asks you first |
-| Pause, Resume | Paused, no session starts and nothing is filed; one at work finishes. Resume also takes up a stopped one |
-| Stop | Ends it for good. Sessions at work are stopped and unshipped items dropped; what the factory already has finishes |
-| A note | Sent as a follow-up on the investigation. On a finished campaign it starts another round. At level Campaign, between investigations, the steps after it read it, nothing more is filed in the round, and another round hears it before the campaign can end |
-| File it | Observe, and a finished Improve or Campaign: files that opportunity as your feedback, once |
-| Dismiss | With your reason. A change not yet shipped is stopped. Later campaigns on the app do not file or report it again |
-| Revert | On a shipped one: files feedback of yours to revert its commits |
-| When the investigation is done | One line under **Since you looked**: how many it found, and the objective |
+| When a run is due | At its time in the Mac's time zone, or as soon after as the Mac is awake. Times missed meanwhile run once, not once each. A changed or new campaign waits for its next time |
+| A repo is skipped | When nothing was committed since its last list, or its last update still waits. **Update the lists now** covers the same repos |
+| When an update starts | None of your feedback waits, no other update is at work, and there is [room in Claude's limits](#claudes-limits). Otherwise the page says what it waits for |
+| Cost | An update past 8 million tokens, rereads included, is stopped |
+| Stopped or ended early | The list stays as it was and says why. The next run tries again, also without new commits |
+| What the next list keeps | A win that is still recommended stays the same win. One that was not there before reads **New** |
+| Filed | It leaves the list and stands below it with where it is: **Filed**, **Shipped** or **Dropped**. Later lists do not bring it back, unless it was dropped |
+| **Not worth it** | Takes a win off, with your reason if you give one. Later lists do not bring it back |
+| Off | Nothing runs and updates that wait are dropped. The lists stay, and can still be filed from |
+| Delete | Its lists and design docs go. What you filed stays |
 
-### A campaign of rounds
+Updates do not show in the Feedback tab. What you file does, as your own feedback, and it is built like any other; its session reads the design docs.
 
-A round investigates afresh, builds the best 3 of what it found, and evaluates each. Every step is a new session that reads the campaign's record. What waits for you, a design or a question, holds up nothing else, and goes on when you answer, also after the campaign has ended.
+**Filing several.** With wins 2 and 7 picked, **File as one** makes one item that does both and **File 2 items** makes one each. Words you add go with every item. Words alone, such as "1 to 3 as one, without the sound", make one item that carries the whole numbered list, and its session works out which you mean; the list stays as it is.
 
-| It ends | When |
-|---|---|
-| Met | An investigation or evaluation says the journeys show the objective is met |
-| Not worth more | A round finds nothing whose benefit clears its cost |
-| Not working | Two rounds in a row improved nothing, measured or judged |
-| Limit reached | 3 rounds, or 8 hours of its sessions' work. Time spent waiting for Claude's limits, your feedback or you does not count. What is being built when the hours run out is finished |
+### Claude's limits
 
-Only you raise the limits, on its page: one that had run out of them then goes on. Short Claude limits hold it and do not end it. A step whose session dies is taken up again by itself, twice at most, then it waits for you.
-
-**The account** is written by plain code from the record. **Measured** compares a journey run with the campaign's run of that journey and size before it, with figures read from the runs themselves; anything without both is **Judged**. It also lists what did not work, what was left out or dismissed, what the guide says differently and what waits for you. **Resources** says only that the release train held each change to the limits. Lines that came since you last opened the page are marked **new**, and the card counts them. The Dashboard has one line once the campaign ends, under **Since you looked**.
-
-### Idle cycles
-
-**Improve the factory when idle**, on the Campaigns card, has the factory commission a campaign of its own, a **cycle**, to improve one figure. The daemon looks every 5 minutes and starts one only when all of these hold:
-
-- No cycle is under way, and the last began at least 24 hours ago.
-- No feedback waits or is being worked on, and no release train or deploy runs.
-- The factory is not paused, at least 20 GB of disk is free, the Mac is on mains power, memory is not short and it is not hot.
-- Claude's weekly use is below the share of its week gone by, and its 5-hour limit is under half used. Both are read from `claude -p /usage`, which costs no tokens, at most every 15 minutes. Unreadable means wait.
-
-Plain code picks the area picked longest ago, and in it the worst figure, of another app than the area's last where there is one. Viant and Tagger are [never picked](#campaigns), in any area:
-
-| Area | Figure | Worst means |
-|---|---|---|
-| Performance | The [Dashboard's](#dashboard-figures) startup, memory, processor, size, tokens per item, message to installed, wait for a test slot, release train | Furthest over its limit, or else over the median of its earlier days |
-| Domain design | Files in `lib` over 600 lines | Most |
-| Test value | Minutes of timed test runs a day, over 7 days | Most |
-| UI cleanliness | Lines in `lib` with a literal size, color or padding | Most |
-
-With it go the app's records since the last cycle, at most 7 days back, counted and grouped by plain code: your follow-ups, what you were asked, failed runs and the slowest test files, failed deploys, and for the factory the slowest train steps.
-
-| Rule | Meaning |
-|---|---|
-| A cycle | One investigation, then at most one change, in the app's own repo. Finding nothing worth it is a good result |
-| Before it ships | The change always asks you, with the figure before and after. On a no, nothing ships. The service and the release train both refuse one you have not answered |
-| Design questions | Also where the app and its guide disagree. They wait on the cycle's page for **File it** or **Dismiss** |
-| Priority | Its steps wait behind everything else, campaigns you started included |
-| The Mac is no longer free | On battery, hot or short of memory: the session stops, the cycle reads **held** with why, and the same session goes on once the Mac is free |
-| A week after it shipped | The figure is read again by plain code, and the cycle says whether it worked. One that cannot be read within two weeks counts as not improved |
-| Nothing changed | Two cycles in a row make it every other day. Four turn it off and say so |
-| Worth it | The card shows the past four weeks' cycles, their tokens and how many improved their figure. On for four weeks, with fewer than half of the known ones improved, it proposes turning it off |
-| Itself | Campaigns' own steps and records are left alone unless they used over 25% of the tokens since the last cycle. It cannot change its switch or limits |
-
-### What the release train checks
-
-Besides the service's refusals, the train holds a campaign's commits to these, so a session running the train itself does not pass them over. One that fails goes back with why.
-
-| Check | Rule |
-|---|---|
-| Repos | Only `Flutter/workbench`, or for an [idle cycle](#idle-cycles) only the app it is about |
-| Steps | An investigation or evaluation lands nothing; nor does a stopped campaign |
-| Design first | Nothing lands before you approve the build |
-| **What this app is for** | That section of the product guide changes only with an approved build |
-| Migration, server, ask first | Lands only once you answered a question about it, or approved its build |
-| Resources | A change under Workbench's `lib/` is measured on the sample world: nothing may pass `journeys/resources/limits.json`, as main has it |
-| Looks | The screens of every tab, and of the journeys whose code changed, are drawn before and after at phone, narrow and wide. A reviewer sees only pictures that differ; anything plainly broken by the change fails it |
-
-The same commits are measured once. It adds 1 to 5 minutes to a train carrying such a change, and none to any other.
+The daemon reads them from `claude -p /usage`, which costs no tokens, at most every 15 minutes and only while an update waits. There is room while the weekly use is below the share of its week gone by, and the 5-hour limit is under half used. Limits that cannot be read mean wait.
 
 ## Machine vitals
 

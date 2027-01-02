@@ -48,6 +48,7 @@ user_code:
   Factory:
     - factory
     - lib/idle_cycle
+    - lib/claude_limits
     - lib/factory
     - lib/campaigns
     - lib/server/factory_http_routes.dart
