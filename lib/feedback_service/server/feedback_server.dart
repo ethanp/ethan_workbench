@@ -29,6 +29,10 @@
 //                                      the user sends feedback, follows up or
 //                                      answers a review. While it is still
 //                                      <n>, the reply is held back, for a while
+//   PUT  /feedback/<uuid>/message      { message, editedBy: user | agent }
+//                                      replaces what it says and keeps what it
+//                                      said; 409 once a session may have read it
+//   POST /feedback/<uuid>/starting     the Mac is about to start a session on it
 //   POST /feedback/<uuid>/start        { claudeSession?, isIsolated?, hasJoined?,
 //                                      joinReason? } a session took it: its id
 //                                      for Claude Code, whether it has a copy of
@@ -93,8 +97,10 @@
 //                                      the feedback's own id
 //   PUT  /feedback/<uuid>/follow-ups/<uuid>
 //                                      { text, sentAt, pictures: [{ pngBase64,
-//                                      markedPngBase64?, markup? }] } the user
-//                                      adds to it, at any time; reopens it when
+//                                      markedPngBase64?, markup? }], from?:
+//                                      user | agent } the user adds to it, at any
+//                                      time, or has an agent do so, which answers
+//                                      and approves nothing; reopens it when
 //                                      resolved. Repeating it is harmless
 //   DELETE /feedback/<uuid>/follow-ups/<uuid>
 //                                      the user unsends one no session has
@@ -194,6 +200,8 @@ class FeedbackServer({
   static const _maxAppNameLength = 100;
   // The flaky tests item lists many failures.
   static const _maxFlakyMessageLength = 60000;
+  // Whatever could be filed, by an app or not, can be edited.
+  static const _maxEditedMessageLength = _maxFlakyMessageLength;
 
   // What a phone's list shows whole, in two lines.
   static const _maxChangeSummaryLength = 90;
@@ -706,6 +714,31 @@ class FeedbackServer({
     }
   }
 
+  Future<Map<String, dynamic>> _edit(HttpRequest request, String id) async {
+    final Map<String, dynamic> body = await _readJson(request);
+    final Object? message = body['message'];
+    final Object? editedBy = body['editedBy'];
+    if (!_isText(message) ||
+        (message as String).length > _maxEditedMessageLength) {
+      throw const FeedbackRefusal(
+        400,
+        'message must be text of at most $_maxEditedMessageLength characters',
+      );
+    }
+    if (editedBy != 'user' && editedBy != 'agent') {
+      throw const FeedbackRefusal(400, 'editedBy must be user or agent');
+    }
+    await _requireFeedback(id);
+    await store.edit(
+      id,
+      message: message.trim(),
+      editedBy: editedBy as String,
+      now: now(),
+    );
+    _arrivals.note();
+    return await _servedWithId(id) ?? const {};
+  }
+
   Future<Map<String, dynamic>> _receiveFollowUp(
     HttpRequest request,
     String id,
@@ -715,6 +748,7 @@ class FeedbackServer({
     final Object? text = body['text'];
     final Object? sentAt = body['sentAt'];
     final Object interrupt = body['interrupt'] ?? false;
+    final Object from = body['from'] ?? 'user';
     if (text is! String || text.length > _maxMessageLength) {
       throw const FeedbackRefusal(
         400,
@@ -726,6 +760,9 @@ class FeedbackServer({
     }
     if (interrupt is! bool) {
       throw const FeedbackRefusal(400, 'interrupt must be true or false');
+    }
+    if (from != 'user' && from != 'agent') {
+      throw const FeedbackRefusal(400, 'from must be user or agent');
     }
     final List<AttachedPicture> attached = _decodePictures(
       body['pictures'] ?? const [],
@@ -739,6 +776,7 @@ class FeedbackServer({
       messageId,
       at: DateTime.parse(sentAt as String).asServiceTime,
       text: text.trim(),
+      from: from as String,
       pictures: attached,
       interrupt: interrupt,
     );
@@ -1309,6 +1347,9 @@ class FeedbackServer({
     if (method == 'PUT' && part.isEmpty) {
       return _sendJson(request, await _receive(request, id));
     }
+    if (method == 'PUT' && part == 'message') {
+      return _sendJson(request, await _edit(request, id));
+    }
     if (method == 'GET') return _answerReading(request, id, part);
     if (method != 'POST') throw const FeedbackRefusal(404, 'Not found');
     if (part == 'hand-over') {
@@ -1424,6 +1465,7 @@ class FeedbackServer({
   /// Does what `POST /feedback/<id>/<action>` asks.
   Future<void> _act(HttpRequest request, String id, String action) async {
     if (!const [
+      'starting',
       'start',
       'route-question',
       'never-began',
@@ -1459,13 +1501,21 @@ class FeedbackServer({
     if (feedback == null) throw FeedbackRefusal(404, 'No feedback $id');
     final List<String> openBlockerIds = feedback.currentRound.openBlockerIds;
     if (openBlockerIds.isNotEmpty &&
-        const ['start', 'join', 'review', 'ship'].contains(action)) {
+        const [
+          'starting',
+          'start',
+          'join',
+          'review',
+          'ship',
+        ].contains(action)) {
       throw FeedbackRefusal(
         409,
         'It is blocked on ${openBlockerIds.join(', ')}: unblock it first',
       );
     }
     switch (action) {
+      case 'starting':
+        await store.noteStarting(id);
       case 'start':
         await _start(request, feedback);
       case 'route-question':

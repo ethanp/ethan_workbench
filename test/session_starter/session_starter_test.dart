@@ -172,6 +172,42 @@ void main() {
     expect(steps.started, [older, newer]);
   });
 
+  test('what an item says cannot change from just before its session starts, '
+      'and can again when the start failed', () async {
+    final id = newId();
+    await service.send(id, {'message': 'Old words'});
+    Future<int> edit() async => (await service.call(
+      'PUT',
+      '/feedback/$id/message',
+      {'message': 'New words', 'editedBy': 'user'},
+    )).statusCode;
+    final editsWhileStarting = <int>[];
+    steps
+      ..whileStarting = ((_) async => editsWhileStarting.add(await edit()))
+      ..startFailure = const FormatException('Not logged in');
+
+    await expectLater(pass(), throwsFormatException);
+    expect((await service.item(id))['canEdit'], isTrue);
+
+    // It started all the same, and may have read the item.
+    steps.listing = [
+      ClaudeSession(
+        id: shortId,
+        name: 'Feedback ${id.substring(0, 8)}',
+        state: 'working',
+      ),
+    ];
+    await expectLater(pass(), throwsFormatException);
+    expect(await edit(), 409);
+
+    steps.startFailure = null;
+    expect(await pass(), id);
+    expect(editsWhileStarting, [409, 409, 409]);
+    final Map<String, dynamic> item = await service.item(id);
+    expect(item['message'], 'Old words');
+    expect(item['status'], 'working');
+  });
+
   test('whoever starts sessions hears of feedback and follow-ups as they '
       'arrive', () async {
     final client = service.client;

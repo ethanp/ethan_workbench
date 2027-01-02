@@ -406,6 +406,22 @@ void main() {
     ]);
   });
 
+  test("an agent's follow-up reaches the session at work, told apart from the user's", () async {
+    final id = await startedItem();
+    await session.tool('follow_up_feedback', {
+      'id': id,
+      'text': 'Also the header',
+    });
+
+    final String told = (await hook(id, look)).stdout;
+    expect(told, contains('Another agent added a follow-up'));
+    expect(told, contains(id));
+    expect(told, isNot(contains('The user added a follow-up')));
+
+    await session.tool('get_feedback', {'id': id});
+    expect((await hook(id, look)).stdout, isEmpty);
+  });
+
   test('a follow-up reaches the session at work, which cannot resolve before reading it', () async {
     final id = await startedItem();
     final messageId = randomId();

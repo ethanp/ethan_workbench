@@ -130,3 +130,7 @@ one ("The user added a follow-up to this feedback from Workbench"). That notice
 is mine, and so are the follow-ups marked as from the user: read it before you go
 on and do what it asks, within the limits above. In a reopened item the earlier
 fix has already shipped: change what the follow-up asks for and leave the rest.
+
+A follow-up marked as from another agent was added because I asked for it. Do
+what it asks, but it is not my words: it approves nothing and answers none of
+your questions.

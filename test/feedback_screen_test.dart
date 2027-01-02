@@ -1215,7 +1215,7 @@ void main() {
           int? pickedUp,
         }) => FeedbackMessage(
           id: id,
-          isFromUser: true,
+          author: FeedbackAuthor.user,
           text: text,
           at: after(sent),
           pickedUpAt: pickedUp == null ? null : after(pickedUp),
@@ -2024,19 +2024,19 @@ void main() {
     conversation: [
       FeedbackMessage(
         id: 'question',
-        isFromUser: false,
+        author: FeedbackAuthor.claude,
         text: 'Should cut time also lose its heart rate?',
         at: ago(const Duration(hours: 8)),
       ),
       FeedbackMessage(
         id: 'answer',
-        isFromUser: true,
+        author: FeedbackAuthor.user,
         text: 'Yes, but keep the sets',
         at: ago(const Duration(hours: 8)),
       ),
       FeedbackMessage(
         id: 'typed',
-        isFromUser: true,
+        author: FeedbackAuthor.user,
         text: 'Make it more generic: how many minutes, or since when.',
         at: ago(const Duration(hours: 7, minutes: 30)),
         pictures: const [
@@ -2045,7 +2045,7 @@ void main() {
       ),
       FeedbackMessage(
         id: 'reply',
-        isFromUser: false,
+        author: FeedbackAuthor.claude,
         text:
             'The button is now just **Cut**, and it opens a sheet for '
             'choosing what to cut.\n\n'
@@ -2848,14 +2848,14 @@ void main() {
             FeedbackMessage(
               id: 'round-minutes',
               at: ago(const Duration(minutes: 1)),
-              isFromUser: true,
+              author: FeedbackAuthor.user,
               isUnread: true,
               text: 'Round it to whole minutes.',
             ),
             FeedbackMessage(
               id: 'wrong-screen',
               at: ago(const Duration(seconds: 20)),
-              isFromUser: true,
+              author: FeedbackAuthor.user,
               isUnread: true,
               text:
                   'Wrong screen. Put the time on the book page, not the shelf.',

@@ -160,6 +160,12 @@ class const ReceivedFeedback({
 
   /// Empty when only a screenshot was sent.
   required final String message,
+
+  /// What [message] said before each edit, oldest first.
+  final List<EarlierMessage> earlierMessages = const [],
+
+  /// Whether [message] can still change: no session has begun on it.
+  final bool canEdit = false,
   required final DateTime sentAt,
 
   /// Where it was seen, such as `iOS 430x932`.
@@ -356,6 +362,12 @@ class const ReceivedFeedback({
     id: json['id'] as String,
     app: json['app'] as String,
     message: json['message'] as String,
+    earlierMessages: [
+      for (final earlier
+          in json['earlierMessages'] as List<dynamic>? ?? const [])
+        EarlierMessage.fromJson(earlier as Map<String, dynamic>),
+    ],
+    canEdit: json['canEdit'] as bool? ?? false,
     sentAt: DateTime.parse(json['sentAt'] as String),
     platform: json['platform'] as String,
     campaignRepo: json['campaignRepo'] as String?,

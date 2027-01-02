@@ -82,7 +82,7 @@ class FeedbackStore._(final String root) {
 
   static const _unreadFollowUp = FeedbackRefusal(
     409,
-    'The user added a follow-up. Read it with get_feedback and do what it asks first',
+    'There is a follow-up no session has read. Read it with get_feedback and do what it asks first',
   );
 
   /// Each as its feedback.json has it, by id.
@@ -247,7 +247,10 @@ class FeedbackStore._(final String root) {
     }.values.toList();
     if (added.isEmpty) return const FlakyFiling();
     final StoredFeedback? unstarted = open.firstWhereOrNull(
-      (feedback) => feedback.isUnstartedAt(now),
+      // One blocked on other items would keep them waiting with it.
+      (feedback) =>
+          feedback.isUnstartedAt(now) &&
+          feedback.statusAt(now) == FeedbackStatus.waiting,
     );
     final String message = added.fold(unstarted?.message ?? itemOpening, (
       message,
@@ -307,6 +310,48 @@ class FeedbackStore._(final String root) {
   Future<Uint8List?> markedScreenshotOf(String id) =>
       _readOrNull(id, 'marked_screenshot.png');
 
+  /// Replaces what it says with [message], and keeps what it said before. A
+  /// [message] it already has changes nothing, so a sender that missed the reply
+  /// can send again. Refused once a session may have read it: sessions start in
+  /// turn with this, so none starts on text that changes afterwards.
+  Future<void> edit(
+    String id, {
+    required String message,
+    required String editedBy,
+    required DateTime now,
+  }) => _update(id, (feedback) {
+    if (feedback.message == message) return feedback;
+    final String? refusal = feedback.reasonNotEditableAt(now);
+    if (refusal != null) {
+      throw FeedbackRefusal(
+        409,
+        '$refusal, so its message can no longer be edited. Add a follow-up instead',
+      );
+    }
+    return feedback.patched({
+      'message': message,
+      'earlierMessages': [
+        ...feedback.json.objects('earlierMessages'),
+        {
+          'message': feedback.message,
+          'replacedAt': now.asServiceTime,
+          'replacedBy': editedBy,
+        },
+      ],
+      // Of a session that gave it up, about what it said then.
+      'summary': null,
+      'shortName': null,
+    });
+  });
+
+  /// The Mac is about to start a session on it, which may read it before
+  /// [start] is recorded.
+  Future<void> noteStarting(String id) => _update(
+    id,
+    (feedback) =>
+        feedback.withCurrentRound({'startingAt': DateTime.now().asServiceTime}),
+  );
+
   /// A session takes it, now, from any that had it. [hasJoined] when that
   /// session is at work on something else and has yet to be told, with why it
   /// went there.
@@ -322,6 +367,7 @@ class FeedbackStore._(final String root) {
       id,
       (feedback) => feedback.withCurrentRound({
         'joint': null,
+        'startingAt': null,
         'sessions': [
           ...feedback.sessionsEnded('replaced'),
           {
@@ -478,6 +524,7 @@ class FeedbackStore._(final String root) {
   Future<void> neverBegan(String id) => _update(
     id,
     (feedback) => feedback.withCurrentRound({
+      'startingAt': null,
       'sessions': feedback.sessionsEnded('neverBegan'),
     }),
   );
@@ -755,7 +802,10 @@ class FeedbackStore._(final String root) {
     }
     final bool isDue =
         from == 'user' ||
-        conversation.messages.lastOrNull?['from'] == 'user' ||
+        const [
+          'user',
+          'agent',
+        ].contains(conversation.messages.lastOrNull?['from']) ||
         text.endsWith('?') ||
         !(feedback.isResolved || feedback.openReview != null);
     return isDue
@@ -833,15 +883,17 @@ class FeedbackStore._(final String root) {
     return kept;
   }
 
-  /// Adds what the user has to say since. Repeating a [messageId] changes
-  /// nothing. It answers an open review, and begins another round of resolved
-  /// feedback, whose result then becomes part of the conversation. With
-  /// [interrupt], a session at work on it is to be interrupted for it.
+  /// Adds what the user has to say since, or an `agent` they asked to. Repeating
+  /// a [messageId] changes nothing. The user's answers an open review, which an
+  /// agent's leaves open. Either begins another round of resolved feedback, whose
+  /// result then becomes part of the conversation. With [interrupt], a session at
+  /// work on it is to be interrupted for it.
   Future<void> followUp(
     String id,
     String messageId, {
     required String at,
     required String text,
+    String from = 'user',
     List<AttachedPicture> pictures = const [],
     bool interrupt = false,
   }) async {
@@ -855,7 +907,7 @@ class FeedbackStore._(final String root) {
         conversation.withMessage(
           id: messageId,
           at: at,
-          from: 'user',
+          from: from,
           kind: 'followUp',
           text: said,
           pictures: kept.isEmpty ? null : kept,
@@ -869,7 +921,7 @@ class FeedbackStore._(final String root) {
           conversation.messages.any((message) => message['id'] == messageId)) {
         return feedback;
       }
-      if (feedback.openReview != null) {
+      if (from == 'user' && feedback.openReview != null) {
         final _ReviewExchange exchange = _ReviewExchange.of(feedback, said);
         final Conversation asked = conversation.withMessage(
           from: 'claude',
@@ -1458,13 +1510,16 @@ class FeedbackStore._(final String root) {
 
     final Map<String, dynamic>? answered = round.reviews.firstWhereOrNull(
       (review) =>
+          followUp['from'] == 'user' &&
           review['answeredAt'] == followUp['at'] &&
           review['answer'] == followUp['text'],
     );
     if (answered != null && (begun.isEmpty || begun.last.end == 'handedOver')) {
       final Map<String, dynamic>? next =
           unreadFollowUpsIn({'conversation': conversation}).firstWhereOrNull(
-            (other) => other.text('at')!.compareTo(followUp.text('at')!) >= 0,
+            (other) =>
+                other['from'] == 'user' &&
+                other.text('at')!.compareTo(followUp.text('at')!) >= 0,
           );
       rounds = [
         ...rounds.take(rounds.length - 1),

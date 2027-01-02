@@ -34,6 +34,9 @@ class FakeStarterSteps implements StarterSteps {
   /// When each session's conversation last got something, by its id.
   final Map<String, DateTime> conversationAt = {};
   Object? startFailure;
+
+  /// Runs while a session starts, before the service hears that it has.
+  Future<void> Function(ServedFeedback feedback)? whileStarting;
   Object? stopFailure;
   Object? resumeFailure;
   Object? shareFailure;
@@ -43,6 +46,7 @@ class FakeStarterSteps implements StarterSteps {
   Future<({String? claudeSession, bool isIsolated})> startSession(
     ServedFeedback feedback,
   ) async {
+    await whileStarting?.call(feedback);
     if (startFailure case final Object failure) throw failure;
     final String claudeSession = newSessionIds.length > 1
         ? newSessionIds.removeAt(0)

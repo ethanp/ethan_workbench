@@ -68,6 +68,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Turn down a permission prompt or plan | Deny, Keep planning, or say what to do instead. On the Mac, open its session to allow it | It is listed word for word, and leaves once settled in either place |
 | Send feedback from a Mac app | **Feedback** in the top bar, or ⌘⇧F. In Workbench, paste up to six pictures too | A session takes it up. With **Design first**, five designs to pick from, then a build to approve |
 | File feedback through Claude | Ask a Claude Code session to file one or more items | Each is listed as sent from **MCP** and gets a session of its own. Steps that must happen in order are filed [blocked](PRODUCT.md) on the one before |
+| Correct what you sent | **Edit** on an item that has not started, or ask Claude to | It keeps its place in line, pictures and blocks. [Earlier versions](WORKFLOWS.md#edit-before-it-starts) stay readable |
 | Follow feedback | Open an item | Plan, proofs and **How it went** refresh every 5 seconds. [Install status](RULES.md#what-feedback-says-about-an-install) per device |
 | Follow a plan | **Agents**, then **Plans** | [Readiness, handoffs and installs](WORKFLOWS.md#follow-a-plan), refreshed every 8 seconds |
 | See whether a follow-up was taken in | Open the item and press a number in **How it went** | When it was sent and picked up; one no session has is hollow and named above the bar |

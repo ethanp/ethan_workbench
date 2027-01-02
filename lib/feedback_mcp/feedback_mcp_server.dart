@@ -182,7 +182,10 @@ class FeedbackMcpServer({
       'screenshot before changing anything. Call send_feedback only when the '
       'user asks to file some. Items can wait for each other: file work that '
       'must happen in order as separate items, each blockedOn the one before, '
-      'and use block_feedback for items already filed. Call start_feedback when you begin on an item: it '
+      'and use block_feedback for items already filed. To correct an item '
+      'that has not started, use edit_feedback: never file a copy and drop the '
+      'original, which loses its id, its place in line and its blocks. Once it '
+      'has started, add to it with follow_up_feedback. Call start_feedback when you begin on an item: it '
       'then reads as in progress, so the user and other sessions can see it is '
       'taken. The user can add a follow-up at any time, also to an item that was '
       'resolved, which reopens it. Resolve an item only once its fix is made and '
@@ -874,6 +877,64 @@ class FeedbackMcpServer({
           'Blocked on ${arguments['onId']}. It waits for a session by itself '
           'once all it is blocked on is resolved. If you were its session, do '
           'nothing more for it, and end your turn once you have no other item.',
+        );
+      },
+    ),
+    _tool(
+      'edit_feedback',
+      'Replace the message of an item that has not started: one that waits for '
+          'a session or is blocked. It keeps its id, place in line, pictures, '
+          'settings and blocks, and the user can still read every earlier '
+          'version. Works on items the user wrote as well as on those agents '
+          'filed. Edit one the user wrote only when they ask for it, and keep '
+          'their words: change no more than they asked. Refused once a session '
+          'may have read it; use follow_up_feedback then.',
+      properties: {
+        'id': _idProperty,
+        'message': {
+          'type': 'string',
+          'description':
+              'The whole new message, not only what changes: it replaces the '
+              'old one. Read that with get_feedback first.',
+        },
+      },
+      required: ['id', 'message'],
+      run: (arguments) async => McpToolResult.text(
+        (await feedbackService.put('${_pathOf(arguments['id'])}/message', {
+          'message': arguments['message'],
+          'editedBy': 'agent',
+        })).described,
+      ),
+    ),
+    _tool(
+      'follow_up_feedback',
+      'Add a follow-up to an item that has started, when the user asks you to '
+          'correct it or add to it, and only then. The session on it reads it at '
+          'its next step. It reopens a resolved item and can restart a stopped '
+          'one, and a session then works on it. It is shown as written by an '
+          'agent, never as the user\'s own words, and it neither approves '
+          'anything nor answers a question or review. For an item that has not '
+          'started, use edit_feedback.',
+      properties: {
+        'id': _idProperty,
+        'text': {
+          'type': 'string',
+          'description':
+              'What to correct or add, complete in itself: the session sees '
+              'nothing of this conversation.',
+        },
+      },
+      required: ['id', 'text'],
+      run: (arguments) async {
+        final String servedPath = _pathOf(arguments['id']);
+        await feedbackService.put('$servedPath/follow-ups/${randomId()}', {
+          'text': arguments['text'],
+          'sentAt': DateTime.now().toUtc().toIso8601String(),
+          'from': 'agent',
+        });
+        return McpToolResult.text(
+          'Added, marked as from an agent.\n\n'
+          '${(await feedbackService.get(servedPath)).described}',
         );
       },
     ),

@@ -217,6 +217,18 @@ class const InboxDetailHeading({
   );
 }
 
+/// A button that reads as a link, beside or under what it acts on.
+ButtonStyle inboxLinkStyle() => TextButton.styleFrom(
+  foregroundColor: EColors.accentGlow,
+  textStyle: InboxText.meta,
+  minimumSize: Size.zero,
+  padding: const EdgeInsets.symmetric(
+    horizontal: ELayout.spaceXs,
+    vertical: ELayout.spaceXs,
+  ),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
+
 /// A compact button. [isPrimary] marks the one that sends or is already chosen.
 ButtonStyle inboxButtonStyle({bool isPrimary = false}) => TextButton.styleFrom(
   foregroundColor: EColors.textPrimary,

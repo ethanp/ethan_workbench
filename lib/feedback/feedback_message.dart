@@ -18,17 +18,41 @@ class const FeedbackMessagePicture({
   );
 }
 
-/// Something the user or Claude said about feedback after it was sent: a
-/// question or its answer, words typed into the session, a follow-up, or the
-/// result a follow-up reopened.
+/// Who wrote a [FeedbackMessage] or changed what feedback says.
+enum FeedbackAuthor(final String label) {
+  user('You'),
+
+  /// The session on the feedback.
+  claude('Claude'),
+
+  /// Another session, which the user asked to.
+  agent('An agent'),
+}
+
+/// What feedback said before an edit.
+class const EarlierMessage({
+  required final String text,
+  required final DateTime replacedAt,
+  required final FeedbackAuthor replacedBy,
+}) {
+  factory fromJson(Map<String, dynamic> json) => EarlierMessage(
+    text: json['message'] as String,
+    replacedAt: DateTime.parse(json['replacedAt'] as String),
+    replacedBy: FeedbackAuthor.values.byName(json['replacedBy'] as String),
+  );
+}
+
+/// Something said about feedback after it was sent: a question or its answer,
+/// words typed into the session, a follow-up, or the result a follow-up
+/// reopened.
 class const FeedbackMessage({
   required final String id,
-  required final bool isFromUser,
+  required final FeedbackAuthor author,
   required final String text,
   required final DateTime at,
   final List<FeedbackMessagePicture> pictures = const [],
 
-  /// What the user added to the feedback after sending it.
+  /// What the user, or an agent they asked to, added to the feedback since.
   final bool isFollowUp = false,
 
   /// The user's answer to a question, plan or permission prompt of a session.
@@ -44,12 +68,14 @@ class const FeedbackMessage({
   /// Whether no session has it yet: a follow-up, or an answer to a review.
   final bool isAwaitingPickUp = false,
 }) {
+  bool get isFromUser => author == FeedbackAuthor.user;
+
   /// Whether it had to wait for a session to get it.
   bool get wasPickedUpLater => pickedUpAt != null && pickedUpAt != at;
 
   factory fromJson(Map<String, dynamic> json) => FeedbackMessage(
     id: json['id'] as String,
-    isFromUser: json['from'] == 'user',
+    author: FeedbackAuthor.values.byName(json['from'] as String),
     text: json['text'] as String,
     at: DateTime.parse(json['at'] as String),
     pictures: [

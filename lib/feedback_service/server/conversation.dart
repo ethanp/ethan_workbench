@@ -6,13 +6,17 @@ import 'stored_json.dart';
 /// What the user and Claude said about a piece of feedback after it was sent,
 /// kept with it, oldest first:
 ///
-///     { id, at, from: 'user' | 'claude', text, question?, kind?, isRead?,
+///     { id, at, from: 'user' | 'claude' | 'agent', text, question?, kind?, isRead?,
 ///       pickedUpAt?, pictures? }
 ///
 /// `question` is on an answer of the user's to what a session asked: a question,
 /// or a permission or plan prompt. Answers to a review or a routing have none.
 ///
-/// `kind` is `followUp` for what the user sent from Workbench, which a session
+/// `from` is `claude` for the session on the item, and `agent` for another that
+/// added a follow-up because the user asked it to. Those are not the user's
+/// words: they approve nothing and answer nothing.
+///
+/// `kind` is `followUp` for what was added to the item since, which a session
 /// has to be told of and which has `isRead` once one was; and `result` for what
 /// an earlier session did, before a follow-up reopened the feedback. `pictures`
 /// are `{ label, file, markedFile?, markup? }`, with files as
@@ -106,7 +110,9 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
           identical(message, kept) ? {...message, 'question': asked} : message,
       ]);
     }
-    final Map<String, dynamic>? last = messages.lastOrNull;
+    final Map<String, dynamic>? last = messages.lastWhereOrNull(
+      (message) => message['from'] != 'agent',
+    );
     final bool isAsked =
         last?['from'] == 'claude' && last!.text('text')!.endsWith(asked);
     return (isAsked
@@ -126,8 +132,8 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
         );
   }
 
-  /// The conversation as served: each message of the user's with `pickedUpAt`,
-  /// when a session got it, or `isAwaitingPickUp`. With neither, it was read and
+  /// The conversation as served: each message for a session with `pickedUpAt`,
+  /// when one got it, or `isAwaitingPickUp`. With neither, it was read and
   /// nothing recorded when, as on feedback from before that was kept.
   /// [reviewAnswers] is when each review was answered, which tells an old answer
   /// to one from what was said straight to a session.
@@ -139,7 +145,7 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
     Map<String, dynamic> message,
     Set<String?> reviewAnswers,
   ) {
-    if (message['from'] != 'user' || message['pickedUpAt'] != null) {
+    if (message['from'] == 'claude' || message['pickedUpAt'] != null) {
       return message;
     }
     final Object? isRead = message['isRead'];
@@ -154,9 +160,8 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
   }
 
   /// Whether the user wrote [quote] in a follow-up of the current round: since
-  /// the last result, when it has been reopened. Only the user can send a
-  /// follow-up, so this is what a session cannot make up to approve its own
-  /// work.
+  /// the last result, when it has been reopened. An agent's follow-up does not
+  /// count, so this is what a session cannot make up to approve its own work.
   bool isQuotedInFollowUpOfThisRound(String quote) {
     if (quote.trim().isEmpty) return false;
     return messages
@@ -166,6 +171,7 @@ extension type const Conversation(List<Map<String, dynamic>> messages) {
         .any(
           (message) =>
               message['kind'] == 'followUp' &&
+              message['from'] == 'user' &&
               message.text('text')!.contains(quote.trim()),
         );
   }

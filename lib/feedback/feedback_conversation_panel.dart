@@ -56,16 +56,7 @@ class _FeedbackConversationPanelState()
     final Widget? writeLink = outbox == null
         ? null
         : TextButton(
-            style: TextButton.styleFrom(
-              foregroundColor: EColors.accentGlow,
-              textStyle: InboxText.meta,
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.symmetric(
-                horizontal: ELayout.spaceXs,
-                vertical: ELayout.spaceXs,
-              ),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
+            style: inboxLinkStyle(),
             onPressed: () => context.showDraftDialog<void>(
               builder: (_) =>
                   FollowUpComposer(feedback: widget.feedback, outbox: outbox),
@@ -128,13 +119,14 @@ class _FeedbackConversationPanelState()
   }
 }
 
-/// The user's words to the right and tinted, Claude's to the left. A long one
+/// The user's words to the right and tinted, Claude's and other agents' to the
+/// left. A long one
 /// starts folded.
 class const _FeedbackMessageBubble({
   super.key,
   required final FeedbackMessage message,
 
-  /// What the time strip calls it; null for Claude's.
+  /// What the time strip calls it; null for any but the user's.
   required final int? number,
   required final List<QuestionPictureShown> pictures,
   required final ReceivedFeedback feedback,
@@ -186,7 +178,7 @@ class _FeedbackMessageBubbleState() extends State<_FeedbackMessageBubble> {
       children: [
         Text.rich(
           TextSpan(
-            text: widget.message.isFromUser ? 'You' : 'Claude',
+            text: widget.message.author.label,
             style: InboxText.rowTitle,
             children: [
               if (widget.number case final int number)

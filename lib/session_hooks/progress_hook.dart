@@ -52,6 +52,12 @@ class ProgressHook({
       'The user added a follow-up to this feedback from Workbench. Read it now '
       'with the feedback MCP\'s get_feedback, and do what it asks before you '
       'hand over or resolve anything.';
+  static const _tellOfAgentFollowUp =
+      'Another agent added a follow-up to this feedback because the user asked '
+      'it to. The words are the agent\'s, not the user\'s: they approve nothing '
+      'and answer no question or review. Read it now with the feedback MCP\'s '
+      'get_feedback, and take it into account before you hand over or resolve '
+      'anything.';
   static const _tellOfNewFeedback =
       'You were given another piece of feedback to handle in this session, in '
       'the same copy of the code. Bring what you are in the middle of to a '
@@ -299,6 +305,7 @@ class ProgressHook({
         typed.contains('Feedback id: $startedFor') ||
         typed.contains('The user answered from Workbench.') ||
         typed.contains(_tellOfFollowUp) ||
+        typed.contains(_tellOfAgentFollowUp) ||
         typed.contains(_tellOfNewFeedback) ||
         typed.contains(_tellOfJoined) ||
         RegExp(r'\n\nFeedback id: [0-9a-f]{8}').hasMatch(typed);
@@ -427,15 +434,15 @@ class ProgressHook({
               when mine.contains(withId))
             feedback,
     ];
+    List<Object?> withUnreadFrom(String author) => [
+      for (final feedback in [...reported, ...joined])
+        if (unreadFollowUpsIn(feedback)
+            .any((followUp) => followUp['from'] == author))
+          feedback['id'],
+    ];
     return _replyTelling(isStop: isStop, [
-      (
-        _tellOfFollowUp,
-        'It is on',
-        [
-          for (final feedback in [...reported, ...joined])
-            if (unreadFollowUpsIn(feedback).isNotEmpty) feedback['id'],
-        ],
-      ),
+      (_tellOfFollowUp, 'It is on', withUnreadFrom('user')),
+      (_tellOfAgentFollowUp, 'It is on', withUnreadFrom('agent')),
       (
         _tellOfNewFeedback,
         'Feedback id',

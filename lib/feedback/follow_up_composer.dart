@@ -20,6 +20,9 @@ class const FollowUpComposer({
   required final ReceivedFeedback feedback,
   required final FeedbackOutbox outbox,
 
+  /// What the user already wrote elsewhere.
+  final String initialText = '',
+
   /// Picture files the user chooses: from Photos on the phone, from a file
   /// dialog on the Mac. Empty when they cancel.
   final Future<List<Uint8List>> Function() pickPictures = _pickFromDevice,
@@ -40,7 +43,7 @@ class const FollowUpComposer({
 class _FollowUpComposerState() extends State<FollowUpComposer> {
   static const _dialogWidth = 520.0;
 
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initialText);
   final List<AttachedPicture> _pictures = [];
   bool _isSending = false;
   bool _isWaitingForServer = false;

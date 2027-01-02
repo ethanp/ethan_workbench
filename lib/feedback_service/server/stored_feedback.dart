@@ -8,8 +8,11 @@ import 'stored_json.dart';
 /// Feedback is worked on in rounds. The first begins when it is sent, and each
 /// follow-up on a resolved item begins another. A round is what happened in it:
 ///
-///     { sessions, routing?, reviews?, shipment?, sentBack?, joint?, blocks?,
-///       result?, earlierResult? }
+///     { sessions, startingAt?, routing?, reviews?, shipment?, sentBack?, joint?,
+///       blocks?, result?, earlierResult? }
+///
+/// `startingAt` is when the Mac set about starting a session on it, until that
+/// session is recorded: it can be reading the item before then.
 ///
 /// `sentBack` is what the factory last gave back: `{ at, cause, reason }`.
 ///
@@ -75,6 +78,9 @@ import 'stored_json.dart';
 ///                user took it back before it was read; that session goes on
 ///                with the rest
 ///   stoppedByUser
+///
+/// `earlierMessages` is what `message` said before each edit, oldest first, each
+/// `{ message, replacedAt, replacedBy: user | agent }`.
 extension type const StoredFeedback(Map<String, dynamic> json)
     implements Object {
   String get id => json.text('id')!;
@@ -91,9 +97,11 @@ extension type const StoredFeedback(Map<String, dynamic> json)
 
   Conversation get conversation => Conversation(json.objects('conversation'));
 
-  /// A follow-up makes it an item for a session of its own, whatever was asked.
-  bool get isFollowedUp =>
-      conversation.messages.any((message) => message['kind'] == 'followUp');
+  /// A follow-up of the user's makes it an item for a session of its own,
+  /// whatever was asked. An agent's answers no question of theirs.
+  bool get isFollowedUpByUser => conversation.messages.any(
+    (message) => message['kind'] == 'followUp' && message['from'] == 'user',
+  );
 
   List<FeedbackRound> get rounds =>
       json.objects('rounds') as List<FeedbackRound>;
@@ -224,6 +232,7 @@ extension type const FeedbackRound(Map<String, dynamic> json)
       json.objects('sessions') as List<FeedbackSession>;
   List<Map<String, dynamic>> get reviews => json.objects('reviews');
   bool get isUrgent => json['urgent'] == true;
+  String? get startingAt => json.text('startingAt');
   Map<String, dynamic>? get routing => json.object('routing');
   Map<String, dynamic>? get shipment => json.object('shipment');
   Map<String, dynamic>? get sentBack => json.object('sentBack');
@@ -263,4 +272,16 @@ extension type const FeedbackSession(Map<String, dynamic> json)
   String? get interruptRequestedAt => json.text('interruptRequestedAt');
   String? get endedAt => json.text('endedAt');
   String? get end => json.text('end');
+
+  /// Whether it is over and nothing of its work goes on: the session that takes
+  /// the item next reads it afresh.
+  bool get leftNothingBegun =>
+      end != null &&
+      (isUnread ||
+          const [
+            'neverBegan',
+            'handedBack',
+            'takenBack',
+            'blocked',
+          ].contains(end));
 }

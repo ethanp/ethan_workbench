@@ -76,7 +76,7 @@ extension FeedbackStanding on StoredFeedback {
         !isUrgent &&
         currentRound.blockers.isEmpty &&
         currentRound.sessions.isEmpty &&
-        !isFollowedUp &&
+        !isFollowedUpByUser &&
         now.difference(DateTime.parse(routing.text('askedAt')!)) <
             answersRoutingWithin;
     return isOpen ? routing : null;
@@ -87,7 +87,7 @@ extension FeedbackStanding on StoredFeedback {
   Map<String, dynamic>? _settledRoute(DateTime now) {
     final Map<String, dynamic>? routing = currentRound.routing;
     if (routing == null || openRouting(now) != null) return null;
-    final Map<String, dynamic>? picked = isFollowedUp
+    final Map<String, dynamic>? picked = isFollowedUpByUser
         ? null
         : routing
               .objects('options')
@@ -97,11 +97,35 @@ extension FeedbackStanding on StoredFeedback {
     return {'claudeSession': ?picked?['claudeSession']};
   }
 
-  /// No session has begun it, in its first round: it can still be added to.
+  /// It waits for its first session or for other items, and none is about to
+  /// start: what it says can still change, since whoever takes it reads it
+  /// afterwards. This alone decides whether its message can be edited.
   bool isUnstartedAt(DateTime now) =>
-      statusAt(now) == FeedbackStatus.waiting &&
+      const [
+        FeedbackStatus.waiting,
+        FeedbackStatus.blocked,
+      ].contains(statusAt(now)) &&
       rounds.length == 1 &&
-      currentRound.sessions.every((session) => session.end == 'neverBegan');
+      currentRound.startingAt == null &&
+      currentRound.joint == null &&
+      currentRound.shipment == null &&
+      currentRound.reviews.isEmpty &&
+      currentRound.sessions.every((session) => session.leftNothingBegun);
+
+  /// Why its message can no longer be edited; null while [isUnstartedAt].
+  String? reasonNotEditableAt(DateTime now) {
+    if (isUnstartedAt(now)) return null;
+    if (isResolved) return 'It is resolved';
+    if (currentRound.shipment != null) return 'It has shipped';
+    if (openReview != null) return 'It waits for the user to answer a review';
+    if (currentRound.joint?['withId'] case final Object withId) {
+      return 'The session on $withId does this one too';
+    }
+    if (statusAt(now) == FeedbackStatus.stopped) return 'It is stopped';
+    if (openSession != null) return 'A session has it';
+    if (currentRound.startingAt != null) return 'A session is starting on it';
+    return 'A session has worked from what it said';
+  }
 
   /// waiting   for a session to start on it
   /// blocked   on other items, until all are resolved. Items held up only
@@ -477,6 +501,7 @@ extension FeedbackStanding on StoredFeedback {
           ? true
           : null,
       'holdsBay': holdsBay(now) ? true : null,
+      'canEdit': isUnstartedAt(now) ? true : null,
       // For the factory, which finishes it: pictures are served on their own.
       'shipment': result != null ? null : _servedShipment,
       'sentBack': _servedSentBack,

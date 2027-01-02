@@ -186,6 +186,14 @@ Only sessions Workbench started on feedback have a Stop button.
 
 An item given to a session that has not read it yet says **Take back** instead. The session keeps working on what it was on and never sees the item. The item reads **Stopped**, under **Needs you**, and says **You took it back**. Press **Start** or follow up to give it a session of its own.
 
+## Edit before it starts
+
+While an item waits for a session or is blocked, press **Edit** under its message. It keeps its place in line, pictures, settings and blocks. The item then says who edited it last and when, and **Earlier version** opens what it said before, back to what was sent.
+
+You can also ask a Claude Code session to edit one, yours included. The item then says **Edited by an agent**.
+
+Once a session has an item, or is starting on it, **Edit** is gone: the session has read the old words. If one starts while you type, your words stay in the form, and **Write as a follow-up** takes them into a follow-up.
+
 ## Say more about feedback
 
 Every item keeps its **conversation**: Claude's questions and your answers, wherever you gave them, what you type into its session, and Claude's replies to that. The newest line also shows in the list.
@@ -199,6 +207,8 @@ Press **Follow up** on an item at any time to add words, pictures or both. Choos
 | Waiting for your pick or review | Counts as your answer |
 | Stopped, by you or by itself | Starts a new session, which goes on from it |
 | Resolved | Reopens the item. A new session goes on from it, and the earlier result moves into the conversation |
+
+Ask a Claude Code session to add to an item that has started, and it sends the follow-up for you. It reads **An agent** in the conversation, has no number, and does not count as your answer to a pick, a review or a question, nor as your approval.
 
 A session can also reopen one: if it asks you something after resolving an item, the item is **In progress** again until that session resolves it once more. The earlier result moves into the conversation, above the question. A permission prompt does not reopen it.
 

@@ -113,6 +113,11 @@ A pass can also end after its session started and before the service heard of it
 It notes each start in `~/.feedback-unreported-starts.json` first, and the next
 pass reports that session instead of starting another.
 
+Before it starts a session the pass says so with `POST /feedback/<id>/starting`,
+since the session can read the item before the service has its id. From then on
+the item can [no longer be edited](#edit-an-item-that-has-not-started). `start`
+and `never-began` clear it.
+
 Without a [copy of the code](#a-copy-of-the-code-for-each-item)
 for each item, one session works at a time.
 
@@ -508,6 +513,23 @@ While a session is at work, the progress hook keeps the same file current after
 each change to its copy, with what has not landed included, and sends it to
 `POST /feedback/<id>/changes`. The server ignores it once the item is resolved.
 
+### Edit an item that has not started
+
+`PUT /feedback/<id>/message` `{ message, editedBy: user | agent }` (**Edit** in
+the app, or the `edit_feedback` tool) replaces what an item says. Nothing else of
+it changes: its id, turn, pictures, settings and blocks stay. Each version it
+replaces is kept in `earlierMessages`, as `{ message, replacedAt, replacedBy }`,
+oldest first. Sending the message it already has changes nothing.
+
+`isUnstartedAt` in `feedback_standing.dart` alone decides whether it can be
+edited, and the item is served with `canEdit` while it can: it waits for a
+session or is blocked, and no session has worked from what it says. Otherwise
+the answer is a 409 with the reason, pointing to a follow-up. The check and the
+change take one turn among the store's changes, as the start of a session does,
+so a session never reads words that change afterwards.
+
+### Follow up on an item
+
 The user can add text and marked-up pictures to an item at any time with
 `PUT /feedback/<id>/follow-ups/<uuid>`. `get_feedback` shows them and marks them
 as read. While one is unread, the item can be neither resolved nor handed over
@@ -520,6 +542,12 @@ for review. What it does depends on where the item stands:
 - In review: it is the answer.
 - Resolved: it reopens the item for a new session. The earlier result moves into
   the conversation.
+
+An agent the user asked to adds one with the `follow_up_feedback` tool, which
+sends `from: agent`. It reaches sessions, reopens a resolved item and restarts a
+stopped one like the user's, and is kept, told and shown as an agent's. It is
+never the user's word: a review stays open, the question of which session takes
+an item stays asked, and it cannot be quoted as an approval.
 
 A session that resolved an item and then asks you something reopens it the same
 way, but keeps it: the item is in progress, with the question, until that
@@ -568,7 +596,7 @@ Nothing guesses how far along a session is. `session_progress_record.dart` keeps
 - **Time**: how long went on reading, changing, testing, running, shipping, and waiting
   on a dialog it had open.
 
-The conversation says when each message of the user's was picked up:
+The conversation says when each message for a session was picked up:
 `pickedUpAt`, or `isAwaitingPickUp` while no session has it. A follow-up or an
 answer to a review is picked up when a session first reads it; what was typed or
 answered in the session itself, at once. Messages read before this was kept have

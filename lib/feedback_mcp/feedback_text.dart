@@ -33,6 +33,16 @@ extension ToldFeedback on Map<String, dynamic> {
     final Object? status => '$status',
   };
 
+  /// When what it says was last replaced, and by whom; null when it never was.
+  String? get _editedLine {
+    final edits = this['earlierMessages'] as List<dynamic>? ?? const [];
+    if (edits.isEmpty) return null;
+    final last = edits.last as Map<String, dynamic>;
+    return 'Edited ${_localTime(last['replacedAt'])} by '
+        '${last['replacedBy'] == 'user' ? 'the user' : 'an agent'}'
+        '${edits.length == 1 ? '' : ', the last of ${edits.length} edits'}';
+  }
+
   /// Its id, where it came from, what it says and where it stands.
   String get described {
     final int? pictureCount = (this['pictures'] as List<dynamic>?)?.length;
@@ -42,6 +52,7 @@ extension ToldFeedback on Map<String, dynamic> {
       '${this['app']} on ${this['platform']}, sent ${_localTime(this['sentAt'])}'
           '${this['hasScreenshot'] == true ? ', with a screenshot' : ''}'
           '${pictureCount == null ? '' : ', with $pictureCount ${pictureCount == 1 ? 'picture' : 'pictures'}'}',
+      ?_editedLine,
       message.isEmpty ? '(no message)' : message,
       if (this['campaignRepo'] case final repo?)
         "Updates a campaign's list of wins in $repo: see get_wins",
@@ -67,13 +78,13 @@ extension ToldFeedback on Map<String, dynamic> {
       (message) => message['kind'] == 'result',
     );
     final bool wasReopened = this['status'] != 'resolved' && lastResult >= 0;
-    final bool isFollowedUp =
-        conversation.lastIndexWhere(
-          (message) => message['kind'] == 'followUp',
-        ) >
-        lastResult;
-    final String whyReopened = isFollowedUp
-        ? 'the user reopened it with a follow-up: do what that asks.'
+    final Object? followedUpBy = conversation
+        .skip(lastResult + 1)
+        .where((message) => message['kind'] == 'followUp')
+        .firstOrNull?['from'];
+    final String whyReopened = followedUpBy != null
+        ? '${followedUpBy == 'user' ? 'the user' : 'an agent the user asked'} '
+              'reopened it with a follow-up: do what that asks.'
         : 'a question asked about it reopened it: do what the answer says, then resolve it again.';
     return (
       heading:
@@ -82,11 +93,12 @@ extension ToldFeedback on Map<String, dynamic> {
       messages: [
         for (final message in conversation)
           (
-            '${message['from'] == 'user'
-                ? 'The user'
-                : message['kind'] == 'result'
-                ? 'Claude, resolving it'
-                : 'Claude'}, ${_localTime(message['at'])}: ${message['text']}',
+            '${switch (message) {
+              {'from': 'user'} => 'The user',
+              {'from': 'agent'} => "Another agent, asked to by the user (not the user's words, and no approval or answer of theirs)",
+              {'kind': 'result'} => 'Claude, resolving it',
+              _ => 'Claude',
+            }}, ${_localTime(message['at'])}: ${message['text']}',
             message,
           ),
       ],

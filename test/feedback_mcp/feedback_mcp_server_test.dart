@@ -435,6 +435,48 @@ void main() {
     );
   });
 
+  test('an item that has not started is edited, and says so', () async {
+    final id = randomId();
+    await session.service.send(id, {'message': 'Old words'});
+
+    final edited = await session.tool('edit_feedback', {
+      'id': id,
+      'message': 'New words',
+    });
+    expect(edited.isError, isFalse);
+    for (final reply in [
+      edited,
+      await session.tool('get_feedback', {'id': id}),
+      await session.tool('list_feedback', {}),
+    ]) {
+      expect(reply.text, contains('New words'));
+      expect(reply.text, isNot(contains('Old words')));
+      expect(reply.text, matches(RegExp(r'\nEdited .* by an agent\n')));
+    }
+  });
+
+  test('once a session has it, an edit is refused and a follow-up is added as an agent’s', () async {
+    final id = randomId();
+    await session.service.send(id, {'message': 'Old words'});
+    await session.post('/feedback/$id/start');
+
+    final refused = await session.tool('edit_feedback', {
+      'id': id,
+      'message': 'New words',
+    });
+    expect(refused.isError, isTrue);
+    expect(refused.text, contains('Add a follow-up instead'));
+
+    final added = await session.tool('follow_up_feedback', {
+      'id': id,
+      'text': 'Also the header',
+    });
+    expect(added.isError, isFalse);
+    final read = await session.tool('get_feedback', {'id': id});
+    expect(read.text, matches(RegExp(r'Another agent, .*: Also the header')));
+    expect(read.text, isNot(contains('\nThe user, ')));
+  });
+
   test("a campaign's list is read, reported and built from over MCP", () async {
     await session.service.call('PUT', '/campaigns/repos', {
       'repos': ['workouts'],

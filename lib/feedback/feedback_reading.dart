@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ethan_sync/ethan_sync.dart';
+import 'package:http/http.dart' as http;
 
 import 'feedback_changes.dart';
 import 'open_question.dart';
@@ -17,6 +18,28 @@ extension FeedbackReading on FeedbackService {
     for (final feedback in await _fetchList('/feedback?status=all', 'feedback'))
       ReceivedFeedback.fromJson(feedback as Map<String, dynamic>),
   ];
+
+  /// One as it stands now.
+  Future<ReceivedFeedback> fetchOne(String feedbackId) async =>
+      _feedbackIn(await request('GET', '/feedback/$feedbackId'));
+
+  /// Replaces what it says, and returns it as it then stands. Refused once a
+  /// session may have read it.
+  Future<ReceivedFeedback> editMessage(
+    String feedbackId,
+    String message,
+  ) async => _feedbackIn(
+    await request(
+      'PUT',
+      '/feedback/$feedbackId/message',
+      body: jsonEncode({'message': message, 'editedBy': 'user'}),
+    ),
+  );
+
+  ReceivedFeedback _feedbackIn(http.Response response) =>
+      ReceivedFeedback.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+      );
 
   /// The sessions its work record holds, oldest first.
   Future<List<PastSession>> fetchWorkRecord(String feedbackId) async => [

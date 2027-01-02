@@ -291,7 +291,7 @@ FeedbackService sampleFeedbackService({
                         for (final message in feedback.conversation)
                           {
                             'id': message.id,
-                            'from': message.isFromUser ? 'user' : 'claude',
+                            'from': message.author.name,
                             'text': message.text,
                             'at': message.at.toUtc().toIso8601String(),
                             if (message.isUnread) 'kind': 'followUp',

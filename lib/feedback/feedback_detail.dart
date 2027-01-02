@@ -12,12 +12,12 @@ import 'annotated_picture.dart';
 import 'feedback_before_after.dart';
 import 'feedback_conversation_panel.dart';
 import 'feedback_deploy_evidence.dart';
+import 'feedback_message_panel.dart';
 import 'feedback_progress_panel.dart';
 import 'feedback_result_panel.dart';
 import 'feedback_session_record.dart';
 import 'feedback_status.dart';
 import 'feedback_status_chip.dart';
-import 'folded_text.dart';
 import 'inbox_style.dart';
 import 'joint_work.dart';
 import 'joint_work_panel.dart';
@@ -141,7 +141,11 @@ class const FeedbackDetail({
               Text(_deployCaption(item), style: InboxText.detail),
           ELayout.vSpace.md,
         ],
-        _messageAndTimes(),
+        FeedbackMessagePanel(
+          key: ValueKey(('message', feedback.id)),
+          feedback: feedback,
+          service: service,
+        ),
         ELayout.vSpace.md,
         if (feedback.hasScreenshot || feedback.pictures.isNotEmpty) ...[
           InboxPanel(
@@ -224,42 +228,6 @@ class const FeedbackDetail({
     shippingReading: shippingReading,
     onReleaseTrainSelected: onReleaseTrainSelected,
   );
-
-  Widget _messageAndTimes() => InboxPanel(
-    padding: const EdgeInsets.all(ELayout.spaceMd),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (feedback.message.isNotEmpty) ...[
-          FoldedText(
-            feedback.message,
-            key: ValueKey(('message', feedback.id)),
-            style: InboxText.message,
-          ),
-          ELayout.vSpace.sm,
-        ],
-        Text(
-          [
-            _reached('Sent', feedback.sentAt),
-            if (feedback.startedAt case final startedAt?)
-              _reached('Started', startedAt),
-            if (feedback.resolvedAt case final resolvedAt?)
-              _reached('Resolved', resolvedAt),
-          ].join(' · '),
-          style: InboxText.meta,
-        ),
-      ],
-    ),
-  );
-
-  /// The day is said for sending, and again only for a step on another day.
-  String _reached(String step, DateTime moment) {
-    final bool isDaySaid =
-        step != 'Sent' &&
-        moment.relativeDayOrDate == feedback.sentAt.relativeDayOrDate;
-    final String day = isDaySaid ? '' : ' · ${moment.relativeDayOrDate}';
-    return '$step ${moment.clockTime()}$day';
-  }
 }
 
 /// The screenshot and the attached pictures the user marked, whole with their

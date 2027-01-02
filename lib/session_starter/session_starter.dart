@@ -394,12 +394,38 @@ class SessionStarter({
         isContinued: true,
       );
     }
-    final (:claudeSession, :isIsolated) = await steps.startSession(next);
-    await _tell(next, 'start', {
-      'claudeSession': ?claudeSession,
-      'isIsolated': isIsolated,
-    });
+    final String? claudeSession = await _startSession(next);
     return StartedWork(feedbackId: next.id, claudeSession: claudeSession);
+  }
+
+  /// Starts a session of its own on [feedback]. The service hears of it before:
+  /// the session can read the item before its id is known here, and what it has
+  /// read must not change.
+  Future<String?> _startSession(ServedFeedback feedback) async {
+    try {
+      await _tell(feedback, 'starting');
+    } on FeedbackServiceFailure catch (failure) {
+      // A service from before this could be said. This program is replaced as
+      // soon as its code lands, the service only once it is deployed.
+      if (failure.statusCode != 404) rethrow;
+    }
+    final ({String? claudeSession, bool isIsolated}) started;
+    try {
+      started = await steps.startSession(feedback);
+    } on Exception {
+      // One that did start, though it was not heard from, stays announced: the
+      // next pass finds and records it.
+      final bool isRunning = (await steps.claudeSessions()).any(
+        (session) => session.name == feedback.sessionName && !session.isOver,
+      );
+      if (!isRunning) await _tell(feedback, 'never-began');
+      rethrow;
+    }
+    await _tell(feedback, 'start', {
+      'claudeSession': ?started.claudeSession,
+      'isIsolated': started.isIsolated,
+    });
+    return started.claudeSession;
   }
 
   Future<void> _settle(List<ServedFeedback> open, DateTime now) async {

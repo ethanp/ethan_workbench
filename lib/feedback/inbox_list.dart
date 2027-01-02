@@ -189,7 +189,7 @@ class const InboxEntry({
     lastSaid: switch (feedback.conversation.lastOrNull) {
       null => null,
       final said =>
-        '${said.isFromUser ? 'You' : 'Claude'}: '
+        '${said.author.label}: '
             '${said.text.split('\n').first.replaceAll('**', '')}',
     },
     changeCounts: feedback.changeCounts,
