@@ -1,3 +1,4 @@
+import '../checks/test_temp_files.dart';
 import '../power/mac_power_reading.dart';
 import 'change_forecast.dart';
 import 'factory_hold.dart';
@@ -137,6 +138,9 @@ class const FactoryReport({
   final MacPowerReading power = const MacPowerReading(),
   final int feedbackSessionLimit = FactoryHold.workingFeedbackSessionLimit,
   final int testSlotCount = FactoryHold.testRunsAtOnce,
+
+  /// Null from a daemon too old to say.
+  final TestTempFiles? testTempFiles,
 }) {
   /// This report with the release train as read since.
   FactoryReport withReleaseTrain(ReleaseTrain releaseTrain) => FactoryReport(
@@ -160,6 +164,7 @@ class const FactoryReport({
     power: power,
     feedbackSessionLimit: feedbackSessionLimit,
     testSlotCount: testSlotCount,
+    testTempFiles: testTempFiles,
   );
 
   MachineReading get latestReading => vitalsHistory.last;
@@ -209,6 +214,10 @@ class const FactoryReport({
       power: MacPowerReading.fromJson(json['power'] as Map<String, dynamic>),
       feedbackSessionLimit: limits['workingFeedbackSessions'] as int,
       testSlotCount: limits['testRunsAtOnce'] as int,
+      testTempFiles: switch (json['testTempFiles']) {
+        final Map<String, dynamic> files => TestTempFiles.fromJson(files),
+        _ => null,
+      },
       freeDiskGB: json['freeDiskGB'] as int,
       gpuPercent: gpu['devicePercent'] as int?,
       gpuApps: (gpu['apps'] as List<dynamic>)

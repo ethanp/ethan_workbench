@@ -226,7 +226,7 @@ Claude Code drops an MCP server's connection when one message passes 16 MB, and
 a few full-size pictures pass that. `get_feedback` sends the screenshot and then
 the newest pictures, up to 12 MB of them in base64. It saves each of the others
 to a file under the temporary folder and names it in the reply, for the session
-to read.
+to read. The daily build sweep removes the files of items that are resolved.
 
 ### A copy of the code for each item
 

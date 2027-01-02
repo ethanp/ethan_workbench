@@ -448,6 +448,18 @@ Two things shorten what sessions spend testing:
 - The train runs only the test files that import what changed, or a whole suite when imports cannot tell, and runs the rest later on main while the Mac is idle ([which tests the train runs](../../feedback_service/README.md#which-tests-the-train-runs)).
 - A failed run of up to five tests prints the command that reruns only those.
 
+### Temp files of a test run
+
+Each run through the script has one folder in the temp directory for everything Flutter and the tests write there. It is removed when the run ends: passed, failed, stopped or stuck.
+
+| The run | Its folder |
+| --- | --- |
+| Goes on | Never touched. The runner holds a lock for as long as it lives, and only a folder whose lock is free is removed, whatever its age |
+| Ends because nobody reads its output any more, as when it is piped into `head` | Removed at once. The run counts as stopped |
+| Loses its runner, killed or crashed | Removed when the next test run on this Mac begins, or by the daily [sweep](#unused-build-output). Processes it left are ended first |
+
+**Mac** on the Dashboard shows what the runs going on hold, and for 7 days the last two kinds with when they began and what they left. Folders of builds and of other tools are not covered: macOS clears them after some days.
+
 ## What slow checks lists
 
 Only test runs through `scripts/timed_test` count, over the past 7 days.
@@ -496,6 +508,8 @@ Every day at 4:00, or when the Mac next wakes, each app and package loses the bu
 
 - compiled Dart kernels, which test runs and builds leave one of per set of `--dart-define` values;
 - the products of an iOS or Mac build configuration, such as a Simulator or Debug build of an app you only deploy.
+
+The same job removes what [test runs that died](#temp-files-of-a-test-run) left, and the pictures of resolved feedback that were saved for a session to read.
 
 What you keep building stays, so the next deploy is as quick as the last. A removed part is built again when next needed, which takes a few minutes. Xcode's module caches and downloaded Swift packages stay. An app with a deploy, run or test under way is left until the next day. What was removed is listed in `~/Library/Logs/workbench-build-sweep.log`, and `feedback_service/mac/feedback-factory.sh build-sweep --dry-run` says what would go now. `factory/mac/install-build-sweep.sh` sets up the daily job.
 

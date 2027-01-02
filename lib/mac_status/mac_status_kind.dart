@@ -73,6 +73,9 @@ enum MacStatusKind({
       'processCount',
       'cpuPercent',
       'memoryMB',
+      // Of the temp files of test runs.
+      'bytes',
+      'notYetRemovedBytes',
     },
     orderMovesByItself: {'owners'},
   );

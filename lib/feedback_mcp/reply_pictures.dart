@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
+import 'saved_pictures.dart';
+
 /// Claude Code drops the server's connection, and with it every tool, when one
 /// reply passes 16 MB. This is how much of a reply may be pictures, in base64.
 const _inlinePictureLimit = 12 * 1024 * 1024;
@@ -52,13 +54,7 @@ class ReplyWithPictures(final String feedbackId) {
         () async {
           final String? route = _routes[block];
           if (route == null || kept.contains(block)) return block;
-          final folder = Directory(
-            path.join(
-              Directory.systemTemp.path,
-              'feedback_pictures',
-              path.basename(feedbackId),
-            ),
-          );
+          final Directory folder = SavedPictures.onThisMac().of(feedbackId);
           await folder.create(recursive: true);
           final file = File(
             path.join(

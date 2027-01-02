@@ -4,6 +4,7 @@ import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/checks/slow_checks.dart';
+import 'package:workbench/checks/test_temp_files.dart';
 import 'package:workbench/dashboard/dashboard_feed.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/dashboard/dashboard_screen.dart';
@@ -200,6 +201,7 @@ void main() {
         name: 'Rest timer',
         state: 'working',
         detail: 'Running tests',
+        feedbackId: 'lane0006-0000-0000-0000',
       ),
     ],
   );
@@ -254,9 +256,40 @@ void main() {
 
   DeployTrigger busyFactory({
     Future<void> Function(DateTime since)? onTimelineRead,
+    TestTempFiles? testTempFiles,
   }) => sampleDeployTrigger(
     projects,
     fetchDashboard: () async => report,
+    testTempFiles:
+        testTempFiles ??
+        TestTempFiles(
+          ongoing: [
+            OngoingTestTempFolder(
+              project: 'workbench',
+              startedAt: screenshotMoment.subtract(const Duration(seconds: 70)),
+              bytes: 340 << 20,
+              feedbackIds: const ['lane0006'],
+            ),
+            OngoingTestTempFolder(
+              project: 'books',
+              startedAt: screenshotMoment.subtract(const Duration(seconds: 35)),
+              bytes: 260 << 20,
+              isForTrain: true,
+            ),
+          ],
+          notYetRemovedBytes: 0,
+          deadRuns: [
+            for (var index = 0; index < 7; index++)
+              DeadTestRun(
+                project: index == 2 ? 'books' : 'workbench',
+                startedAt: ago(300 + 790 * index),
+                bytes: (505 - 40 * index) << 20,
+                death: index == 2
+                    ? TestRunDeath.runnerGone
+                    : TestRunDeath.outputCut,
+              ),
+          ],
+        ),
     onTimelineRead: onTimelineRead,
     slowChecks: const SlowChecks(
       ranked: [
@@ -428,11 +461,49 @@ void main() {
             await rendered.captureScrolled(
               'dashboard_${grain.toLowerCase()}_$name',
             );
+            if (grain != 'Mac') continue;
+            expect(find.text('workbench · Rest timer'), findsOneWidget);
+            expect(find.text('books · release train'), findsOneWidget);
+            expect(find.text('600 MB, all in use'), findsOneWidget);
+            await tester.ensureVisible(find.text('2 more, 570 MB'));
+            await tester.tap(find.text('2 more, 570 MB'));
+            await rendered.settle();
+            expect(find.textContaining('output cut off'), findsNWidgets(6));
           }
         },
       );
     });
   }
+
+  testWidgetsAtScreenshotMoment(
+    'the Mac page says what dead test runs left that is still there',
+    (tester) async {
+      await showDashboard(
+        tester,
+        trigger: busyFactory(
+          testTempFiles: const TestTempFiles(
+            ongoing: [],
+            notYetRemovedBytes: 1200 << 20,
+            deadRuns: [],
+          ),
+        ),
+        body: (rendered) async {
+          await tester.ensureVisible(find.text('Mac'));
+          await rendered.settle();
+          await tester.tap(find.text('Mac'));
+          await rendered.settle();
+          expect(find.text('No test run is going on'), findsOneWidget);
+          expect(
+            find.text(
+              '1.2 GB left by runs that died goes when the next run begins',
+            ),
+            findsOneWidget,
+          );
+          await rendered.capture('dashboard_mac_left_phone');
+        },
+      );
+    },
+  );
 
   testWidgetsAtScreenshotMoment(
     'selecting a day tells its parts and opens the records behind it',

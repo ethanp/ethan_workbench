@@ -88,7 +88,7 @@ class _DashboardGrainScreenState() extends State<DashboardGrainScreen> {
       ),
     ],
     DashboardGrain.mac => [
-      MacVitals(trigger: widget.trigger),
+      MacVitals(trigger: widget.trigger, sessions: report.sessions),
       DashboardScreenLink(
         label: 'Processes',
         screen: () => FactoryProcessesScreen(trigger: widget.trigger),

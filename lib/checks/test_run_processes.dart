@@ -4,8 +4,11 @@ import 'dart:io';
 
 import '../release_train/exclusive_file_lock.dart';
 import '../tooling/this_process.dart';
+import 'test_temp_files.dart';
+import 'test_temp_folders.dart';
 
-/// Which processes a test run owns, and ending them. The runner holds its
+/// What a test run owns, its processes and its temp folder, and ending them. The
+/// runner holds its
 /// marker file locked for as long as it lives, and names that file in the
 /// environment of what it starts, which every process below inherits. A process
 /// that names a marker nobody holds has therefore been left behind. Having no
@@ -112,32 +115,98 @@ class const TestRunProcesses() {
     }
   }
 
-  /// Ends what runs whose runner is gone have left; returns how many processes.
-  Future<int> endAbandoned() async {
+  /// Ends the processes that runs whose runner is gone have left, then removes
+  /// the temp folders of those noted in [testTimesFolder]. A run is taken for
+  /// dead only once this holds its marker, which also keeps two sweeps apart.
+  Future<LeftByDeadRuns> endAbandoned({required String testTimesFolder}) async {
     // Listed before the markers are tried: a runner locks its marker before it
     // starts anything.
     final Map<int, String> markers = await _markersNamed();
-    final abandoned = <String>{};
-    for (final marker in {...markers.values}) {
-      if (!await _isHeld(marker)) abandoned.add(marker);
+    final locks = <String, ExclusiveFileLock?>{};
+    for (final marker in {
+      ...markers.values,
+      ...TestTempFolders(testTimesFolder).markers(),
+    }) {
+      // A test of the runner deletes its whole scratch home.
+      final bool canBeHeld = File(marker).parent.existsSync();
+      final ExclusiveFileLock? lock = canBeHeld
+          ? ExclusiveFileLock.tryTake(marker)
+          : null;
+      if (!canBeHeld || lock != null) locks[marker] = lock;
     }
-    final List<int> left = [
+    final left = <String, (TestTempFolder, int)>{};
+    for (final marker in locks.keys) {
+      final TestTempFolder? folder = TestTempFolders.ofMarker(marker)
+          .of(marker);
+      if (folder != null) left[marker] = (folder, await folder.measureBytes());
+    }
+    final List<int> processIds = await _withDescendants([
       for (final MapEntry(key: processId, value: marker) in markers.entries)
-        if (abandoned.contains(marker)) processId,
-    ];
-    if (left.isEmpty) return 0;
-    final List<int> processIds = await _withDescendants(left);
-    await _end(processIds);
-    abandoned.forEach(_delete);
-    return processIds.length;
+        if (locks.containsKey(marker)) processId,
+    ]);
+    if (processIds.isNotEmpty) await _end(processIds);
+    final deadRuns = <DeadTestRun>[];
+    for (final MapEntry(key: marker, value: lock) in locks.entries) {
+      if (left[marker] case (final folder, final bytes)?) {
+        final DeadTestRun? removed = await TestTempFolders.ofMarker(marker)
+            .removeOfDead(folder, death: TestRunDeath.runnerGone, bytes: bytes);
+        if (removed != null) deadRuns.add(removed);
+      }
+      _delete(marker);
+      await lock?.release();
+    }
+    return LeftByDeadRuns(processCount: processIds.length, deadRuns: deadRuns);
   }
 
-  /// Takes [marker] for the run this process is about to start.
-  Future<HeldTestRun> hold(String marker) async {
+  /// What the runs noted in [testTimesFolder] hold in the temp directory now.
+  Future<TestTempFiles> readTempFiles({required String testTimesFolder}) async {
+    final folders = TestTempFolders(testTimesFolder);
+    final ongoing = <OngoingTestTempFolder>[];
+    var notYetRemovedBytes = 0;
+    for (final marker in folders.markers()) {
+      final bool isHeld = await _isHeld(marker);
+      final TestTempFolder? tempFolder = folders.of(marker);
+      if (tempFolder == null) continue;
+      final int bytes = await tempFolder.measureBytes();
+      if (!isHeld) {
+        notYetRemovedBytes += bytes;
+        continue;
+      }
+      ongoing.add(
+        OngoingTestTempFolder(
+          project: tempFolder.owner.project,
+          startedAt: tempFolder.startedAt,
+          bytes: bytes,
+          isForTrain: tempFolder.owner.isForTrain,
+          feedbackIds: tempFolder.owner.feedbackIds,
+        ),
+      );
+    }
+    return TestTempFiles(
+      ongoing: ongoing..sort((a, b) => a.startedAt.compareTo(b.startedAt)),
+      notYetRemovedBytes: notYetRemovedBytes,
+      deadRuns: folders.deadRuns(),
+    );
+  }
+
+  /// Takes [marker] for the run this process is about to start, and makes its
+  /// temp folder.
+  Future<HeldTestRun> hold(String marker, {required TestRunOwner owner}) async {
     // Another run may be trying the lock of a marker an earlier process left
     // here.
     final ExclusiveFileLock lock = await ExclusiveFileLock.take(marker);
-    return HeldTestRun._(marker, () async {
+    final folders = TestTempFolders.ofMarker(marker);
+    // Of a dead run whose process had the same id.
+    if (folders.of(marker) case final left?) {
+      await folders.removeOfDead(
+        left,
+        death: TestRunDeath.runnerGone,
+        bytes: await left.measureBytes(),
+      );
+    }
+    final TestTempFolder tempFolder = folders.create(marker, owner);
+    return HeldTestRun._(marker, tempFolder.folder.path, (death) async {
+      final int? bytes = death == null ? null : await tempFolder.measureBytes();
       final Map<int, String> named = await _markersNamed();
       // The system's own tools hide their environment, so those are found as
       // descendants.
@@ -149,23 +218,45 @@ class const TestRunProcesses() {
             if (namedByProcess == marker) processId,
         ]),
       );
+      death == null
+          ? await tempFolder.remove()
+          : await folders.removeOfDead(tempFolder, death: death, bytes: bytes!);
       _delete(marker);
       await lock.release();
     });
   }
 }
 
-/// A run whose processes this one owns. Start them with [environment].
+/// What a sweep found of runs whose runner was gone, and ended or removed.
+class const LeftByDeadRuns({
+  required final int processCount,
+  required final List<DeadTestRun> deadRuns,
+}) {
+  /// What was done about it, a line each.
+  List<String> get log => [
+    if (processCount > 0)
+      'Ended $processCount processes left by an earlier test run.',
+    for (final run in deadRuns)
+      'Removed ${(run.bytes / (1 << 20)).round()} MB of temp files left by a test run '
+          'of ${run.project} that died.',
+  ];
+}
+
+/// A run whose processes this one owns. Start them with [environment], which
+/// makes [_tempFolder] their temp directory.
 class HeldTestRun._(
   final String marker,
-  final Future<void> Function() _endAll,
+  final String _tempFolder,
+  final Future<void> Function(TestRunDeath? death) _endAll,
 ) {
   Future<void>? _ending;
 
   Map<String, String> get environment => {
     TestRunProcesses.markerVariable: marker,
+    'TMPDIR': _tempFolder,
   };
 
-  /// Stops everything it started and removes the marker.
-  Future<void> end() => _ending ??= _endAll();
+  /// Stops everything it started and removes its temp folder and the marker.
+  /// Given a [death], keeps that it died of it. Only the first call counts.
+  Future<void> end({TestRunDeath? death}) => _ending ??= _endAll(death);
 }

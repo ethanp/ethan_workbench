@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
+import 'package:workbench/checks/test_run_processes.dart';
+import 'package:workbench/checks/test_temp_files.dart';
 import 'package:workbench/factory/factory_hold.dart';
 import 'package:workbench/release_train/exclusive_file_lock.dart';
 import 'package:workbench/tooling/this_process.dart';
@@ -302,6 +304,169 @@ void main() {
     await run.ended;
     await until(() => !started.any(isProcessAlive));
   });
+
+  Directory scratchTemp() =>
+      Directory(path.join(root.path, 'temp'))..createSync();
+
+  List<String> runFoldersIn(Directory temp) => [
+    for (final entry in temp.listSync())
+      if (entry is Directory) path.basename(entry.path),
+  ];
+
+  // Writes to the temp directory it is given, says where, and idles.
+  String writingTempFile(String folderFile) =>
+      "import { test } from 'node:test';\n"
+      "import { tmpdir } from 'node:os';\n"
+      "import { writeFileSync, renameSync } from 'node:fs';\n"
+      "test('writes', async () => {\n"
+      "  writeFileSync(tmpdir() + '/left.bin', Buffer.alloc(3 << 20));\n"
+      "  writeFileSync('$folderFile.new', tmpdir());\n"
+      "  renameSync('$folderFile.new', '$folderFile');\n"
+      "  await new Promise((done) => setTimeout(done, 40000));\n"
+      "});\n";
+
+  Future<String> folderToldIn(String folderFile) async {
+    final told = File(path.join(copyPackage, folderFile));
+    await until(told.existsSync);
+    return told.readAsStringSync();
+  }
+
+  List<Map<String, dynamic>> deadRuns() {
+    final folder = Directory(
+      path.join(root.path, '.claude', 'test-times', 'dead-runs'),
+    );
+    return [
+      if (folder.existsSync())
+        for (final entry in folder.listSync().whereType<File>())
+          jsonDecode(entry.readAsStringSync()) as Map<String, dynamic>,
+    ];
+  }
+
+  test('a run has a temp folder of its own, gone once it ends', () async {
+    final Directory temp = scratchTemp();
+    final added = {'TMPDIR': temp.path};
+    write('writes.test.mjs', writingTempFile('folder'));
+    write(
+      'quick.test.mjs',
+      "import { test } from 'node:test';\n"
+          "import { tmpdir } from 'node:os';\n"
+          "import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';\n"
+          "test('ok', () => {\n"
+          "  mkdirSync(tmpdir() + '/locked');\n"
+          "  writeFileSync(tmpdir() + '/locked/file', 'x');\n"
+          "  chmodSync(tmpdir() + '/locked', 0o500);\n"
+          "});\n",
+    );
+    final stopped = await start(['writes.test.mjs'], added: added);
+    final String folder = await folderToldIn('folder');
+    expect(path.isWithin(temp.path, folder), isTrue);
+
+    // Another run that begins and ends meanwhile leaves it alone.
+    final quick = await start(['quick.test.mjs'], added: added);
+    expect(await quick.ended, 0, reason: '${quick.printed}');
+    expect(runFoldersIn(temp), [path.basename(folder)]);
+    expect(File(path.join(folder, 'left.bin')).existsSync(), isTrue);
+
+    Future<TestTempFiles> reported() async {
+      final TestTempFiles files = await const TestRunProcesses().readTempFiles(
+        testTimesFolder: path.join(root.path, '.claude', 'test-times'),
+      );
+      return TestTempFiles.fromJson(
+        jsonDecode(jsonEncode(files.toJson())) as Map<String, dynamic>,
+      );
+    }
+
+    final TestTempFiles whileGoing = await reported();
+    expect(whileGoing.ongoing.single.bytes, greaterThanOrEqualTo(3 << 20));
+    expect(whileGoing.notYetRemovedBytes, 0);
+    expect(File(path.join(folder, 'left.bin')).existsSync(), isTrue);
+
+    stopped.process.kill();
+    expect(await stopped.ended, 143);
+    expect((await reported()).totalBytes, 0);
+    expect(runFoldersIn(temp), isEmpty);
+    expect(deadRuns(), isEmpty);
+  });
+
+  test(
+    'what a killed run left is removed by the next, and kept on record',
+    () async {
+      final Directory temp = scratchTemp();
+      final added = {'TMPDIR': temp.path};
+      write('writes.test.mjs', writingTempFile('folder'));
+      write(
+        'quick.test.mjs',
+        "import { test } from 'node:test';\ntest('ok', () => {});\n",
+      );
+      final killed = await start(['writes.test.mjs'], added: added);
+      await folderToldIn('folder');
+      killed.process.kill(ProcessSignal.sigkill);
+      await killed.process.exitCode;
+      expect(runFoldersIn(temp), hasLength(1));
+
+      final next = await start(['quick.test.mjs'], added: added);
+      expect(await next.ended, 0, reason: '${next.printed}');
+      expect('${next.printed}', contains('Removed 3 MB of temp files'));
+      expect(runFoldersIn(temp), isEmpty);
+      expect(deadRuns().single, containsPair('death', 'runnerGone'));
+      expect(deadRuns().single['bytes'], greaterThanOrEqualTo(3 << 20));
+    },
+  );
+
+  test('a run whose output nobody reads any more ends, leaves nothing and is '
+      'kept on record', () async {
+    final Directory temp = scratchTemp();
+    write(
+      'pubspec.yaml',
+      'name: app\n'
+          'environment:\n  sdk: ^3.9.0\n'
+          'dev_dependencies:\n  flutter_test:\n    sdk: flutter\n',
+    );
+    Directory(path.join(copyPackage, 'test')).createSync();
+    write(
+      'test/talks_test.dart',
+      "import 'package:flutter_test/flutter_test.dart';\n"
+          "void main() {\n  test('talks', () async {\n"
+          "    for (var line = 0; line < 400; line++) {\n"
+          "      print('line \$line');\n"
+          '      await Future<void>.delayed(const Duration(milliseconds: 100));\n'
+          '    }\n  });\n}\n',
+    );
+    final Map<String, String> environment = {
+      ...Platform.environment,
+      'HOME': root.path,
+      'PUB_CACHE': path.join(Platform.environment['HOME']!, '.pub-cache'),
+      'TMPDIR': temp.path,
+      'FEEDBACK_CODE_ROOT': root.path,
+      'FEEDBACK_WORKBENCH': workbench,
+    }..remove('WORKBENCH_TEST_RUN');
+    final ProcessResult pubGet = await Process.run(
+      '/opt/homebrew/bin/flutter',
+      ['pub', 'get', '--offline'],
+      workingDirectory: copyPackage,
+      environment: environment,
+    );
+    expect(pubGet.exitCode, 0, reason: '${pubGet.stderr}');
+
+    final ProcessResult piped = await Process.run(
+      '/bin/bash',
+      [
+        '-c',
+        r'"$@" 2>/dev/null | head -2; exit ${PIPESTATUS[0]}',
+        'bash',
+        program,
+        'timed-test',
+        'test/talks_test.dart',
+      ],
+      workingDirectory: copyPackage,
+      includeParentEnvironment: false,
+      environment: environment,
+    );
+    expect(piped.exitCode, 141, reason: '${piped.stdout}');
+    expect(temp.listSync(), isEmpty);
+    expect(deadRuns().single, containsPair('death', 'outputCut'));
+    expect(keptRuns().single['outcome'], 'stopped');
+  }, timeout: const Timeout(Duration(seconds: 80)));
 
   test('the next run ends what a killed one left, and leaves alone what only '
       'mentions the variable', () async {

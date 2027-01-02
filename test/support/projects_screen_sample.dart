@@ -20,6 +20,7 @@ import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/checks/slow_checks.dart';
+import 'package:workbench/checks/test_temp_files.dart';
 import 'package:workbench/commit/uncommitted_change_counts.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
 import 'package:workbench/deploy/deploy_job.dart';
@@ -438,6 +439,7 @@ DeployTrigger sampleDeployTrigger(
   void Function(DateTime? startedBefore)? onHistoryPageRequested,
   DeployQueue deployQueue = const DeployQueue(),
   BackupReport backupReport = const BackupReport(apps: []),
+  TestTempFiles? testTempFiles,
   FactoryReport? factoryReport,
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
@@ -483,6 +485,7 @@ DeployTrigger sampleDeployTrigger(
         gpuApps: [],
         owners: [],
         bootedSimulators: [],
+        testTempFiles: testTempFiles,
       );
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(

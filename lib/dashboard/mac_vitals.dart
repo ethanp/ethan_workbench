@@ -1,18 +1,24 @@
 import 'dart:async';
 
+import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_trigger.dart';
 import '../factory/factory_report.dart';
 import '../factory/factory_vitals_strip.dart';
+import 'dashboard_report.dart';
 import 'dashboard_style.dart';
+import 'test_temp_files_cards.dart';
 
 const _log = ELogger('MacVitals');
 
-/// The Mac's tiles, read when shown and every half minute while on screen.
-class const MacVitals({super.key, required final DeployTrigger trigger})
-    extends StatefulWidget {
+/// The Mac's tiles and what test runs hold on its disk, read when shown and every half minute while on screen.
+class const MacVitals({
+  super.key,
+  required final DeployTrigger trigger,
+  required final List<DashboardSession> sessions,
+}) extends StatefulWidget {
   @override
   State<MacVitals> createState() => _MacVitalsState();
 }
@@ -53,7 +59,17 @@ class _MacVitalsState() extends State<MacVitals> {
 
   @override
   Widget build(BuildContext context) {
-    if (_report case final report?) return FactoryVitalsStrip(report: report);
+    if (_report case final report?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: ELayout.spaceSm,
+        children: [
+          FactoryVitalsStrip(report: report),
+          if (report.testTempFiles case final files?)
+            TestTempFilesCards(files: files, sessions: widget.sessions),
+        ],
+      );
+    }
     return Text(
       _isUnread ? 'The Mac cannot be read now.' : 'Reading the Mac',
       style: DashboardText.note,

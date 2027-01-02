@@ -14,6 +14,8 @@ import 'flutter_test_report.dart';
 import 'stuck_test_watch.dart';
 import 'test_bundles.dart';
 import 'test_run_processes.dart';
+import 'test_temp_files.dart';
+import 'test_temp_folders.dart';
 import 'timed_test_run_record.dart';
 
 /// Options that leave tests out of the files they name.
@@ -64,9 +66,10 @@ class const _Outcome({
 /// The failing tests, with their errors and stacks, are kept for 7 days in
 /// `~/.claude/test-times/failed/`, or in the file TEST_FAILURES_FILE names. A
 /// test left unfinished for STUCK_TEST_SECONDS (90) ends the run, named.
-/// Stopping this, or the process that called it, ends everything the run
-/// started. Each run first ends what an earlier one, killed outright, left
-/// behind.
+/// Each run has a temp folder of its own (`TestTempFolders`), removed with
+/// everything else it started when it ends. Stopping this, the process that
+/// called it, or reading what it prints, ends the run. Each run first ends and
+/// removes what an earlier one, killed outright, left behind.
 class TimedTest(
   final String workbenchRoot, {
   required final Map<String, String> environment,
@@ -85,6 +88,22 @@ class TimedTest(
   bool get _isForTrain => environment['RELEASE_TRAIN_TEST_RUN'] == '1';
 
   String get _project => path.basename(_packageFolder);
+
+  /// Of the items worked on in the feedback copy this runs in, if it is one.
+  List<String> get _feedbackIds {
+    final String? copy = TestRunSlots.copyOf(_packageFolder);
+    if (copy == null) return const [];
+    return TestRunSlots.feedbackIdsIn(
+      _packageFolder.substring(0, _packageFolder.indexOf('/$copy')),
+      copy,
+    );
+  }
+
+  TestRunOwner get _owner => TestRunOwner(
+    project: _project,
+    feedbackIds: _feedbackIds,
+    isForTrain: _isForTrain,
+  );
 
   MacLoad get _macLoad => MacLoad.nowOrSetBy(environment);
 
@@ -124,6 +143,9 @@ class TimedTest(
   );
   HeldTestRun? _testRun;
   Future<int>? _stopping;
+
+  /// A run stopped while it says how it came out keeps that, not the stop.
+  bool _isRecordKept = false;
 
   Future<double> _load() async {
     final ProcessResult load = await Process.run('/usr/sbin/sysctl', [
@@ -165,12 +187,8 @@ class TimedTest(
     _loadAtStart = await _load();
     _memoryPressureAtStart = _macLoad.memoryPressure;
     _endWhenStopped();
-    final int abandonedCount = await _processes.endAbandoned();
-    if (abandonedCount > 0) {
-      stdout.writeln(
-        'Ended $abandonedCount processes left by an earlier test run.',
-      );
-    }
+    (await _processes.endAbandoned(testTimesFolder: _folder)).log
+        .forEach(stdout.writeln);
     final String? holdReason = await factoryHold.reason();
     if (holdReason != null) {
       stderr.writeln(holdReason);
@@ -246,9 +264,22 @@ class TimedTest(
     Timer.periodic(const Duration(milliseconds: 500), (timer) {
       if (parentProcessId() != callerId) _stop(1);
     });
+    for (final output in [stdout, stderr]) {
+      unawaited(_stopOnceUnread(output));
+    }
   }
 
-  Future<void> _stop(int exitCode) async {
+  /// Ends the run once nobody reads [output] any more, as when it is piped into
+  /// `head`. Exits as a program does that SIGPIPE ends.
+  Future<void> _stopOnceUnread(Stdout output) async {
+    try {
+      await output.done;
+    } on IOException {
+      await _stop(141, death: TestRunDeath.outputCut);
+    }
+  }
+
+  Future<void> _stop(int exitCode, {TestRunDeath? death}) async {
     if (_stopping != null) return;
     _stopping = Future.value(exitCode);
     await _keepRunRecord('stopped', const []);
@@ -259,7 +290,8 @@ class TimedTest(
         unfinishedError: 'Still running when the run was stopped.',
       ),
     );
-    await _testRun?.end();
+    await _testRun?.end(death: death);
+    if (_report.existsSync()) _report.deleteSync();
     exit(exitCode);
   }
 
@@ -355,10 +387,10 @@ class TimedTest(
   }
 
   Future<void> _keepRunRecord(String outcome, List<TimedTestFile> files) async {
-    if (!_isTimed) return;
+    if (!_isTimed || _isRecordKept) return;
+    _isRecordKept = true;
     final endedAt = DateTime.now();
     final DateTime startedAt = _startedAt ?? endedAt;
-    final String? copy = TestRunSlots.copyOf(_packageFolder);
     final run = TimedTestRun(
       project: _project,
       startedAt: startedAt,
@@ -371,12 +403,7 @@ class TimedTest(
           : startedAt.difference(_waitStartedAt!),
       outcome: outcome,
       session: environment['CLAUDE_CODE_SESSION_ID'],
-      feedbackIds: copy == null
-          ? const []
-          : TestRunSlots.feedbackIdsIn(
-              _packageFolder.substring(0, _packageFolder.indexOf('/$copy')),
-              copy,
-            ),
+      feedbackIds: _feedbackIds,
       isForTrain: _isForTrain,
       // A run that timed no file says nothing of how long the suite takes.
       isWholeSuite: _isWholeSuite && files.isNotEmpty,
@@ -418,6 +445,7 @@ class TimedTest(
   }) async {
     final HeldTestRun testRun = _testRun = await _processes.hold(
       path.join(_folder, 'running', '$pid'),
+      owner: _owner,
     );
     final runStartedAt = DateTime.now();
     final String? progressFile = environment['TEST_PROGRESS_FILE'];
@@ -670,6 +698,7 @@ class TimedTest(
   Future<_Outcome> _runNodeTest() async {
     final HeldTestRun testRun = _testRun = await _processes.hold(
       path.join(_folder, 'running', '$pid'),
+      owner: _owner,
     );
     await stdout.flush();
     final Process nodeTest = await Process.start(

@@ -5,6 +5,7 @@ import 'package:ethan_utils/headless.dart';
 import 'package:path/path.dart' as path;
 
 import '../checks/test_run_log.dart';
+import '../checks/test_run_processes.dart';
 import '../agents/agent_change_log.dart';
 import '../agents/open_agent_sessions.dart';
 import '../hand_over/held_checkout.dart';
@@ -64,15 +65,19 @@ class FactoryCommand(
       FactoryReport.fromJson(await rawReport());
 
   Future<Map<String, dynamic>> rawReport() async {
-    final (status, releaseTrain, changeForecasts) = await (
+    final (status, releaseTrain, changeForecasts, testTempFiles) = await (
       _control.status(),
       rawReleaseTrain(),
       _changeForecasts(),
+      const TestRunProcesses().readTempFiles(
+        testTimesFolder: TestRunLog.onThisMac().folder.path,
+      ),
     ).wait;
     return {
       ...status,
       'releaseTrain': releaseTrain,
       'changeForecasts': changeForecasts,
+      'testTempFiles': testTempFiles.toJson(),
     };
   }
 

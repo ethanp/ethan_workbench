@@ -82,6 +82,7 @@ Tab badges count what is waiting. Red means a problem and the others mean work i
 | Build from those lists | **File**, or pick numbers and say how | One item, one each, or what your words say |
 | See where the time, memory, tokens and disk go | **Dashboard**, a grain's bar; press it for its page | Each figure split by step or app, over a day, week or month, every app on one chart. Select a day for its parts and the records behind it |
 | See what the Mac has left | **Dashboard**, **Mac**; press a tile of the strip for its past 3 hours | Processor, memory, swap, disk, chip power and heat, read by the Mac |
+| See what test runs hold on the disk | **Dashboard**, **Mac** | Each run's temp files go when it ends. What a run that died left goes when the next begins |
 
 ## Outside the app
 

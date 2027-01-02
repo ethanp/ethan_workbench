@@ -9,6 +9,8 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
+import 'package:workbench/checks/test_run_log.dart';
+import 'package:workbench/checks/test_run_processes.dart';
 import 'package:workbench/checks/test_time_report.dart';
 import 'package:workbench/checks/timed_test.dart';
 import 'package:workbench/cli/workbench_daemon_client.dart';
@@ -18,6 +20,7 @@ import 'package:workbench/factory/factory_control.dart';
 import 'package:workbench/factory/factory_hold.dart';
 import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/feedback_mcp/feedback_mcp_server.dart';
+import 'package:workbench/feedback_mcp/saved_pictures.dart';
 import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/finishing/shipped_change.dart';
 import 'package:workbench/release_train/check_runner.dart';
@@ -47,7 +50,9 @@ const _usage = '''Usage: feedback_factory <command>
   changes-so-far <id> <since> [<earlier commits, as JSON>]
   unlanded <id> | landing <id> <since>
   factory status [--json] [--disk] | pause | stop [--all | <owner id>] | resume
-  build-sweep [--dry-run]      removes build output unused for days
+  build-sweep [--dry-run]      removes build output unused for days, and the
+                               temp files of test runs that died and the saved
+                               pictures of resolved feedback
   timed-test [<flutter test arguments> | <node test files>]
   test-times [--hours <count>] what testing cost each session
   feedback-mcp                 the feedback MCP server, over stdio
@@ -206,6 +211,23 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
     }
   }
 
+  Future<void> _removePicturesOfResolvedFeedback() async {
+    final Map<String, dynamic> open;
+    try {
+      open = await feedbackService.get('/feedback?status=open');
+    } on Exception catch (error) {
+      stdout.writeln('Left the saved feedback pictures: $error');
+      return;
+    }
+    final int removedCount = await SavedPictures.onThisMac().removeAllBut({
+      for (final item in open['feedback'] as List<dynamic>)
+        (item as Map<String, dynamic>)['id'] as String,
+    });
+    stdout.writeln(
+      'Removed the saved pictures of $removedCount items no longer open',
+    );
+  }
+
   Future<Map<String, dynamic>> _hookEvent() async =>
       jsonDecode(await utf8.decodeStream(stdin)) as Map<String, dynamic>;
 
@@ -294,6 +316,14 @@ class _Factory(final String codeRoot, final http.Client httpClient) {
           running: BuildSweep.runningOnThisMac,
           log: stdout.writeln,
         ).sweep(isDryRun: arguments.isNotEmpty);
+        if (arguments.isEmpty) {
+          final LeftByDeadRuns left = await const TestRunProcesses()
+              .endAbandoned(
+                testTimesFolder: TestRunLog.onThisMac().folder.path,
+              );
+          left.log.forEach(stdout.writeln);
+          await _removePicturesOfResolvedFeedback();
+        }
       case ('timed-test', _):
         final int testExitCode = await TimedTest(
           workbenchRoot,
