@@ -9,10 +9,9 @@ import '../app_identity.dart';
 import '../server/deploy_server.dart';
 import 'deploy_ledger.dart';
 import 'ledger_ownership.dart';
-import 'powersync_schema.dart';
+import 'workbench_sync_config.dart';
 
 const _logger = ELogger('SyncedDeployLedger');
-const _syncLog = ELogger('WorkbenchSync');
 
 /// The deploy history ledger and its PowerSync connection.
 ///
@@ -49,20 +48,7 @@ class SyncedDeployLedger(
     final syncContainer = ProviderContainer(
       overrides: [
         syncConfigProvider.overrideWith(
-          (ref) => HomeServerEnv.syncConfig(
-            // The daemon and companion must open the same ledger file.
-            databasePath: AppIdentity.resolveLocalDatabasePath,
-            appName: AppIdentity.syncAppName,
-            powersyncPort: 8084,
-            postgrestPort: 3007,
-            schema: workbenchSchema,
-            upload: UploadSettings(
-              strategy: CoalescingBatchUploadStrategy(),
-              conflictColumns: const {'deploy_state': 'project_id,platform'},
-            ),
-            onSyncError: _syncLog.warn,
-            openFactory: openFactory,
-          ),
+          (ref) => WorkbenchSyncConfig.fromEnv(openFactory: openFactory),
         ),
       ],
       // A failed open must reach the catch below; retries never complete.

@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_trigger.dart';
+import '../mac_status/mac_status_kind.dart';
 import 'backup_report.dart';
 
-/// The newest [BackupReport], reread every minute, which also keeps "19h ago"
-/// and the staleness checks current.
+/// The newest [BackupReport]. Tells its listeners at least every minute, which
+/// keeps "19h ago" and the staleness checks current.
 class BackupWatch({required final DeployTrigger trigger})
     extends ChangeNotifier {
-  Timer? _reportPoll;
+  StreamSubscription<void>? _statusChanges;
+  Timer? _ageTicker;
   var _disposed = false;
 
   /// Null until the first read succeeds; kept when a later one fails.
@@ -23,11 +25,20 @@ class BackupWatch({required final DeployTrigger trigger})
   int get problemCount => _report?.problems.length ?? 0;
 
   void start() {
-    _reportPoll = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => unawaited(load()),
-    );
+    const Duration minute = Duration(minutes: 1);
+    _statusChanges = trigger.statusUpdates
+        .changes({MacStatusKind.backups}, pollEvery: minute)
+        .listen((_) => unawaited(load()));
+    if (!trigger.statusUpdates.readsFromMac) {
+      _ageTicker = Timer.periodic(minute, (_) => notifyListeners());
+    }
     unawaited(load());
+  }
+
+  /// Has the Mac look at the backups now, for a pull to refresh.
+  Future<void> refresh() async {
+    await trigger.statusUpdates.refresh({MacStatusKind.backups});
+    await load();
   }
 
   Future<void> load() async {
@@ -46,7 +57,8 @@ class BackupWatch({required final DeployTrigger trigger})
   @override
   void dispose() {
     _disposed = true;
-    _reportPoll?.cancel();
+    unawaited(_statusChanges?.cancel());
+    _ageTicker?.cancel();
     super.dispose();
   }
 }

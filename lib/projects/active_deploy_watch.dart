@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import '../deploy/deploy_duration_estimate.dart';
+import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/one_read_at_a_time.dart';
 import '../phone/server_request_exception.dart';
 
 const _log = ELogger('ActiveDeployWatch');
@@ -31,11 +34,14 @@ class ActiveDeployWatch({
   var _deployHistoryLoaded = false;
   var _deployHistoryLoadInFlight = false;
 
-  Timer? _poll;
-  var _refreshInFlight = false;
+  StreamSubscription<void>? _statusChanges;
+  late final _refreshing = OneReadAtATime(_readQueue);
   StreamSubscription<DeployJob>? _jobSubscription;
   StreamSubscription<List<DeployJob>>? _queueSubscription;
   final Set<String> _finishedJobIds = {};
+
+  /// Left the queue, and not yet read as finished.
+  final Set<String> _leftQueueJobIds = {};
 
   /// Those that begin once their turn comes.
   List<DeployJob> get upNext => waiting.whereL((job) => !job.isHeld);
@@ -68,6 +74,7 @@ class ActiveDeployWatch({
     final Duration? remainingFromStages =
         DeployDurationEstimate.remainingFromStages(
           job: job,
+          now: trigger.statusUpdates.asOf,
           typicalStageDurations: {
             for (final entry in stageSpreads.entries)
               entry.key: entry.value.typical,
@@ -84,6 +91,7 @@ class ActiveDeployWatch({
       typical: wholeRunSpread.typical,
       longest: wholeRunSpread.longest,
       startedAt: job.runStartedAt,
+      now: trigger.statusUpdates.asOf,
     );
   }
 
@@ -135,20 +143,20 @@ class ActiveDeployWatch({
   void start() {
     final jobUpdates = trigger.jobUpdates;
     if (jobUpdates != null) {
-      _log.log('listening to jobUpdates + poll fallback');
       _jobSubscription = jobUpdates.listen(_setNowJobFromStream);
-    } else {
-      _log.log('no jobUpdates — polling fetchActiveJob every 2s');
     }
     final queueUpdates = trigger.queueUpdates;
     if (queueUpdates != null) {
       _queueSubscription = queueUpdates.listen(_replaceWaitingFromStream);
     }
-    // Always poll: phone SSE can stall even when a stream is wired.
-    _poll ??= Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(refresh()),
-    );
+    // Also where [jobUpdates] are wired, as they can stall.
+    _statusChanges ??= trigger.statusUpdates
+        .changes(
+          {MacStatusKind.deployQueue},
+          withDeployHistory: true,
+          pollEvery: const Duration(seconds: 2),
+        )
+        .listen((_) => unawaited(refresh()));
     unawaited(refresh());
   }
 
@@ -179,9 +187,16 @@ class ActiveDeployWatch({
     onDeployFinished?.call(job);
   }
 
-  Future<void> _notifyFinishedFromRefresh(String jobId) async {
+  /// One whose end is not recorded yet is asked about again with the next
+  /// [refresh].
+  Future<void> _notifyOnceFinished(String jobId) async {
     try {
-      _notifyIfFinished(await trigger.fetchJob(jobId));
+      final DeployJob job = await trigger.fetchJob(jobId);
+      if (!job.status.isTerminal) return;
+      _leftQueueJobIds.remove(jobId);
+      _notifyIfFinished(job);
+    } on DeployJobNotFound {
+      _leftQueueJobIds.remove(jobId);
     } catch (error, stackTrace) {
       _log.warn('fetch finished job $jobId failed', error, stackTrace);
     }
@@ -189,12 +204,6 @@ class ActiveDeployWatch({
 
   void _replaceWaitingFromStream(List<DeployJob> jobs) {
     waiting = List.unmodifiable(jobs);
-    onActiveDeployChanged();
-  }
-
-  void remember(DeployJob job) {
-    if (job.status.isWaiting) return;
-    _replaceOngoingJob(job);
     onActiveDeployChanged();
   }
 
@@ -213,9 +222,9 @@ class ActiveDeployWatch({
     return null;
   }
 
-  Future<void> refresh() async {
-    if (_refreshInFlight) return;
-    _refreshInFlight = true;
+  Future<void> refresh() => _refreshing();
+
+  Future<void> _readQueue() async {
     try {
       final previousOngoing = _ongoingJobs;
       final queue = await trigger.fetchDeployQueue();
@@ -233,9 +242,13 @@ class ActiveDeployWatch({
       restartAfterQueue = queue.restartAfterQueue;
       if (!_deployHistoryLoaded) unawaited(_loadDeployHistory());
       for (final job in previousOngoing) {
-        if (!_ongoingJobs.any((active) => active.jobId == job.jobId)) {
-          unawaited(_notifyFinishedFromRefresh(job.jobId));
+        if (!_ongoingJobs.any((active) => active.jobId == job.jobId) &&
+            !_finishedJobIds.contains(job.jobId)) {
+          _leftQueueJobIds.add(job.jobId);
         }
+      }
+      for (final jobId in _leftQueueJobIds) {
+        unawaited(_notifyOnceFinished(jobId));
       }
       if (_sameActiveJobs(previousOngoing, _ongoingJobs) && !waitingChanged) {
         return;
@@ -246,8 +259,6 @@ class ActiveDeployWatch({
       // Transient errors: keep the last known deploy / queue.
     } catch (error, stackTrace) {
       _log.warn('refresh failed', error, stackTrace);
-    } finally {
-      _refreshInFlight = false;
     }
   }
 
@@ -316,7 +327,7 @@ class ActiveDeployWatch({
   }
 
   Future<void> dispose() async {
-    _poll?.cancel();
+    await _statusChanges?.cancel();
     await _jobSubscription?.cancel();
     await _queueSubscription?.cancel();
   }

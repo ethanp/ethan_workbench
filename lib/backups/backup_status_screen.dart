@@ -5,6 +5,8 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import 'backup_overview.dart';
 import 'backup_report.dart';
@@ -19,12 +21,16 @@ class const BackupStatusScreen({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return EScaffoldShell(
-      appBar: const EAppHeader(
-        eyebrow: AppIdentity.displayName,
-        title: 'Backups',
+    return ShowsMacStatus(
+      statusUpdates: watch.trigger.statusUpdates,
+      kinds: const {MacStatusKind.backups},
+      child: EScaffoldShell(
+        appBar: const EAppHeader(
+          eyebrow: AppIdentity.displayName,
+          title: 'Backups',
+        ),
+        body: ListenableBuilder(listenable: watch, builder: (_, _) => _body()),
       ),
-      body: ListenableBuilder(listenable: watch, builder: (_, _) => _body()),
     );
   }
 
@@ -42,7 +48,7 @@ class const BackupStatusScreen({
       );
     }
     return EPullToRefresh(
-      onRefresh: watch.load,
+      onRefresh: watch.refresh,
       child: EPageScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         child: BackupOverview(

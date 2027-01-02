@@ -175,8 +175,10 @@ The daemon also keeps its status there, in `mac_status` and `project_icons`, for
 the phone to read with the Mac asleep. Each row is what the HTTP API answers for
 that kind, without logs, diffs or file contents, and is written only when what it
 says has changed: after queue, job and run updates, every 5 minutes, and at once
-for the kinds named in `POST /status/refresh`, as `{"kinds": ["agents"]}`. The
-phone does not read it yet.
+for the kinds named in `POST /status/refresh`, as `{"kinds": ["agents"]}`,
+which the phone posts for what its open screen shows. The phone syncs these
+tables and `deploy_runs` into its own database, reads status only there, and
+writes none of them.
 
 ## Run
 

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:clock/clock.dart';
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -22,6 +21,10 @@ import '../factory/release_train_screen.dart';
 
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/one_read_at_a_time.dart';
+import '../mac_status/status_updates.dart';
+import '../phone/mac_presence.dart';
 import '../projects/workbench_project.dart';
 import 'feedback_before_after.dart';
 import 'feedback_changes_dialog.dart';
@@ -95,7 +98,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   /// For the release train's own screen.
   final ValueNotifier<TrainBoard?> _trainBoards = ValueNotifier(null);
-  bool _isReadingShipping = false;
+  late final _loadShippingReading = OneReadAtATime(_readShipping);
 
   /// What of the feed [_queue] was made from.
   List<ReceivedFeedback>? _shownReceived;
@@ -108,6 +111,12 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   bool _hasMacListedApps = false;
   int _openCount = 0;
   Timer? _questionPoll;
+  StreamSubscription<void>? _statusChanges;
+  late final StatusUpdates _statusUpdates = widget.trigger.statusUpdates;
+
+  /// What the Mac last said is under way is then left out: nobody knows
+  /// whether it still is.
+  bool _isMacAway = false;
   List<OpenQuestion> _questions = const [];
 
   final ValueNotifier<List<HeldCheckout>> _heldCheckouts = ValueNotifier(
@@ -128,10 +137,23 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     super.initState();
     _questionPoll = Timer.periodic(_questionPollInterval, (_) {
       unawaited(_loadQuestions());
-      unawaited(_loadTestRuns());
-      unawaited(_loadShippingReading());
-      unawaited(_loadHeldCheckouts());
     });
+    _statusChanges = _statusUpdates
+        .changes(
+          {
+            MacStatusKind.factory,
+            MacStatusKind.releaseTrain,
+            MacStatusKind.deployQueue,
+            MacStatusKind.heldCheckouts,
+          },
+          withDeployHistory: true,
+          pollEvery: _questionPollInterval,
+        )
+        .listen((_) {
+          unawaited(_loadTestRuns());
+          unawaited(_loadShippingReading());
+          unawaited(_loadHeldCheckouts());
+        });
     unawaited(_loadQuestions());
     unawaited(_loadTestRuns());
     unawaited(_loadHeldCheckouts());
@@ -143,8 +165,19 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool isMacAway = MacPresence.isAway(context);
+    if (isMacAway == _isMacAway) return;
+    _isMacAway = isMacAway;
+    unawaited(_loadTestRuns());
+    unawaited(_loadShippingReading());
+  }
+
+  @override
   void dispose() {
     _questionPoll?.cancel();
+    unawaited(_statusChanges?.cancel());
     widget.feed.removeListener(_showReceived);
     widget.pageOpener?.onPageRequested = null;
     _latestQueue.dispose();
@@ -158,7 +191,7 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
   Future<void> _loadTestRuns() async {
     List<TestRun> testRuns;
     try {
-      testRuns = await widget.trigger.fetchTestRuns();
+      testRuns = _isMacAway ? const [] : await widget.trigger.fetchTestRuns();
     } catch (_) {
       // A sleeping Mac is expected on the phone.
       testRuns = const [];
@@ -263,16 +296,18 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     setState(() => _deployEvidence.value = evidence);
   }
 
+  bool get _hasShipmentUnderWay =>
+      (_queue?.open.any((feedback) => feedback.isWithFactory) ?? false) ||
+      (_trainBoards.value?.releaseTrain.isUnderWay ?? false);
+
   /// Read only while the factory has something, or a train last seen under way
-  /// may still be on screen. A Mac that does not answer leaves what the feedback service says, with no times that would go stale.
-  Future<void> _loadShippingReading() async {
+  /// may still be on screen. A Mac that does not answer leaves what the
+  /// feedback service says, with no times that would go stale.
+  Future<void> _readShipping() async {
+    if (!_hasShipmentUnderWay) return;
     final List<ReceivedFeedback> withFactory = [
       ...?_queue?.open.where((feedback) => feedback.isWithFactory),
     ];
-    final bool wasUnderWay =
-        _trainBoards.value?.releaseTrain.isUnderWay ?? false;
-    if ((withFactory.isEmpty && !wasUnderWay) || _isReadingShipping) return;
-    _isReadingShipping = true;
     ShippingReading? reading;
     try {
       final (
@@ -290,15 +325,14 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
         releaseTrain: releaseTrain,
         deployQueue: deployQueue,
         history: history,
-        readAt: clock.now(),
+        readAt: _statusUpdates.asOf,
       );
     } catch (error) {
       _log.log('Could not read where shipped changes stand: $error');
     }
-    _isReadingShipping = false;
     if (!mounted) return;
     setState(() {
-      _shippingReading.value = reading;
+      _shippingReading.value = _isMacAway ? null : reading;
       _trainBoards.value = reading == null
           ? _trainBoards.value
           : _trainBoard(reading);
@@ -323,7 +357,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   Future<void> _showReleaseTrain() => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => ReleaseTrainScreen(boards: _trainBoards),
+      builder: (_) => ReleaseTrainScreen(
+        boards: _trainBoards,
+        statusUpdates: _statusUpdates,
+      ),
     ),
   );
 
@@ -385,11 +422,15 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       _iconsByApp = listed;
       _hasMacListedApps = true;
     });
-    await widget.rememberedSyncApps.remember(listed);
+    if (_statusUpdates.readsFromMac) {
+      await widget.rememberedSyncApps.remember(listed);
+    }
   }
 
-  /// The Mac's own list, once it is here, is the newer one.
+  /// The Mac's own list, once it is here, is the newer one. The phone has that
+  /// list in its database.
   Future<void> _recallApps() async {
+    if (!_statusUpdates.readsFromMac) return _loadApps();
     final Map<String, Uint8List?> remembered = await widget.rememberedSyncApps
         .recall();
     if (!mounted || _hasMacListedApps) return;
@@ -444,17 +485,30 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return EScaffoldShell(
-      contentMaxWidth: ESplitPanes.showsBothPanes(context)
-          ? double.infinity
-          : ELayout.feedContentMaxWidth,
-      appBar: const EAppHeader(
-        eyebrow: AppIdentity.displayName,
-        title: 'Feedback',
+    return ShowsMacStatus(
+      statusUpdates: _statusUpdates,
+      kinds: _shownKinds,
+      child: EScaffoldShell(
+        contentMaxWidth: ESplitPanes.showsBothPanes(context)
+            ? double.infinity
+            : ELayout.feedContentMaxWidth,
+        appBar: const EAppHeader(
+          eyebrow: AppIdentity.displayName,
+          title: 'Feedback',
+        ),
+        body: _body(),
       ),
-      body: _body(),
     );
   }
+
+  Set<MacStatusKind> get _shownKinds => {
+    MacStatusKind.factory,
+    MacStatusKind.heldCheckouts,
+    if (_hasShipmentUnderWay) ...[
+      MacStatusKind.releaseTrain,
+      MacStatusKind.deployQueue,
+    ],
+  };
 
   Widget _body() {
     final FeedbackQueue? queue = _queue;
@@ -790,7 +844,10 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
       (feedback) => queue.stageOf(feedback) == null,
     );
     return EPullToRefresh(
-      onRefresh: widget.feed.refresh,
+      onRefresh: () => Future.wait([
+        widget.feed.refresh(),
+        _statusUpdates.refresh(_shownKinds),
+      ]),
       child: EPageScrollView(
         selectable: false,
         physics: const AlwaysScrollableScrollPhysics(),

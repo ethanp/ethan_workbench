@@ -542,8 +542,12 @@ class _SessionBaysScreenState() extends State<SessionBaysScreen> {
     onPicturesSelected: (beforeAfter) => unawaited(
       showFeedbackBeforeAfterDialog(context, beforeAfter: beforeAfter),
     ),
-    onReleaseTrainSelected: () =>
-        _push(ReleaseTrainScreen(boards: ValueNotifier(_pipeline!.trainBoard))),
+    onReleaseTrainSelected: () => _push(
+      ReleaseTrainScreen(
+        boards: ValueNotifier(_pipeline!.trainBoard),
+        statusUpdates: widget.trigger.statusUpdates,
+      ),
+    ),
   );
 
   void _showChanges(ReceivedFeedback item) {

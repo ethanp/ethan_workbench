@@ -103,7 +103,8 @@ class const LocalRunState({
     final exceptionJson = json['flutterException'];
     return LocalRunState(
       status: LocalRunStatus.values.namedOr(json['status'], .unknown),
-      log: json['log'] as String,
+      // A synced run leaves it out.
+      log: json['log'] as String? ?? '',
       readyForKeyCommands: json['readyForKeyCommands'] as bool? ?? false,
       projectId: json['projectId'] as String?,
       projectName: json['projectName'] as String?,

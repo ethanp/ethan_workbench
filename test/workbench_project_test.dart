@@ -31,6 +31,7 @@ class _CatalogTestScenario(final List<WorkbenchProject> suppliedProjects) {
       listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
       fetchBackupReport: () async => const BackupReport(apps: []),
       fetchFactoryReport: () => throw UnimplementedError(),
+      fetchFactoryVitals: () => throw UnimplementedError(),
       fetchReleaseTrain: () => throw UnimplementedError(),
       fetchTestRuns: () => throw UnimplementedError(),
       fetchFactoryTimeline: ({required since}) => throw UnimplementedError(),

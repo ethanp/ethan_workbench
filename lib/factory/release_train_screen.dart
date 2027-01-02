@@ -3,6 +3,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_identity.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/status_updates.dart';
+import '../phone/mac_presence.dart';
 import 'release_train.dart';
 import 'factory_style.dart';
 import 'release_train_view.dart';
@@ -12,9 +15,20 @@ import 'release_train_view.dart';
 class const ReleaseTrainScreen({
   super.key,
   required final ValueListenable<TrainBoard?> boards,
+
+  /// Of whoever keeps [boards] current.
+  required final StatusUpdates statusUpdates,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    return ShowsMacStatus(
+      statusUpdates: statusUpdates,
+      kinds: const {MacStatusKind.releaseTrain},
+      child: _screen(),
+    );
+  }
+
+  Widget _screen() {
     return ValueListenableBuilder<TrainBoard?>(
       valueListenable: boards,
       builder: (context, board, _) => EScaffoldShell(

@@ -11,6 +11,7 @@ import '../factory/factory_report.dart';
 import '../factory/factory_timeline_record.dart';
 import '../factory/release_train.dart';
 import '../hand_over/held_checkout.dart';
+import '../mac_status/status_updates.dart';
 import 'deploy.dart';
 import 'deploy_job.dart';
 import 'deploy_platform.dart';
@@ -43,6 +44,10 @@ class const DeployTrigger({
   required final SourceRepos sourceRepos,
   required final Future<BackupReport> Function() fetchBackupReport,
   required final Future<FactoryReport> Function() fetchFactoryReport,
+
+  /// The same with the load, memory, disk and processes of this moment, asked
+  /// of the Mac itself.
+  required final Future<FactoryReport> Function() fetchFactoryVitals,
   required final Future<ReleaseTrain> Function() fetchReleaseTrain,
   required final Future<List<TestRun>> Function() fetchTestRuns,
   required final Future<FactoryTimelineRecord> Function({
@@ -78,12 +83,19 @@ class const DeployTrigger({
   /// Lets a held deploy begin without waiting for other sessions.
   required final Future<void> Function(String jobId) startHeldDeploy,
 
-  /// Live job updates when available (Mac in-process, phone via SSE).
-  /// Otherwise the UI polls [fetchActiveJob] / [fetchJob].
+  /// Live job updates when available, on the Mac. Otherwise the UI reads
+  /// [fetchActiveJob] / [fetchJob] as [statusUpdates] tells it to.
   final Stream<DeployJob>? jobUpdates,
 
   /// Live wait-queue snapshots when available (Mac in-process).
-  /// Otherwise the UI polls [fetchDeployQueue].
+  /// Otherwise the UI reads [fetchDeployQueue] as [statusUpdates] tells it to.
   final Stream<List<DeployJob>>? queueUpdates,
+
+  /// The log of a deploy under way as it grows, while listened to. Null where
+  /// [fetchJob] and [jobUpdates] bring it.
+  final Stream<String> Function(String jobId)? watchLiveLog,
+
+  /// When to read any of this again.
+  final StatusUpdates statusUpdates = const StatusReadFromMac(),
   final List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
 });

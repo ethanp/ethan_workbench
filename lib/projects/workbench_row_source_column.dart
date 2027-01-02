@@ -123,6 +123,7 @@ class const WorkbenchRowSourceColumn({
       value: TextSpan(text: lineAge),
       tooltip: '$_lineAgeTitle · $lineAge',
       onActivated: onLineAge,
+      needsMac: true,
     );
   }
 
@@ -143,6 +144,7 @@ class const WorkbenchRowSourceColumn({
           : TextSpan(text: caption),
       tooltip: '${scope.title} · $caption',
       onActivated: hasChanges ? onChangesSelected : null,
+      needsMac: true,
     );
   }
 

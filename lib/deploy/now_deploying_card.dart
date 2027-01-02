@@ -1,18 +1,19 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import '../projects/project_app_icon_tile.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'deploy_checklist.dart';
 import 'deploy_job.dart';
 
 /// The deploy running now: app, live elapsed time, a segment per deploy step,
-/// and the step it is on. Tapping opens the build log.
+/// and the step it is on. Tapping opens the build log. With the Mac away it is
+/// the deploy that was running, dimmed and with the time it had taken.
 class const NowDeployingCard({
   super.key,
   required final DeployJob job,
@@ -45,6 +46,11 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
     super.dispose();
   }
 
+  /// In the color of the platform, unless it may not run any more.
+  Color get _accent => MacPresence.isAway(context)
+      ? EColors.textMuted
+      : widget.job.platform.accent;
+
   @override
   Widget build(BuildContext context) {
     return DecoratedBox(
@@ -52,7 +58,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
         borderRadius: ELayout.borderRadiusXl,
         boxShadow: [
           BoxShadow(
-            color: widget.job.platform.accent.withValues(alpha: 0.22),
+            color: _accent.withValues(alpha: 0.22),
             blurRadius: 28,
             spreadRadius: -4,
           ),
@@ -60,7 +66,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
       ),
       child: ESurface(
         kind: ESurfaceKind.tinted,
-        accent: widget.job.platform.accent,
+        accent: _accent,
         borderRadius: ELayout.borderRadiusXl,
         onActivated: widget.onActivated,
         padding: const EdgeInsets.all(ELayout.spaceLg),
@@ -75,7 +81,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
             ELayout.vSpace.sm,
             _currentStep(),
             ELayout.vSpace.sm,
-            _cancelAction(),
+            NeedsMac(child: _cancelAction()),
           ],
         ),
       ),
@@ -89,10 +95,13 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
         ELayout.hSpace.lg,
         Expanded(child: _nameAndTarget()),
         ELayout.hSpace.md,
-        EStatusChip(
-          label: widget.job.status.pillLabel,
-          tone: widget.job.status.statusTone,
-        ),
+        if (MacPresence.isAway(context))
+          const EStatusChip(label: 'Was deploying', tone: EStatusTone.muted)
+        else
+          EStatusChip(
+            label: widget.job.status.pillLabel,
+            tone: widget.job.status.statusTone,
+          ),
       ],
     );
   }
@@ -124,8 +133,11 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
   }
 
   Widget _elapsedAndTimeLeft() {
-    final Duration elapsed = clock.now().difference(widget.job.runStartedAt);
-    final String? timeLeft = widget.job.timeLeftCaption(widget.remaining);
+    final Duration elapsed = MacPresence.timeShown(context)
+        .difference(widget.job.runStartedAt);
+    final String? timeLeft = MacPresence.isAway(context)
+        ? null
+        : widget.job.timeLeftCaption(widget.remaining);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.baseline,
       textBaseline: TextBaseline.alphabetic,
@@ -159,7 +171,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
         child: LinearProgressIndicator(
           value: 0,
           minHeight: 5,
-          color: widget.job.platform.accent,
+          color: _accent,
           backgroundColor: EColors.surfaceRaised,
         ),
       );
@@ -178,7 +190,7 @@ class _NowDeployingCardState() extends State<NowDeployingCard> {
   }
 
   Widget _stepSegment(DeployChecklistItem step) {
-    final Color accent = widget.job.platform.accent;
+    final Color accent = _accent;
     final bool isActive = step.status == DeployChecklistItemStatus.active;
     final Color color = switch (step.status) {
       DeployChecklistItemStatus.done => accent.withValues(alpha: 0.55),

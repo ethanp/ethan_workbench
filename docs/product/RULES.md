@@ -128,7 +128,7 @@ The question holding up the most steps comes first, and among equals the one wai
 
 The row names the number when it is more than 1.
 
-A checkout whose uncommitted files the release train waits on is listed too, on the Mac and the phone, while the Mac answers. [Its rules](#when-uncommitted-files-hold-the-train)
+A checkout whose uncommitted files the release train waits on is listed too, on the Mac and the phone. [Its rules](#when-uncommitted-files-hold-the-train)
 
 ## When uncommitted files hold the train
 

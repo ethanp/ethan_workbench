@@ -10,6 +10,9 @@ import 'package:material_ui/material_ui.dart';
 import '../feedback/feedback_reading.dart';
 import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/status_updates.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import 'slow_checks.dart';
 
@@ -20,6 +23,7 @@ const _logger = ELogger('SlowChecks');
 class const SlowChecksView({
   super.key,
   required final Future<SlowChecks> Function() fetchSlowChecks,
+  required final StatusUpdates statusUpdates,
   required final FeedbackService feedbackService,
 }) extends StatefulWidget {
   @override
@@ -36,18 +40,20 @@ class _SlowChecksViewState() extends State<SlowChecksView> {
   /// The messages of the feedback that is not resolved yet.
   List<String> _openFeedbackMessages = const [];
   final Set<String> _sentFixRequests = {};
-  Timer? _poll;
+  StreamSubscription<void>? _statusChanges;
 
   @override
   void initState() {
     super.initState();
-    _poll = Timer.periodic(_pollInterval, (_) => unawaited(_load()));
+    _statusChanges = widget.statusUpdates
+        .changes({MacStatusKind.slowChecks}, pollEvery: _pollInterval)
+        .listen((_) => unawaited(_load()));
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    unawaited(_statusChanges?.cancel());
     super.dispose();
   }
 
@@ -103,7 +109,13 @@ class _SlowChecksViewState() extends State<SlowChecksView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ShowsMacStatus(
+    statusUpdates: widget.statusUpdates,
+    kinds: const {MacStatusKind.slowChecks},
+    child: _body(),
+  );
+
+  Widget _body() {
     final SlowChecks? slowChecks = _slowChecks;
     if (slowChecks == null) {
       if (_loadError == null) {
@@ -116,7 +128,10 @@ class _SlowChecksViewState() extends State<SlowChecksView> {
       );
     }
     return EPullToRefresh(
-      onRefresh: _load,
+      onRefresh: () async {
+        await widget.statusUpdates.refresh({MacStatusKind.slowChecks});
+        await _load();
+      },
       child: EPageScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         child: LayoutBuilder(

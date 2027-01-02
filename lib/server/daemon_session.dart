@@ -5,7 +5,6 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy.dart';
-import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/daemon_events_follower.dart';
 import '../phone/deploy_http_client.dart';
@@ -16,7 +15,8 @@ import '../projects/workbench_project.dart';
 import '../run/local_run_registry.dart';
 import '../run/remote_local_run_registry.dart';
 
-/// What an app's screens ask of a running daemon, and the events it follows.
+/// What the Mac app's screens ask of the running daemon, and the events it
+/// follows.
 class DaemonSession({required final DeployServerClient deployServerClient}) {
   this {
     _localRunRegistry = RemoteLocalRunRegistry(server: deployServerClient);
@@ -25,7 +25,11 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
   final _jobUpdatesController = StreamController<DeployJob>.broadcast();
   late final RemoteLocalRunRegistry _localRunRegistry;
 
-  late final _remoteSourceRepos = RemoteSourceRepos(server: deployServerClient);
+  late final _remoteSourceRepos = RemoteSourceRepos(
+    server: deployServerClient,
+    readRepos: deployServerClient.fetchRepos,
+    recountRepos: deployServerClient.recountRepos,
+  );
 
   late final _jobEvents = DaemonEventsFollower<DeployJob>(
     name: 'Deploy events',
@@ -38,12 +42,10 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
   LocalRunRegistry get localRunRegistry => _localRunRegistry;
 
   DeployTrigger deployTrigger({
-    /// The Mac app's own checkouts; the phone reads them through the service.
+    /// The Mac app's own checkouts; null reads them through the daemon.
     SourceRepos? sourceRepos,
-    List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
   }) {
     return DeployTrigger(
-      preferredPlatforms: preferredPlatforms,
       sourceRepos: sourceRepos ?? _remoteSourceRepos,
       listProjects: listProjects,
       evaluateSourceChanges: evaluateSourceChanges,
@@ -53,6 +55,7 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
       listDeployHistory: listDeployHistory,
       fetchBackupReport: fetchBackupReport,
       fetchFactoryReport: deployServerClient.fetchFactoryReport,
+      fetchFactoryVitals: deployServerClient.fetchFactoryReport,
       fetchReleaseTrain: deployServerClient.fetchReleaseTrain,
       fetchTestRuns: deployServerClient.fetchTestRuns,
       fetchFactoryTimeline: deployServerClient.fetchFactoryTimeline,

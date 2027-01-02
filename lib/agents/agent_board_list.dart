@@ -5,6 +5,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback/inbox_style.dart';
+import '../phone/mac_presence.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'agent_board.dart';
 import 'agent_progress.dart';
@@ -25,7 +26,8 @@ class const AgentBoardList({
       children: [
         for (final app in board.listedApps) ...[
           _appHeading(app),
-          for (final session in app.sessions) _row(session),
+          for (final session in app.sessions)
+            _row(session, isLastKnown: MacPresence.isAway(context)),
         ],
       ],
     ),
@@ -59,7 +61,8 @@ class const AgentBoardList({
     ),
   );
 
-  Widget _row(BoardSession session) => InkWell(
+  /// [isLastKnown] when it may have gone on or ended since, the Mac being away.
+  Widget _row(BoardSession session, {required bool isLastKnown}) => InkWell(
     key: ValueKey(session.agent.sessionId),
     onTap: () => onSessionSelected(session.agent.sessionId),
     child: Container(
@@ -73,7 +76,7 @@ class const AgentBoardList({
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: _facts(session)),
+          Expanded(child: _facts(session, isLastKnown: isLastKnown)),
           if (session.standing == SessionStanding.needsYou) ...[
             ELayout.hSpace.sm,
             TextButton(
@@ -87,7 +90,7 @@ class const AgentBoardList({
     ),
   );
 
-  Widget _facts(BoardSession session) {
+  Widget _facts(BoardSession session, {required bool isLastKnown}) {
     final AgentWork agent = session.agent;
     final AgentProgress progress = agent.progress;
     return Column(
@@ -99,7 +102,10 @@ class const AgentBoardList({
           overflow: TextOverflow.ellipsis,
           style: InboxText.rowTitle,
         ),
-        Text(_originAndStanding(session), style: InboxText.meta),
+        Text(
+          _originAndStanding(session, isLastKnown: isLastKnown),
+          style: InboxText.meta,
+        ),
         for (final wait in session.waits)
           Text(
             wait.caption,
@@ -139,7 +145,7 @@ class const AgentBoardList({
 
   /// `Feedback 7c1e04ab · step 3 of 5`, or for a session started by hand only
   /// how it stands.
-  String _originAndStanding(BoardSession session) {
+  String _originAndStanding(BoardSession session, {required bool isLastKnown}) {
     final AgentWork agent = session.agent;
     final AgentProgress progress = agent.progress;
     final ended = agent.stateSince;
@@ -151,11 +157,13 @@ class const AgentBoardList({
         ask.status.needsUserLabel!.toLowerCase()
       else if (session.standing == SessionStanding.working &&
           progress.currentStep != null)
-        'step ${progress.doneStepCount + 1} of ${progress.plan.length}'
+        '${isLastKnown ? 'was on ' : ''}step ${progress.doneStepCount + 1} of ${progress.plan.length}'
       else if (session.standing == SessionStanding.finished && ended != null)
         'finished ${ended.relativeTimeAgo()}'
       else
-        session.standing.label,
+        isLastKnown && agent.state.isUnfinished
+            ? 'was ${session.standing.label.toLowerCase()}'
+            : session.standing.label,
     ].join(' · ');
   }
 }

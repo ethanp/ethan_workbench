@@ -73,7 +73,7 @@ class DeployHttpServer({
     if (kind.rereadEndpoint case final rereadEndpoint?) {
       await _answerInside('POST', rereadEndpoint);
     }
-    return jsonDecode(await _answerInside('GET', kind.endpoint))
+    return jsonDecode(await _answerInside(kind.method, kind.endpoint))
         as Map<String, dynamic>;
   }
 

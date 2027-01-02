@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_layout.dart';
 
@@ -18,6 +19,9 @@ class const WorkbenchListAction({
 
   /// Null disables the action.
   required final VoidCallback? onActivated,
+
+  /// Whether the Mac carries it out, or shows what it opens.
+  final bool needsMac = true,
 });
 
 /// The project list's actions in the screen header, drawn as the same cells the
@@ -66,6 +70,7 @@ class const WorkbenchHeaderActions({
                     value: TextSpan(text: action.detail),
                     tooltip: '${action.title} · ${action.detail}',
                     onActivated: action.onActivated,
+                    needsMac: action.needsMac,
                   ),
                 ),
             ],
@@ -81,7 +86,9 @@ class const WorkbenchHeaderActions({
               for (final action in actions)
                 PopupMenuItem(
                   value: action,
-                  enabled: action.onActivated != null,
+                  enabled:
+                      action.onActivated != null &&
+                      !(action.needsMac && MacPresence.isAway(context)),
                   child: Text('${action.title} · ${action.detail}'),
                 ),
             ],

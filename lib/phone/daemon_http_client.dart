@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -25,6 +26,9 @@ class DaemonHttpClient({
   /// Whether a daemon that is not there is probably being restarted.
   required final bool Function() isRestartExpected,
   required final ValueNotifier<ServerUnreachableException?> whyMacIsUnreachable,
+
+  /// Set to the time of each answer of the daemon's own.
+  required final ValueNotifier<DateTime?> lastAnsweredAt,
   http.Client? inner,
 }) extends http.BaseClient {
   final http.Client _inner = inner ?? _newSocketClient();
@@ -98,6 +102,7 @@ class DaemonHttpClient({
   /// the Mac's version.
   void _heardDaemon(http.StreamedResponse answer) {
     whyMacIsUnreachable.value = null;
+    lastAnsweredAt.value = clock.now();
     VersionSkewWatch.ofThisApp.heardHeaders(AnswerWriter.mac, answer.headers);
   }
 

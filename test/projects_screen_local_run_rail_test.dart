@@ -384,6 +384,7 @@ DeployTrigger _trigger(
   _LiveDeploy? liveDeploy,
   DeployJob? startedJob,
 }) {
+  DeployJob? ongoingJob = activeJob;
   return DeployTrigger(
     sourceRepos: CheckoutSourceRepos(
       flutterRoots: const [],
@@ -395,7 +396,7 @@ DeployTrigger _trigger(
           return projects;
         },
     startDeploy: ({required String projectId, required Deploy deploy}) async =>
-        startedJob ?? (throw UnimplementedError()),
+        ongoingJob = startedJob ?? (throw UnimplementedError()),
     fetchJob: (jobId) async {
       if (startedJob?.jobId == jobId) return startedJob!;
       final liveJob = liveDeploy?.job;
@@ -403,11 +404,12 @@ DeployTrigger _trigger(
       if (activeJob?.jobId == jobId) return activeJob!;
       throw UnimplementedError();
     },
-    fetchActiveJob: () async => liveDeploy?.activeJob ?? activeJob,
+    fetchActiveJob: () async => liveDeploy?.activeJob ?? ongoingJob,
     jobUpdates: liveDeploy?.updates.stream,
     listDeployHistory: ({startedBefore}) async => const <DeployRunRecord>[],
     fetchBackupReport: () async => const BackupReport(apps: []),
     fetchFactoryReport: () => throw UnimplementedError(),
+    fetchFactoryVitals: () => throw UnimplementedError(),
     fetchReleaseTrain: () => throw UnimplementedError(),
     fetchTestRuns: () => throw UnimplementedError(),
     fetchFactoryTimeline: ({required since}) => throw UnimplementedError(),

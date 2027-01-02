@@ -8,7 +8,6 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:workbench/dashboard/dashboard_alerts.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
-import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/backups/sync_database_backup.dart';
 import 'package:workbench/build/build_requester.dart';
@@ -28,8 +27,9 @@ import 'package:workbench/projects/projects_screen.dart';
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 import 'support/route_through_home_server_sample.dart';
+import 'support/synced_workbench_data_sample.dart';
 
-/// The signed-in phone app's tab bar against a Mac server's answers.
+/// The phone app's tab bar over what it has synced.
 void main() {
   setUpAll(
     autoUpdateGoldenFiles
@@ -68,41 +68,6 @@ void main() {
     EScreenFixture.ethansIphone.apply(tester);
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
     final Map<String, Object?> answerByPath = {
-      '/projects': {'projects': <Object>[]},
-      '/jobs/active': ongoing?.toJson(),
-      '/deploy/queue': queue.toJson(),
-      '/jobs/history': {
-        'runs': [for (final run in history) run.toJson()],
-      },
-      '/runs': {'runs': <Object>[]},
-      '/factory': {
-        'isPaused': false,
-        'warnings': <String>[],
-        'load': 1,
-        'vitalsHistory': [
-          {
-            'at': 0,
-            'load': 1,
-            'memoryUsedGB': 8,
-            'swapUsedGB': 0,
-            'freeDiskGB': 100,
-          },
-        ],
-        'memoryTotalGB': 16,
-        'swapTotalGB': 2,
-        'diskTotalGB': 460,
-        'power': <String, Object?>{},
-        'coreCount': 8,
-        'freeDiskGB': 100,
-        'gpu': {'devicePercent': 0, 'apps': <Object>[]},
-        'owners': <Object>[],
-        'simulators': <Object>[],
-        'releaseTrain': {'riders': <Object>[]},
-        'testRuns': <Object>[],
-        'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
-      },
-      '/backups': backupReport.toJson(),
-      '/agents': const OpenAgents(agents: []).toJson(),
       '/dashboard': DashboardReport(
         readAt: screenshotMoment,
         alerts: DashboardCircumstances(
@@ -114,6 +79,12 @@ void main() {
       ).toJson(),
     };
     final session = PhoneSession(
+      syncedData: SampleSyncedData.ofMac(
+        queue: DeployQueue(waiting: queue.waiting, active: [?ongoing]),
+        history: history,
+        backups: backupReport,
+      ),
+      lastHeardFile: SampleLastHeardFile(),
       serverClient: DeployServerClient(
         requestedBy: BuildRequester.iphoneApp,
         route: sampleRouteThroughHomeServer(),

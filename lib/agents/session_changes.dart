@@ -5,6 +5,7 @@ import 'package:path/path.dart' as path;
 
 import '../commit/folder_diff_screen.dart';
 import '../feedback/inbox_style.dart';
+import '../phone/mac_presence.dart';
 import '../projects/source_repos.dart';
 import 'agent_work.dart';
 
@@ -51,10 +52,12 @@ class const SessionChanges({
           style: InboxText.rowTitle,
         ),
       ),
-      TextButton(
-        style: inboxButtonStyle(),
-        onPressed: () => _showDiffScreen(context, repoDiff),
-        child: const Text('Browse diff'),
+      NeedsMac(
+        child: TextButton(
+          style: inboxButtonStyle(),
+          onPressed: () => _showDiffScreen(context, repoDiff),
+          child: const Text('Browse diff'),
+        ),
       ),
     ],
   );
@@ -84,7 +87,10 @@ class const SessionChanges({
     SessionRepoDiff repoDiff,
     SessionFileChange file,
   ) => InkWell(
-    onTap: () => _showDiffScreen(context, repoDiff, openedFilePath: file.path),
+    onTap: MacPresence.askingMac(
+      context,
+      () => _showDiffScreen(context, repoDiff, openedFilePath: file.path),
+    ),
     child: Padding(
       padding: const EdgeInsets.fromLTRB(ELayout.spaceMd, 2, 0, 2),
       child: Row(

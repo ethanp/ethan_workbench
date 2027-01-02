@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import '../projects/active_deploy_watch.dart';
 import 'deploy_checklist.dart';
 import 'deploy_duration_estimate.dart';
@@ -28,18 +29,22 @@ class const DeployQueueSection({
   @override
   Widget build(BuildContext context) {
     final ongoingJobs = activeDeploy.ongoingJobs;
+    final bool isMacAway = MacPresence.isAway(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (ongoingJobs.isNotEmpty) ...[
-          _heading('Now'),
+          _heading(isMacAway ? 'When last seen' : 'Now'),
           for (final ongoing in ongoingJobs) ...[
             _ongoingCard(context, ongoing),
             ELayout.vSpace.lg,
           ],
         ],
         if (activeDeploy.upNext.isNotEmpty) ...[
-          _heading('Up next', caption: _waitingAndTimeLeft()),
+          _heading(
+            'Up next',
+            caption: _waitingAndTimeLeft(isMacAway: isMacAway),
+          ),
           _waitingList(context),
           ELayout.vSpace.sm,
         ],
@@ -81,10 +86,10 @@ class const DeployQueueSection({
   }
 
   /// `3 waiting · ~4m 10s left`, the time being for all but the held ones.
-  String _waitingAndTimeLeft() {
+  String _waitingAndTimeLeft({required bool isMacAway}) {
     final String waitingCaption = '${activeDeploy.upNext.length} waiting';
     final DeployQueueEstimate? estimate = activeDeploy.queueEstimate;
-    if (estimate == null) return waitingCaption;
+    if (estimate == null || isMacAway) return waitingCaption;
     return '$waitingCaption · '
         '~${DeployChecklist.formatElapsed(estimate.remaining)}'
         '${estimate.isPartial ? '+' : ''} left';

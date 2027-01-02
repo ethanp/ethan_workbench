@@ -261,6 +261,7 @@ class DeployServer({
     listDeployHistory: listDeployHistory,
     fetchBackupReport: fetchBackupReport,
     fetchFactoryReport: _factoryCommand.report,
+    fetchFactoryVitals: _factoryCommand.report,
     fetchReleaseTrain: _factoryCommand.releaseTrain,
     fetchTestRuns: _factoryCommand.testRuns,
     fetchFactoryTimeline: _factoryCommand.timeline,

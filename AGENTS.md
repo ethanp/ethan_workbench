@@ -142,6 +142,17 @@ happens (a load, an elapsed time, a count over the past week), name its key in
 in `leftOut`. Each report is stamped with the version that wrote it: read it with
 `WorkbenchVersion.writerOf` (see below).
 
+The phone reads status only from its synced copy (`SyncedStatus`), never from an
+HTTP answer too. So a new piece of status is a `MacStatusKind` or part of one,
+and what needs the Mac awake (commands, live logs, diffs, vitals) goes through
+the relay. In a screen both apps share:
+
+- Read again on `trigger.statusUpdates.changes(...)`, not on a timer of its own,
+  and wrap the screen in `ShowsMacStatus` with the kinds it shows.
+- Measure running times to `MacPresence.timeShown` and word what was under way in
+  the past when `MacPresence.isAway`. `LastKnownStatusWatch` alone decides that.
+- Put a control that the Mac has to carry out in `NeedsMac`.
+
 ## Versions that differ
 
 The iPhone app, the Mac app, the daemon and the feedback service are installed

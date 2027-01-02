@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import 'workbench_header_actions.dart';
 import 'workbench_row_cell.dart';
 import 'workbench_row_layout.dart';
@@ -48,7 +49,11 @@ class const WorkbenchVerbBar({
               spacing: WorkbenchRowLayout.lineGap,
               children: [
                 for (final action in actions)
-                  Expanded(child: _actionButton(context, action)),
+                  Expanded(
+                    child: action.needsMac && action.onActivated != null
+                        ? NeedsMac(child: _actionButton(context, action))
+                        : _actionButton(context, action),
+                  ),
               ],
             ),
           ],

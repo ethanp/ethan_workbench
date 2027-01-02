@@ -128,7 +128,9 @@ class const FactoryReport({
   final List<ChangeForecast> changeForecasts = const [],
 
   /// The past 3 hours, oldest first, ending with the reading taken for this
-  /// report. Sparse while the Mac slept or nothing was recording.
+  /// report. Sparse while the Mac slept or nothing was recording. Empty in a
+  /// synced report, whose vitals are as old as the row: show them only from
+  /// [DeployTrigger.fetchFactoryVitals].
   required final List<MachineReading> vitalsHistory,
   required final double memoryTotalGB,
   required final double swapTotalGB,
@@ -202,7 +204,7 @@ class const FactoryReport({
       testRuns: (json['testRuns'] as List<dynamic>)
           .map((testRun) => TestRun.fromJson(testRun as Map<String, dynamic>))
           .toList(),
-      vitalsHistory: (json['vitalsHistory'] as List<dynamic>)
+      vitalsHistory: (json['vitalsHistory'] as List<dynamic>? ?? const [])
           .map(
             (reading) =>
                 MachineReading.fromJson(reading as Map<String, dynamic>),

@@ -131,7 +131,15 @@ DEPLOY_RB=$deployRbPath
     final statusRow = await database.get(
       "SELECT report FROM mac_status WHERE id = 'projects'",
     );
-    expect(jsonDecode(statusRow['report'] as String), payload);
+    final published = jsonDecode(statusRow['report'] as String) as Map;
+    final publishedProject = (published['projects'] as List).single as Map;
+    // What `/projects` leaves out until the changes are looked for.
+    expect(publishedProject.remove('sourceStatus'), {'ios': 'neverDeployed'});
+    expect(
+      publishedProject,
+      ((payload as Map)['projects'] as List).single as Map
+        ..remove('sourceStatus'),
+    );
   });
 
   test('deploy server fails closed when SERVER_PASSWORD is empty', () async {

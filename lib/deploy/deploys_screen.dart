@@ -21,6 +21,8 @@ import 'deploy_run_record.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
 import 'loaded_deploy_history.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_request_exception.dart';
 import '../phone/server_unreachable_notice.dart';
 
@@ -55,7 +57,7 @@ class _DeploysScreenState() extends State<DeploysScreen> {
   /// Stops loading on scroll until the person tries again.
   bool _olderFailed = false;
   StreamSubscription<DeployJob>? _jobUpdatesSubscription;
-  Timer? _historyPoll;
+  StreamSubscription<void>? _historyChanges;
 
   /// Run whose log covers the batch in a wide window. A narrow window pushes
   /// the full-screen [JobScreen] instead.
@@ -77,18 +79,21 @@ class _DeploysScreenState() extends State<DeploysScreen> {
         unawaited(_loadHistory(showSpinner: false));
       });
     }
-    // Always poll: first paint often races ledger attach / PowerSync download.
-    _historyPoll = Timer.periodic(
-      const Duration(seconds: 3),
-      (_) => unawaited(_loadHistory(showSpinner: false)),
-    );
+    // Also where [jobUpdates] are wired: first paint often races ledger attach.
+    _historyChanges = widget.trigger.statusUpdates
+        .changes(
+          const {},
+          withDeployHistory: true,
+          pollEvery: const Duration(seconds: 3),
+        )
+        .listen((_) => unawaited(_loadHistory(showSpinner: false)));
     unawaited(_loadHistory());
   }
 
   @override
   void dispose() {
     unawaited(_activeDeploy.dispose());
-    _historyPoll?.cancel();
+    unawaited(_historyChanges?.cancel());
     unawaited(_jobUpdatesSubscription?.cancel());
     super.dispose();
   }
@@ -263,16 +268,20 @@ class _DeploysScreenState() extends State<DeploysScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return EScaffoldShell(
-      contentMaxWidth: ESplitPanes.showsBothPanes(context)
-          ? double.infinity
-          : ELayout.feedContentMaxWidth,
-      appBar: EAppHeader(
-        eyebrow: AppIdentity.displayName,
-        title: 'Deploys',
-        subtitle: widget.project?.name,
+    return ShowsMacStatus(
+      statusUpdates: widget.trigger.statusUpdates,
+      kinds: const {MacStatusKind.deployQueue},
+      child: EScaffoldShell(
+        contentMaxWidth: ESplitPanes.showsBothPanes(context)
+            ? double.infinity
+            : ELayout.feedContentMaxWidth,
+        appBar: EAppHeader(
+          eyebrow: AppIdentity.displayName,
+          title: 'Deploys',
+          subtitle: widget.project?.name,
+        ),
+        body: _body(),
       ),
-      body: _body(),
     );
   }
 
@@ -363,10 +372,15 @@ class _DeploysScreenState() extends State<DeploysScreen> {
         return false;
       },
       child: EPullToRefresh(
-        onRefresh: () => Future.wait([
-          _activeDeploy.refresh(),
-          _loadHistory(showSpinner: false),
-        ]),
+        onRefresh: () async {
+          await widget.trigger.statusUpdates.refresh({
+            MacStatusKind.deployQueue,
+          });
+          await Future.wait([
+            _activeDeploy.refresh(),
+            _loadHistory(showSpinner: false),
+          ]);
+        },
         child: EPageScrollView(
           selectable: false,
           physics: const AlwaysScrollableScrollPhysics(),

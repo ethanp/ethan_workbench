@@ -6,7 +6,11 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../build/build_requester.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/one_read_at_a_time.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_request_exception.dart';
+import '../phone/synced_workbench_data.dart';
 import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
@@ -42,14 +46,18 @@ class const DeployJobDetail({
 
 class _DeployJobDetailState() extends State<DeployJobDetail> {
   late DeployJob _job;
-  Timer? _pollTimer;
+  StreamSubscription<void>? _statusChanges;
+  StreamSubscription<String>? _liveLogUpdates;
+
+  /// From [DeployTrigger.watchLiveLog]; null until it has told any.
+  String? _liveLog;
+  late final _refreshJob = OneReadAtATime(_readJob);
   StreamSubscription<DeployJob>? _jobUpdatesSubscription;
   String? _errorMessage;
   var _streamEventCount = 0;
   var _reportedTerminal = false;
   var _retrying = false;
   var _retryingInstall = false;
-  var _refreshInFlight = false;
 
   /// Parsed from the log only when its length changes; the log grows by
   /// many small chunks and is read on every rebuild.
@@ -79,16 +87,9 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     final jobUpdates = widget.trigger.jobUpdates;
     if (jobUpdates != null) {
       _jobUpdatesSubscription = jobUpdates.listen(_showStreamedJobIfThisJob);
-      _log.log('subscribed to jobUpdates + poll fallback');
-    } else {
-      _log.log('no jobUpdates stream — polling fetchJob every 2s');
     }
 
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(_refreshJob()),
-    );
-    unawaited(_refreshJob());
+    _followStatus();
   }
 
   @override
@@ -104,10 +105,34 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       'dispose jobId=${_job.jobId} status=${_job.status.name} '
       'streamEvents=$_streamEventCount',
     );
-    _pollTimer?.cancel();
+    _stopFollowing();
     unawaited(_jobUpdatesSubscription?.cancel());
     super.dispose();
   }
+
+  void _followStatus() {
+    _statusChanges = widget.trigger.statusUpdates
+        .changes(
+          {MacStatusKind.deployQueue},
+          withDeployHistory: true,
+          pollEvery: const Duration(seconds: 2),
+        )
+        .listen((_) => unawaited(_refreshJob()));
+    _liveLogUpdates = widget.trigger.watchLiveLog
+        ?.call(_job.jobId)
+        .listen((log) => setState(() => _liveLog = log));
+    unawaited(_refreshJob());
+  }
+
+  void _stopFollowing() {
+    unawaited(_statusChanges?.cancel());
+    unawaited(_liveLogUpdates?.cancel());
+  }
+
+  /// The recorded log of a finished deploy is its whole log. Until then it is
+  /// behind the live one.
+  String get _shownLog =>
+      _job.status.isTerminal ? _job.log : _liveLog ?? _job.log;
 
   void _showStreamedJobIfThisJob(DeployJob job) {
     if (!mounted) return;
@@ -136,9 +161,7 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     }
   }
 
-  Future<void> _refreshJob() async {
-    if (_refreshInFlight) return;
-    _refreshInFlight = true;
+  Future<void> _readJob() async {
     try {
       final job = await widget.trigger.fetchJob(_job.jobId);
       if (!mounted) return;
@@ -147,13 +170,13 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       }
       _showJob(job);
       if (job.status.isTerminal) {
-        _pollTimer?.cancel();
+        _stopFollowing();
       }
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       _log.warn('poll refresh failed: ${error.message}', error);
       // The unreachable strip says it; the job stays as last heard.
-      if (error is ServerUnreachableException) return;
+      if (error is ServerUnreachableException || error is NotSyncedYet) return;
       if (error.isNotFound) _stopWatchingMissingJob();
       setState(() => _errorMessage = error.message);
     } on DeployJobNotFound catch (error) {
@@ -165,15 +188,13 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       if (!mounted) return;
       _log.warn('poll refresh failed', error, stackTrace);
       setState(() => _errorMessage = error.toString());
-    } finally {
-      _refreshInFlight = false;
     }
   }
 
   /// The daemon no longer knows this job (not active, queued, or in the
   /// ledger), so no later poll or stream event can ever find it.
   void _stopWatchingMissingJob() {
-    _pollTimer?.cancel();
+    _stopFollowing();
     unawaited(_jobUpdatesSubscription?.cancel());
     _jobUpdatesSubscription = null;
   }
@@ -236,13 +257,14 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   }
 
   Future<void> _watchThisJob(DeployJob job) async {
-    _pollTimer?.cancel();
+    _stopFollowing();
     await _jobUpdatesSubscription?.cancel();
     _jobUpdatesSubscription = null;
     _streamEventCount = 0;
     _reportedTerminal = job.status.isTerminal;
     setState(() {
       _job = job;
+      _liveLog = null;
       _errorMessage = null;
       _retrying = false;
     });
@@ -252,16 +274,21 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     if (jobUpdates != null) {
       _jobUpdatesSubscription = jobUpdates.listen(_showStreamedJobIfThisJob);
     }
-    _pollTimer = Timer.periodic(
-      const Duration(seconds: 2),
-      (_) => unawaited(_refreshJob()),
-    );
-    unawaited(_refreshJob());
+    _followStatus();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.inSideRail) return _sideRailBody();
+    return ShowsMacStatus(
+      statusUpdates: widget.trigger.statusUpdates,
+      kinds: _job.status.isTerminal
+          ? const {}
+          : const {MacStatusKind.deployQueue},
+      child: widget.inSideRail ? _sideRailBody() : _screen(),
+    );
+  }
+
+  Widget _screen() {
     return EScaffoldShell(
       appBar: AppBar(
         title: Text(_job.projectName, style: EText.title),
@@ -373,8 +400,10 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
             ),
             Expanded(
               child: LogConsole(
-                log: _job.log,
-                emptyMessage: '(waiting for logs…)',
+                log: _shownLog,
+                emptyMessage: MacPresence.isAway(context)
+                    ? 'Its log is on the Mac, which is away.'
+                    : '(waiting for logs…)',
               ),
             ),
           ],
@@ -390,7 +419,8 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _statusSummaryRow(),
+          // As wide as the log under it.
+          SizedBox(width: double.infinity, child: _statusSummaryRow()),
           if (_job.requestedBy != BuildRequester.unknownClient) ...[
             ELayout.vSpace.sm,
             DeployedChangesSummary(
@@ -416,22 +446,25 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
   }
 
   Widget _statusSummaryRow() {
-    return Row(
+    return Wrap(
+      spacing: 10,
+      runSpacing: ELayout.spaceSm,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        StatusPill.job(_job.status),
-        const SizedBox(width: 10),
+        if (!_job.status.isTerminal && MacPresence.isAway(context))
+          const StatusPill(label: 'Was deploying', tone: EStatusTone.muted)
+        else
+          StatusPill.job(_job.status),
         DeployPlatformBadge(platform: _job.platform),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_job.modeLabel, style: EText.body.medium),
-              if (_job.exitCode != null &&
-                  _job.status != DeployJobStatus.notOnPhone)
-                Text('Exit ${_job.exitCode}', style: EText.caption),
-            ],
-          ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(_job.modeLabel, style: EText.body.medium),
+            if (_job.exitCode != null &&
+                _job.status != DeployJobStatus.notOnPhone)
+              Text('Exit ${_job.exitCode}', style: EText.caption),
+          ],
         ),
       ],
     );
@@ -505,15 +538,17 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     final thisButtonBusy =
         _retrying && _retryingInstall == deploy.installStep.existingBuild;
     final accent = _retrying ? EColors.textMuted : platform.accent;
-    return ETintedAction.compact(
-      accent: accent,
-      icon: icon,
-      title: title,
-      subtitle: subtitle,
-      onActivated: _retrying ? null : () => unawaited(_retryDeploy(deploy)),
-      trailing: thisButtonBusy
-          ? Icon(Icons.hourglass_empty_rounded, size: 14, color: accent)
-          : null,
+    return NeedsMac(
+      child: ETintedAction.compact(
+        accent: accent,
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        onActivated: _retrying ? null : () => unawaited(_retryDeploy(deploy)),
+        trailing: thisButtonBusy
+            ? Icon(Icons.hourglass_empty_rounded, size: 14, color: accent)
+            : null,
+      ),
     );
   }
 }

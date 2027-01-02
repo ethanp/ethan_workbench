@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
+import '../phone/mac_presence.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'workbench_project.dart';
 import 'workbench_row_cell.dart';
@@ -200,6 +201,7 @@ class const WorkbenchRowDeployColumn({
           ? statusTone
           : null,
       onActivated: () => onDeploy(platform),
+      needsMac: true,
     );
   }
 
@@ -247,6 +249,7 @@ class _OngoingDeployCellState() extends State<_OngoingDeployCell> {
   @override
   Widget build(BuildContext context) {
     final DeployJob job = widget.job;
+    if (MacPresence.isAway(context)) return _asLastKnown(job);
     final Duration? remaining = widget.remaining();
     final String? timeLeft = DeployJob.compactTimeLeftCaption(remaining);
     final bool showsStatus = widget.details.shows(
@@ -274,4 +277,22 @@ class _OngoingDeployCellState() extends State<_OngoingDeployCell> {
       onActivated: widget.onActivated,
     );
   }
+
+  /// With the Mac away nobody knows whether it still runs. Opens its log as far
+  /// as it was recorded.
+  Widget _asLastKnown(DeployJob job) => WorkbenchRowCell(
+    icon: job.platform.icon,
+    accent: job.platform.accent,
+    title: WorkbenchRowDeployColumn._titleOf(job.platform, widget.details),
+    titleWidth: widget.titleWidth,
+    tooltip:
+        'Was deploying to ${job.platform.deployTargetLabel} when the Mac was '
+        'last heard from',
+    value: TextSpan(
+      text: widget.details.shows(WorkbenchRowDetail.deployStatusWords)
+          ? 'Was deploying'
+          : 'Was running',
+    ),
+    onActivated: widget.onActivated,
+  );
 }

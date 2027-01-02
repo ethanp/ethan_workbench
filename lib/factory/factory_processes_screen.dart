@@ -4,6 +4,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_trigger.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../ui/verdict_header.dart';
 import 'factory_report.dart';
@@ -42,7 +43,7 @@ class _FactoryProcessesScreenState() extends State<FactoryProcessesScreen> {
 
   Future<void> _loadReport() async {
     try {
-      final FactoryReport report = await widget.trigger.fetchFactoryReport();
+      final FactoryReport report = await widget.trigger.fetchFactoryVitals();
       if (!mounted) return;
       setState(() {
         _report = report;
@@ -157,9 +158,11 @@ class _FactoryProcessesScreenState() extends State<FactoryProcessesScreen> {
           ),
         ),
         if (owner.isStoppable)
-          TextButton(
-            onPressed: _isStopping ? null : () => _stop(owner),
-            child: const Text('Stop'),
+          NeedsMac(
+            child: TextButton(
+              onPressed: _isStopping ? null : () => _stop(owner),
+              child: const Text('Stop'),
+            ),
           ),
       ],
     );

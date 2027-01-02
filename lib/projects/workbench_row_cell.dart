@@ -5,6 +5,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
+
 /// One target in a project list column: a platform to deploy to, a device
 /// to run on, the repo to commit. Its icon names the target, at the
 /// leading edge of every cell so icons line up down a column. It draws
@@ -23,6 +25,11 @@ class const WorkbenchRowCell({
 
   /// Null disables the cell.
   required final VoidCallback? onActivated,
+
+  /// Whether the Mac carries out [onActivated]. While it is away the cell then
+  /// looks disabled, keeps saying what was last known, and says why when
+  /// pressed.
+  final bool needsMac = false,
 
   /// Names the target beside the icon (`iPhone`, `Commit`).
   final String? title,
@@ -129,57 +136,63 @@ class const WorkbenchRowCell({
 
   @override
   Widget build(BuildContext context) {
+    final String? whyAway = needsMac && onActivated != null
+        ? MacPresence.whyAway(context)
+        : null;
+    final bool looksEnabled = onActivated != null && whyAway == null;
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: _fill,
+        color: _fill(looksEnabled: looksEnabled),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(_radius),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: onActivated,
+          onTap: whyAway == null
+              ? onActivated
+              : () => context.textSnackBar(whyAway),
           splashColor: accent.withValues(alpha: 0.14),
           highlightColor: accent.withValues(alpha: 0.06),
           hoverColor: accent.withValues(alpha: 0.08),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: contentInset),
-            child: _iconThenText(),
+            child: _iconThenText(
+              looksEnabled ? accent : accent.withValues(alpha: 0.4),
+            ),
           ),
         ),
       ),
     );
   }
 
-  Color get _fill {
-    if (onActivated == null) return Colors.transparent;
+  Color _fill({required bool looksEnabled}) {
+    if (!looksEnabled) return Colors.transparent;
     final EStatusTone? cellTint = tint;
     if (cellTint != null) return cellTint.foreground.withValues(alpha: 0.15);
     return Colors.white.withValues(alpha: 0.045);
   }
 
-  Color get _iconColor {
-    if (onActivated == null) return accent.withValues(alpha: 0.4);
-    return accent;
-  }
-
   /// Icon, title, value; the status word and control at the trailing edge.
   /// Whatever comes last before the trailing parts takes the slack, so
   /// those stay at the edge whichever parts the cell shows.
-  Widget _iconThenText() {
+  Widget _iconThenText(Color targetColor) {
     final String? cellTitle = title;
     final InlineSpan? cellValue = value;
     final String? word = statusWord;
     final EStatusTone? wordTone = statusTone;
     return Row(
       children: [
-        Icon(icon, size: _iconSize, color: _iconColor),
+        Icon(icon, size: _iconSize, color: targetColor),
         if (cellTitle != null) ...[
           SizedBox(width: _iconGap),
           if (cellValue == null)
-            Expanded(child: _titleText(cellTitle))
+            Expanded(child: _titleText(cellTitle, targetColor))
           else
-            SizedBox(width: titleWidth, child: _titleText(cellTitle)),
+            SizedBox(
+              width: titleWidth,
+              child: _titleText(cellTitle, targetColor),
+            ),
         ],
         if (cellValue != null) ...[
           SizedBox(width: cellTitle == null ? _iconGap : _partGap),
@@ -214,9 +227,9 @@ class const WorkbenchRowCell({
     );
   }
 
-  Widget _titleText(String cellTitle) => Text(
+  Widget _titleText(String cellTitle, Color color) => Text(
     cellTitle,
-    style: _titleStyle.copyWith(color: _iconColor),
+    style: _titleStyle.copyWith(color: color),
     maxLines: 1,
     softWrap: false,
     overflow: TextOverflow.ellipsis,

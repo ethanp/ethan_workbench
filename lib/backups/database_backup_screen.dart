@@ -5,6 +5,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'backed_up_data.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../phone/mac_presence.dart';
 import 'backup_problem_card.dart';
 import 'backup_report.dart';
 import 'backup_watch.dart';
@@ -17,7 +19,13 @@ class const DatabaseBackupScreen({
   final Uint8List? iconPngBytes,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ShowsMacStatus(
+    statusUpdates: watch.trigger.statusUpdates,
+    kinds: const {MacStatusKind.backups},
+    child: _screen(),
+  );
+
+  Widget _screen() {
     return EScaffoldShell(
       appBar: EAppHeader(eyebrow: 'Backups', title: databaseName),
       body: ListenableBuilder(listenable: watch, builder: (_, _) => _body()),

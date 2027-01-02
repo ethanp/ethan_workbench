@@ -56,16 +56,33 @@ When recording itself is off or broken, a red card says so and why. Until it is 
 
 <img src="../../screenshots/job-mac-away-iphone.png" alt="A deploy's job screen on iPhone while the MacBook is asleep" width="300">
 
-The iPhone reaches the MacBook through the home server. When something between them is missing, an amber strip under the title of every screen names it:
+The iPhone keeps its own copy of what the MacBook last reported, so every tab opens with the MacBook asleep, and with no network. An amber strip under the title of every screen then says how old that is and what is missing:
 
-| Strip | Means |
+> As of 2:14 PM. The MacBook is asleep or offline.
+
+The time is when the MacBook was last heard from, with the day once that is not today. While the MacBook answers there is no strip.
+
+| After the time | Means |
 | --- | --- |
 | Can't reach the home server. Away from home, check that Tailscale is on. | The iPhone got no answer from the home server |
-| The MacBook is asleep or offline. Last seen 20 min ago. | The home server answers and has no connection from the MacBook |
+| The MacBook is asleep or offline. | The home server answers and has no connection from the MacBook |
 | Workbench on the Mac is restarting. | It said so before it stopped, in the past 2 minutes |
 | The phone and the Mac have different passwords. The phone app needs to be installed again. | The password was changed on the Mac after the phone app was built. It can also name the home server |
 
-With the home server answering, Feedback and the Dashboard's saved copy keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
+| The home server is not sending updates. | The Mac can be reached, but for 10 seconds nothing it reported has come down. What you ask it to do still works |
+
+While the strip names a part that keeps the MacBook out of reach:
+
+- **Nothing looks as if it still runs.** A deploy reads **Was deploying** with the time it had taken, a debug run **Up?** in the list and **Was running** on its own screen, a session **was working**, and an assignment of a plan **Was in progress**. Deploys heads its queue **When last seen**. No time left or expected finish is given, and the counts of work under way leave the Agents and Factory tabs.
+- **What needs the MacBook is dimmed.** Pressing it says why it cannot be done.
+- **Logs.** A finished deploy opens with its whole log. The log of a deploy or run that was under way is on the MacBook, and the screen says so.
+- **Feedback and the Dashboard come from the home server.** They keep working while it answers. With no network, Feedback cannot be read, and the Dashboard shows what it last had while the app stays open.
+
+The strip and all of this clear within 10 seconds of the Mac answering again.
+
+The first time the app opens, before anything has come down, a tab reads **Syncing for the first time**, never an empty list.
+
+<img src="../../screenshots/phone-factory-mac-away.png" alt="Factory on iPhone while the MacBook is asleep" width="300"> <img src="../../screenshots/phone-deploys-mac-away.png" alt="Deploys on iPhone while the MacBook is asleep" width="300">
 
 ## Versions that differ
 

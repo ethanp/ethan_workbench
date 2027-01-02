@@ -46,7 +46,7 @@ class _MacVitalsState() extends State<MacVitals> {
   Future<void> _load() async {
     FactoryReport? report;
     try {
-      report = await widget.trigger.fetchFactoryReport();
+      report = await widget.trigger.fetchFactoryVitals();
     } on Exception catch (error, stackTrace) {
       _log.warn('Could not read the Mac', error, stackTrace);
     }

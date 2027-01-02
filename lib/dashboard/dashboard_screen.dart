@@ -14,6 +14,7 @@ import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../factory/session_bays/session_bays_screen.dart';
 import '../feedback/received_feedback_feed.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import 'dashboard_apps.dart';
 import 'dashboard_card_columns.dart';
@@ -138,7 +139,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: ELayout.spaceSm,
               children: [
-                if (macError != null)
+                if (macError != null && !_isAgeSaidForTheApp(report, macError))
                   Text(
                     '${macError is UnreadableAnswer ? macError : 'The Mac is not answering.'} '
                     'As of ${report.readAt.relativeTimeAgo()}.',
@@ -160,6 +161,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                   label: 'Slow checks',
                   screen: () => SlowChecksScreen(
                     fetchSlowChecks: widget.trigger.fetchSlowChecks,
+                    statusUpdates: widget.trigger.statusUpdates,
                     feedbackService: widget.feedback.service,
                   ),
                 ),
@@ -170,6 +172,14 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       ),
     );
   }
+
+  /// On the phone the strip under the title says how old everything is, and the
+  /// Mac leaves this report on the home server every few minutes.
+  bool _isAgeSaidForTheApp(DashboardReport report, Object macError) =>
+      MacPresence.isAway(context) &&
+      macError is! UnreadableAnswer &&
+      MacPresence.timeShown(context).difference(report.readAt) <
+          const Duration(minutes: 10);
 
   Widget _roomAndAlerts(DashboardReport report, {required bool isCompact}) {
     final List<DashboardAlert> alerts = widget.dashboard.alerts;

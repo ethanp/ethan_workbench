@@ -63,6 +63,8 @@ dependencies:
   dart_jsonwebtoken: ^3.4.2
 
 dev_dependencies:
+  # What flutter_test itself uses, whose version it pins.
+  fake_async: any
   ffi: any
   # The journey host configures feedback the way the app reads it.
   flutter_dotenv: any

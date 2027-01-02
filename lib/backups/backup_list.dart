@@ -56,7 +56,7 @@ class const BackupList({
       entryCount: report.apps.length,
       entryBuilder: (index) =>
           _databaseRow(context, report, report.apps[index]),
-      onRefresh: watch.load,
+      onRefresh: watch.refresh,
     );
   }
 
@@ -73,7 +73,7 @@ class const BackupList({
         if (copied != null) '$lastRound · $copied',
         lastRound,
       ],
-      onActivated: () => unawaited(watch.load()),
+      onActivated: () => unawaited(watch.refresh()),
     );
   }
 

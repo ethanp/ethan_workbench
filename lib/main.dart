@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_identity.dart';
 import 'feedback/device_picture_clipboard.dart';
 import 'phone/mac_notice_strip.dart';
+import 'phone/phone_database.dart';
 import 'phone/phone_home.dart';
 import 'phone/phone_session.dart';
 import 'phone/server_request_exception.dart';
@@ -15,8 +16,9 @@ import 'version_skew/bundle_version.dart';
 import 'version_skew/version_skew_watch.dart';
 import 'version_skew/workbench_version.dart';
 
-/// The app never syncs at launch: the deploy ledger belongs to whichever
-/// process runs the deploy server (see `SyncedDeployLedger`).
+/// On the Mac the app never syncs: the database belongs to whichever process
+/// runs the deploy server (see `SyncedDeployLedger`). On the phone it opens its
+/// own copy, which only it reads and nothing there writes.
 void main() {
   AppErrorCapture(
     appName: AppIdentity.displayName,
@@ -40,10 +42,10 @@ void main() {
       );
       return;
     }
-    final phoneSession = PhoneSession();
+    final phoneSession = PhoneSession(syncedData: await PhoneDatabase.open());
     runApp(
       MacNoticeStrip(
-        whyMacIsUnreachable: phoneSession.whyMacIsUnreachable,
+        lastKnownStatus: phoneSession.lastKnownStatus,
         child: _workbenchApp(
           feedbackService,
           home: PhoneHome(

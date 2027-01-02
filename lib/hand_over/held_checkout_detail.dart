@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../feedback/inbox_style.dart';
+import '../phone/mac_presence.dart';
 import 'held_checkout.dart';
 
 /// What holds the release train in one checkout, and handing it over.
@@ -99,11 +100,13 @@ class _HeldCheckoutDetailState() extends State<HeldCheckoutDetail> {
         ELayout.vSpace.md,
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: _isHandingOver ? null : () => unawaited(_handOver()),
-            style: inboxButtonStyle(isPrimary: true),
-            child: Text(
-              _isHandingOver ? 'Handing over…' : 'Hand over to the train',
+          child: NeedsMac(
+            child: TextButton(
+              onPressed: _isHandingOver ? null : () => unawaited(_handOver()),
+              style: inboxButtonStyle(isPrimary: true),
+              child: Text(
+                _isHandingOver ? 'Handing over…' : 'Hand over to the train',
+              ),
             ),
           ),
         ),

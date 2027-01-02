@@ -8,8 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:workbench/agents/agent_work.dart';
-import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
@@ -29,6 +27,7 @@ import 'package:workbench/projects/projects_screen.dart';
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
 import 'support/route_through_home_server_sample.dart';
+import 'support/synced_workbench_data_sample.dart';
 
 const String _connectionRefused =
     'ClientException with SocketException: Connection refused '
@@ -55,6 +54,11 @@ http.Response _relayRefusal(String reason, {int status = 503}) => http.Response(
   }),
   status,
 );
+
+/// The Mac answered until [screenshotMoment], which is later than when
+/// [_relayRefusal] says it was last seen.
+const String _asOfWhenLastSeen =
+    'As of 2:00 PM. The MacBook is asleep or offline.';
 
 Never _homeServerNotReached() =>
     throw http.ClientException('HTTP connection timed out');
@@ -278,13 +282,13 @@ void main() {
       'mac-away-iphone',
       null,
       () => _relayRefusal('macAway'),
-      'The MacBook is asleep or offline. Last seen 20 min ago.',
+      _asOfWhenLastSeen,
     ),
     (
       'mac-away-narrow',
       320.0,
       () => _relayRefusal('macAway'),
-      'The MacBook is asleep or offline. Last seen 20 min ago.',
+      _asOfWhenLastSeen,
     ),
     (
       'workbench-restarting-iphone',
@@ -312,63 +316,27 @@ void main() {
         );
         if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
         var macAnswers = true;
+        final synced = SampleSyncedData.ofMac(
+          queue: DeployQueue(waiting: const [], active: [job]),
+        );
         final session = PhoneSession(
+          syncedData: synced,
+          lastHeardFile: SampleLastHeardFile(),
           serverClient: DeployServerClient(
             requestedBy: BuildRequester.iphoneApp,
             route: sampleRouteThroughHomeServer(),
             httpClient: MockClient((request) async {
               if (!macAnswers) return missing();
-              final Object? answer = {
-                '/projects': {'projects': <Object>[]},
-                '/jobs/active': job.toJson(),
-                '/jobs/${job.jobId}': job.toJson(),
-                '/deploy/queue': const DeployQueue(waiting: []).toJson(),
-                '/jobs/history': {'runs': <Object>[]},
-                '/runs': {'runs': <Object>[]},
-                '/backups': const BackupReport(apps: []).toJson(),
-                '/agents': const OpenAgents(agents: []).toJson(),
-                '/factory': {
-                  'isPaused': false,
-                  'warnings': <String>[],
-                  'load': 1,
-                  'vitalsHistory': [
-                    {
-                      'at': 0,
-                      'load': 1,
-                      'memoryUsedGB': 8,
-                      'swapUsedGB': 0,
-                      'freeDiskGB': 100,
-                    },
-                  ],
-                  'memoryTotalGB': 16,
-                  'swapTotalGB': 2,
-                  'diskTotalGB': 460,
-                  'power': <String, Object?>{},
-                  'coreCount': 8,
-                  'freeDiskGB': 100,
-                  'gpu': {'devicePercent': 0, 'apps': <Object>[]},
-                  'owners': <Object>[],
-                  'simulators': <Object>[],
-                  'releaseTrain': {'riders': <Object>[]},
-                  'testRuns': <Object>[],
-                  'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
-                },
-              }[request.url.path.replaceFirst('/mac', '')];
-              return answer == null
-                  ? http.Response('{}', 404)
-                  : http.Response.bytes(
-                      utf8.encode(jsonEncode(answer)),
-                      200,
-                      headers: {
-                        'content-type': 'application/json; charset=utf-8',
-                      },
-                    );
+              return http.Response.bytes(
+                utf8.encode(jsonEncode(job.toJson())),
+                200,
+              );
             }),
           ),
         );
         await tester.pumpWidget(
           MacNoticeStrip(
-            whyMacIsUnreachable: session.whyMacIsUnreachable,
+            lastKnownStatus: session.lastKnownStatus,
             child: MaterialApp(
               theme: ETheme.material3Dark,
               debugShowCheckedModeBanner: false,
@@ -428,7 +396,8 @@ void main() {
         }
 
         macAnswers = true;
-        await tester.pump(const Duration(seconds: 2));
+        // The phone asks again this long after it got no answer.
+        await tester.pump(const Duration(seconds: 10));
         await settleFrames();
         expect(find.textContaining(says), findsNothing);
 
@@ -477,6 +446,8 @@ void main() {
     addTearDown(checkouts.delete);
     var macAnswers = true;
     final session = PhoneSession(
+      syncedData: SampleSyncedData.ofMac(projects: checkouts.projects),
+      lastHeardFile: SampleLastHeardFile(),
       serverClient: DeployServerClient(
         requestedBy: BuildRequester.iphoneApp,
         route: sampleRouteThroughHomeServer(),
@@ -498,7 +469,7 @@ void main() {
     addTearDown(session.close);
     await tester.pumpWidget(
       MacNoticeStrip(
-        whyMacIsUnreachable: session.whyMacIsUnreachable,
+        lastKnownStatus: session.lastKnownStatus,
         child: MaterialApp(
           theme: ETheme.material3Dark,
           debugShowCheckedModeBanner: false,

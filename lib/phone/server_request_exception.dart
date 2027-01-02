@@ -89,7 +89,7 @@ class ServerUnreachableException({
   required final ServerUnreachableCause cause,
 
   /// When the home server last heard from the Mac, where it says so.
-  DateTime? lastSeenAt,
+  final DateTime? lastSeenAt,
 }) extends ServerRequestException {
   this : super([cause.headline, ?_explanationOf(cause, lastSeenAt)].join(' '));
 

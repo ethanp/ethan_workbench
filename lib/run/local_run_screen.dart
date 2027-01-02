@@ -7,6 +7,8 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../phone/mac_presence.dart';
+import '../phone/server_request_exception.dart';
 import 'flutter_run_exception.dart';
 import 'local_flutter_run.dart';
 import 'local_run_controls.dart';
@@ -118,7 +120,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   ..._problemNotices(),
-                  _actions(),
+                  NeedsMac(child: _actions()),
                   const SizedBox(height: 14),
                   _runLogHeader(),
                   const SizedBox(height: 8),
@@ -136,7 +138,9 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     return Expanded(
       child: LogConsole(
         log: _state.log,
-        emptyMessage: '(waiting for flutter run…)',
+        emptyMessage: MacPresence.isAway(context)
+            ? 'The run log is on the Mac, which is away.'
+            : '(waiting for flutter run…)',
         hideLogBeforeLastMatchOf: FlutterRunOutput.sessionResetPattern,
         highlights: _runLogHighlights(),
       ),
@@ -180,19 +184,25 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     return Row(
       children: [
         Text('Run log', style: EText.cardTitle),
+        if (_state.status.isActive && MacPresence.isAway(context)) ...[
+          ELayout.hSpace.sm,
+          const EStatusChip(label: 'Was running', tone: EStatusTone.muted),
+        ],
         const Spacer(),
-        Tooltip(
-          message: _state.infoLogs
-              ? 'Streaming the app\'s info log lines into this log'
-              : 'Also show the app\'s info log lines (flutter run prints '
-                    'only warnings and errors)',
-          child: EFilterChip(
-            label: 'info logs',
-            color: EColors.accentGlow,
-            selected: _state.infoLogs,
-            compact: true,
-            onActivated: () =>
-                unawaited(widget.session.setInfoLogs(!_state.infoLogs)),
+        NeedsMac(
+          child: Tooltip(
+            message: _state.infoLogs
+                ? 'Streaming the app\'s info log lines into this log'
+                : 'Also show the app\'s info log lines (flutter run prints '
+                      'only warnings and errors)',
+            child: EFilterChip(
+              label: 'info logs',
+              color: EColors.accentGlow,
+              selected: _state.infoLogs,
+              compact: true,
+              onActivated: () =>
+                  _carryOut(() => widget.session.setInfoLogs(!_state.infoLogs)),
+            ),
           ),
         ),
       ],
@@ -368,6 +378,14 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
     context.textSnackBar('Copied for an agent');
   }
 
+  Future<void> _carryOut(Future<void> Function() command) async {
+    try {
+      await command();
+    } on ServerRequestException catch (error) {
+      if (mounted) context.textSnackBar(error.message);
+    }
+  }
+
   Widget _actions() {
     final bool canKeys = _state.readyForKeyCommands;
     final bool canStop = _state.status.isActive;
@@ -396,7 +414,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                 showLabel: showLabels,
                 enabled: canKeys,
                 tinted: true,
-                onActivated: () => unawaited(widget.session.reload()),
+                onActivated: () => _carryOut(widget.session.reload),
               ),
               _segmentDivider(),
               _actionSegment(
@@ -405,7 +423,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                 title: 'Restart',
                 showLabel: showLabels,
                 enabled: canKeys,
-                onActivated: () => unawaited(widget.session.restart()),
+                onActivated: () => _carryOut(widget.session.restart),
               ),
               _segmentDivider(),
               _actionSegment(
@@ -414,7 +432,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                 title: 'Rebuild',
                 showLabel: showLabels,
                 enabled: canRebuild,
-                onActivated: () => unawaited(widget.session.rebuild()),
+                onActivated: () => _carryOut(widget.session.rebuild),
               ),
               _segmentDivider(),
               _actionSegment(
@@ -423,7 +441,7 @@ class _LocalRunDetailState() extends State<LocalRunDetail> {
                 title: 'Stop',
                 showLabel: showLabels,
                 enabled: canStop,
-                onActivated: () => unawaited(widget.session.stop()),
+                onActivated: () => _carryOut(widget.session.stop),
               ),
             ],
           ),

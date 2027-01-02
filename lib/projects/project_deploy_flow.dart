@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -25,7 +27,7 @@ class ProjectDeployFlow({
     DeployJob job, {
     required Future<void> Function() afterJobScreenClosed,
   }) async {
-    activeDeploy.remember(job);
+    unawaited(activeDeploy.refresh());
     await _showJobScreen(
       context,
       job,
@@ -38,7 +40,7 @@ class ProjectDeployFlow({
     DeployJob job, {
     required Future<void> Function() afterJobScreenClosed,
   }) async {
-    activeDeploy.remember(job);
+    unawaited(activeDeploy.refresh());
     if (staysOnListWhenStarted) return;
     await _showJobScreen(
       context,

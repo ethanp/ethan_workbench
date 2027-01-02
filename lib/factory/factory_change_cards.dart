@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'factory_pipeline.dart';
 import 'factory_style.dart';
@@ -45,18 +46,21 @@ abstract class const _FloorCard({
   ];
 
   /// When it should be resolved, and the first time given once that slipped.
-  Widget estimate() => Text.rich(
-    TextSpan(
-      children: [
-        if (card.wasDueBy case final wasDueBy?)
-          TextSpan(
-            text: 'was ${FactoryPipeline.clock(wasDueBy)}  ',
-            style: const TextStyle(color: EColors.warning),
+  /// Empty while the Mac is away, as it may have stopped or gone on since.
+  Widget estimate(BuildContext context) => Text.rich(
+    MacPresence.isAway(context)
+        ? const TextSpan()
+        : TextSpan(
+            children: [
+              if (card.wasDueBy case final wasDueBy?)
+                TextSpan(
+                  text: 'was ${FactoryPipeline.clock(wasDueBy)}  ',
+                  style: const TextStyle(color: EColors.warning),
+                ),
+              if (card.resolvedBy case final resolvedBy?)
+                TextSpan(text: '~${FactoryPipeline.clock(resolvedBy)}'),
+            ],
           ),
-        if (card.resolvedBy case final resolvedBy?)
-          TextSpan(text: '~${FactoryPipeline.clock(resolvedBy)}'),
-      ],
-    ),
     style: FactoryText.note,
   );
 
@@ -132,7 +136,7 @@ class const StationToken({
               style: FactoryText.note.copyWith(color: EColors.textSecondary),
               isNarrow: true,
             ),
-          if (card.resolvedBy != null) estimate(),
+          if (card.resolvedBy != null) estimate(context),
         ],
       ),
     );
@@ -173,7 +177,7 @@ class const StationRow({
                     style: FactoryText.note.copyWith(color: needsUserColor),
                   )
                 else
-                  estimate(),
+                  estimate(context),
               ],
             ),
             ...joinedTitles(),

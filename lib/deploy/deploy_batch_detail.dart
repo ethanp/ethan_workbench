@@ -4,6 +4,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import '../projects/project_app_icon_tile.dart';
 import '../ui/failure_card.dart';
 import '../ui/verdict_header.dart';
@@ -107,24 +108,26 @@ class const DeployBatchDetail({
   );
 
   Widget _deployAgainButton(DeployRunRecord run) {
-    return FilledButton(
-      onPressed: startingAgainRunId == null
-          ? () => onDeployAgainRequested(run)
-          : null,
-      style: FilledButton.styleFrom(
-        backgroundColor: EColors.accentDeep,
-        minimumSize: Size.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.standard,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        textStyle: EText.label.medium,
-      ),
-      child: Text(
-        startingAgainRunId == run.runId
-            ? 'Starting'
-            : run.failure?.step == DeployFailureStep.install
-            ? 'Install again'
-            : 'Deploy again',
+    return NeedsMac(
+      child: FilledButton(
+        onPressed: startingAgainRunId == null
+            ? () => onDeployAgainRequested(run)
+            : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: EColors.accentDeep,
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.standard,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          textStyle: EText.label.medium,
+        ),
+        child: Text(
+          startingAgainRunId == run.runId
+              ? 'Starting'
+              : run.failure?.step == DeployFailureStep.install
+              ? 'Install again'
+              : 'Deploy again',
+        ),
       ),
     );
   }

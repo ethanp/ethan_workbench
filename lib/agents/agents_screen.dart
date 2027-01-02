@@ -12,6 +12,8 @@ import '../feedback/received_feedback.dart';
 import '../feedback/feedback_reading.dart';
 import '../feedback/inbox_style.dart';
 import '../plans/implementation_plans_view.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/workbench_project.dart';
 import '../ui/failure_card.dart';
@@ -60,20 +62,25 @@ class _AgentsScreenState() extends State<AgentsScreen> {
 
   /// Also what a session's open card follows.
   final ValueNotifier<AgentBoard> _board = ValueNotifier(const AgentBoard([]));
-  Timer? _poll;
+  StreamSubscription<void>? _statusChanges;
   ETabBadge? _badge;
   bool _showsSlowChecks = false;
 
   @override
   void initState() {
     super.initState();
-    _poll = Timer.periodic(_pollInterval, (_) => unawaited(_load()));
+    _statusChanges = widget.trigger.statusUpdates
+        .changes({
+          MacStatusKind.agents,
+          MacStatusKind.projects,
+        }, pollEvery: _pollInterval)
+        .listen((_) => unawaited(_load()));
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    _poll?.cancel();
+    unawaited(_statusChanges?.cancel());
     _board.dispose();
     super.dispose();
   }
@@ -104,8 +111,10 @@ class _AgentsScreenState() extends State<AgentsScreen> {
   /// is left for the next poll. Read again each minute, for what each app has
   /// installed.
   Future<void> _loadProjects() async {
+    // The Mac's own list is dear to make; the synced one is only read.
     if (_projectsLoadedAt case final loadedAt?
-        when DateTime.now().difference(loadedAt) < const Duration(minutes: 1)) {
+        when widget.trigger.statusUpdates.readsFromMac &&
+            DateTime.now().difference(loadedAt) < const Duration(minutes: 1)) {
       return;
     }
     try {
@@ -187,9 +196,14 @@ class _AgentsScreenState() extends State<AgentsScreen> {
           : _showsSlowChecks
           ? SlowChecksView(
               fetchSlowChecks: widget.trigger.fetchSlowChecks,
+              statusUpdates: widget.trigger.statusUpdates,
               feedbackService: widget.feedbackService,
             )
-          : _body(),
+          : ShowsMacStatus(
+              statusUpdates: widget.trigger.statusUpdates,
+              kinds: const {MacStatusKind.agents},
+              child: _body(),
+            ),
     );
   }
 
@@ -206,7 +220,10 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       );
     }
     return EPullToRefresh(
-      onRefresh: _load,
+      onRefresh: () async {
+        await widget.trigger.statusUpdates.refresh({MacStatusKind.agents});
+        await _load();
+      },
       child: EPageScrollView(
         selectable: false,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -314,6 +331,20 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       if (uncommitted > 0) '$uncommitted with uncommitted changes',
     ].join(' · ');
     final String caption = counts.isEmpty ? 'No uncommitted changes' : counts;
+    if (MacPresence.isAway(context) && waiting + working > 0) {
+      return VerdictHeader(
+        icon: Icons.history_rounded,
+        tone: EStatusTone.muted,
+        verdict: waiting > 0
+            ? (waiting == 1
+                  ? '1 agent needed you'
+                  : '$waiting agents needed you')
+            : (working == 1
+                  ? '1 agent was working'
+                  : '$working agents were working'),
+        caption: caption,
+      );
+    }
     if (waiting > 0) {
       return VerdictHeader(
         icon: Icons.question_mark_rounded,

@@ -252,7 +252,7 @@ Items do not wait on each other, and neither does a build that waits for your an
 
 An item reads **Stopped** when you [stop its session](#stop-a-session) or [take it back](#take-an-item-back), when its session ended without resolving it, or when three sessions in a row never began. It is listed under **Needs you**, since nothing more happens until you send a follow-up.
 
-The iPhone keeps the list of apps and their icons from the last time it reached the Mac, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
+The iPhone has the list of apps and their icons as the Mac last reported them, so you can ask for any of them while the Mac sleeps. An app added since then appears once the Mac answers.
 
 ## Act on a backup problem
 
@@ -262,7 +262,9 @@ The tab diagnoses. It does not run a backup, restore or check. Read the problem,
 
 There is nothing to sign in to: the app is installed with the password in it. At home it needs the home network, and elsewhere Tailscale on the iPhone. Everything asked of the MacBook goes through the home server, so Tailscale being off on the MacBook does not matter while it is at home.
 
-When a part is missing, a [strip under every title](SCREENS.md#macbook-out-of-reach) says which, and a screen with nothing loaded says the same with **Try again**. What is already loaded stays visible, but may be old. Feedback does not need the MacBook.
+When a part is missing, a [strip under every title](SCREENS.md#macbook-out-of-reach) says which, and how old what you see is. Projects, the deploy queue and history, debug runs, agents, plans, backups, slow checks and the factory come from the copy on the phone. Live logs, diffs, Line age, session bays and machine vitals are read from the MacBook, and say so with **Try again** when it is away. Feedback does not need it.
+
+An open screen has the MacBook look again every few seconds to a minute, depending on what it shows. Pull down to have it look now. A hidden tab, or the app in the background, asks for nothing.
 
 What you ask the MacBook to do happens now or not at all:
 

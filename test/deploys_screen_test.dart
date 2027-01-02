@@ -848,6 +848,7 @@ void main() {
               listDeployHistory: queued.listDeployHistory,
               fetchBackupReport: queued.fetchBackupReport,
               fetchFactoryReport: queued.fetchFactoryReport,
+              fetchFactoryVitals: queued.fetchFactoryVitals,
               fetchReleaseTrain: () => throw UnimplementedError(),
               fetchTestRuns: () => throw UnimplementedError(),
               fetchFactoryTimeline: ({required since}) =>

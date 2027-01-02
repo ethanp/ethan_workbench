@@ -19,11 +19,18 @@ import 'remote_working_tree.dart';
 
 const _log = ELogger('RemoteSourceRepos');
 
-/// The Mac's repos, as its service last described them. Knows none until
-/// then, and keeps the last description while the Mac cannot be reached.
-class RemoteSourceRepos({required final DeployServerClient server})
-    extends ChangeNotifier
-    implements SourceRepos {
+/// The Mac's repos, as they were last described. Knows none until then, and
+/// keeps the last description while the Mac cannot be reached.
+class RemoteSourceRepos({
+  required final DeployServerClient server,
+
+  /// Describes the repos as last counted.
+  required final Future<SourceReposSnapshot> Function() _readRepos,
+
+  /// Describes them once the Mac has counted again. The phone's reads what is
+  /// synced instead, as its open screen already has the Mac count.
+  required final Future<SourceReposSnapshot> Function() _recountRepos,
+}) extends ChangeNotifier implements SourceRepos {
   Map<String, SourceRepoSnapshot> _reposByGitRoot = const {};
   Map<String, SourceRepoSnapshot> _reposByProjectPath = const {};
   Map<String, SourceProjectSnapshot> _projectsById = const {};
@@ -72,26 +79,18 @@ class RemoteSourceRepos({required final DeployServerClient server})
   String get fleetLineAgeSubtitle => _fleetLineAgeSubtitle;
 
   @override
-  Future<void> loadBeforeProjects() => _describeFrom(
-    () => server.getJson('/repos', SourceReposSnapshot.fromJson),
-  );
+  Future<void> loadBeforeProjects() => _describeFrom(_readRepos);
 
   @override
   Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
-      _describeFrom(
-        () => server.postJson(
-          '/repos/recount',
-          const {},
-          SourceReposSnapshot.fromJson,
-        ),
-      );
+      _describeFrom(_recountRepos);
 
   Future<void> _describeFrom(
-    Future<SourceReposSnapshot> Function() askTheMac,
+    Future<SourceReposSnapshot> Function() describeRepos,
   ) async {
     final SourceReposSnapshot snapshot;
     try {
-      snapshot = await askTheMac();
+      snapshot = await describeRepos();
     } catch (error, stackTrace) {
       // The project list explains an unreachable Mac; this only fills it in.
       _log.warn('Could not read the repos', error, stackTrace);

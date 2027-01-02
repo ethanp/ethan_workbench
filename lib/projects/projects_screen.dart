@@ -20,6 +20,9 @@ import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_screen.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/status_updates.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_request_exception.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../ui/workbench_action_accents.dart';
@@ -77,11 +80,12 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   late final ProjectLocalRunFlow _localRunFlow;
   late final SourceRepos _sourceRepos = widget.trigger.sourceRepos;
   late final RunSidePanelSelection _runPanel;
+  late final StatusUpdates _statusUpdates = widget.trigger.statusUpdates;
 
   /// What a compact list shows.
   var _verb = WorkbenchVerb.deploy;
 
-  Timer? _sourceChangesRefreshTimer;
+  StreamSubscription<void>? _sourceChanges;
   // Quick refreshes finish before this fires, so the app bar never flickers.
   static const _refreshBusyRevealDelay = Duration(seconds: 2);
   Timer? _refreshBusyRevealTimer;
@@ -122,10 +126,17 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       showRunInSidePanelOrRunScreen: _showRunInSidePanelOrRunScreen,
     );
 
-    _sourceChangesRefreshTimer = Timer.periodic(_changesRecheckInterval, (_) {
-      if (!mounted || _catalog.loading || _catalog.evaluatingChanges) return;
-      unawaited(_reload(evaluateChanges: true, analyzeLineAgeAfterLoad: false));
-    });
+    _sourceChanges = _statusUpdates
+        .changes({MacStatusKind.projects}, pollEvery: _changesRecheckInterval)
+        .listen((_) {
+          // The Mac takes seconds to look; the next turn is soon enough.
+          final bool isChecking =
+              _catalog.loading || _catalog.evaluatingChanges;
+          if (_statusUpdates.readsFromMac && isChecking) return;
+          unawaited(
+            _reload(evaluateChanges: true, analyzeLineAgeAfterLoad: false),
+          );
+        });
 
     final localRunRegistry = widget.localRunRegistry;
     if (localRunRegistry != null) {
@@ -149,7 +160,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
 
   @override
   void dispose() {
-    _sourceChangesRefreshTimer?.cancel();
+    unawaited(_sourceChanges?.cancel());
     _refreshBusyRevealTimer?.cancel();
     _sourceRepos.removeListener(_redrawSource);
     unawaited(_localRunSubscription?.cancel());
@@ -369,6 +380,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
       accent: problemCount == 0
           ? WorkbenchActionAccents.backups
           : EColors.danger,
+      needsMac: false,
       onActivated: _showBackupStatusScreen,
     );
   }
@@ -481,6 +493,22 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final bool compact = EWidthClass.of(context).isCompact;
+    return ShowsMacStatus(
+      statusUpdates: _statusUpdates,
+      kinds: _shownKinds,
+      child: _screen(compact: compact),
+    );
+  }
+
+  static const _shownKinds = {
+    MacStatusKind.projects,
+    MacStatusKind.repos,
+    MacStatusKind.deployQueue,
+    MacStatusKind.localRuns,
+    MacStatusKind.backups,
+  };
+
+  Widget _screen({required bool compact}) {
     return EScaffoldShell(
       // The homescreen layout sizes the list; the shell must not.
       contentMaxWidth: double.infinity,
@@ -630,14 +658,16 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     }
     return WorkbenchProjectList(
       columnHeaders: columnHeaders,
-      statusLine: WorkbenchChangesCheckStatus(
-        changesProgress: _catalog.changesProgress,
-        checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
-        busy: _catalog.loading || _catalog.evaluatingChanges,
-        lastCheckedAt: _catalog.lastChangesCheckedAt,
-        recheckInterval: _changesRecheckInterval,
-        onCheckNow: () => unawaited(_reload(evaluateChanges: true)),
-      ),
+      statusLine: !_statusUpdates.readsFromMac
+          ? null
+          : WorkbenchChangesCheckStatus(
+              changesProgress: _catalog.changesProgress,
+              checkingShown: _catalog.evaluatingChanges && _refreshBusyRevealed,
+              busy: _catalog.loading || _catalog.evaluatingChanges,
+              lastCheckedAt: _catalog.lastChangesCheckedAt,
+              recheckInterval: _changesRecheckInterval,
+              onCheckNow: () => unawaited(_reload(evaluateChanges: true)),
+            ),
       entryCount: entries.length,
       entryBuilder: (index) => switch (entries[index]) {
         SingleProjectEntry(:final project) => _projectRow(
@@ -648,6 +678,7 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         final RepoGroupEntry repoGroup => _repoGroup(repoGroup),
       },
       onRefresh: () async {
+        await _statusUpdates.refresh(_shownKinds);
         unawaited(_backupWatch.load());
         await _reload(evaluateChanges: true);
       },

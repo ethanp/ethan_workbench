@@ -68,6 +68,12 @@ void main() {
     httpClient: MockClient(network),
   );
 
+  RemoteSourceRepos reposOver(DeployServerClient client) => RemoteSourceRepos(
+    server: client,
+    readRepos: client.fetchRepos,
+    recountRepos: client.recountRepos,
+  );
+
   Future<http.Response> reachService(http.Request request) async {
     final shelf.Response response = await service(
       shelf.Request(
@@ -250,7 +256,7 @@ void main() {
         ..writeAsStringSync('name: x\n');
     }
     _edit(books);
-    final repos = RemoteSourceRepos(server: clientOver(reachService));
+    final repos = reposOver(clientOver(reachService));
     await repos.refreshCounts(const []);
 
     final List projects = await clientOver(reachService).listProjects();
@@ -292,7 +298,7 @@ void main() {
     }
     final String head = git(['rev-parse', 'HEAD']);
     git(['remote', 'add', 'origin', 'git@github.com:someone/shared_ui.git']);
-    final repos = RemoteSourceRepos(server: clientOver(reachService));
+    final repos = reposOver(clientOver(reachService));
 
     final LandedRepo landed = await repos.landedRepo('Flutter/shared_ui', [
       CommitRun(base: base, head: head),
@@ -332,7 +338,7 @@ void main() {
       picture.writeAsBytesSync([137, 80, 78, 71, 0, 2]);
       final String after = git(['hash-object', '-w', 'shot.png'])
           .substring(0, 7);
-      final repos = RemoteSourceRepos(server: clientOver(reachService));
+      final repos = reposOver(clientOver(reachService));
 
       final DiffImagePreview image = await repos.landedImage(
         'Flutter/books',

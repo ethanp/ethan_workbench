@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:clock/clock.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:ethan_ui/ethan_ui.dart';
 
 import '../../deploy/deploy_checklist.dart';
+import '../../phone/mac_presence.dart';
 
 /// Live checklist of deploy steps with an elapsed ticker on the active step.
 class const DeployProgressChecklist({
@@ -87,9 +87,9 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
             item.startedAt != null)
           Text(
             DeployChecklist.formatElapsed(
-              clock.now().difference(item.startedAt!),
+              MacPresence.timeShown(context).difference(item.startedAt!),
             ),
-            style: EText.mono.copyWith(color: EColors.accentGlow),
+            style: EText.mono.copyWith(color: _activeColor),
           ),
         if ((item.status == DeployChecklistItemStatus.done ||
                 item.status == DeployChecklistItemStatus.failed) &&
@@ -109,6 +109,10 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
     );
   }
 
+  /// Muted when it is only known to have been active.
+  Color get _activeColor =>
+      MacPresence.isAway(context) ? EColors.textMuted : EColors.accentGlow;
+
   Widget _statusIcon(DeployChecklistItemStatus status) {
     return switch (status) {
       DeployChecklistItemStatus.done => const Icon(
@@ -121,10 +125,10 @@ class _DeployProgressChecklistState() extends State<DeployProgressChecklist> {
         size: 18,
         color: EColors.danger,
       ),
-      DeployChecklistItemStatus.active => const Icon(
+      DeployChecklistItemStatus.active => Icon(
         Icons.timelapse_rounded,
         size: 18,
-        color: EColors.accentGlow,
+        color: _activeColor,
       ),
       DeployChecklistItemStatus.skipped => const Icon(
         Icons.remove_circle_outline_rounded,

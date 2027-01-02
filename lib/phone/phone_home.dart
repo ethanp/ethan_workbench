@@ -13,13 +13,14 @@ import '../feedback/feedback_page_opener.dart';
 import '../feedback/feedback_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
+import 'mac_presence.dart';
 import 'phone_notifications.dart';
 import 'phone_session.dart';
 
 /// The phone's tabs. Closes [session] when it goes away.
 class const PhoneHome({
   super.key,
-  final PhoneSession? session,
+  required final PhoneSession session,
   required final FeedbackService feedbackService,
 }) extends StatefulWidget {
   @override
@@ -34,7 +35,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
 
   late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
 
-  late final PhoneSession _session = widget.session ?? PhoneSession();
   int _tabIndex = 0;
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
@@ -48,8 +48,11 @@ class _PhoneHomeState() extends State<PhoneHome> {
   @override
   void initState() {
     super.initState();
-    _session.startListening();
-    _appLifecycle = AppLifecycleListener(onShow: _session.reopenEventStreams);
+    widget.session.startListening();
+    _appLifecycle = AppLifecycleListener(
+      onHide: widget.session.pause,
+      onShow: widget.session.resume,
+    );
     unawaited(_notifications.listen(_showDashboard));
   }
 
@@ -61,7 +64,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
 
   DashboardFeed _newDashboardFeed() {
     final dashboard = DashboardFeed(
-      trigger: _session.deployTrigger,
+      trigger: widget.session.deployTrigger,
       homeServer: widget.feedbackService,
     )..addListener(() => setState(() {}));
     unawaited(_registerForAlerts(dashboard));
@@ -77,15 +80,23 @@ class _PhoneHomeState() extends State<PhoneHome> {
   @override
   void dispose() {
     _appLifecycle.dispose();
-    _session.close();
+    widget.session.close();
     _receivedFeedback.dispose();
     _dashboard.dispose();
     super.dispose();
   }
 
+  /// A count of what is under way on the Mac, which nobody can say while it is
+  /// away. What needs attention then still does.
+  ETabBadge? _unlessLastKnown(ETabBadge? badge) =>
+      badge?.meaning == ETabBadgeMeaning.inProgress &&
+          MacPresence.isAway(context)
+      ? null
+      : badge;
+
   @override
   Widget build(BuildContext context) {
-    final DeployTrigger trigger = _session.deployTrigger;
+    final DeployTrigger trigger = widget.session.deployTrigger;
     return Scaffold(
       backgroundColor: EColors.background,
       body: IndexedStack(
@@ -96,7 +107,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
           for (final (int tabIndex, Widget tab) in <Widget>[
             ProjectsScreen(
               trigger: trigger,
-              localRunRegistry: _session.localRunRegistry,
+              localRunRegistry: widget.session.localRunRegistry,
               onBackupProblemCountChanged: (problems) =>
                   setState(() => _backupProblems = problems),
             ),
@@ -147,7 +158,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
           ETab(
             icon: Icons.smart_toy_rounded,
             label: 'Agents',
-            badge: _agentsBadge,
+            badge: _unlessLastKnown(_agentsBadge),
           ),
           ETab(
             icon: Icons.inbox_rounded,
@@ -160,7 +171,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
           ETab(
             icon: Icons.factory_rounded,
             label: 'Factory',
-            badge: _factoryBadge,
+            badge: _unlessLastKnown(_factoryBadge),
           ),
           ETab(
             icon: Icons.monitor_heart_rounded,

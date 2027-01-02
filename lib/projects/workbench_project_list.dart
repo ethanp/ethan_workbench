@@ -9,8 +9,9 @@ import 'workbench_row_layout.dart';
 class const WorkbenchProjectList({
   required final Widget columnHeaders,
 
-  /// Above the panel: when what it shows was last checked.
-  required final Widget statusLine,
+  /// Above the panel: when what it shows was last checked. Null where that is
+  /// said for the whole app.
+  required final Widget? statusLine,
   required final int entryCount,
 
   /// A project, repo group or database row per entry.
@@ -42,7 +43,7 @@ class const WorkbenchProjectList({
               listPadH,
               ELayout.spaceSm,
               listPadH,
-              ELayout.spaceSm,
+              statusLine == null ? 0 : ELayout.spaceSm,
             ),
             sliver: SliverToBoxAdapter(
               child: Padding(

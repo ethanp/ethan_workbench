@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../phone/mac_presence.dart';
 import '../projects/project_app_icon_tile.dart';
 import '../ui/workbench_domain_appearance.dart';
 import 'deploy_job.dart';
@@ -43,8 +44,8 @@ class const WaitingDeployRow({
               typicalDuration: typicalDuration,
             ),
           ),
-          _dragHandle(),
-          _removeButton(),
+          NeedsMac(child: _dragHandle()),
+          NeedsMac(child: _removeButton()),
         ],
       ),
     );

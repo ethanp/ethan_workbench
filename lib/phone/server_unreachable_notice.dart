@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'server_request_exception.dart';
+import 'synced_workbench_data.dart';
 
 extension ServerUnreachableCauseIcon on ServerUnreachableCause {
   IconData get icon => switch (this) {
@@ -62,6 +63,22 @@ class const ServerUnreachableNotice({
   }
 }
 
+/// Stands in for a screen's content until it has synced. It needs no button: the
+/// screen fills in by itself.
+class const NotSyncedYetNotice(final NotSyncedYet notSynced, {super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => EEmptyState(
+    icon: Icons.cloud_sync_rounded,
+    title: notSynced.isFirstSync
+        ? 'Syncing for the first time'
+        : 'Not reported yet',
+    message: notSynced.isFirstSync
+        ? 'What the Mac last reported is on its way from the home server.'
+        : 'This shows once Workbench on the Mac has reported it.',
+  );
+}
+
 /// Centered failure for a screen whose data did not load. An unreachable
 /// Mac gets [ServerUnreachableNotice]; any other failure keeps the shared
 /// [ELoadErrorView].
@@ -74,6 +91,7 @@ class const ServerLoadFailureView({
   @override
   Widget build(BuildContext context) {
     final Object failure = error;
+    if (failure is NotSyncedYet) return NotSyncedYetNotice(failure);
     if (failure is! ServerUnreachableException) {
       return ELoadErrorView(
         screenName: screenName,

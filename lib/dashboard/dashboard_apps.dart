@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_trigger.dart';
+import '../mac_status/mac_status_kind.dart';
 import '../projects/project_app_icon_tile.dart';
 
 const _log = ELogger('DashboardApps');
@@ -12,6 +14,16 @@ const _log = ELogger('DashboardApps');
 /// and charts tell apps apart. Empty until [load] has read them.
 class DashboardApps({required final DeployTrigger trigger})
     extends ChangeNotifier {
+  this {
+    // The Mac has every icon from the start.
+    if (trigger.statusUpdates.readsFromMac) return;
+    _iconsArriving = trigger.statusUpdates
+        .changes({MacStatusKind.projects}, pollEvery: Duration.zero)
+        .listen((_) => unawaited(load()));
+  }
+
+  StreamSubscription<void>? _iconsArriving;
+
   /// For a shared package, which has no icon.
   static const _colorsWithoutIcon = [
     Color(0xFF8FA3C4),
@@ -53,6 +65,7 @@ class DashboardApps({required final DeployTrigger trigger})
   @override
   void dispose() {
     _isDisposed = true;
+    unawaited(_iconsArriving?.cancel());
     super.dispose();
   }
 }

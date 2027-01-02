@@ -13,6 +13,7 @@ import '../factory/release_train.dart';
 import '../hand_over/held_checkout.dart';
 import '../agents/agent_work.dart';
 import '../feedback/feedback_deploy_evidence.dart';
+import '../mac_status/mac_status_kind.dart';
 import '../plans/implementation_plan.dart';
 import '../checks/slow_checks.dart';
 import '../backups/backup_report.dart';
@@ -22,6 +23,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
+import '../projects/source_repos_snapshot.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_state.dart';
 import 'daemon_http_client.dart';
@@ -60,6 +62,7 @@ class DeployServerClient({
   final http.Client? _httpClient,
 }) {
   final _whyMacIsUnreachable = ValueNotifier<ServerUnreachableException?>(null);
+  final _lastAnsweredAt = ValueNotifier<DateTime?>(null);
   late final http.Client _requests = _newHttpClient();
 
   /// Reads that wait for their answer, by path. Whoever asks the same meanwhile
@@ -73,9 +76,13 @@ class DeployServerClient({
   ValueListenable<ServerUnreachableException?> get whyMacIsUnreachable =>
       _whyMacIsUnreachable;
 
+  /// When the daemon last answered anything; null before it first does.
+  ValueListenable<DateTime?> get lastAnsweredAt => _lastAnsweredAt;
+
   http.Client _newHttpClient() => DaemonHttpClient(
     route: route,
     whyMacIsUnreachable: _whyMacIsUnreachable,
+    lastAnsweredAt: _lastAnsweredAt,
     isRestartExpected: _isRestartExpected,
     inner: _httpClient,
   );
@@ -351,6 +358,25 @@ class DeployServerClient({
     _throwIfFailed(response, 'Failed to load backups');
     return _readAnswer(response, BackupReport.fromJson);
   }
+
+  /// Has the daemon work [kinds] out and publish what changed.
+  Future<void> refreshStatus(Set<MacStatusKind> kinds) => postJson(
+    '/status/refresh',
+    {
+      'kinds': [for (final kind in kinds) kind.name],
+    },
+    (_) {},
+    // Checking every app for changes takes some seconds.
+    timeout: const Duration(minutes: 1),
+  );
+
+  /// The repos as the daemon last counted them.
+  Future<SourceReposSnapshot> fetchRepos() =>
+      getJson('/repos', SourceReposSnapshot.fromJson);
+
+  /// Has the daemon count them again.
+  Future<SourceReposSnapshot> recountRepos() =>
+      postJson('/repos/recount', const {}, SourceReposSnapshot.fromJson);
 
   Future<FactoryReport> fetchFactoryReport() =>
       getJson('/factory', FactoryReport.fromJson);

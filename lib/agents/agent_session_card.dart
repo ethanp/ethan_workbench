@@ -15,6 +15,7 @@ import '../feedback/inbox_style.dart';
 import '../feedback/question_picture.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress_sections.dart';
+import '../phone/mac_presence.dart';
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
 import 'agent_board.dart';
@@ -279,7 +280,8 @@ class _AgentSessionCardState() extends State<AgentSessionCard> {
       child: SessionPlanSection(
         plan: session.agent.progress.plan,
         beganAt: session.agent.progress.planBeganAt,
-        isStopped: !session.agent.state.isUnfinished,
+        isStopped:
+            !session.agent.state.isUnfinished || MacPresence.isAway(context),
       ),
     );
   }

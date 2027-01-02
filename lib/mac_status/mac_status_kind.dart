@@ -7,6 +7,9 @@
 enum MacStatusKind({
   required final String endpoint,
 
+  /// How [endpoint] is asked.
+  final String method = 'GET',
+
   /// Posted to first, for a report whose [endpoint] answers what was last
   /// read.
   final String? rereadEndpoint,
@@ -24,7 +27,12 @@ enum MacStatusKind({
   final Set<String> orderMovesByItself = const {},
 }) {
   /// Icons are published as rows of their own, `project_icons`.
-  projects(endpoint: '/projects', leftOut: {projectIconKey}),
+  projects(
+    // `/projects` does not say which of them changed since their last deploy.
+    endpoint: '/projects/evaluate-changes',
+    method: 'POST',
+    leftOut: {projectIconKey},
+  ),
   deployQueue(
     endpoint: '/deploy/queue',
     leftOut: {'log'},

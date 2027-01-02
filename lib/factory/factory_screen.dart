@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:clock/clock.dart' as system;
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +15,9 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../feedback/received_feedback_feed.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/status_updates.dart';
+import '../phone/mac_presence.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
 import '../projects/workbench_project.dart';
@@ -45,10 +47,10 @@ class const FactoryScreen({
 
   /// Opens the page of a piece of feedback over this one.
   required final ValueChanged<String> onFeedbackSelected,
-  final DateTime Function() clock = _currentTime,
-}) extends StatefulWidget {
-  static DateTime _currentTime() => system.clock.now();
 
+  /// Null goes by [StatusUpdates.asOf].
+  final DateTime Function()? clock,
+}) extends StatefulWidget {
   @override
   State<FactoryScreen> createState() => _FactoryScreenState();
 }
@@ -80,10 +82,13 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   final ValueNotifier<TrainBoard?> _trainBoards = ValueNotifier(null);
   Object? _loadError;
 
-  Timer? _trainPoll;
+  late final StatusUpdates _statusUpdates = widget.trigger.statusUpdates;
+  StreamSubscription<void>? _trainChanges;
+  bool _isMacAway = false;
   bool _isTrainScreenOpen = false;
 
-  Timer? _pipelinePoll;
+  StreamSubscription<void>? _pipelineChanges;
+  Timer? _campaignsPoll;
   bool _isActing = false;
   ETabBadge _tabBadge = const ETabBadge(
     count: 0,
@@ -106,25 +111,47 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       onActiveDeployChanged: () => unawaited(_followDeployQueue()),
     )..start();
     widget.feed.addListener(_followFeedback);
-    _pipelinePoll = Timer.periodic(
+    _pipelineChanges = _statusUpdates
+        .changes({
+          MacStatusKind.factory,
+          MacStatusKind.agents,
+          MacStatusKind.projects,
+        }, pollEvery: _timeBetweenLoads)
+        .listen((_) => unawaited(_load()));
+    _trainChanges = _statusUpdates
+        .changes({
+          MacStatusKind.releaseTrain,
+        }, pollEvery: _timeBetweenTrainReads)
+        .listen((_) => unawaited(_followReleaseTrain()));
+    _campaignsPoll = Timer.periodic(
       _timeBetweenLoads,
-      (_) => unawaited(_load()),
+      (_) => unawaited(_loadCampaigns()),
     );
-    _trainPoll = Timer.periodic(
-      _timeBetweenTrainReads,
-      (_) => unawaited(_followReleaseTrain()),
-    );
+    unawaited(_loadCampaigns());
     unawaited(_load());
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool isMacAway = MacPresence.isAway(context);
+    if (isMacAway == _isMacAway) return;
+    _isMacAway = isMacAway;
+    // Its times are measured to another moment now.
+    scheduleMicrotask(() {
+      if (mounted) setState(_readPipeline);
+    });
+  }
+
+  @override
   void dispose() {
-    _trainPoll?.cancel();
+    unawaited(_trainChanges?.cancel());
     _pipelineReadings.dispose();
     _trainBoards.dispose();
     widget.feed.removeListener(_followFeedback);
     unawaited(_activeDeploy.dispose());
-    _pipelinePoll?.cancel();
+    unawaited(_pipelineChanges?.cancel());
+    _campaignsPoll?.cancel();
     super.dispose();
   }
 
@@ -144,8 +171,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   }
 
   Future<void> _load() async {
-    // Not waited for: the Mac may not answer, and these are not its.
-    unawaited(_loadCampaigns());
     try {
       final (
         FactoryReport report,
@@ -185,9 +210,12 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   }
 
   Future<void> _followReleaseTrain() async {
-    if (_report?.releaseTrain.isUnderWay != true) return;
-    // A hidden tab is left to the report; the train's screen covers this one.
-    if (!_isTrainScreenOpen && !TickerMode.valuesOf(context).enabled) return;
+    if (_report == null) return;
+    if (_statusUpdates.readsFromMac) {
+      if (!_report!.releaseTrain.isUnderWay) return;
+      // A hidden tab is left to the report; the train's screen covers this one.
+      if (!_isTrainScreenOpen && !TickerMode.valuesOf(context).enabled) return;
+    }
     final ReleaseTrain releaseTrain;
     try {
       releaseTrain = await widget.trigger.fetchReleaseTrain();
@@ -242,10 +270,11 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         active: _activeDeploy.ongoingJobs,
         waiting: _activeDeploy.waiting,
       ),
-      history: _history,
+      // What was last known to run says nothing of when it ends.
+      history: _isMacAway ? const [] : _history,
       agents: _agents,
       projects: _projects ?? const [],
-      now: widget.clock(),
+      now: widget.clock?.call() ?? _statusUpdates.asOf,
     );
     _trainBoards.value = _pipelineReadings.value!.trainBoard;
   }
@@ -263,10 +292,19 @@ class _FactoryScreenState() extends State<FactoryScreen> {
   Future<List<WorkbenchProject>> _loadProjects() async =>
       _projects ??= await widget.trigger.listProjects();
 
-  Future<void> _reload() {
+  Future<void> _reload() async {
+    unawaited(_loadCampaigns());
+    await _statusUpdates.refresh(_shownKinds);
     _projects = null;
-    return _load();
+    await _load();
   }
+
+  Set<MacStatusKind> get _shownKinds => {
+    MacStatusKind.factory,
+    MacStatusKind.agents,
+    MacStatusKind.deployQueue,
+    if (_report?.releaseTrain.isUnderWay ?? false) MacStatusKind.releaseTrain,
+  };
 
   void _showLoadError(Object error) {
     if (!mounted) return;
@@ -349,7 +387,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     _isTrainScreenOpen = true;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ReleaseTrainScreen(boards: _trainBoards),
+        builder: (_) => ReleaseTrainScreen(
+          boards: _trainBoards,
+          statusUpdates: _statusUpdates,
+        ),
       ),
     );
     _isTrainScreenOpen = false;
@@ -360,16 +401,20 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final bool isCompact = constraints.maxWidth < _narrowestWide;
-        return EScaffoldShell(
-          contentMaxWidth: 1200,
-          appBar: EAppHeader(
-            eyebrow: AppIdentity.displayName,
-            title: 'Factory',
-            actions: [
-              if (_report case final report?) ..._controls(report, isCompact),
-            ],
+        return ShowsMacStatus(
+          statusUpdates: _statusUpdates,
+          kinds: _shownKinds,
+          child: EScaffoldShell(
+            contentMaxWidth: 1200,
+            appBar: EAppHeader(
+              eyebrow: AppIdentity.displayName,
+              title: 'Factory',
+              actions: [
+                if (_report case final report?) ..._controls(report, isCompact),
+              ],
+            ),
+            body: _body(isCompact: isCompact),
           ),
-          body: _body(isCompact: isCompact),
         );
       },
     );
@@ -402,19 +447,23 @@ class _FactoryScreenState() extends State<FactoryScreen> {
           children: [
             ..._headline(pipeline, report, isCompact: isCompact),
             ELayout.vSpace.md,
-            FactoryFloor(
-              pipeline: pipeline,
-              report: report,
-              isCompact: isCompact,
-              onDeploysSelected: _showDeploysScreen,
-              onFeedbackSelected: widget.onFeedbackSelected,
+            _dimmedWhileLastKnown(
+              FactoryFloor(
+                pipeline: pipeline,
+                report: report,
+                isCompact: isCompact,
+                onDeploysSelected: _showDeploysScreen,
+                onFeedbackSelected: widget.onFeedbackSelected,
+              ),
             ),
             if (pipeline.releaseTrain.isUnderWay) ...[
               ELayout.vSpace.md,
               if (isCompact)
-                ReleaseTrainCard(
-                  pipeline: pipeline,
-                  onSelected: () => unawaited(_showReleaseTrainScreen()),
+                _dimmedWhileLastKnown(
+                  ReleaseTrainCard(
+                    pipeline: pipeline,
+                    onSelected: () => unawaited(_showReleaseTrainScreen()),
+                  ),
                 )
               else
                 ReleaseTrainPanel(pipeline: pipeline),
@@ -427,6 +476,10 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     );
   }
 
+  /// What was under way may have gone on, or ended, since the Mac went away.
+  Widget _dimmedWhileLastKnown(Widget underWay) =>
+      Opacity(opacity: MacPresence.isAway(context) ? 0.6 : 1, child: underWay);
+
   /// When it will all be resolved and what stops it. What is wrong is told on
   /// the Dashboard.
   List<Widget> _headline(
@@ -437,16 +490,21 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     final TextStyle detailStyle = isCompact
         ? FactoryText.lineSummary
         : FactoryText.summary;
+    final bool isLastKnown = MacPresence.isAway(context);
     return [
       Text(
-        pipeline.headline,
+        // A forecast made then may be wrong by now.
+        isLastKnown ? 'When last seen' : pipeline.headline,
         style: isCompact ? FactoryText.lineHeadline : FactoryText.headline,
       ),
-      for (final holdup in pipeline.holdups)
-        Text('${holdup.title}: ${holdup.caption}', style: detailStyle),
+      if (!isLastKnown)
+        for (final holdup in pipeline.holdups)
+          Text('${holdup.title}: ${holdup.caption}', style: detailStyle),
       if (report.isPaused)
         Text(
-          'Intake is closed: nothing new starts',
+          isLastKnown
+              ? 'Intake was closed'
+              : 'Intake is closed: nothing new starts',
           style: detailStyle.copyWith(color: EColors.warning),
         ),
       if (_loadError != null)
@@ -472,27 +530,33 @@ class _FactoryScreenState() extends State<FactoryScreen> {
             ? 'Nothing new starts until you open it.'
             : 'Close it and nothing new starts: no session, test run or '
                   'deploy. Work under way finishes.',
-        child: Switch(
-          value: !report.isPaused,
-          activeTrackColor: EColors.success,
-          onChanged: _isActing ? null : (_) => unawaited(_togglePause(report)),
+        child: NeedsMac(
+          child: Switch(
+            value: !report.isPaused,
+            activeTrackColor: EColors.success,
+            onChanged: _isActing
+                ? null
+                : (_) => unawaited(_togglePause(report)),
+          ),
         ),
       ),
       ELayout.hSpace.sm,
       Tooltip(
         message: _whatStopEnds(report),
-        child: OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: EColors.danger,
-            backgroundColor: EColors.danger.withValues(alpha: 0.14),
-            side: BorderSide(color: EColors.danger.withValues(alpha: 0.5)),
-            textStyle: FactoryText.control,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            visualDensity: VisualDensity.compact,
+        child: NeedsMac(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: EColors.danger,
+              backgroundColor: EColors.danger.withValues(alpha: 0.14),
+              side: BorderSide(color: EColors.danger.withValues(alpha: 0.5)),
+              textStyle: FactoryText.control,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              visualDensity: VisualDensity.compact,
+            ),
+            onPressed: _isActing ? null : _stopAllWork,
+            icon: const Icon(Icons.dangerous, size: 15),
+            label: Text(isCompact ? 'Stop all' : 'Emergency stop'),
           ),
-          onPressed: _isActing ? null : _stopAllWork,
-          icon: const Icon(Icons.dangerous, size: 15),
-          label: Text(isCompact ? 'Stop all' : 'Emergency stop'),
         ),
       ),
     ];

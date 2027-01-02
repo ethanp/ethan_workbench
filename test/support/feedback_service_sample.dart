@@ -72,6 +72,9 @@ FeedbackService sampleFeedbackService({
   List<Map<String, Object?>> campaigns = const [],
   void Function(http.Request change)? onCampaignChanged,
 
+  /// The Mac's last Dashboard, kept for when it is away.
+  Map<String, Object?>? dashboardSnapshot,
+
   /// When the Dashboard was last looked at.
   DateTime? dashboardMark,
   void Function(http.Request followUp)? onFollowUpSent,
@@ -96,6 +99,11 @@ FeedbackService sampleFeedbackService({
         ? _answerAboutCampaign(request, campaigns, onCampaignChanged)
         : request.url.path == '/dashboard-look'
         ? http.Response(jsonEncode({'mark': _utcOrNull(dashboardMark)}), 200)
+        : request.url.path == '/dashboard-snapshot' && dashboardSnapshot != null
+        ? http.Response.bytes(
+            utf8.encode(jsonEncode({'report': dashboardSnapshot})),
+            200,
+          )
         : request.url.path == '/dashboard-dismissals'
         ? _keepDismissals(request, dismissals ?? [])
         : request.url.path == '/phone-alerts'

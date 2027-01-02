@@ -8,6 +8,11 @@ import '../deploy/deploy_checklist.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
+import '../mac_status/mac_status_kind.dart';
+import '../mac_status/one_read_at_a_time.dart';
+import '../phone/mac_presence.dart';
+import '../phone/server_unreachable_notice.dart';
+import '../phone/synced_workbench_data.dart';
 import 'implementation_plan.dart';
 
 class const ImplementationPlansView({
@@ -29,27 +34,36 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
   String? _assignmentId;
   DateTime? _lastRead;
   bool _offline = false;
-  bool _loading = false;
-  late final Timer _timer;
+  NotSyncedYet? _notSynced;
+  late final _refresh = OneReadAtATime(_readPlans);
+  late final StreamSubscription<void> _statusChanges;
+
+  static const _shownKinds = {
+    MacStatusKind.plans,
+    // For the deploys of an assignment.
+    MacStatusKind.deployQueue,
+  };
 
   @override
   void initState() {
     super.initState();
     unawaited(_refresh());
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-      unawaited(_refresh());
-    });
+    _statusChanges = widget.trigger.statusUpdates
+        .changes(
+          _shownKinds,
+          withDeployHistory: true,
+          pollEvery: const Duration(seconds: 8),
+        )
+        .listen((_) => unawaited(_refresh()));
   }
 
   @override
   void dispose() {
-    _timer.cancel();
+    unawaited(_statusChanges.cancel());
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    if (_loading) return;
-    _loading = true;
+  Future<void> _readPlans() async {
     try {
       final plans = await widget.fetchPlans();
       if (!mounted) return;
@@ -67,10 +81,10 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       final jobs = (await Future.wait(ids.map(_fetchJob))).nonNulls;
       if (!mounted) return;
       setState(() => _jobs = {for (final job in jobs) job.jobId: job});
+    } on NotSyncedYet catch (notSynced) {
+      if (mounted) setState(() => _notSynced = notSynced);
     } catch (_) {
       if (mounted) setState(() => _offline = true);
-    } finally {
-      _loading = false;
     }
   }
 
@@ -86,13 +100,22 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
   static const _twoPaneMinWidth = 720.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ShowsMacStatus(
+    statusUpdates: widget.trigger.statusUpdates,
+    kinds: _shownKinds,
+    child: _body(),
+  );
+
+  Widget _body() {
     final plans = _plans;
     if (plans == null) {
+      if (_notSynced case final NotSyncedYet notSynced) {
+        return NotSyncedYetNotice(notSynced);
+      }
       return Center(
         child: _offline
             ? TextButton(
-                onPressed: _refresh,
+                onPressed: () => unawaited(_refresh()),
                 child: const Text('Could not load plans. Retry'),
               )
             : const CircularProgressIndicator(),
@@ -119,7 +142,10 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
             style: EText.caption,
           ),
         ),
-        TextButton(onPressed: _refresh, child: const Text('Retry')),
+        TextButton(
+          onPressed: () => unawaited(_refresh()),
+          child: const Text('Retry'),
+        ),
       ],
     ),
   );
@@ -269,8 +295,11 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
     ImplementationPlan plan,
     ImplementationAssignment assignment,
   ) => EStatusChip(
-    label: _status(plan, assignment),
+    label: _wasInProgress(assignment)
+        ? 'Was in progress'
+        : _status(plan, assignment),
     tone: switch (assignment.state) {
+      _ when _wasInProgress(assignment) => EStatusTone.muted,
       AssignmentState.pending || AssignmentState.unknown => EStatusTone.muted,
       AssignmentState.inProgress => EStatusTone.accent,
       AssignmentState.blocked => EStatusTone.warning,
@@ -278,6 +307,11 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
       AssignmentState.accepted => EStatusTone.success,
     },
   );
+
+  /// With the Mac away it may have been handed over since.
+  bool _wasInProgress(ImplementationAssignment assignment) =>
+      assignment.state == AssignmentState.inProgress &&
+      MacPresence.isAway(context);
 
   void _select(ImplementationAssignment item) {
     setState(() => _assignmentId = item.id);
@@ -360,7 +394,7 @@ class _ImplementationPlansViewState() extends State<ImplementationPlansView> {
                   style: EText.caption,
                 ),
                 Text(
-                  _offline
+                  _offline || MacPresence.isAway(context)
                       ? 'Last seen: ${_releaseStatus(job)}'
                       : _releaseStatus(job),
                   style: EText.body.medium,

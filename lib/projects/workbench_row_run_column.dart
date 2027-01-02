@@ -2,6 +2,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../deploy/deploy_platform.dart';
+import '../phone/mac_presence.dart';
 import '../run/flutter_run_device.dart';
 import '../run/local_run_state.dart';
 import '../ui/workbench_domain_appearance.dart';
@@ -69,6 +70,51 @@ class const WorkbenchRowRunColumn({
         : null;
     final bool runHasException =
         activeStatus != null && runState.flutterException != null;
+    if (activeStatus != null) {
+      return Builder(
+        builder: (context) => MacPresence.isAway(context)
+            ? _lastKnownRunCell(runDevice, platform: platform)
+            : _cell(
+                runDevice,
+                platform: platform,
+                details: details,
+                activeStatus: activeStatus,
+                runHasException: runHasException,
+              ),
+      );
+    }
+    return _cell(
+      runDevice,
+      platform: platform,
+      details: details,
+      activeStatus: null,
+      runHasException: false,
+    );
+  }
+
+  /// With the Mac away nobody knows whether it still runs. Opens what is known
+  /// of it.
+  Widget _lastKnownRunCell(
+    FlutterRunDevice runDevice, {
+    required DeployPlatform platform,
+  }) => WorkbenchRowCell(
+    icon: runDevice.icon,
+    accent: platform.accent,
+    // Short enough for a phone's column; the tooltip says it in full.
+    title: 'Up?',
+    tooltip:
+        'Was running on ${runDevice.runColumnName} when the Mac was last heard '
+        'from',
+    onActivated: () => onRun(runDevice),
+  );
+
+  Widget _cell(
+    FlutterRunDevice runDevice, {
+    required DeployPlatform platform,
+    required WorkbenchRowDetails details,
+    required LocalRunStatus? activeStatus,
+    required bool runHasException,
+  }) {
     return WorkbenchRowCell(
       icon: runDevice.icon,
       accent: platform.accent,
@@ -84,6 +130,7 @@ class const WorkbenchRowRunColumn({
           ? WorkbenchRunStopControl(onStop: () => onStopRun(runDevice))
           : null,
       onActivated: () => onRun(runDevice),
+      needsMac: true,
     );
   }
 }

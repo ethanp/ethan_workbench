@@ -534,6 +534,7 @@ DeployTrigger sampleDeployTrigger(
     },
     fetchBackupReport: () async => backupReport,
     fetchFactoryReport: () async => report,
+    fetchFactoryVitals: () async => report,
     fetchReleaseTrain: () async => report.releaseTrain,
     fetchTestRuns: () async => report.testRuns,
     fetchFactoryTimeline: ({required since}) async {

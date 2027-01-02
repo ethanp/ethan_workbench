@@ -66,7 +66,9 @@
 - **A lost link to the home server is a red alert after 5 minutes.** It counts on the Dashboard tab, because last time nobody noticed.
 - **A version difference is named only when it is known.** A new Dashboard figure once crashed an older iPhone app. The owner wanted the error to say that it is version skew. Each program states its version with every answer, so Workbench never guesses.
 - **Feedback bypasses the Mac.** It is read from the home server so that it works while the Mac sleeps.
-- **The Mac leaves its status on the home server.** Projects, the queue, debug runs, agents, plans, backups, slow checks, repos, the release train and the factory's state are kept there as last known, so that the phone can come to read them with the Mac asleep. Run logs, diffs and file contents are not. Nothing is written only to say that the Mac is still there.
+- **The Mac leaves its status on the home server.** Projects, the queue, debug runs, agents, plans, backups, slow checks, repos, the release train and the factory's state are kept there as last known, so that the phone reads them with the Mac asleep. Run logs, diffs and file contents are not. Nothing is written only to say that the Mac is still there.
+- **Status is synced, and live work is relayed.** Status is small, useful when old, and wanted while the Mac sleeps, so the phone keeps a copy. Commands, live logs, diffs, Line age and machine vitals mean nothing without a Mac that is awake, or are too large or private to keep on the server, so they are asked of it each time. The phone reads no status from both: two sources could disagree about the same deploy. What a command did therefore shows once it has synced, usually within a second or two.
+- **Old status says so once.** One line under the title gives the time and the reason, and everything that ran is worded in the past. A label on every row would repeat it.
 
 ## Source
 

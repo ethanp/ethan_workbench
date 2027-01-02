@@ -125,7 +125,8 @@ class const DeployJob({
           ? null
           : Deploy.fromJson(json['deploy'] as Map<String, dynamic>),
       status: DeployJobStatus.values.namedOr(json['status'], .unknown),
-      log: json['log'] as String,
+      // A synced queue leaves it out.
+      log: json['log'] as String? ?? '',
       createdAt: DateTime.parse(json['createdAt'] as String),
       startedAt: json['startedAt'] == null
           ? null
