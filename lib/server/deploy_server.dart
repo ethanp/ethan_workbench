@@ -185,7 +185,7 @@ class DeployServer({
   Future<List<BayHold>> _readBayHolds() async => BayHold.whileShipping(
     isTrainRunning:
         TrainQueue(FeedbackCopies(_codeRoot).root).running() != null,
-    deployQueue: await fetchDeployQueue(),
+    deployingProjectName: (await fetchDeployQueue()).deployingProjectName,
   );
 
   /// `Active/`, two above Workbench.

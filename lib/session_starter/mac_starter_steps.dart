@@ -217,7 +217,7 @@ class MacStarterSteps({
   @override
   Future<List<BayHold>> bayHolds() async => BayHold.whileShipping(
     isTrainRunning: TrainQueue(copies.root).running() != null,
-    deployQueue: await _deployQueue(),
+    deployingProjectName: (await _deployQueue()).deployingProjectName,
   );
 
   /// Empty when the daemon does not answer: it runs every deploy, and a broken

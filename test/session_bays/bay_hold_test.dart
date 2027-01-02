@@ -20,7 +20,7 @@ DeployJob job(String app, {AgentWait? hold}) => DeployJob(
 List<String> heldFor(DeployQueue queue, {bool isTrainRunning = false}) => [
   for (final hold in BayHold.whileShipping(
     isTrainRunning: isTrainRunning,
-    deployQueue: queue,
+    deployingProjectName: queue.deployingProjectName,
   ))
     hold.heldFor,
 ];

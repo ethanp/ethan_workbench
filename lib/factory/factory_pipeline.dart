@@ -358,7 +358,7 @@ class _PipelineReading({
     heldForItems: feedback.map((item) => item.bayHolder).nonNulls,
     holds: BayHold.whileShipping(
       isTrainRunning: report.releaseTrain.startedAt != null,
-      deployQueue: queue,
+      deployingProjectName: queue.deployingProjectName,
     ),
     limit: report.feedbackSessionLimit,
   );

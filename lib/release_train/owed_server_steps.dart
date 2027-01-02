@@ -56,6 +56,7 @@ class OwedServerSteps(
     'lib/mac_link/mac_link_outlet.dart',
     'lib/mac_link/mac_link_socket.dart',
     'lib/mac_link/mac_relay.dart',
+    'lib/session_bays/',
     'lib/version_skew/known_names.dart',
     'lib/version_skew/workbench_version.dart',
     'scripts/source-version',

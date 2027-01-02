@@ -1,8 +1,3 @@
-import 'package:collection/collection.dart';
-
-import '../deploy/deploy_job.dart';
-import '../deploy/deploy_queue.dart';
-
 /// What the factory ships that takes up a bay.
 enum BayHoldCause { releaseTrain, deployQueue }
 
@@ -18,22 +13,16 @@ class const BayHold(
 ) {
   String get caption => 'held for $heldFor';
 
-  /// One for a running release train, and one until the deploy queue has no
-  /// deploy running or queued. A deploy held for another session's changes keeps
-  /// none: it may wait for hours, and for the very session a bay would take.
+  /// One for a running release train, and one while [deployingProjectName] (the
+  /// deploy queue's) names a deploy. A deploy held for another session's changes
+  /// must not be named: it may wait for the very session a bay would take.
   static List<BayHold> whileShipping({
     required bool isTrainRunning,
-    required DeployQueue deployQueue,
-  }) {
-    final DeployJob? deploy = [
-      ...?deployQueue.active,
-      ...deployQueue.waiting,
-    ].firstWhereOrNull((job) => !job.isHeld);
-    return [
-      if (isTrainRunning)
-        const BayHold(BayHoldCause.releaseTrain, 'the release train'),
-      if (deploy != null)
-        BayHold(BayHoldCause.deployQueue, 'the ${deploy.projectName} deploy'),
-    ];
-  }
+    required String? deployingProjectName,
+  }) => [
+    if (isTrainRunning)
+      const BayHold(BayHoldCause.releaseTrain, 'the release train'),
+    if (deployingProjectName != null)
+      BayHold(BayHoldCause.deployQueue, 'the $deployingProjectName deploy'),
+  ];
 }
