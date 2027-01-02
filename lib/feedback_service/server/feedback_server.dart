@@ -125,6 +125,12 @@
 //   GET  /questions                    the open ones, oldest first
 //   POST /questions/<session uuid>/answer   { id, answers }
 //   DELETE /questions/<session uuid>   it was dealt with in the session
+//   GET  /mac-link                    { isConnected, isRestarting, lastSeenAt },
+//                                      or as a WebSocket, the daemon's end of
+//                                      the Mac link: see lib/mac_link
+//   *    /mac/<path>                   the daemon's own answer to <path>, or why
+//                                      there is none, as { error, reason,
+//                                      lastSeenAt }: see MacRelayRefusal
 //   GET  /health                      no password
 //
 // Everything else needs `Authorization: Bearer <FEEDBACK_PASSWORD>`.
@@ -142,6 +148,9 @@ import '../random_id.dart';
 import '../../dashboard/dashboard_report.dart';
 import '../../feedback/feedback_review.dart';
 import '../../feedback/feedback_status.dart';
+import '../../mac_link/mac_link_frame.dart';
+import '../../mac_link/mac_link_socket.dart';
+import '../../mac_link/mac_relay.dart';
 import '../session_contract.dart';
 import 'alert_dismissals.dart';
 import 'dashboard_looks.dart';
@@ -173,6 +182,7 @@ class FeedbackServer({
   /// Null where there are no backup runs to watch.
   final HomeServerBackups? backups,
   final Duration arrivalHold = const Duration(seconds: 25),
+  final MacLinkPulse macLinkPulse = const MacLinkPulse(),
 
   /// Where it says what arrived and what failed.
   required final void Function(String line) log,
@@ -189,6 +199,13 @@ class FeedbackServer({
         ),
         log: log,
       );
+
+  late final MacRelay macRelay = MacRelay(
+    folder: store.root,
+    log: log,
+    now: now,
+    pulse: macLinkPulse,
+  );
 
   /// A Mac silent this long has stopped reporting: it reports every 5 minutes.
   static const _macSilentAfter = Duration(minutes: 15);
@@ -1213,6 +1230,14 @@ class FeedbackServer({
       return _sendJson(request, {'ok': true});
     }
     _requirePassword(request);
+    if (path.startsWith(MacLinkHttp.relayedPathStart)) {
+      return macRelay.relay(request);
+    }
+    if (method == 'GET' && path == MacLinkHttp.linkPath) {
+      return WebSocketTransformer.isUpgradeRequest(request)
+          ? macRelay.connect(request)
+          : _sendJson(request, macRelay.status);
+    }
     final Map<String, String> query = request.uri.queryParameters;
     if (method == 'GET' && path == '/feedback') {
       return _sendJson(request, await _list(query));

@@ -72,6 +72,7 @@ user_code:
     - lib/cli
     - lib/mcp
     - lib/server
+    - lib/mac_link
     - lib/agent
     - lib/api
     - bin

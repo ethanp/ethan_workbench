@@ -57,6 +57,10 @@
 - **One shared password replaced pairing.** It is suited to one person on a trusted network. Changing it signs out every phone.
 - **Only a session can allow its own request.** Any session on the Mac could read the feedback service's password, so allowing from Workbench would let a session approve itself. Refusing is safe from anywhere. So text typed under a permission prompt refuses it whatever it says, and the field reads **Turn it down and say what to do instead**.
 - **A permission request is always listed, and shown whole.** A shortened one could hide the part to refuse.
+- **The Mac is reached through the home server, by a connection the Mac opens.** The phone once could not connect because Tailscale was off on the MacBook, and nothing said so. The owner wanted everything to come through the home server. This is the first step: the connection is there, and the phone does not use it yet.
+- **A command reaches the Mac now or fails now.** None is kept to run later. One whose connection drops midway is reported as unknown, since repeating it could do it twice.
+- **The home server needs both passwords to command the Mac.** Every synced app contains the feedback password. The daemon still checks its own on every request.
+- **A lost link to the home server is a red alert after 5 minutes.** It counts on the Dashboard tab, because last time nobody noticed.
 - **Feedback bypasses the Mac.** It is read from the home server so that it works while the Mac sleeps.
 
 ## Source

@@ -18,6 +18,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | Term | Means |
 |---|---|
 | daemon | Headless process that owns port `8787`, the deploy queue, and local runs. It is a compiled program, seen in the process list as `workbench_daemon`; `scripts/workbench-daemon` builds it when its source has changed |
+| Mac link | The one connection the daemon keeps open to the home server, so that a request made there reaches the Mac without an open port on it (`lib/mac_link`) |
+| relay | The home server's end of the Mac link: answers `/mac/<path>` with the daemon's own answer, or says why there is none. It stores neither |
 | companion | Mac UI. Client of the daemon when the daemon is already listening |
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |

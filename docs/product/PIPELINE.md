@@ -121,6 +121,9 @@ included. Code that does not compile keeps the old daemon running: the restart
 is dropped, `daemon.stdout.log` says why, and the next such landing asks again.
 A refusal known by the time the item resolves is said in its resolution.
 
+The daemon tells the home server that it restarts, so that a request made there
+meanwhile is refused as **restarting** and not as a Mac that is away.
+
 Work finished on main outside a feedback session joins at the release train,
 [handed over](WORKFLOWS.md#hand-over-work-done-on-main) as an item already
 built. While uncommitted files hold the train, **Needs you** says

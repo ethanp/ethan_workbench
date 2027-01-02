@@ -15,6 +15,7 @@ import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../factory/factory_report.dart';
 import '../feedback/received_feedback.dart';
+import '../mac_link/mac_link_outage.dart';
 import '../power/mac_power_reading.dart';
 import '../projects/workbench_project.dart';
 import '../release_train/mac_load.dart';
@@ -53,6 +54,7 @@ class DashboardRecorder({
   final Future<({double totalGB, double freeGB})> Function()? readDisk,
   final ClaudePlanLimits? Function()? readClaudeLimits,
   final Future<List<BayHold>> Function()? readBayHolds,
+  final MacLinkOutage? Function()? readLinkOutage,
   final MacLoad Function() readMacLoad = MacLoad.now,
   final int coreCount = 8,
 }) {
@@ -265,6 +267,7 @@ class DashboardRecorder({
       silentReporters: silent,
       series: series,
       phonePushProblem: phonePushProblem,
+      linkOutage: readLinkOutage?.call(),
     );
     return _report = DashboardReport(
       readAt: now,

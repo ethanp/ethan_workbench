@@ -144,6 +144,9 @@ on this Mac, and its README covers both. Run its tests by file through
   the backups are defined in `infra`. The factory does this for a shipped change
   to the files `ShippedChangeFinisher` lists, which a test holds to the server's
   imports. The scripts in `mac/` are live as saved.
+- `lib/mac_link` runs at both ends, the service and the daemon, which are
+  installed at different times: keep each understanding the other's last version,
+  and add new kinds of frame at the end.
 - The session starter, the release train, timed test runs, `scripts/factory`,
   the feedback MCP server and the hooks are Dart (`lib/session_starter`,
   `lib/release_train`, `lib/checks`, `lib/factory`, `lib/feedback_mcp`,

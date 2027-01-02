@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:workbench/feedback_service/feedback_service_client.dart';
 import 'package:workbench/feedback_service/server/feedback_server.dart';
 import 'package:workbench/feedback_service/server/feedback_store.dart';
+import 'package:workbench/mac_link/mac_link_socket.dart';
 import 'package:workbench/release_train/feedback_copies.dart';
 import 'package:workbench/session_hooks/hook_reply.dart';
 import 'package:workbench/session_hooks/progress_hook.dart';
@@ -21,11 +22,13 @@ class FeedbackServiceProcess._(final Directory root) {
   ]);
 
   late HttpServer _server;
+  late FeedbackServer _feedbackServer;
   late final String url = 'http://127.0.0.1:${_server.port}';
 
   /// What the service has logged, restarts included.
   final List<String> logged = [];
   Duration _ahead = Duration.zero;
+  late final MacLinkPulse _macLinkPulse;
   http.Client _httpClient = http.Client();
 
   /// Of no use once the service is restarted: ask for it again.
@@ -35,22 +38,26 @@ class FeedbackServiceProcess._(final Directory root) {
     httpClient: _httpClient,
   );
 
-  static Future<FeedbackServiceProcess> start() async {
+  static Future<FeedbackServiceProcess> start({
+    MacLinkPulse macLinkPulse = const MacLinkPulse(),
+  }) async {
     final service = FeedbackServiceProcess._(
       Directory.systemTemp.createTempSync('feedback_service_'),
-    );
+    ).._macLinkPulse = macLinkPulse;
     await service._listen(port: 0);
     return service;
   }
 
   Future<void> _listen({required int port}) async {
-    _server = await FeedbackServer(
+    _feedbackServer = FeedbackServer(
       store: await FeedbackStore.open(root.path, log: logged.add),
       password: password,
       now: () => DateTime.now().add(_ahead),
       arrivalHold: const Duration(milliseconds: 100),
+      macLinkPulse: _macLinkPulse,
       log: logged.add,
-    ).listen(InternetAddress.loopbackIPv4, port);
+    );
+    _server = await _feedbackServer.listen(InternetAddress.loopbackIPv4, port);
   }
 
   /// Ends it and starts it again at the same address. [whileStopped] can change
@@ -59,6 +66,7 @@ class FeedbackServiceProcess._(final Directory root) {
     final int port = _server.port;
     // Its connections are to the server that ends here.
     _httpClient.close();
+    await _feedbackServer.macRelay.close();
     await _server.close(force: true);
     whileStopped?.call();
     await _listen(port: port);
@@ -67,6 +75,7 @@ class FeedbackServiceProcess._(final Directory root) {
 
   Future<void> stop() async {
     _httpClient.close();
+    await _feedbackServer.macRelay.close();
     await _server.close(force: true);
     root.deleteSync(recursive: true);
   }

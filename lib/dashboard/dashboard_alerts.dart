@@ -8,6 +8,7 @@ import '../factory/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
+import '../mac_link/mac_link_outage.dart';
 import '../power/mac_power_reading.dart';
 import '../claude_limits/claude_plan_limits.dart';
 import 'dashboard_report.dart';
@@ -41,6 +42,7 @@ class const DashboardCircumstances({
 
   /// Why the home server cannot push to the phone.
   final String? phonePushProblem,
+  final MacLinkOutage? linkOutage,
 }) {
   /// A deploy that failed longer ago than this is history, not news.
   static const _failureStaysNews = Duration(days: 14);
@@ -174,6 +176,15 @@ class const DashboardCircumstances({
           title: 'Phone alerts',
           detail: phonePushProblem!,
           grain: DashboardGrain.mac,
+        ),
+      if (linkOutage case final outage?)
+        DashboardAlert(
+          cause: 'mac-link',
+          kind: AlertKind.failed,
+          title: 'Link to the home server',
+          detail: outage.reason,
+          grain: DashboardGrain.mac,
+          since: outage.since,
         ),
       for (final MapEntry(key: reporter, value: said)
           in silentReporters.entries)

@@ -42,6 +42,7 @@ class WorkbenchDaemonProcess() {
     deployServer = DeployServer(
       onExitRequested: () => unawaited(requestStop()),
       readPower: () => powerMonitor.latestReading,
+      keepsMacLink: true,
     );
     LineAgeCache.instance.persistIn(LineAgeCachePersistence.ofThisMac);
     try {

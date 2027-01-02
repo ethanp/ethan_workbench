@@ -20,6 +20,7 @@ import 'package:workbench/factory/factory_report.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/session_progress.dart';
+import 'package:workbench/mac_link/mac_link_outage.dart';
 import 'package:workbench/power/mac_power_reading.dart';
 import 'package:workbench/projects/workbench_project.dart';
 import 'package:workbench/release_train/mac_load.dart';
@@ -33,6 +34,7 @@ void main() {
   late List<ReceivedFeedback> feedback;
   late bool isFeedbackReachable;
   late double launchSeconds;
+  MacLinkOutage? linkOutage;
   late List<WorkbenchProject> projects;
   late _LaunchNotesOnly appReadings;
 
@@ -91,6 +93,7 @@ void main() {
         ),
       ],
       readPower: () => const MacPowerReading(),
+      readLinkOutage: () => linkOutage,
       readMacLoad: () =>
           const MacLoad(oneMinute: 1, cores: 8, memoryPressure: 1),
     );
@@ -180,6 +183,22 @@ void main() {
     isFeedbackReachable = true;
     expect((await reportAt(now)).alerts, isEmpty);
   });
+
+  test(
+    'a link down for minutes raises one red alert until it is back',
+    () async {
+      linkOutage = MacLinkOutage(
+        since: now.subtract(const Duration(minutes: 20)),
+        reason: 'Tailscale is off on this Mac.',
+      );
+      final DashboardAlert alert = (await reportAt(now)).alerts.single;
+      expect(alert.kind.isRed, isTrue);
+      expect(alert.detail, 'Tailscale is off on this Mac.');
+
+      linkOutage = null;
+      expect((await reportAt(now)).alerts, isEmpty);
+    },
+  );
 
   test('daily figures match their records and outlast them', () async {
     final DateTime yesterday = now.subtract(const Duration(days: 1));

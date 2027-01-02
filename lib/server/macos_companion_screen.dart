@@ -92,7 +92,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       return;
     }
 
-    final inProcessServer = DeployServer();
+    final inProcessServer = DeployServer(keepsMacLink: true);
     _inProcessServer = inProcessServer;
     await inProcessServer.restoreLocalRun();
     if (mounted) setState(() {});

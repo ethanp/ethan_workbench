@@ -197,12 +197,24 @@ Under the way to the session bays, what got better since the Dashboard was last 
 | Alert | Raised when | Red |
 |---|---|---|
 | **Needs you** | An item waits for your review or has stopped, or a session waits for an answer | Yes |
-| **Failed** | The newest deploy of an app to a platform failed in the past 14 days, the factory cannot ship, or a backup or restore check has a problem | Yes |
+| **Failed** | The newest deploy of an app to a platform failed in the past 14 days, the factory cannot ship, a backup or restore check has a problem, or the Mac has been awake without its [link to the home server](#the-link-to-the-home-server) for 5 minutes | Yes |
 | **Stuck** | A feedback session is on one action for over 15 minutes | |
 | **Over limit** | A day's figure is above its limit in `dashboard_limits.json` | |
 | **Blind** | The feedback service, deploy history, sessions, backups, change recording or the power reading does not answer | |
 
 One cause is one alert, and it goes when the condition ends.
+
+### The link to the home server
+
+The daemon keeps a connection open to the home server and restores it by itself after sleep, a network change or a restart at either end, at the home address first and then over Tailscale. Attempts are 1 second apart at first and at most 30. The alert **Link to the home server** says why there is none:
+
+| It says | Means |
+|---|---|
+| This Mac is not on a network | No Wi-Fi or cable |
+| The home server does not answer, and Tailscale is off on this Mac | Turn Tailscale on when away from home. At home, the server is down |
+| The home server does not answer, at home or over Tailscale | The server is down or not reachable |
+| The home server refused the feedback password | The two are set differently |
+| The home server answered but did not take the link | The service there is older than the daemon, or failing |
 
 ### Dismissing an alert
 

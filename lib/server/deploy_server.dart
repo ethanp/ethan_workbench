@@ -29,6 +29,7 @@ import '../dashboard/dashboard_report.dart';
 import '../dashboard/installed_app_readings.dart';
 import '../factory/factory_hold.dart';
 import '../factory/machine_vitals_history.dart';
+import '../mac_link/mac_link.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/json_lines.dart';
 import '../release_train/recorded_train.dart';
@@ -57,6 +58,7 @@ import 'known_repos.dart';
 import 'repo_http_routes.dart';
 import 'request_origin.dart';
 import 'server_config.dart';
+import 'server_endpoint.dart';
 
 const _log = ELogger('DeployServer');
 
@@ -69,6 +71,11 @@ class DeployServer({
 
   /// The daemon's chip sampler, for the Factory report.
   final MacPowerReading Function()? readPower,
+
+  /// Whether it takes the Mac link once it serves the daemon's port. Only what
+  /// really stands for this Mac does: the home server keeps one link, and a
+  /// newer one takes its place.
+  final bool keepsMacLink = false,
 }) {
   this {
     _deployPipeline = DeployPipeline(
@@ -158,6 +165,7 @@ class DeployServer({
       File(path.join(FactoryHold.onThisMac().folder, 'vitals-history.json')),
     ).read,
     readPower: () => _readPower?.call() ?? const MacPowerReading(),
+    readLinkOutage: () => _macLink?.outage,
     hold: FactoryHold.onThisMac(),
     readDisk: FactoryHold.dataVolume,
     readClaudeLimits: () => _claudeLimits.latest,
@@ -353,6 +361,7 @@ class DeployServer({
       _restartAfterQueue!.enqueue();
 
   void _exitAfterHttpResponse() {
+    if (onExitRequested != null) _macLink?.announceRestart();
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 250), () {
         onExitRequested?.call();
@@ -360,12 +369,14 @@ class DeployServer({
     );
   }
 
+  MacLink? _macLink;
   Timer? _vitalsSampling;
   Timer? _dashboardRecording;
 
   /// Also records the Mac's vitals each minute while serving.
   Future<void> start({bool takeOverOccupiedPort = false}) async {
     await _httpServer.start(takeOverOccupiedPort: takeOverOccupiedPort);
+    if (keepsMacLink && _macLink == null) _startMacLink();
     _vitalsSampling ??= Timer.periodic(
       const Duration(minutes: 1),
       (_) => unawaited(_recordVitals()),
@@ -394,12 +405,28 @@ class DeployServer({
     }
   }
 
-  Future<void> stop() {
+  void _startMacLink() {
+    if (!HomeServerEnv.isFeedbackConfigured() || serverPassword.isEmpty) {
+      _log.warn('No Mac link: the home server or a password is not configured');
+      return;
+    }
+    _macLink = MacLink(
+      serviceUrls: _feedbackService.urls,
+      feedbackPassword: HomeServerEnv.feedbackPassword(),
+      daemonPassword: serverPassword,
+      handler: buildHandler(),
+    )..start();
+  }
+
+  Future<void> stop() async {
     _vitalsSampling?.cancel();
     _vitalsSampling = null;
     _dashboardRecording?.cancel();
     _dashboardRecording = null;
-    return _httpServer.stop();
+    final MacLink? macLink = _macLink;
+    _macLink = null;
+    await macLink?.stop();
+    await _httpServer.stop();
   }
 
   Future<void> _recordVitals() async {

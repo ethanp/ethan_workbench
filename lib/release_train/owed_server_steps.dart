@@ -40,6 +40,10 @@ class OwedServerSteps(
     'lib/feedback_service/session_contract.dart',
     'lib/feedback_service/uml_diagram.dart',
     'lib/feedback_service/win_design.dart',
+    'lib/mac_link/mac_link_frame.dart',
+    'lib/mac_link/mac_link_outlet.dart',
+    'lib/mac_link/mac_link_socket.dart',
+    'lib/mac_link/mac_relay.dart',
   ];
   static final _migration = RegExp(r'^Flutter/([^/]+)/db/migrations/.+\.sql$');
 

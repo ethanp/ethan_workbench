@@ -660,6 +660,44 @@ They are kept in `alert-dismissals.json`. A report the Mac leaves drops each
 one whose happening is over, except where the report could not read that
 cause's records (`unreadCauseStarts`).
 
+## The Mac link
+
+The daemon keeps one WebSocket open to `/mac-link`. A request to `/mac/<path>`
+goes down it, and the daemon's answer to `<path>` is streamed back: status,
+headers, body and events. Nothing of either is stored or logged. No app uses it
+yet.
+
+| Header | Holds |
+|---|---|
+| `Authorization` | `Bearer <FEEDBACK_PASSWORD>`, as everywhere here |
+| `X-Workbench-Password` | The daemon's own password (`SERVER_PASSWORD`), which reaches the daemon as its `Authorization` |
+
+Every synced app has the feedback password, so it alone must not command the
+Mac, nor learn the password that does. The daemon therefore connects with a hash
+of its password, and the relay refuses a request whose password does not match
+instead of passing it on.
+
+`GET /mac-link` says `isConnected`, `isRestarting` and `lastSeenAt`, which is kept
+in `mac-last-seen.json`. When the relay answers by itself, its JSON has `error`,
+`lastSeenAt` and a `reason`:
+
+| `reason` | Status | Means |
+|---|---|---|
+| `macAway` | 503 | No Mac is connected, or it was lost before it answered a read |
+| `daemonRestarting` | 503 | The daemon said it restarts, in the past 2 minutes |
+| `outcomeUnknown` | 502 | The Mac was lost after it was sent a command, which it may have carried out. The relay never sends one again |
+| `wrongDaemonPassword` | 401 | As above |
+| `tooLarge` | 413 | The request is over 20 MB |
+
+A Mac that falls asleep leaves its connection open, so each end says every 2
+seconds that it is there, and one silent for 8 is gone. An answer may take any
+time while the Mac is heard from. An answer cut off midway closes the connection
+before its end, so it never reads as whole. A newer connection replaces the
+older one.
+
+Each answer is sent at most 256 KB ahead of its reader, so a slow one holds up
+only itself. One more than 4 MB behind on events is cut off.
+
 ## Campaigns
 
 Kept in `campaign_lists.json` ([rules](../docs/product/RULES.md#campaigns)).
