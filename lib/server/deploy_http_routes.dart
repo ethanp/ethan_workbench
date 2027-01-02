@@ -42,8 +42,7 @@ class DeployHttpRoutes({
       ..delete('/jobs/active', _cancelOngoingDeploy)
       ..get('/jobs/events', _streamJobEvents)
       ..get('/jobs/<jobId>', _getJob)
-      ..delete('/jobs/<jobId>/cancel', _cancelJob)
-      ..get('/jobs/<jobId>/log', _streamLog);
+      ..delete('/jobs/<jobId>/cancel', _cancelJob);
   }
 
   Future<Response> _listProjects(Request request) async {
@@ -336,23 +335,5 @@ class DeployHttpRoutes({
     };
 
     return DeployHttpSse.of(controller.stream);
-  }
-
-  FutureOr<Response> _streamLog(Request request, String jobId) {
-    if (!deployPipeline.activeJobs.any((job) => job.jobId == jobId)) {
-      return jsonError('Job not found', status: 404);
-    }
-
-    final logStream = deployPipeline.watchLog(jobId);
-    final transformed = logStream.map((chunk) {
-      final escaped = chunk
-          .replaceAll('\r', '')
-          .split('\n')
-          .map((line) => 'data: $line')
-          .join('\n');
-      return utf8.encode('$escaped\n\n');
-    });
-
-    return DeployHttpSse.of(transformed);
   }
 }

@@ -182,4 +182,46 @@ DEPLOY_RB=$deployRbPath
         jsonDecode(await response.readAsString()) as Map<String, dynamic>;
     expect(body['error'], contains('SERVER_PASSWORD'));
   });
+
+  test(
+    'the port takes connections from this Mac and from nowhere else',
+    () async {
+      dotenv.loadFromString(envString: 'SERVER_PASSWORD=test-password');
+      final fixtureRoot = Directory.systemTemp.createTempSync(
+        'workbench_loopback_',
+      );
+      addTearDown(() => fixtureRoot.deleteSync(recursive: true));
+      final server = DeployServer(
+        config: ServerConfig(
+          port: 0,
+          flutterRoots: [fixtureRoot.path],
+          deployRbPath: path.join(fixtureRoot.path, 'deploy.rb'),
+        ),
+      );
+      addTearDown(server.dispose);
+      await server.start();
+      final int port = server.boundPort!;
+
+      final onLoopback = await Socket.connect(
+        InternetAddress.loopbackIPv4,
+        port,
+      );
+      onLoopback.destroy();
+
+      // Another machine connects to one of these.
+      final List<InternetAddress> networkAddresses = [
+        for (final interface in await NetworkInterface.list(
+          type: InternetAddressType.IPv4,
+        ))
+          ...interface.addresses,
+      ];
+      for (final address in networkAddresses) {
+        await expectLater(
+          Socket.connect(address, port, timeout: const Duration(seconds: 2)),
+          throwsA(isA<SocketException>()),
+          reason: 'the port must not be open on a network address',
+        );
+      }
+    },
+  );
 }

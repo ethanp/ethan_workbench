@@ -260,7 +260,7 @@ The tab diagnoses. It does not run a backup, restore or check. Read the problem,
 
 ## Use Workbench from the iPhone
 
-There is nothing to sign in to: the app is installed with the password in it. At home it needs the home network, and elsewhere Tailscale on the iPhone. Everything asked of the MacBook goes through the home server, so Tailscale being off on the MacBook does not matter while it is at home.
+There is nothing to sign in to: the app is installed with the password in it. At home it needs the home network, and elsewhere Tailscale on the iPhone, only to reach the home server. Everything asked of the MacBook goes through the home server, so Tailscale being off on the MacBook does not matter while it is at home.
 
 When a part is missing, a [strip under every title](SCREENS.md#macbook-out-of-reach) says which, and how old what you see is. Projects, the deploy queue and history, debug runs, agents, plans, backups, slow checks and the factory come from the copy on the phone. Live logs, diffs, Line age, session bays and machine vitals are read from the MacBook, and say so with **Try again** when it is away. Feedback does not need it.
 

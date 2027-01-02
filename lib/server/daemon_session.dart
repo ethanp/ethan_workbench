@@ -8,7 +8,6 @@ import '../deploy/deploy.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/daemon_events_follower.dart';
 import '../phone/deploy_http_client.dart';
-import '../phone/remote_source_repos.dart';
 import '../projects/source_changes_progress.dart';
 import '../projects/source_repos.dart';
 import '../projects/workbench_project.dart';
@@ -25,12 +24,6 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
   final _jobUpdatesController = StreamController<DeployJob>.broadcast();
   late final RemoteLocalRunRegistry _localRunRegistry;
 
-  late final _remoteSourceRepos = RemoteSourceRepos(
-    server: deployServerClient,
-    readRepos: deployServerClient.fetchRepos,
-    recountRepos: deployServerClient.recountRepos,
-  );
-
   late final _jobEvents = DaemonEventsFollower<DeployJob>(
     name: 'Deploy events',
     open: deployServerClient.watchJobEvents,
@@ -41,12 +34,9 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
 
   LocalRunRegistry get localRunRegistry => _localRunRegistry;
 
-  DeployTrigger deployTrigger({
-    /// The Mac app's own checkouts; null reads them through the daemon.
-    SourceRepos? sourceRepos,
-  }) {
+  DeployTrigger deployTrigger({required SourceRepos sourceRepos}) {
     return DeployTrigger(
-      sourceRepos: sourceRepos ?? _remoteSourceRepos,
+      sourceRepos: sourceRepos,
       listProjects: listProjects,
       evaluateSourceChanges: evaluateSourceChanges,
       startDeploy: startDeploy,
@@ -88,12 +78,6 @@ class DaemonSession({required final DeployServerClient deployServerClient}) {
   void stopListening() {
     _jobEvents.stop();
     _localRunRegistry.stopListening();
-  }
-
-  /// Does nothing unless listening.
-  void reopenEventStreams() {
-    _jobEvents.reopen();
-    _localRunRegistry.reopenEventStream();
   }
 
   Future<List<WorkbenchProject>> listProjects() =>

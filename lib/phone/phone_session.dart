@@ -58,7 +58,6 @@ class PhoneSession({
   late final _sourceRepos = RemoteSourceRepos(
     server: _server,
     readRepos: _syncedStatus.repos,
-    recountRepos: _syncedStatus.repos,
   );
 
   LocalRunRegistry get localRunRegistry => _localRunRegistry;

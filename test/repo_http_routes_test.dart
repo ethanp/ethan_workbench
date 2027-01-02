@@ -23,6 +23,7 @@ import 'package:workbench/phone/route_to_daemon.dart';
 import 'package:workbench/phone/server_request_exception.dart';
 import 'package:workbench/phone/remote_source_repos.dart';
 import 'package:workbench/phone/remote_working_tree.dart';
+import 'package:workbench/projects/source_repos_snapshot.dart';
 import 'package:workbench/server/deploy_server.dart';
 import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/server/server_config.dart';
@@ -70,8 +71,11 @@ void main() {
 
   RemoteSourceRepos reposOver(DeployServerClient client) => RemoteSourceRepos(
     server: client,
-    readRepos: client.fetchRepos,
-    recountRepos: client.recountRepos,
+    readRepos: () => client.postJson(
+      '/repos/recount',
+      const {},
+      SourceReposSnapshot.fromJson,
+    ),
   );
 
   Future<http.Response> reachService(http.Request request) async {

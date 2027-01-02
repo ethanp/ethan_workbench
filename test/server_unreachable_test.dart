@@ -257,7 +257,7 @@ void main() {
         macAnswers = false;
 
         await expectLater(
-          client.checkHealth(),
+          client.listProjects(),
           throwsA(
             isA<ServerUnreachableException>().having(
               (error) => error.cause,

@@ -1,46 +1,18 @@
 import 'dart:convert';
 
-import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:shelf/shelf.dart';
 
-import '../build/build_requester.dart';
 import '../deploy/deploy.dart';
 import 'request_route.dart';
 
 const _log = ELogger('DeployHttp');
 
-/// How often the log names the same device that still asks directly.
-const _nameDirectCallerEvery = Duration(hours: 1);
-
-/// Logs meaningful traffic, with the route it came by; skips noisy job/health
-/// polls from the phone UI. A device that asks directly rather than through the
-/// home server is named even if it only polls, since the daemon can stop
-/// listening on the network once there are none.
+/// Logs meaningful traffic, with the route it came by; skips noisy job, run and
+/// health polls.
 Middleware quietRequestLog() {
-  final Map<String, DateTime> directCallersNamedAt = {};
-  void nameDirectCaller(Request request) {
-    if (RequestRoute.of(request) != RequestRoute.anotherDevice) return;
-    final String requester = BuildRequester.fromHeader(
-      request.headers[BuildRequester.headerName],
-    );
-    final String caller =
-        '$requester at ${RequestRoute.addressOfCaller(request)?.address}';
-    final DateTime now = clock.now();
-    final DateTime? namedAt = directCallersNamedAt[caller];
-    if (namedAt != null && now.difference(namedAt) < _nameDirectCallerEvery) {
-      return;
-    }
-    directCallersNamedAt[caller] = now;
-    _log.warn(
-      'Asked ${RequestRoute.anotherDevice.logName}, not through the home '
-      'server: $caller, for ${request.method} ${request.requestedUri.path}',
-    );
-  }
-
   return (Handler innerHandler) {
     return (Request request) async {
-      nameDirectCaller(request);
       final String routeName = RequestRoute.of(request).logName;
       final startedAt = DateTime.now();
       final requestBody = await _readMutableRequestBody(request);
@@ -134,7 +106,7 @@ String? _errorDetailForLog(String body) {
 
 bool _shouldLogRequest(Request request, Response response) {
   final path = request.requestedUri.path;
-  // Quiet regardless of status — phone polls these every couple seconds,
+  // Quiet regardless of status: the Mac app polls these every couple seconds,
   // including expected 404 when nothing is active.
   if (request.method == 'GET' && path == '/health') return false;
   // Opened once and then kept.

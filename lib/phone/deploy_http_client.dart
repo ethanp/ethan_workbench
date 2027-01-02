@@ -23,7 +23,6 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
-import '../projects/source_repos_snapshot.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_state.dart';
 import 'daemon_http_client.dart';
@@ -159,11 +158,6 @@ class DeployServerClient({
             );
           },
         );
-  }
-
-  Future<void> checkHealth() async {
-    final response = await _read('/health');
-    _throwIfFailed(response, 'Health check failed');
   }
 
   Future<List<WorkbenchProject>> listProjects() async {
@@ -369,14 +363,6 @@ class DeployServerClient({
     // Checking every app for changes takes some seconds.
     timeout: const Duration(minutes: 1),
   );
-
-  /// The repos as the daemon last counted them.
-  Future<SourceReposSnapshot> fetchRepos() =>
-      getJson('/repos', SourceReposSnapshot.fromJson);
-
-  /// Has the daemon count them again.
-  Future<SourceReposSnapshot> recountRepos() =>
-      postJson('/repos/recount', const {}, SourceReposSnapshot.fromJson);
 
   Future<FactoryReport> fetchFactoryReport() =>
       getJson('/factory', FactoryReport.fromJson);

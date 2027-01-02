@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
@@ -358,21 +357,21 @@ void main() {
         ),
         httpClient: MockClient((request) async {
           askedHosts.add(request.url.host);
-          expect(request.url.path, '/mac/health');
+          expect(request.url.path, '/mac/plans');
           if (!answering.contains(request.url.host)) {
             throw http.ClientException('Failed host lookup', request.url);
           }
-          return http.Response('{}', 200);
+          return http.Response('{"plans":[]}', 200);
         }),
       );
     });
 
     test('follows the phone away from home and back', () async {
       answering = {'tailscale.test'};
-      await phone.checkHealth();
-      await phone.checkHealth();
+      await phone.fetchPlans();
+      await phone.fetchPlans();
       answering = {'home.test'};
-      await phone.checkHealth();
+      await phone.fetchPlans();
 
       expect(askedHosts, [
         'home.test',
@@ -385,7 +384,7 @@ void main() {
 
     test('neither answering is the home server out of reach', () async {
       await expectLater(
-        phone.checkHealth(),
+        phone.fetchPlans(),
         throwsA(
           _unreachable(ServerUnreachableCause.homeServerNotReached).having(
             (error) => error.message,
@@ -430,39 +429,4 @@ void main() {
     }
     await Future.wait(polls);
   });
-
-  test('a device that asks directly is named in the log once an hour, even '
-      'for a quiet poll', () async {
-    appLogBuffer.clear();
-    final Handler daemon = const Pipeline()
-        .addMiddleware(quietRequestLog())
-        .addHandler((_) => Response.ok('{}'));
-    Request from(String address) => Request(
-      'GET',
-      Uri.parse('http://mac.test/runs'),
-      headers: const {BuildRequester.headerName: BuildRequester.iphoneApp},
-      context: {'shelf.io.connection_info': _ConnectionFrom(address)},
-    );
-    await daemon(from('127.0.0.1'));
-    await daemon(from('203.0.113.7'));
-    await daemon(from('203.0.113.7'));
-
-    final List<String> lines = [
-      for (final entry in appLogBuffer.entries) entry.formattedText,
-    ];
-    expect(lines, hasLength(1));
-    expect(lines.single, contains('directly from another device'));
-    expect(lines.single, contains('iPhone app at 203.0.113.7'));
-  });
-}
-
-class _ConnectionFrom(final String _address) implements HttpConnectionInfo {
-  @override
-  InternetAddress get remoteAddress => InternetAddress(_address);
-
-  @override
-  int get remotePort => 50000;
-
-  @override
-  int get localPort => 8787;
 }

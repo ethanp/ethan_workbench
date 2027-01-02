@@ -161,10 +161,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
         _statusMessage = null;
       });
       if (announce) {
-        _showServerMessage(
-          'Server listening on port '
-          '${inProcessServer.boundPort ?? ServerConfig.defaultPort}',
-        );
+        _showServerMessage('Server listening on $loopbackServerBaseUrl');
       }
     } catch (error, stackTrace) {
       final message = 'Failed to start: $error';
@@ -216,9 +213,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       appBar: EAppHeader(
         eyebrow: AppIdentity.displayName,
         title: 'Server',
-        subtitle: _usingDaemon
-            ? 'Workbench daemon on loopback'
-            : 'iOS client endpoint',
+        subtitle: _usingDaemon ? 'Workbench daemon' : 'This window',
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -241,7 +236,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       subtitle: _usingDaemon
           ? 'Using workbench daemon'
           : (_inProcessServer?.isRunning ?? false)
-          ? 'Ready for the iOS client'
+          ? 'Serving from this window'
           : 'Server offline',
       status: _isListening
           ? const EStatusDot(label: 'Listening', tone: EStatusTone.success)
@@ -249,12 +244,9 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _usingDaemon
-                ? loopbackServerBaseUrl
-                : 'Port ${_inProcessServer?.boundPort ?? ServerConfig.defaultPort}',
-            style: EText.mono,
-          ),
+          Text(loopbackServerBaseUrl, style: EText.mono),
+          const SizedBox(height: 4),
+          Text('Only this Mac can reach it.', style: EText.caption),
           const SizedBox(height: 14),
           if (_usingDaemon)
             Text(
@@ -338,7 +330,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
             ),
       child: job == null
           ? Text(
-              'Deploys from this Mac, the CLI, or the iOS client show here.',
+              'Deploys from this Mac, the CLI, or the iPhone show here.',
               style: EText.body.medium,
             )
           : Column(

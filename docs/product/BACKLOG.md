@@ -27,6 +27,10 @@ This page describes behavior we still want to implement.
   - With the MacBook asleep for some minutes, every tab opens with **As of** and the time it went to sleep, and a finished deploy's log opens. In airplane mode the tabs still open.
   - The first launch of that version says that it is syncing, then fills in by itself.
   - The phone taking over from live answers depends on this. If the phone stays behind, the `PhoneDatabase` and `StatusFromHomeServer` lines of its app log say why.
+- Check the closed port once the daemon that [listens on the Mac only](DECISIONS.md#ownership) is installed (January 2027). The Mac app, command line, Claude's tools and a feedback ship should all work as before, and:
+  - From the home server, a connection to port 8787 at the Mac's home address is refused, and at its Tailscale address when Tailscale is on. On the Mac, `lsof -nP -iTCP:8787 -sTCP:LISTEN` shows `127.0.0.1:8787`, not `*:8787`.
+  - At home with Tailscale off on the Mac, the phone shows status and a command from it works.
+  - If the phone cannot send commands, its app is from before January 1, 2027 10:22 PM and has to be installed again.
 - Factory pipeline gaps: a session you opened yourself has no stage past Working and no estimate, and past time in a stage is not shown. [What is known](PIPELINE.md#what-the-factory-knows-about-time)
 - [Faster deploy iteration](DEPLOY_ITERATION.md): the queue order, the install status in Feedback and the Plans view are built. Still open:
   - The staged install and two-build settings have only run against fake builds. Neither is on, and no timing target is verified.

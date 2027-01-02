@@ -73,9 +73,6 @@ class RemoteLocalRunRegistry({required final DeployServerClient server})
     _runEvents.stop();
   }
 
-  /// Does nothing unless listening.
-  void reopenEventStream() => _runEvents.reopen();
-
   void _warnOfSnapshot(String failure, [StackTrace? stackTrace]) {
     if (failure == _snapshotFailure) return;
     _snapshotFailure = failure;

@@ -66,7 +66,7 @@ import '../version_skew/workbench_version.dart';
 
 const _log = ELogger('DeployServer');
 
-/// Mac façade: deploy workbench + LAN HTTP server for the iOS client.
+/// Mac façade: deploy workbench, its HTTP API on loopback and the Mac link.
 class DeployServer({
   ServerConfig? config,
   final void Function()? onExitRequested,

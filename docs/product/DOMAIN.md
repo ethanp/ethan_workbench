@@ -109,4 +109,5 @@ All of them are kept on the home server, so the tab works while the Mac sleeps.
 - The project list is alphabetical. Status never moves a row.
 - One cause that affects every app's backup is one problem, not one per app.
 - Workbench can turn down a permission prompt or plan, never allow one.
-- Without the password, a caller learns only that the server is up.
+- The daemon takes connections from its own Mac only. From elsewhere it is reached through the home server alone.
+- Without the password, a caller learns only that the daemon is up.

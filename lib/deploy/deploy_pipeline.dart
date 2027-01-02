@@ -460,14 +460,6 @@ class DeployPipeline {
     throw DeployJobNotFound(jobId);
   }
 
-  Stream<String> watchLog(String jobId) =>
-      _workers
-          .where((worker) => worker.slot.job?.jobId == jobId)
-          .firstOrNull
-          ?.console
-          .watch(jobId) ??
-      const Stream.empty();
-
   Future<void> dispose() async {
     _disposed = true;
     _holdRecheck?.cancel();
@@ -476,7 +468,7 @@ class DeployPipeline {
     await _lastQueueSave;
     for (final worker in _workers) {
       await worker.slot.dispose();
-      await worker.console.dispose();
+      worker.console.dispose();
     }
     await _jobUpdatedController.close();
     await _waitQueue.dispose();

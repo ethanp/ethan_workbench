@@ -37,8 +37,9 @@ import 'request_origin.dart';
 import 'server_config.dart';
 import 'version_header_middleware.dart';
 
-/// Shelf HTTP surface for the iOS client: projects, deploys, local
-/// runs, backups, and the repos to commit.
+/// The daemon's HTTP API: projects, deploys, local runs, backups, and the repos
+/// to commit. Programs on this Mac ask it on loopback, the only address it
+/// listens on. The phone's requests come down the Mac link to [buildHandler].
 class DeployHttpServer({
   required final ServerConfig config,
   required final DeployPipeline deployPipeline,
@@ -132,7 +133,7 @@ class DeployHttpServer({
       _httpServer = await shelf_io
           .serve(
             buildHandler(),
-            InternetAddress.anyIPv4,
+            InternetAddress.loopbackIPv4,
             config.port,
             shared: true,
           )

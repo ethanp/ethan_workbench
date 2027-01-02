@@ -26,10 +26,6 @@ class RemoteSourceRepos({
 
   /// Describes the repos as last counted.
   required final Future<SourceReposSnapshot> Function() _readRepos,
-
-  /// Describes them once the Mac has counted again. The phone's reads what is
-  /// synced instead, as its open screen already has the Mac count.
-  required final Future<SourceReposSnapshot> Function() _recountRepos,
 }) extends ChangeNotifier implements SourceRepos {
   Map<String, SourceRepoSnapshot> _reposByGitRoot = const {};
   Map<String, SourceRepoSnapshot> _reposByProjectPath = const {};
@@ -79,18 +75,17 @@ class RemoteSourceRepos({
   String get fleetLineAgeSubtitle => _fleetLineAgeSubtitle;
 
   @override
-  Future<void> loadBeforeProjects() => _describeFrom(_readRepos);
+  Future<void> loadBeforeProjects() => _describe();
 
+  /// Reads what is known. The open screen has the Mac count again.
   @override
   Future<void> refreshCounts(Iterable<WorkbenchProject> projects) =>
-      _describeFrom(_recountRepos);
+      _describe();
 
-  Future<void> _describeFrom(
-    Future<SourceReposSnapshot> Function() describeRepos,
-  ) async {
+  Future<void> _describe() async {
     final SourceReposSnapshot snapshot;
     try {
-      snapshot = await describeRepos();
+      snapshot = await _readRepos();
     } catch (error, stackTrace) {
       // The project list explains an unreachable Mac; this only fills it in.
       _log.warn('Could not read the repos', error, stackTrace);
