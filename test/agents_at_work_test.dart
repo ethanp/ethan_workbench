@@ -528,6 +528,44 @@ void main() {
         '1 of 2 done · Next: Fix it',
       );
     });
+
+    test('follows a plan of joint work, whose steps name their item', () async {
+      await hookHears({
+        'hook_event_name': 'PostToolUse',
+        'tool_name': 'mcp__feedback__report_plan',
+        'tool_input': {
+          'steps': [
+            'Read both',
+            {'title': 'Fix the second', 'item': 'second-item'},
+          ],
+          'done': 1,
+        },
+      });
+      expect(
+        (await progress()).planCaption(isFinished: true),
+        '1 of 2 done · Next: Fix the second',
+      );
+    });
+
+    test('reads a step of joint work that was noted whole', () async {
+      File(path.join(hookLog.folder, 'a.jsonl'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '${jsonEncode({
+            'at': now.millisecondsSinceEpoch,
+            'plan': [
+              {
+                'title': {'title': 'Fix the second', 'item': 'second-item'},
+                'isDone': false,
+              },
+            ],
+          })}\n',
+        );
+      expect(
+        (await progress()).planCaption(isFinished: false),
+        '0 of 1 done · Now: Fix the second',
+      );
+    });
   });
 
   test('an edit after the tests makes them old, also once committed', () async {

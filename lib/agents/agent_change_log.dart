@@ -71,7 +71,12 @@ class const AgentEvidence({
       ],
       plan: (json['plan'] as List<dynamic>?)?.mapL(
         (step) => AgentPlanStep(
-          title: (step as Map<String, dynamic>)['title'] as String,
+          // Logs are kept for two weeks, and until January 2, 2027 the hook
+          // noted a step of joint work whole, as `{title, item}`.
+          title: switch ((step as Map<String, dynamic>)['title']) {
+            {'title': final String title} => title,
+            final title => title as String,
+          },
           isDone: step['isDone'] as bool,
         ),
       ),

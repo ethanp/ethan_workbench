@@ -7,11 +7,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:path/path.dart' as path;
 import 'package:shelf/shelf.dart' as shelf;
-import 'package:workbench/agents/agent_change_log.dart';
-import 'package:workbench/agents/agents_at_work.dart';
-import 'package:workbench/agents/change_hook_check.dart';
-import 'package:workbench/agents/deploy_requests.dart';
-import 'package:workbench/agents/open_agent_sessions.dart';
 import 'package:workbench/commit/repo_working_tree.dart';
 import 'package:workbench/commit/uncommitted_changes.dart';
 import 'package:workbench/commit/uncommitted_changes_cache.dart';
@@ -29,6 +24,8 @@ import 'package:workbench/commit/landed_repo.dart';
 import 'package:workbench/server/server_config.dart';
 import 'package:workbench/version_skew/workbench_version.dart';
 
+import 'support/sessions_noted_in_folder.dart';
+
 const _password = 'test-password';
 
 /// The phone's own client against the service's real handler, over real git
@@ -45,6 +42,7 @@ void main() {
       flutterRoots: [path.join(workspace.path, 'Flutter')],
       deployRbPath: '',
     ),
+    agentsAtWork: sessionsNotedIn(path.join(workspace.path, 'claude')),
   );
 
   setUp(() {
@@ -132,26 +130,6 @@ void main() {
           'status': 'idle',
         }),
       );
-    await server.dispose();
-    server = DeployServer(
-      config: ServerConfig(
-        port: 18793,
-        flutterRoots: [path.join(workspace.path, 'Flutter')],
-        deployRbPath: '',
-      ),
-      agentsAtWork: AgentsAtWork(
-        openSessions: OpenAgentSessions(
-          claudeFolder: claudeFolder,
-          whichAreRunning: (processIds) async => processIds.toSet(),
-        ),
-        changeLog: AgentChangeLog(
-          folder: path.join(claudeFolder, 'agent-work'),
-        ),
-        changeHookCheck: ChangeHookCheck(claudeFolder: claudeFolder),
-        deployRequests: DeployRequests(),
-      ),
-    );
-    service = server.buildHandler();
     RemoteDiff sessionDiff(String sessionId) => RemoteDiff(
       server: clientOver(reachService),
       query: {'sessionId': sessionId, 'gitRoot': books.path},

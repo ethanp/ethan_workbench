@@ -10,6 +10,8 @@ import 'package:workbench/server/server_config.dart';
 import 'package:workbench/sync/powersync_schema.dart';
 import 'package:shelf/shelf.dart';
 
+import 'support/sessions_noted_in_folder.dart';
+
 void main() {
   test('deploy server API requires shared password for projects', () async {
     final fixtureRoot = Directory.systemTemp.createTempSync('workbench_smoke_');
@@ -41,7 +43,10 @@ DEPLOY_RB=$deployRbPath
       deployRbPath: deployRbPath,
     );
 
-    final server = DeployServer(config: config);
+    final server = DeployServer(
+      config: config,
+      agentsAtWork: sessionsNotedIn(path.join(fixtureRoot.path, 'claude')),
+    );
     addTearDown(server.dispose);
     final handler = server.buildHandler();
 

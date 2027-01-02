@@ -104,8 +104,12 @@ class const ChangeRecordHook({
     if (tool == 'mcp__feedback__report_plan') {
       if (input['steps'] case final List<dynamic> steps) {
         return [
-          for (final (index, title) in steps.indexed)
-            {'title': title, 'isDone': index < (input['done'] as num)},
+          // A step of joint work also names the item it serves.
+          for (final (index, step) in steps.indexed)
+            {
+              'title': step is Map ? step['title'] : step,
+              'isDone': index < (input['done'] as num),
+            },
         ];
       }
       return null;
