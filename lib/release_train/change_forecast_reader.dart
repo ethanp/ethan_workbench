@@ -75,6 +75,9 @@ class const ChangeForecastReader(
                     files.where(OwedServerSteps.isMigration).length +
                 (files.any(OwedServerSteps.isServerFile)
                     ? serverTimes.usual(ServerStep.serverDeploy)
+                    : Duration.zero) +
+                (files.any(OwedServerSteps.isBankPullFile)
+                    ? serverTimes.usual(ServerStep.bankPullDeploy)
                     : Duration.zero),
             deploys: await _deploys(
               folder,

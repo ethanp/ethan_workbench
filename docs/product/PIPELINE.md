@@ -65,7 +65,7 @@ from one copy of the code are the exception, and are delivered together.
 | Waits for you | You answer, pick a design or approve a build. The session that asked goes on if you answer within about 55 minutes, otherwise a new one does | Only you: what you answer goes on [at once](RULES.md#what-the-factory-runs) | |
 | Release train | The factory queues each shipped change; whoever holds the lock takes all that is queued, analyzes and tests what the change reaches and [builds what its native code needs](RULES.md#what-a-train-builds) | A train already under way; main failing its own checks | 1 train |
 | Deploy queue | The daemon takes the next one, a deploy [someone waits on](RULES.md#which-deploy-goes-next) before background ones | A [migration or server deploy the app depends on](RULES.md#when-a-deploy-waits-for-the-server) that has not succeeded, a hold for another session's unfinished changes, a build lock, an open workout (Workouts on iPhone) | 1 deploy |
-| Installed | The factory queues any deploy the train could not, applies new migrations and deploys the server if it changed, [before those apps can deploy](#the-server-goes-first), waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration, server deploy or app deploy, which sends it back to Waiting | |
+| Installed | The factory queues any deploy the train could not, applies new migrations and deploys the server if it changed, [before those apps can deploy](#the-server-goes-first), ships the [daily bank pull](#the-daily-bank-pull) if it changed, waits for the deploys of the shipment's apps, installs Workouts on the iPhone once no workout is open, restarts or rebuilds running apps, [restarts the daemon](#daemon-restarts) if its code changed and resolves the item | A paused factory or under 20 GB free, which keeps its deploys pending; a failed migration, server deploy, bank pull deploy or app deploy, which sends it back to Waiting | |
 
 The details have their own homes:
 
@@ -90,6 +90,17 @@ finisher runs the migrations and then the server deploy, and each step is struck
 off once it succeeds. All of it is on disk, so a restarted finisher or daemon
 goes on from there, and steps are safe to run again. A change that owes nothing
 waits only if its app already depends on an owed step.
+
+### The daily bank pull
+
+The home server pulls bank transactions every day at 06:00 with Finances code of
+its own copy. A change to Finances, `ethan_sync`, `ethan_ui` or `ethan_utils`
+therefore also owes a run of `Flutter/finances/scheduled_bank_pull/deploy.sh`,
+unless it only touches tests, docs or other files the job does not use. It is
+recorded, timed and tried again like the steps above, and runs after them, but
+no app waits for it. When it fails, the item goes back with what failed. The
+image is built by the next pull, so a build that fails shows only then, in the
+server's journal.
 
 ### Where a shipped item says it is
 
@@ -154,7 +165,7 @@ An ETA or a holdup can only rest on what is recorded.
 | Test runs | Which session holds each test slot or waits for one. For runs through the timing script, Node ones included: what each waited for a slot and ran, what each file took, which session and items it was, and each failing test's error and stack, for 7 days; [what is kept](RULES.md#what-a-test-run-records), [Slow checks](RULES.md#what-slow-checks-lists) | Other test runs, such as the release train's Node checks |
 | Release train | Who is queued and what they need checked, what the running train checks and how far each test file is, what each step and whole train took, which items each train carried, which deploys it queued and which the factory queued for it later ([how long a train takes](RULES.md#how-long-a-train-takes)), and [what each failed check said](../../feedback_service/README.md#the-release-train), in `.feedback_copies/.release_train/` | Which of a train's items a step was for |
 | Deploy | Each stage of each deploy, and what it [waited on in the queue](RULES.md#which-deploy-goes-next); [time left](RULES.md#time-left) is the median of past runs | |
-| Installed | What each migration and server deploy the factory ran took, in `.feedback_copies/.release_train/server_steps.jsonl` | Refreshing running apps and restarting the daemon |
+| Installed | What each migration, server deploy and bank pull deploy the factory ran took, in `.feedback_copies/.release_train/server_steps.jsonl` | Refreshing running apps and restarting the daemon |
 
 **Factory** follows each change from sent to resolved: one line of stations, each
 change hanging under the step it is at, the

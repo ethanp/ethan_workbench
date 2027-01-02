@@ -153,6 +153,19 @@ class const ShippedChangeFinisher({
     );
   }
 
+  /// Runs a step that apps are held for, and says so when it fails.
+  Future<void> _sayingDeploysWait(Future<void> Function() serverStep) async {
+    try {
+      await serverStep();
+    } on FinishingFailure catch (failure) {
+      throw FinishingFailure(
+        '${failure.message}\nThe deploys that depend on it wait in the queue '
+        'until it succeeds.',
+        cause: failure.cause,
+      );
+    }
+  }
+
   /// Resolves to what the resolutions have to add about what was left out, or
   /// to null when a deploy has to wait for the factory to take new work.
   Future<String?> _finishLanded(
@@ -165,20 +178,14 @@ class const ShippedChangeFinisher({
     if (outcome == null) return null;
     // Before any wait: the daemon holds the apps that depend on these steps until
     // they succeed, so none of those, queued above or by anyone else, gets ahead.
-    try {
-      await owedServerSteps.settle(
-        files: outcome.files,
-        apps: [for (final change in changes) ...change.apps],
-        migrate: (migrationPath) => steps.migrate(changes.first, migrationPath),
-        deployServer: steps.deployServer,
-      );
-    } on FinishingFailure catch (failure) {
-      throw FinishingFailure(
-        '${failure.message}\nThe deploys that depend on it wait in the queue '
-        'until it succeeds.',
-        cause: failure.cause,
-      );
-    }
+    await owedServerSteps.settle(
+      files: outcome.files,
+      apps: [for (final change in changes) ...change.apps],
+      migrate: (migrationPath) =>
+          _sayingDeploysWait(() => steps.migrate(changes.first, migrationPath)),
+      deployServer: () => _sayingDeploysWait(steps.deployServer),
+      deployBankPull: steps.deployBankPull,
+    );
     if (outcome.jobIds.isNotEmpty) await steps.waitForDeploys(outcome.jobIds);
     var isPhoneLeftOut = false;
     if (outcome.afterAnyWorkout.isNotEmpty) {

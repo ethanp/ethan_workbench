@@ -73,6 +73,8 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<void> deployServer() => _step('server');
   @override
+  Future<void> deployBankPull() => _step('bank pull');
+  @override
   Future<void> waitForDeploys(List<String> jobIds) => _step('wait');
   @override
   Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes) async {
@@ -535,5 +537,67 @@ void main() {
       failingStep: 'migrate',
     );
     expect((await _finished(steps)).last, 'resolve: Fixed.');
+  });
+
+  TrainOutcome landed(List<String> files) =>
+      TrainOutcome(isLanded: true, message: 'On main', files: files);
+
+  test('a change to what the daily bank pull is built from ships it, after '
+      'the migrations', () async {
+    for (final file in [
+      'Flutter/finances/lib/scheduled/scheduled_bank_pull.dart',
+      'Flutter/finances/tool/scheduled_bank_pull_harness.dart',
+      'Flutter/finances/scheduled_bank_pull/Dockerfile',
+      'Flutter/finances/pubspec.lock',
+      'Flutter/ethan_sync/lib/headless.dart',
+      'Flutter/ethan_ui/lib/testing.dart',
+      'Flutter/ethan_utils/pubspec.yaml',
+    ]) {
+      expect(
+        await _finished(_RecordedSteps(landed([file]))),
+        containsAllInOrder(['bank pull', 'resolve: Fixed.']),
+        reason: file,
+      );
+    }
+    expect(
+      await _finished(
+        _RecordedSteps(
+          landed(['Flutter/finances/lib/main.dart', _booksMigration]),
+        ),
+      ),
+      containsAllInOrder(['migrate', 'bank pull']),
+    );
+    for (final file in [
+      'Flutter/finances/test/scheduled_bank_pull_test.dart',
+      'Flutter/finances/docs/product/RULES.md',
+      'Flutter/finances/scheduled_bank_pull/README.md',
+      'Flutter/finances/ios/Podfile',
+      'Flutter/books/lib/shelf.dart',
+    ]) {
+      expect(
+        await _finished(_RecordedSteps(landed([file]))),
+        isNot(contains('bank pull')),
+        reason: file,
+      );
+    }
+  });
+
+  test('a failed bank pull deploy goes back, holds no app and is tried again '
+      'with the next change to one it reached', () async {
+    const file = 'Flutter/ethan_sync/lib/headless.dart';
+    _owedServerSteps.record(files: [file], apps: ['workbench']);
+    final failing = _RecordedSteps(landed([file]), failingStep: 'bank pull');
+    expect(
+      (await _finished(failing)).last,
+      'send back: The factory could not finish this: bank pull failed',
+    );
+    expect(_owedServerSteps.holding('workbench'), isNull);
+
+    final next = _RecordedSteps(landed(['Flutter/workbench/lib/main.dart']));
+    expect(await _finished(next), contains('bank pull'));
+    final afterwards = _RecordedSteps(
+      landed(['Flutter/workbench/lib/main.dart']),
+    );
+    expect(await _finished(afterwards), isNot(contains('bank pull')));
   });
 }

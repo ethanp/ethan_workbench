@@ -245,6 +245,15 @@ class MacFinishingSteps({
     ], cause: 'Server deploy failed'),
   );
 
+  /// Without `--run`: the next daily run builds its image from what this ships.
+  @override
+  Future<void> deployBankPull() => _timed(
+    ServerStep.bankPullDeploy,
+    () => _succeed('/bin/bash', [
+      'Flutter/finances/scheduled_bank_pull/deploy.sh',
+    ], cause: 'Bank pull deploy failed'),
+  );
+
   /// Records what a step that succeeded took, by which estimates go.
   Future<void> _timed(ServerStep step, Future<void> Function() run) async {
     final Stopwatch stopwatch = Stopwatch()..start();

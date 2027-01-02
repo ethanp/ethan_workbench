@@ -25,6 +25,9 @@ abstract interface class FinishingSteps {
 
   Future<void> deployServer();
 
+  /// Ships what the home server's daily bank pull is built from.
+  Future<void> deployBankPull();
+
   /// Applies one new migration, by its path under `Active/`, unless it already
   /// ran for [change]'s copy since it landed.
   Future<void> migrate(ShippedChange change, String migrationPath);

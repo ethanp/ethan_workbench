@@ -5,7 +5,7 @@ import 'package:path/path.dart' as path;
 import '../release_train/json_lines.dart';
 
 /// A step the finisher takes on the home server.
-enum ServerStep { migration, serverDeploy }
+enum ServerStep { migration, serverDeploy, bankPullDeploy }
 
 /// How long the finisher's steps on the home server have taken.
 class const ServerStepTimes(

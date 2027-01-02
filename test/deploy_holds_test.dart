@@ -191,6 +191,7 @@ void main() {
         apps: [],
         migrate: (_) async => throw StateError('no server'),
         deployServer: () async {},
+        deployBankPull: () async {},
       ),
       throwsStateError,
     );
@@ -203,6 +204,7 @@ void main() {
       apps: [],
       migrate: (_) async {},
       deployServer: () async {},
+      deployBankPull: () async {},
     );
     await scriptRunner.hasRun(2);
     expect(pipeline.activeJob?.jobId, held.jobId);

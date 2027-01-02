@@ -10,7 +10,8 @@ import 'exclusive_file_lock.dart';
 /// landing, so that the release train, finishers and the daemon read the same,
 /// also after a restart.
 ///
-/// A step is a migration, by its path under [codeRoot], or [serverDeploy]. A
+/// A step is a migration, by its path under [codeRoot], [serverDeploy] or
+/// [bankPullDeploy]. No app waits for the last, which only a daily job uses. A
 /// migration is owed only while its file is in the checkout: before it lands
 /// there is nothing to wait for, and one taken out again never will be applied.
 /// One that has run is not run again until it lands again, whichever change it
@@ -20,6 +21,17 @@ class OwedServerSteps(
   final String codeRoot,
 ) {
   static const serverDeploy = 'server';
+  static const bankPullDeploy = 'bank pull';
+
+  /// What the bank pull's deploy script sends to the home server, less what it
+  /// leaves out and what the job cannot use. Everything else counts:
+  /// shipping once too often is harmless, and a file wrongly left out would keep
+  /// the job on old code.
+  static final _bankPullSource = RegExp(
+    r'^Flutter/(finances|ethan_sync|ethan_ui|ethan_utils)/'
+    r'(?!(test|docs|db|ios|macos|screenshots|amazon_order_reader)/)'
+    r'(?!.*\.md$)',
+  );
 
   /// What the home server's feedback service is built from, in Workbench. A test
   /// holds it to what the service imports.
@@ -51,10 +63,11 @@ class OwedServerSteps(
       path.join(codeRoot, '.feedback_copies/.release_train/owed_server_steps');
 
   /// What [files] need of the home server: migrations in the order of their
-  /// numbers, then the server deploy.
+  /// numbers, then the server deploy, then the bank pull's.
   static List<String> _neededFor(Iterable<String> files) => [
     ...files.where(isMigration).toList()..sort(),
     if (files.any(isServerFile)) serverDeploy,
+    if (files.any(isBankPullFile)) bankPullDeploy,
   ];
 
   static bool isMigration(String file) => _migration.hasMatch(file);
@@ -67,6 +80,9 @@ class OwedServerSteps(
             ? file.startsWith('Flutter/workbench/$source')
             : file == 'Flutter/workbench/$source',
       );
+
+  /// What the home server's daily bank pull is built from.
+  static bool isBankPullFile(String file) => _bankPullSource.hasMatch(file);
 
   /// Notes what a landing of [files] will owe, holding [apps] until it is done.
   /// Call it before landing, so that main never has a change without its hold.
@@ -100,7 +116,7 @@ class OwedServerSteps(
   String? holding(String appId) => _records()
       .where((record) => record.holds(appId))
       .expand((record) => record.steps)
-      .where(_isStillOwed)
+      .where((step) => step != bankPullDeploy && _isStillOwed(step))
       .firstOrNull;
 
   /// How a step reads after "Waiting for".
@@ -109,15 +125,17 @@ class OwedServerSteps(
       : 'the migration $step to succeed';
 
   /// Runs what [files] need and what is still owed that holds any of [apps] or
-  /// an app whose code is among [files], migrations first. A step stays owed until it has succeeded, so what
-  /// [migrate] or [deployServer] throws is thrown on with it and the rest still
-  /// holding. One caller at a time: another waits, and runs what it still needs,
-  /// so both steps must be safe to repeat.
+  /// an app whose code is among [files], migrations first. A step stays owed until
+  /// it has succeeded, so what
+  /// [migrate], [deployServer] or [deployBankPull] throws is thrown on with it
+  /// and the rest still owed. One caller at a time: another waits, and runs what
+  /// it still needs, so every step must be safe to repeat.
   Future<void> settle({
     required Iterable<String> files,
     required Iterable<String> apps,
     required Future<void> Function(String migrationPath) migrate,
     required Future<void> Function() deployServer,
+    required Future<void> Function() deployBankPull,
   }) async {
     Directory(_folder).createSync(recursive: true);
     final lock = await ExclusiveFileLock.take(path.join(_folder, 'lock'));
@@ -132,8 +150,9 @@ class OwedServerSteps(
             ...record.steps,
       };
       final List<String> inOrder = [
-        ...needed.where((step) => step != serverDeploy).toList()..sort(),
+        ...needed.where(isMigration).toList()..sort(),
         if (needed.contains(serverDeploy)) serverDeploy,
+        if (needed.contains(bankPullDeploy)) bankPullDeploy,
       ];
       for (final step in inOrder.where(_isStillOwed)) {
         // Those there before it ran: it may not cover what lands meanwhile.
@@ -141,7 +160,11 @@ class OwedServerSteps(
           for (final record in _records())
             if (record.steps.contains(step)) record,
         ];
-        await (step == serverDeploy ? deployServer() : migrate(step));
+        await switch (step) {
+          serverDeploy => deployServer(),
+          bankPullDeploy => deployBankPull(),
+          _ => migrate(step),
+        };
         if (isMigration(step)) {
           _appliedMarker(step).createSync(recursive: true);
         }
@@ -166,7 +189,7 @@ class OwedServerSteps(
       File(path.join(_folder, 'applied', migrationPath.replaceAll('/', '__')));
 
   bool _isStillOwed(String step) =>
-      step == serverDeploy ||
+      !isMigration(step) ||
       File(path.join(codeRoot, step)).existsSync() &&
           !_appliedMarker(step).existsSync();
 

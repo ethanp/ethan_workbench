@@ -41,6 +41,8 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   @override
   Future<void> deployServer() async {}
   @override
+  Future<void> deployBankPull() async {}
+  @override
   Future<void> waitForDeploys(List<String> jobIds) async {}
   @override
   Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes) async =>

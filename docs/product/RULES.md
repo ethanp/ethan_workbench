@@ -367,6 +367,8 @@ A landed change with a new migration or a change to what the home server runs ho
 - The factory runs the step. When it fails, the item goes back with what failed, and the deploys stay in the queue.
 - The step is tried again when the factory finishes another change that needs it, changes the code of a held app or goes to one. A migration taken out of the checkout no longer holds anything. One that has run holds nothing and is not run again, whichever change it ran for, until it lands again.
 
+The [daily bank pull](PIPELINE.md#the-daily-bank-pull) is shipped the same way but holds no app.
+
 ## How far a session is
 
 Nothing here is a guess. What a session has not shown is left out.
@@ -559,7 +561,7 @@ Once an item's copy holds something main lacks, committed or not, its estimate, 
 | Part | Charged |
 | --- | --- |
 | Train | The [checks the train would pick](#how-long-a-train-takes) for this change and its app. A docs-only change has none |
-| Migrations and server deploy | The median of the finisher's last 5, when the change has them; nothing before one is recorded |
+| Migrations, server deploy and bank pull deploy | The median of the finisher's last 5, when the change has them; nothing before one is recorded |
 | Deploys | For each platform the train would deploy: the usual build, unless the deploy would [find nothing changed](#is-an-app-changed), which takes no time. A change that reaches no build still counts a build when main holds something not installed and no queued deploy takes it |
 | Turn in the deploy queue | After what is queued now, also with nothing to build |
 
