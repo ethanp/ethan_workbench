@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:workbench/claude_limits/claude_limits_reader.dart';
 import 'package:workbench/claude_limits/claude_plan_limits.dart';
 
-/// Read on January 10: two days into the week that ends on January 15.
 const _usage = '''You are currently using your subscription
 
 Current session: 15% used · 2h 6m of 5h · resets Jan 8 at 2:30pm (America/Chicago)
@@ -43,6 +42,19 @@ void main() {
     await restarted.refresh(muchLater);
     expect(restarted.holdReason(muchLater), contains('could not be read'));
   });
+
+  test(
+    'updates have room until 80% of the week is used, however early in it',
+    () {
+      String? reasonAt(String weeklyUsed) => ClaudePlanLimits.parse(
+        _usage.replaceFirst('models): 2%', 'models): $weeklyUsed%'),
+        now: DateTime(2027, 1, 8, 11),
+      )!.reasonToWait;
+      expect(reasonAt('11'), isNull, reason: 'the week has only begun');
+      expect(reasonAt('79.9'), isNull);
+      expect(reasonAt('80'), contains('weekly limit is 80% used'));
+    },
+  );
 
   test('a week reset without a date, and one past the new year, are read as '
       'still to come, however the day of the week is said', () {

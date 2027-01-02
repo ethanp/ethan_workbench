@@ -288,7 +288,9 @@ Each run files one item per repo, an **update**. Its session reads the code and 
 |---|---|
 | When a run is due | At its time in the Mac's time zone, or as soon after as the Mac is awake. Times missed meanwhile run once, not once each. A changed or new campaign waits for its next time |
 | A repo is skipped | When nothing was committed since its last list, or its last update still waits. **Update the lists now** covers the same repos |
-| When an update starts | None of your feedback waits, no other update is at work, and there is [room in Claude's limits](#claudes-limits). Otherwise the page says what it waits for |
+| When an update starts | None of your feedback waits, every [session bay](#what-the-factory-runs) is empty, and there is [room in Claude's limits](#claudes-limits). A session that waits for your answer holds no bay. A bay held while the factory ships is not empty. **Make urgent** does not get an update past this |
+| While one waits | Its own page gives [its place among the updates and what holds it](SCREENS.md#an-update-that-waits). The campaign's page says what holds them all |
+| Once it has started | New feedback takes the other bays beside it, and it is not stopped when the limits fill. One you have answered, or that was stopped for an urgent item, goes on when a bay is open, like other work |
 | Cost | An update past 8 million tokens, rereads included, is stopped |
 | Stopped or ended early | The list stays as it was and says why. The next run tries again, also without new commits |
 | What the next list keeps | A win that is still recommended stays the same win. One that was not there before reads **New** |
@@ -303,7 +305,7 @@ Updates do not show in the Feedback tab. What you file does, as your own feedbac
 
 ### Claude's limits
 
-The daemon reads them from `claude -p /usage`, which costs no tokens, at most every 15 minutes and only while an update waits. There is room while the weekly use is below the share of its week gone by, and the 5-hour limit is under half used. Limits that cannot be read mean wait.
+The daemon reads them from `claude -p /usage`, which costs no tokens, at most every 15 minutes and only while an update waits. There is room while less than 80% of the week's limit is used, which keeps the last 20% for your own work, and the 5-hour limit is under half used. Limits that cannot be read mean wait. The 80% is `_weeklyCapForUpdates` in `lib/claude_limits/claude_plan_limits.dart`.
 
 ## Machine vitals
 
@@ -533,7 +535,7 @@ Once you answer, the session needs a bay before it goes on:
 | Every bay is taken, or the free one is held while the factory ships | Your answer is kept. The item leaves **Needs you**, reads **Answered** and waits for a bay |
 | The factory is paused or short of disk | The same: it waits until work may start again |
 
-The next open bay goes to urgent items, then to what you have answered (the oldest answer first), then to work stopped for an urgent item, then to new work, and last to campaign updates.
+The next open bay goes to urgent items, then to what you have answered (the oldest answer first), then to work stopped for an urgent item, then to new work, and last to campaign updates, which start only [when every bay is empty](#campaigns).
 
 An answer you give in the session itself, in the terminal or the Claude app, cannot be held back. Neither can a permission prompt you settle, wherever you do it. That session holds a bay again at once, which can make 4 or more in use. Nothing else starts or goes on until the count is back under 3.
 

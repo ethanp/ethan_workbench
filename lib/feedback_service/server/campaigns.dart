@@ -250,15 +250,9 @@ class Campaigns({
     };
   }
 
-  /// The updates that may not have a session now: nothing has lately said there
-  /// is room for one.
-  Future<Set<String>> heldItemIds() async {
-    if (_holdReason(await _read()) == null) return const {};
-    return {
-      for (final item in await store.all())
-        if (item.isCampaignUpdate) item.id,
-    };
-  }
+  /// Why no update may start now, which is also so when nothing has
+  /// lately said that one may; null when one may.
+  Future<String?> updateHoldReason() async => _holdReason(await _read());
 
   String? _holdReason(Map<String, dynamic> record) {
     final Map<String, dynamic>? clearance = record.object('clearance');

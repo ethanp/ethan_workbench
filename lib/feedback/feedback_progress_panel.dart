@@ -16,6 +16,7 @@ import 'session_progress_sections.dart';
 import 'shipping_progress.dart';
 import 'shipping_steps.dart';
 import 'stop_session_button.dart';
+import 'update_turn.dart';
 import 'design_first_step.dart';
 
 /// What is being waited for on feedback: what its session is doing now, with a
@@ -204,7 +205,9 @@ class const FeedbackProgressPanel({
                 ? '${progress.updatedAt.relativeTimeAgo().capitalize}.'
                 : 'Updated ${progress.updatedAt.relativeTimeAgo()}',
             style: InboxText.meta,
-          ),
+          )
+        else if (_turnToShow case final turn?)
+          Text(turn.reason, style: InboxText.detail),
         if (feedback.stopRequestedAt != null) _stopIsOnItsWay(),
         if (feedback.sharedSession != null) ...[
           ELayout.vSpace.sm,
@@ -362,6 +365,14 @@ class const FeedbackProgressPanel({
     ),
   );
 
+  /// The turn of an update that nothing else is to be said of.
+  UpdateTurn? get _turnToShow =>
+      feedback.status == FeedbackStatus.waiting &&
+          feedback.answerWait == null &&
+          feedback.stoppedForFeedbackId == null
+      ? feedback.updateTurn
+      : null;
+
   String get _whatItWaitsFor => switch (feedback.status) {
     FeedbackStatus.review =>
       feedback.designFirstStep == DesignFirstStep.pick
@@ -372,6 +383,7 @@ class const FeedbackProgressPanel({
     FeedbackStatus.stopped => 'No session could begin on it.',
     _ when feedback.stoppedForFeedbackId != null =>
       'Stopped for an urgent item. Its session goes on when a slot frees.',
-    _ => 'Waiting for your Mac to start a Claude session.',
+    _ =>
+      _turnToShow?.caption ?? 'Waiting for your Mac to start a Claude session.',
   };
 }

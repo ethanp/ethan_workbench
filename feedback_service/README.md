@@ -767,8 +767,11 @@ Kept in `campaign_lists.json` ([rules](../docs/product/RULES.md#campaigns)).
 
 The session starter asks for the runs that are due on every pass, since only the
 Mac knows its time zone and the repos' commits, and says whether an update may
-start from what the daemon's `GET /claude-limits` reads. An update must report a
-list before it resolves, and cannot ship.
+start: every bay is empty, and the daemon's `GET /claude-limits` gives no reason to
+wait. It asks again once the service has named an update to start, as a bay may have
+filled since. Each waiting update is served with its `updateTurn`: its `place` of
+`waitingCount`, and the `reason` it waits. An update must report a list before it
+resolves, and cannot ship.
 
 ## Phone alerts
 

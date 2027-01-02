@@ -76,6 +76,15 @@ class SessionBays._({
         : 'the free bay is ${holds.first.caption}';
   }
 
+  /// Why not every bay is empty, as a sentence, or null when all are. One kept
+  /// while the factory ships is not empty, though no session is in it.
+  String? get reasonNotAllEmpty {
+    if (inUse > 0) {
+      return inUse == 1 ? '1 bay is in use.' : '$inUse bays are in use.';
+    }
+    return holds.isEmpty ? null : 'A bay is ${holds.first.caption}.';
+  }
+
   /// How many sessions have to be stopped before one more can have a bay.
   int get tooManyForOneMore => inUse < limit ? 0 : inUse - limit + 1;
 

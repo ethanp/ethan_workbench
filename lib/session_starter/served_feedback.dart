@@ -28,6 +28,9 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
 
   /// Whether it updates a campaign's list of a repo's wins.
   bool get isCampaignUpdate => json['campaignRepo'] != null;
+
+  /// Whether a session for it would start an update, not go on with one.
+  bool get isUpdateYetToBegin => json['isUpdateYetToBegin'] == true;
   bool get isUrgent => json['urgent'] == true;
 
   /// The session that was stopped to free its bay for an urgent item, and is

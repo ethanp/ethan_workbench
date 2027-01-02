@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 
 import '../../feedback/design_first_step.dart';
 import '../../feedback/feedback_status.dart';
+import '../../feedback/update_turn.dart';
 import '../../session_bays/answer_wait.dart';
 import '../session_contract.dart';
 import 'feedback_bays.dart';
@@ -272,6 +273,12 @@ extension FeedbackStanding on StoredFeedback {
     for (final review in currentRound.reviews) ?review.text('answeredAt'),
   ].maxOrNull;
 
+  /// Whether the session it waits for would begin a campaign update, which has to
+  /// wait until one may start. One that was answered or stopped for an urgent
+  /// item only goes on.
+  bool get isUpdateYetToBegin =>
+      isCampaignUpdate && lastAnsweredAt == null && bumpedSession == null;
+
   /// Whether the next session on it starts from the review the user answered.
   bool goesOnFromAnsweredReview(DateTime now) =>
       statusAt(now) == FeedbackStatus.waiting &&
@@ -507,6 +514,7 @@ extension FeedbackStanding on StoredFeedback {
     required FeedbackBays bays,
     Map<String, dynamic>? queueBlock,
     int? queuePosition,
+    UpdateTurn? updateTurn,
   }) {
     final DateTime now = bays.now;
     final List<StoredFeedback> all = bays.all;
@@ -584,6 +592,8 @@ extension FeedbackStanding on StoredFeedback {
       'blockedOn': blockedOn,
       // Its turn for a session, from 0; null where none is coming as it stands.
       'queuePosition': queuePosition,
+      'updateTurn': updateTurn?.toJson(),
+      'isUpdateYetToBegin': isUpdateYetToBegin ? true : null,
       'sharedSession': _sharedSession(all),
       'joint': joint,
       // For the Mac: what was decided about an item the user was asked about.

@@ -232,6 +232,8 @@ FeedbackService sampleFeedbackService({
                             ],
                         },
                       'queuePosition': ?feedback.queuePosition,
+                      'campaignRepo': ?feedback.campaignRepo,
+                      'updateTurn': ?feedback.updateTurn?.toJson(),
                       if (feedback.baySession case final baySession?) ...{
                         'holdsBay': true,
                         'claudeSession': baySession,

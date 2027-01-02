@@ -165,6 +165,10 @@ One page for each repo. Swipe, or press a repo in the strip, whose numbers say h
 
 <img src="../../screenshots/campaign-schedule-phone.png" alt="A campaign's schedule on iPhone" width="300">
 
+### An update that waits
+
+An update's own page, until its session starts, says under **Progress** where it is in line among the updates of every campaign and what it waits for: `32nd of 34 updates`, then `1 bay is in use.` It names an update already at work, [what keeps updates from starting](RULES.md#campaigns), or your own feedback going first. The home server words the reason, so it is the same on the Mac and the iPhone.
+
 ### A design doc
 
 What a win would change, to judge without opening the code: the **Benefit**, the **Intention** and the **Domain**, which says what concept is at stake, who owns its rules and what callers no longer need to know. Then **Today** and **Proposed**, each in words, a UML diagram of classes or of who calls whom, and code; and what it **costs**. **File it** and **Not worth it** are at the bottom, both with your words if you add any.

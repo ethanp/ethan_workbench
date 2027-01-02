@@ -66,14 +66,14 @@ class ClaudeLimitsReader({
     }
   }
 
-  /// Why the limits, as last read, leave no room for work the factory starts
-  /// itself; null when they do.
+  /// Why the limits, as last read, leave no room for a campaign's updates; null
+  /// when they do.
   String? holdReason(DateTime now) {
     final ClaudePlanLimits? limits = _latest;
     if (limits == null || now.difference(limits.readAt) >= _holdsFor) {
       return "Claude's plan limits could not be read.";
     }
-    return limits.reasonToWait(now);
+    return limits.reasonToWait;
   }
 
   /// `/usage` is answered by the CLI itself, so it costs no tokens. It saves no

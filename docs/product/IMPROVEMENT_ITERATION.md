@@ -102,6 +102,8 @@ Both are very high priority, on a level with task ease. A change that makes a ta
 
 **There is no token budget for me to set. The factory reads Claude's own plan limits** (the 5-hour and weekly percentages and their reset times) before starting any work of its own: a self-improvement pass, an idle cycle or a campaign step.
 
+The [campaigns that exist](RULES.md#campaigns) follow another rule, decided on January 2, 2027: their updates start when every session bay is empty and less than [80% of the week](RULES.md#claudes-limits) is used, whatever the pace. The table is for the kinds of work not built yet.
+
 | It starts only when | Why |
 | --- | --- |
 | The weekly share used is below the share of the week gone by | It spends what would otherwise go unused, and does not run you out early |

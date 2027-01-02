@@ -5,8 +5,7 @@ import 'package:shelf_router/shelf_router.dart';
 import '../claude_limits/claude_limits_reader.dart';
 import 'json_http.dart';
 
-/// Whether Claude's own plan limits leave room for what the factory starts
-/// itself, such as a campaign's updates.
+/// Whether Claude's own plan limits leave room for a campaign's updates.
 class const ClaudeLimitsHttpRoutes(final ClaudeLimitsReader _claudeLimits) {
   void mount(Router router) => router.get('/claude-limits', _holdReason);
 

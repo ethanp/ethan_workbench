@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:workbench/feedback/update_turn.dart';
 import 'package:workbench/feedback_service/campaign.dart';
 import 'package:workbench/feedback_service/random_id.dart';
 
@@ -133,6 +134,48 @@ void main() {
       expect(await nextId(), isNull, reason: 'one list at a time');
     },
   );
+
+  test('an update that waits says its place among the updates, and what really '
+      'holds it', () async {
+    Future<List<UpdateTurn>> turns() async => [
+      for (final item in await service.listed())
+        if (item['updateTurn'] case final Map<String, dynamic> turn)
+          UpdateTurn.fromJson(turn),
+    ];
+    Future<Set<String>> reasons() async => {
+      for (final turn in await turns()) turn.reason,
+    };
+    await run('2027-01-01T12:00:00Z');
+    const held = 'Claude is 60% through its 5 hours.';
+    await clear(held);
+    expect([
+      for (final turn in await turns()) turn.caption,
+    ], unorderedEquals(['1st of 2 updates', '2nd of 2 updates']));
+    expect(await reasons(), {held}, reason: 'in the words it was given');
+    expect(
+      (await service.item((await updateOf('infra'))))['queuePosition'],
+      isNull,
+      reason: 'no session is coming',
+    );
+
+    await clear();
+    expect(await reasons(), {
+      'It starts next.',
+      'Updates start one at a time.',
+    });
+    final String mine = randomId();
+    await service.send(mine);
+    expect(await reasons(), {contains('Your own feedback')});
+    expect((await service.item(mine))['updateTurn'], isNull);
+    await change('POST', '/feedback/$mine/resolve', {'resolution': 'Done.'});
+
+    final String next = (await nextId())!;
+    await change('POST', '/feedback/$next/start', {'claudeSession': 'aaaa'});
+    await clear(held);
+    final UpdateTurn left = (await turns()).single;
+    expect((left.place, left.waitingCount), (1, 1));
+    expect(left.reason, contains('already at work'));
+  });
 
   test('an update must report, and may not ship', () async {
     await run('2027-01-01T12:00:00Z');

@@ -10,7 +10,11 @@ class const ClaudePlanLimits({
 }) {
   static const _week = Duration(days: 7);
 
-  /// The 5-hour limit must be under this for the factory to start work itself.
+  /// The week's limit must be under this, in percent, for a campaign's update to
+  /// start. What is above it is left to the user's own work.
+  static const _weeklyCapForUpdates = 80;
+
+  /// The 5-hour limit must be under this, in percent, for one to start.
   static const _sessionRoom = 50;
 
   static const _months = [
@@ -63,18 +67,11 @@ class const ClaudePlanLimits({
     );
   }
 
-  /// How much of the limit's week is gone by at [now], in percent.
-  double weekGone(DateTime now) =>
-      (100 - weeklyResetsAt.difference(now).inMinutes * 100 / _week.inMinutes)
-          .clamp(0, 100)
-          .toDouble();
-
-  /// Why these limits leave no room at [now] for work the factory starts itself,
-  /// such as a campaign's; null when they do.
-  String? reasonToWait(DateTime now) {
-    if (weeklyUsed >= weekGone(now)) {
-      return "Claude's weekly use (${weeklyUsed.round()}%) is not below the "
-          'share of the week gone by (${weekGone(now).round()}%).';
+  /// Why these limits leave no room for a campaign's updates; null when they do.
+  String? get reasonToWait {
+    if (weeklyUsed >= _weeklyCapForUpdates) {
+      return "Claude's weekly limit is ${weeklyUsed.round()}% used, not under "
+          '$_weeklyCapForUpdates%.';
     }
     if (sessionUsed >= _sessionRoom) {
       return "Claude's 5-hour limit is ${sessionUsed.round()}% used, not under "

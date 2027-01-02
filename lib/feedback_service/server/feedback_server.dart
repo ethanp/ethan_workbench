@@ -874,7 +874,7 @@ class FeedbackServer({
     final FeedbackBays bays = await _bays();
     final FeedbackQueue queue = FeedbackQueue(
       bays,
-      heldItemIds: await _campaigns.heldItemIds(),
+      updateHoldReason: await _campaigns.updateHoldReason(),
     );
     return [
       for (final feedback in bays.all)
@@ -882,6 +882,7 @@ class FeedbackServer({
           bays: bays,
           queueBlock: queue.blockedOn[feedback.id],
           queuePosition: queue.positions[feedback.id],
+          updateTurn: queue.updateTurns[feedback.id],
         ),
     ];
   }
@@ -1306,7 +1307,7 @@ class FeedbackServer({
       final FeedbackBays bays = await _bays();
       final StoredFeedback? next = FeedbackQueue(
         bays,
-        heldItemIds: await _campaigns.heldItemIds(),
+        updateHoldReason: await _campaigns.updateHoldReason(),
       ).next;
       return _sendJson(request, {'feedback': next?.served(bays: bays)});
     }

@@ -56,7 +56,7 @@ abstract interface class StarterSteps {
   Future<List<BayHold>> bayHolds();
 
   /// Why Claude's own limits leave no room for a campaign's updates now, or
-  /// null.
+  /// null. `SessionStarter` asks about the bays itself.
   Future<String?> campaignHoldReason();
 
   /// The commit that each repo is at, by its name.
@@ -159,6 +159,12 @@ class SessionStarter({
     return bays.reasonNoneIsOpen(isUrgent: next.isUrgent) ??
         await steps.holdReason();
   }
+
+  /// Why no campaign update may start now, urgent or not, or null: they have the
+  /// Mac only while nothing else is at work, and leave Claude's limits some room.
+  Future<String?> _reasonNoUpdateMayStart(List<ServedFeedback> open) async =>
+      (await _baysOf(open, holds: await steps.bayHolds())).reasonNotAllEmpty ??
+      await steps.campaignHoldReason();
 
   /// Stops sessions on other than urgent work until [urgent] has a bay, the
   /// least far along first: fewest steps of its plan done, and one that ships
@@ -407,12 +413,23 @@ class SessionStarter({
       (item) => item.isCampaignUpdate && item.status == FeedbackStatus.waiting,
     )) {
       await feedbackService.put('/campaigns/clearance', {
-        'reason': await steps.campaignHoldReason(),
+        'reason': await _reasonNoUpdateMayStart(await feedbackWith('open')),
       });
     }
     final Object? served = (await feedbackService.get('/next'))['feedback'];
     if (served == null) return null;
     final next = ServedFeedback(served as Map<String, dynamic>);
+    // A bay may have filled since updates were cleared. Asked before anything is
+    // stopped to make room, which an update never is a reason for.
+    if (next.isUpdateYetToBegin) {
+      final String? updateHold = await _reasonNoUpdateMayStart(
+        await feedbackWith('open'),
+      );
+      if (updateHold != null) {
+        log('${next.id} waits: $updateHold');
+        return null;
+      }
+    }
     // An urgent item gets a session of its own, and one that was stopped or
     // answered goes back to its own.
     if (!next.isUrgent && next.bumpedSession == null && !next.isAnswerDue) {

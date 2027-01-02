@@ -9,6 +9,7 @@ import 'feedback_status.dart';
 import 'claude_app_session.dart';
 import 'picture_mark.dart';
 import 'session_progress.dart';
+import 'update_turn.dart';
 import '../version_skew/known_names.dart';
 
 /// What was shipped and the factory keeps failing to finish, for a reason of
@@ -276,6 +277,9 @@ class const ReceivedFeedback({
   /// session is coming for it as it stands.
   final int? queuePosition,
 
+  /// Set while it is a campaign update that waits for a session.
+  final UpdateTurn? updateTurn,
+
   /// Set while a session has it that was at work on something else when it
   /// was given this.
   final SharedFeedbackSession? sharedSession,
@@ -460,6 +464,10 @@ class const ReceivedFeedback({
         ? null
         : FeedbackBlock.fromJson(json['blockedOn'] as Map<String, dynamic>),
     queuePosition: json['queuePosition'] as int?,
+    updateTurn: switch (json['updateTurn']) {
+      final Map<String, dynamic> turn => UpdateTurn.fromJson(turn),
+      _ => null,
+    },
     baySession: json['holdsBay'] == true
         ? json['claudeSession'] as String?
         : null,

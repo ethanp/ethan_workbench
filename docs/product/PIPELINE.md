@@ -50,7 +50,7 @@ at both ends: it takes a bay at once, stopping the session least far along when
 all are held, and ships on a release train of its own.
 
 A [campaign](RULES.md#campaigns)'s updates go the other way: they wait behind
-every item you sent, one at a time, and ship nothing. What you file from its
+every item you sent until all bays are empty, go one at a time, and ship nothing. What you file from its
 lists is your feedback, in line like any other.
 
 The unit is one piece of feedback. A session can hold several, each still

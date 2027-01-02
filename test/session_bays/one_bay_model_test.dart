@@ -378,6 +378,21 @@ void main() {
     expect(await pass(), [ids[1]]);
   });
 
+  test('an answered campaign update goes on beside other work, though none may '
+      'start then', () async {
+    steps.heads = {'infra': 'i1'};
+    final String begun = (await pass()).single;
+    final String question = await ask(begun);
+    final List<String> mine = await atWork(3);
+    await answer(question);
+    final Map<String, dynamic> held = await service.item(begun);
+    expect(held['answerWait'], AnswerWait.bay.name);
+    await service.call('POST', '/feedback/${mine.first}/resolve', {
+      'resolution': 'Done.',
+    });
+    expect(await pass(), [begun], reason: '2 bays are in use, 1 is open');
+  });
+
   test('an answer given in the session itself goes on over the limit, and '
       'nothing starts until the count is back under it', () async {
     final List<String> ids = await atWork(3);
