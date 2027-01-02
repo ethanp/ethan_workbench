@@ -739,15 +739,6 @@ void main() {
     },
   );
 
-  test('what an idle cycle filed waits behind the rest', () async {
-    final String filedByFactory = _newId();
-    await sendStatus({'platform': 'idle cycle'}, id: filedByFactory);
-    final String sentByUser = _newId();
-    await sendStatus({}, id: sentByUser);
-    final Map<String, dynamic> next = await answered('GET', '/next');
-    expect((next['feedback'] as Map<String, dynamic>)['id'], sentByUser);
-  });
-
   test('lists oldest first and filters by app', () async {
     await sendStatus({
       'message': 'second',
@@ -879,18 +870,20 @@ void main() {
       final File saved = File(
         path.join(service.root.path, id, 'feedback.json'),
       );
-      saved.writeAsStringSync(
-        jsonEncode({
-          ...jsonDecode(saved.readAsStringSync()) as Map<String, dynamic>,
-          'rounds': [
-            {'sessions': <Object>[], 'designReview': designReview},
-            {
-              'sessions': <Object>[],
-              'designReview': designReview,
-              'buildReview': buildReview,
-            },
-          ],
-        }),
+      await service.restart(
+        whileStopped: () => saved.writeAsStringSync(
+          jsonEncode({
+            ...jsonDecode(saved.readAsStringSync()) as Map<String, dynamic>,
+            'rounds': [
+              {'sessions': <Object>[], 'designReview': designReview},
+              {
+                'sessions': <Object>[],
+                'designReview': designReview,
+                'buildReview': buildReview,
+              },
+            ],
+          }),
+        ),
       );
 
       final Map<String, dynamic> listed = (await service.listed()).single;

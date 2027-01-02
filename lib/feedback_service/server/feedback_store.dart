@@ -68,7 +68,15 @@ extension JoinedFeedback on List<StoredFeedback> {
 /// feedback.json holds is described on [StoredFeedback] and [Conversation]. A
 /// folder without feedback.json is a save that never finished and does not count
 /// as feedback.
-class FeedbackStore(final String root) {
+///
+/// Every item is also held in memory, read once by [open] and replaced by each
+/// write once that is on disk. Reads answer from there, and only pictures and
+/// diffs are opened when asked for. So nothing else may change a feedback.json
+/// while a store is open on it: the store would not see it, and would write over
+/// it. What it hands out refuses to be changed.
+class FeedbackStore._(final String root) {
+  static const _maxFilesOpenAtStart = 32;
+
   /// Said for a follow-up that is only pictures.
   static const _picturesOnly = 'See the pictures.';
 
@@ -77,8 +85,68 @@ class FeedbackStore(final String root) {
     'The user added a follow-up. Read it with get_feedback and do what it asks first',
   );
 
+  /// Each as its feedback.json has it, by id.
+  final Map<String, StoredFeedback> _items = {};
+
+  /// Those whose feedback.json is there but could not be read. They are not
+  /// listed, and never written.
+  final Set<String> _unreadableIds = {};
+
   /// Settles when the latest change has been written.
   Future<void> _changes = Future.value();
+
+  /// Reads every item under [root], which is made when it is not there. One that
+  /// cannot be read is named to [log] and left out.
+  static Future<FeedbackStore> open(
+    String root, {
+    required void Function(String line) log,
+  }) async {
+    await Directory(root).create(recursive: true);
+    final store = FeedbackStore._(root);
+    final List<String> folderNames = [
+      await for (final entry in Directory(root).list())
+        if (entry is Directory) path.basename(entry.path),
+    ];
+    for (final namesReadTogether in folderNames.slices(_maxFilesOpenAtStart)) {
+      await Future.wait([
+        for (final name in namesReadTogether) store._load(name, log),
+      ]);
+    }
+    return store;
+  }
+
+  Future<void> _load(String id, void Function(String line) log) async {
+    try {
+      final Uint8List? stored = await _readOrNull(id, 'feedback.json');
+      if (stored != null) _items[id] = _itemFrom(id, utf8.decode(stored));
+    } on Object catch (error) {
+      // Errors too: JSON of another shape fails its casts.
+      _unreadableIds.add(id);
+      log('Feedback $id cannot be read, so it is left out: $error');
+    }
+  }
+
+  /// The item [id] as [stored] in its feedback.json. Throws when that is not
+  /// what every listing needs of an item.
+  static StoredFeedback _itemFrom(String id, String stored) {
+    final Map<String, dynamic> json =
+        jsonDecode(stored) as Map<String, dynamic>;
+    if (json['id'] != id ||
+        json['app'] is! String ||
+        json['message'] is! String ||
+        json['sentAt'] is! String ||
+        json['conversation'] is! List? ||
+        json.objects('rounds').isEmpty) {
+      throw const FormatException('Not feedback, or not of this id');
+    }
+    return StoredFeedback(
+      StoredFeedback(json)
+          .withReviewsListed
+          .withFinishedPlansTicked
+          .json
+          .frozen,
+    );
+  }
 
   File get _dashboardSnapshot =>
       File(path.join(root, 'dashboard-snapshot.json'));
@@ -110,6 +178,10 @@ class FeedbackStore(final String root) {
   }) => _inTurn(() async {
     final String id = feedback.text('id')!;
     if (await find(id) != null) return;
+    // As a failure of the service, so that the sender keeps what it has.
+    if (_unreadableIds.contains(id)) {
+      throw FeedbackRefusal(500, 'Feedback $id is there but cannot be read');
+    }
     await _requireBlocksCanLift(id, blockers);
     await Directory(path.join(root, id)).create(recursive: true);
     if (screenshot != null) {
@@ -219,27 +291,15 @@ class FeedbackStore(final String root) {
     );
   });
 
-  /// Oldest first.
-  Future<List<StoredFeedback>> all() async {
-    final List<FileSystemEntity> entries = await Directory(root)
-        .list()
-        .toList();
-    final List<StoredFeedback?> found = await Future.wait([
-      for (final folder in entries.whereType<Directory>())
-        find(path.basename(folder.path)),
-    ]);
-    final List<StoredFeedback> feedback = found.nonNulls.toList();
-    mergeSort(feedback, compare: (a, b) => a.sentAt.compareTo(b.sentAt));
-    return feedback;
-  }
+  /// Oldest first, and by id when sent at the same moment, so that a restart
+  /// lists them alike.
+  Future<List<StoredFeedback>> all() async =>
+      _items.values.toList()..sort((a, b) {
+        final int bySentAt = a.sentAt.compareTo(b.sentAt);
+        return bySentAt != 0 ? bySentAt : a.id.compareTo(b.id);
+      });
 
-  Future<StoredFeedback?> find(String id) async {
-    final Uint8List? stored = await _readOrNull(id, 'feedback.json');
-    if (stored == null) return null;
-    final Map<String, dynamic> json =
-        jsonDecode(utf8.decode(stored)) as Map<String, dynamic>;
-    return StoredFeedback(json).withReviewsListed.withFinishedPlansTicked;
-  }
+  Future<StoredFeedback?> find(String id) async => _items[id];
 
   Future<Uint8List?> screenshotOf(String id) =>
       _readOrNull(id, 'screenshot.png');
@@ -1332,14 +1392,21 @@ class FeedbackStore(final String root) {
   Future<void> _writeChanges(String id, Map<String, dynamic> changes) =>
       _file(id, 'changes.json').writeAsString(jsonEncode(changes));
 
+  /// Puts [feedback] on disk, then in memory; when it throws, both are as they
+  /// were. Called in turn.
   Future<void> _write(StoredFeedback feedback) async {
+    final String stored = const JsonEncoder.withIndent('  ')
+        .convert(feedback.json);
+    // Read back from the text, so that memory has what a restart would read, and
+    // before writing it, so that nothing unreadable reaches the disk.
+    final StoredFeedback written = _itemFrom(feedback.id, stored);
     final File file = _file(feedback.id, 'feedback.json');
-    // Renamed into place so a crash mid-write cannot leave half a file.
+    // Flushed and renamed into place, so that a crash or a power cut mid-write
+    // cannot leave half a file.
     final File partial = File('${file.path}.partial');
-    await partial.writeAsString(
-      const JsonEncoder.withIndent('  ').convert(feedback.json),
-    );
+    await partial.writeAsString(stored, flush: true);
     await partial.rename(file.path);
+    _items[feedback.id] = written;
   }
 
   static StoredFeedback _withReviewAnswered(

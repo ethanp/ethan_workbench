@@ -11,7 +11,7 @@ import 'package:workbench/session_hooks/hook_reply.dart';
 import 'package:workbench/session_hooks/progress_hook.dart';
 
 /// The feedback service itself, on a free port over a throwaway folder. Its
-/// clock can be set ahead.
+/// clock can be set ahead, and it can be restarted on what it has on disk.
 class FeedbackServiceProcess._(final Directory root) {
   static const password = 'long shared password';
 
@@ -20,12 +20,16 @@ class FeedbackServiceProcess._(final Directory root) {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, //
   ]);
 
-  late final HttpServer _server;
+  late HttpServer _server;
   late final String url = 'http://127.0.0.1:${_server.port}';
-  Duration _ahead = Duration.zero;
-  final http.Client _httpClient = http.Client();
 
-  late final FeedbackServiceClient client = FeedbackServiceClient(
+  /// What the service has logged, restarts included.
+  final List<String> logged = [];
+  Duration _ahead = Duration.zero;
+  http.Client _httpClient = http.Client();
+
+  /// Of no use once the service is restarted: ask for it again.
+  FeedbackServiceClient get client => FeedbackServiceClient(
     urls: [url],
     password: password,
     httpClient: _httpClient,
@@ -35,14 +39,30 @@ class FeedbackServiceProcess._(final Directory root) {
     final service = FeedbackServiceProcess._(
       Directory.systemTemp.createTempSync('feedback_service_'),
     );
-    service._server = await FeedbackServer(
-      store: FeedbackStore(service.root.path),
-      password: password,
-      now: () => DateTime.now().add(service._ahead),
-      arrivalHold: const Duration(milliseconds: 100),
-      log: (_) {},
-    ).listen(InternetAddress.loopbackIPv4, 0);
+    await service._listen(port: 0);
     return service;
+  }
+
+  Future<void> _listen({required int port}) async {
+    _server = await FeedbackServer(
+      store: await FeedbackStore.open(root.path, log: logged.add),
+      password: password,
+      now: () => DateTime.now().add(_ahead),
+      arrivalHold: const Duration(milliseconds: 100),
+      log: logged.add,
+    ).listen(InternetAddress.loopbackIPv4, port);
+  }
+
+  /// Ends it and starts it again at the same address. [whileStopped] can change
+  /// what it finds on disk.
+  Future<void> restart({void Function()? whileStopped}) async {
+    final int port = _server.port;
+    // Its connections are to the server that ends here.
+    _httpClient.close();
+    await _server.close(force: true);
+    whileStopped?.call();
+    await _listen(port: port);
+    _httpClient = http.Client();
   }
 
   Future<void> stop() async {

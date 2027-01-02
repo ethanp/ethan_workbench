@@ -46,6 +46,17 @@ FEEDBACK_ROOT=./data "$(./build-server.sh --host)"
 Or with Docker, for an x86-64 Linux: `./build-server.sh` then
 `docker build -t feedback-service .`, with a volume on `/data`.
 
+It reads every item's `feedback.json` once, as it starts, and answers from memory
+after that. A change is on disk before it is in memory, so the two agree. Only
+the service may write these files while it runs: stop it before changing or
+restoring any, and start it again afterwards, as
+`infra/backup/restore-app-feedback.sh` does. Reading them, as the nightly backup
+does, needs no stop.
+
+An item whose `feedback.json` cannot be read is named in the log as it starts and
+left out of every list. Its file stays as it is. Mend it with the service
+stopped.
+
 The service speaks plain HTTP, so the password and the screenshots cross the
 network unencrypted. Keep it on a home network or a VPN, or put it behind a TLS
 proxy. An app you give to other people would give them the password too.

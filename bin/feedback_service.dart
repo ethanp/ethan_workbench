@@ -17,7 +17,10 @@ Future<void> main() async {
   }
   final String? backupStatusFolder = environment['BACKUP_STATUS_DIR'];
   final feedbackServer = FeedbackServer(
-    store: FeedbackStore(environment['FEEDBACK_ROOT'] ?? '/data'),
+    store: await FeedbackStore.open(
+      environment['FEEDBACK_ROOT'] ?? '/data',
+      log: stdout.writeln,
+    ),
     password: password,
     backups: backupStatusFolder == null
         ? null

@@ -15,6 +15,17 @@ extension StoredJson on Map<String, dynamic> {
     return changed;
   }
 
+  /// A copy that refuses to be changed, at any depth.
+  Map<String, dynamic> get frozen => Map.unmodifiable({
+    for (final MapEntry(:key, :value) in entries) key: _frozen(value),
+  });
+
+  static Object? _frozen(Object? value) => switch (value) {
+    final Map<String, dynamic> object => object.frozen,
+    final List<dynamic> list => List<dynamic>.unmodifiable(list.map(_frozen)),
+    _ => value,
+  };
+
   String? text(String key) => this[key] as String?;
 
   Map<String, dynamic>? object(String key) =>
