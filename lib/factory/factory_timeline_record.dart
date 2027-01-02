@@ -1,3 +1,7 @@
+import '../deploy/deploy_job.dart';
+import '../deploy/deploy_platform.dart';
+import '../deploy/deploy_run_record.dart';
+
 /// From [from] until [to].
 class const TimelineSpan({
   required final DateTime from,
@@ -122,14 +126,72 @@ class const TrainRun({
   };
 }
 
-/// What the session bays and the release train did lately, as the daemon reads
-/// it from the feedback service and the records on the Mac.
+/// One deploy of an app to a device, with no more than a chart of many needs.
+class const InstallRun({
+  required final String jobId,
+  required final String projectId,
+  required final DeployPlatform platform,
+  required final DeployJobStatus status,
+  required final DateTime startedAt,
+
+  /// Null while it runs.
+  required final DateTime? endedAt,
+  required final DateTime? requestedAt,
+  required final String? requestedBy,
+}) {
+  /// One whose end was never recorded, since the daemon went down with it, is
+  /// taken to have ended as it began.
+  factory fromDeployRun(DeployRunRecord run, {required bool isOngoing}) =>
+      InstallRun(
+        jobId: run.runId,
+        projectId: run.projectId,
+        platform: run.platform,
+        status: run.status,
+        startedAt: run.startedAt,
+        endedAt: run.finishedAt ?? (isOngoing ? null : run.startedAt),
+        requestedAt: run.requestedAt,
+        requestedBy: run.requestedBy,
+      );
+
+  factory fromJson(Map<String, dynamic> json) => InstallRun(
+    jobId: json['jobId'] as String,
+    projectId: json['projectId'] as String,
+    platform: DeployPlatform.fromName(json['platform'] as String),
+    status: DeployJobStatus.fromName(json['status'] as String),
+    startedAt: DateTime.parse(json['startedAt'] as String),
+    endedAt: DateTime.tryParse(json['endedAt'] as String? ?? ''),
+    requestedAt: DateTime.tryParse(json['requestedAt'] as String? ?? ''),
+    requestedBy: json['requestedBy'] as String?,
+  );
+
+  Map<String, Object?> toJson() => {
+    'jobId': jobId,
+    'projectId': projectId,
+    'platform': platform.name,
+    'status': status.name,
+    'startedAt': startedAt.toUtc().toIso8601String(),
+    'endedAt': endedAt?.toUtc().toIso8601String(),
+    'requestedAt': requestedAt?.toUtc().toIso8601String(),
+    'requestedBy': requestedBy,
+  };
+}
+
+/// What the session bays and the release train did since some time, and what was
+/// installed, as the daemon reads it from the feedback service and the records
+/// on the Mac.
 class const FactoryTimelineRecord({
   /// Oldest first.
   required final List<SessionRun> sessions,
 
   /// Oldest first.
   required final List<TrainRun> trains,
+
+  /// Oldest first, whether a train queued them or not.
+  final List<InstallRun> installs = const [],
+
+  /// When the oldest train or install on record began, however far back was
+  /// asked for. Null without any.
+  final DateTime? earliest,
 }) {
   static const empty = FactoryTimelineRecord(sessions: [], trains: []);
 
@@ -142,10 +204,18 @@ class const FactoryTimelineRecord({
       for (final train in json['trains'] as List<dynamic>)
         TrainRun.fromJson(train as Map<String, dynamic>),
     ],
+    installs: [
+      // A daemon that predates the record sends none.
+      for (final install in json['installs'] as List<dynamic>? ?? const [])
+        InstallRun.fromJson(install as Map<String, dynamic>),
+    ],
+    earliest: DateTime.tryParse(json['earliest'] as String? ?? ''),
   );
 
   Map<String, Object> toJson() => {
     'sessions': [for (final session in sessions) session.toJson()],
     'trains': [for (final train in trains) train.toJson()],
+    'installs': [for (final install in installs) install.toJson()],
+    'earliest': ?earliest?.toUtc().toIso8601String(),
   };
 }

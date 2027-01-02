@@ -12,18 +12,7 @@ class const InstallRoute({
 
   /// The same app's installs on other devices, off the same trains.
   required final List<TimelineDeploy> onOtherDevices,
-}) {
-  int get itemCount =>
-      trains.fold(0, (count, train) => count + train.brought.length);
-
-  /// Whether [bar] is one of its trains, or a session that shipped what it
-  /// brought.
-  bool passes(TimelineBar bar) => trains.any(
-    (routed) =>
-        routed.train == bar ||
-        routed.brought.any((item) => item.carried?.session == bar),
-  );
-}
+});
 
 /// A release train on an [InstallRoute].
 class const RouteTrain({

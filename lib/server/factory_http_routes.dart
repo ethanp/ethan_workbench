@@ -34,8 +34,16 @@ class FactoryHttpRoutes({required final FactoryCommand factoryCommand}) {
       for (final testRun in await factoryCommand.testRuns()) testRun.toJson(),
     ],
   });
-  Future<Response> _timeline(Request request) async =>
-      jsonOk((await factoryCommand.timeline()).toJson());
+
+  Future<Response> _timeline(Request request) async {
+    final DateTime? since = DateTime.tryParse(
+      request.url.queryParameters['since'] ?? '',
+    );
+    if (since == null) {
+      return jsonError('since must be a time', status: HttpStatus.badRequest);
+    }
+    return jsonOk((await factoryCommand.timeline(since: since)).toJson());
+  }
 
   Future<Response> _heldCheckouts(Request request) async => jsonOk({
     'checkouts': [

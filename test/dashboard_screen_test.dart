@@ -8,13 +8,9 @@ import 'package:workbench/checks/slow_checks.dart';
 import 'package:workbench/dashboard/dashboard_feed.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/dashboard/dashboard_screen.dart';
-import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
-import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
-import 'package:workbench/factory/factory_gantt.dart';
-import 'package:workbench/factory/factory_timeline_record.dart';
-import 'package:workbench/factory/install_route_names.dart';
+import 'package:workbench/factory/session_bays/session_bays_screen.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
@@ -163,13 +159,6 @@ void main() {
     (1, 'lane0009', 'health', 'Note tags', 46, null),
   ];
 
-  // Each release train: when it left and got back, and the apps it installed.
-  const trains = [
-    (196, 172, ['workouts', 'books']),
-    (112, 88, ['finances', 'health']),
-    (48, 30, ['workbench', 'workouts']),
-  ];
-
   final List<WorkbenchProject> projects = [
     for (final app in ['books', 'finances', 'health', 'workbench', 'workouts'])
       WorkbenchProject(
@@ -180,54 +169,6 @@ void main() {
         iconPngBytes: File('test/support/app_icons/$app.png').readAsBytesSync(),
       ),
   ];
-
-  final installs = [
-    for (final (departed, returned, apps) in trains)
-      for (final (index, app) in apps.indexed)
-        for (final platform in [DeployPlatform.ios, DeployPlatform.macos])
-          DeployRunRecord(
-            runId: '$app-${platform.name}-$departed',
-            projectId: app,
-            projectName: app,
-            platform: platform,
-            force: false,
-            status: DeployJobStatus.succeeded,
-            startedAt: ago(returned - 2 - index * 9),
-            finishedAt: ago(returned - 8 - index * 9),
-          ),
-  ];
-
-  final timeline = FactoryTimelineRecord(
-    sessions: [
-      for (final (bay, id, _, _, from, to) in work)
-        SessionRun(
-          bay: bay,
-          itemIds: ['$id-0000-0000-0000'],
-          startedAt: ago(from),
-          endedAt: to == null ? null : ago(to),
-          testRuns: [TimelineSpan(from: ago(from - 12), to: ago(from - 22))],
-        ),
-    ],
-    trains: [
-      for (final (departed, returned, apps) in trains)
-        TrainRun(
-          startedAt: ago(departed),
-          endedAt: ago(returned),
-          itemIdStarts: [
-            for (final (_, id, app, _, _, to) in work)
-              if (apps.contains(app) && to != null && to > departed) id,
-          ],
-          deployJobIds: [
-            for (final app in apps)
-              for (final platform in ['ios', 'macos'])
-                '$app-$platform-$departed',
-          ],
-          testRuns: [
-            TimelineSpan(from: ago(departed - 2), to: ago(returned + 4)),
-          ],
-        ),
-    ],
-  );
 
   final received = [
     for (final (_, id, app, asked, from, to) in work)
@@ -249,38 +190,35 @@ void main() {
       ),
   ];
 
-  /// A factory with a busy past few hours, read by the Dashboard's lanes.
-  DeployTrigger busyFactory({Future<void> Function()? onTimelineRead}) =>
-      sampleDeployTrigger(
-        projects,
-        fetchDashboard: () async => report,
-        factoryTimeline: timeline,
-        deployHistory: installs,
-        onTimelineRead: onTimelineRead,
-        slowChecks: const SlowChecks(
-          ranked: [
-            SlowTestFile(
-              project: 'workbench',
-              file: 'test/feedback_screen_test.dart',
-              typicalRun: Duration(seconds: 92),
-              slowestTest: 'a long conversation keeps its place',
-              slowestTestRun: Duration(seconds: 11),
-              weekTotal: Duration(hours: 5, minutes: 40),
-            ),
-          ],
-          costliestSuite: null,
-          loadAverage: 3,
-          coreCount: 8,
-          testRunsNow: 1,
+  DeployTrigger busyFactory({
+    Future<void> Function(DateTime since)? onTimelineRead,
+  }) => sampleDeployTrigger(
+    projects,
+    fetchDashboard: () async => report,
+    onTimelineRead: onTimelineRead,
+    slowChecks: const SlowChecks(
+      ranked: [
+        SlowTestFile(
+          project: 'workbench',
+          file: 'test/feedback_screen_test.dart',
+          typicalRun: Duration(seconds: 92),
+          slowestTest: 'a long conversation keeps its place',
+          slowestTestRun: Duration(seconds: 11),
+          weekTotal: Duration(hours: 5, minutes: 40),
         ),
-      );
+      ],
+      costliestSuite: null,
+      loadAverage: 3,
+      coreCount: 8,
+      testRunsNow: 1,
+    ),
+  );
 
   Future<void> showDashboard(
     WidgetTester tester, {
     required DeployTrigger trigger,
     required Future<void> Function(ERenderedScreen rendered) body,
     EScreenFixture screen = EScreenFixture.ethansIphone,
-    ValueNotifier<bool>? isOnScreen,
     List<Map<String, dynamic>>? dismissals,
     DateTime? dashboardMark,
     ValueChanged<String>? onFeedbackSelected,
@@ -311,13 +249,7 @@ void main() {
     await ERenderedScreen.show(
       tester,
       screen: screen,
-      home: isOnScreen == null
-          ? screenShown
-          : ValueListenableBuilder(
-              valueListenable: isOnScreen,
-              builder: (_, isEnabled, _) =>
-                  TickerMode(enabled: isEnabled, child: screenShown),
-            ),
+      home: screenShown,
       body: body,
     );
     await tester.pumpWidget(const SizedBox());
@@ -330,34 +262,46 @@ void main() {
     ('narrow', EScreenFixture.macWindow(width: 760, height: 700)),
     ('wide', EScreenFixture.macWindow(width: 1400, height: 800)),
   ]) {
-    testWidgetsAtScreenshotMoment('room, alerts, lanes, then grains, on the '
-        '$name', (tester) async {
+    testWidgetsAtScreenshotMoment('room, alerts, session bays, then grains, '
+        'on the $name', (tester) async {
+      var timelineReads = 0;
       await showDashboard(
         tester,
         screen: screen,
-        trigger: busyFactory(),
+        trigger: busyFactory(onTimelineRead: (_) async => timelineReads++),
         body: (rendered) async {
           final double alertsBottom = tester
               .getBottomLeft(find.text('Send to iPhone', skipOffstage: false))
               .dy;
-          final Rect lanes = tester.getRect(find.byType(FactoryGantt));
-          expect(lanes.top, greaterThan(alertsBottom));
+          final Rect bays = tester.getRect(find.text('Session bays'));
+          expect(bays.top, greaterThan(alertsBottom));
           expect(
             tester.getTopLeft(find.text('Room for more work')).dy,
             lessThan(tester.getTopLeft(find.text('Needs you').first).dy),
           );
           expect(
             tester.getTopLeft(find.text('Past 24 hours')).dy,
-            greaterThan(lanes.bottom),
+            greaterThan(bays.bottom),
           );
           expect(
             tester.getTopLeft(find.text('Factory')).dy,
-            greaterThan(lanes.bottom),
+            greaterThan(bays.bottom),
           );
           // How far back the charts reach is set where the charts are.
           expect(find.text('Month'), findsNothing);
           expect(tester.takeException(), isNull);
           await rendered.captureScrolled('dashboard_$name');
+
+          // A read costs the Mac, so the Dashboard leaves it to the screen.
+          expect(timelineReads, 0);
+          await tester.ensureVisible(find.text('Session bays'));
+          await rendered.settle();
+          await tester.tap(find.text('Session bays'));
+          await rendered.settle();
+          expect(find.byType(SessionBaysScreen), findsOneWidget);
+          expect(timelineReads, 1);
+          tester.state<NavigatorState>(find.byType(Navigator)).pop();
+          await rendered.settle();
 
           await tester.ensureVisible(find.text('Slow checks ›'));
           await rendered.settle();
@@ -383,10 +327,9 @@ void main() {
           expect(find.textContaining(RegExp(r'^\d+ dismissed')), findsNothing);
 
           Future<void> open(String grain) async {
-            // A lane for the Mac's installs is labeled like the Mac grain.
-            await tester.ensureVisible(find.text(grain).last);
+            await tester.ensureVisible(find.text(grain));
             await rendered.settle();
-            await tester.tap(find.text(grain).last);
+            await tester.tap(find.text(grain));
             await rendered.settle();
           }
 
@@ -400,7 +343,6 @@ void main() {
             tester.state<NavigatorState>(find.byType(Navigator)).pop();
             await rendered.settle();
             await open(grain);
-            expect(find.byType(FactoryGantt), findsNothing);
             await rendered.capture('dashboard_${grain.toLowerCase()}_$name');
           }
         },
@@ -424,7 +366,6 @@ void main() {
         trigger: sampleDeployTrigger(
           projects,
           fetchDashboard: () async => raised,
-          factoryTimeline: timeline,
         ),
         body: (rendered) async {
           expect(find.byTooltip('Dismiss'), findsOneWidget);
@@ -475,285 +416,4 @@ void main() {
       },
     );
   });
-
-  testWidgetsAtScreenshotMoment(
-    'the alerts and cards show while the lanes are still being read',
-    (tester) async {
-      final answered = Completer<void>();
-      await showDashboard(
-        tester,
-        trigger: busyFactory(onTimelineRead: () => answered.future),
-        body: (rendered) async {
-          expect(find.byTooltip('Dismiss'), findsNWidgets(2));
-          expect(find.text('Factory'), findsOneWidget);
-          expect(find.text('Reading the past 24 hours'), findsOneWidget);
-          await rendered.capture('dashboard_reading_phone');
-
-          answered.complete();
-          await rendered.settle();
-          expect(find.byType(FactoryGantt), findsOneWidget);
-        },
-      );
-    },
-  );
-
-  testWidgetsAtScreenshotMoment(
-    'the lanes are read only while the Dashboard is on screen',
-    (tester) async {
-      var reads = 0;
-      final isOnScreen = ValueNotifier(false);
-      await showDashboard(
-        tester,
-        isOnScreen: isOnScreen,
-        trigger: busyFactory(onTimelineRead: () async => reads++),
-        body: (rendered) async {
-          await tester.pump(const Duration(minutes: 20));
-          expect(reads, 0);
-
-          isOnScreen.value = true;
-          await rendered.settle();
-          expect(reads, 1);
-          await tester.pump(const Duration(minutes: 5));
-          await rendered.settle();
-          expect(reads, 2);
-
-          for (final state in [
-            AppLifecycleState.inactive,
-            AppLifecycleState.hidden,
-          ]) {
-            tester.binding.handleAppLifecycleStateChanged(state);
-          }
-          await tester.pump(const Duration(minutes: 20));
-          expect(reads, 2);
-          // The states an app passes through on its way back.
-          for (final state in [
-            AppLifecycleState.inactive,
-            AppLifecycleState.resumed,
-          ]) {
-            tester.binding.handleAppLifecycleStateChanged(state);
-          }
-
-          isOnScreen.value = false;
-          await tester.pump();
-          await tester.pump(const Duration(minutes: 20));
-          expect(reads, 2);
-        },
-      );
-    },
-  );
-
-  testWidgetsAtScreenshotMoment('a later read that fails keeps the lanes', (
-    tester,
-  ) async {
-    var isAnswering = true;
-    await showDashboard(
-      tester,
-      trigger: busyFactory(
-        onTimelineRead: () async {
-          if (!isAnswering) throw const SocketException('asleep');
-        },
-      ),
-      body: (rendered) async {
-        isAnswering = false;
-        await tester.pump(const Duration(minutes: 5));
-        await rendered.settle();
-        expect(
-          find.textContaining('Could not read the bays again'),
-          findsOneWidget,
-        );
-        expect(find.byType(FactoryGantt), findsOneWidget);
-      },
-    );
-  });
-
-  /// The last train brought Workouts on the iPhone once no workout was open,
-  /// and a Mac install that no train asked for came after it.
-  DeployTrigger factoryWithHeldInstall({List<String> alsoAboard = const []}) {
-    final TrainRun last = timeline.trains.last;
-    DeployRunRecord install(
-      String runId,
-      DeployPlatform platform, {
-      required int at,
-    }) => DeployRunRecord(
-      runId: runId,
-      projectId: 'workouts',
-      projectName: 'workouts',
-      platform: platform,
-      force: false,
-      status: DeployJobStatus.succeeded,
-      startedAt: ago(at),
-      finishedAt: ago(at - 1),
-      requestedAt: ago(at),
-      requestedBy: 'iPhone app',
-    );
-    return sampleDeployTrigger(
-      projects,
-      fetchDashboard: () async => report,
-      factoryTimeline: FactoryTimelineRecord(
-        sessions: timeline.sessions,
-        trains: [
-          ...timeline.trains.take(timeline.trains.length - 1),
-          TrainRun(
-            startedAt: last.startedAt,
-            endedAt: last.endedAt,
-            itemIdStarts: ['lane0006', 'lane0005', ...alsoAboard],
-            deployJobIds: [
-              for (final id in last.deployJobIds)
-                if (!id.startsWith('workouts-ios')) id,
-              'held',
-            ],
-            jobIdsAfterWorkout: const ['held'],
-            testRuns: last.testRuns,
-          ),
-        ],
-      ),
-      deployHistory: [
-        for (final each in installs)
-          if (!each.runId.startsWith('workouts-ios-48')) each,
-        install('held', DeployPlatform.ios, at: 12),
-        install('by-hand', DeployPlatform.macos, at: 4),
-      ],
-    );
-  }
-
-  Finder mark(String runId) => find.byKey(ValueKey('deploy $runId'));
-
-  for (final (name, screen) in [
-    ('phone', EScreenFixture.ethansIphone),
-    ('wide', EScreenFixture.macWindow(width: 1400, height: 800)),
-  ]) {
-    testWidgetsAtScreenshotMoment(
-      'selecting an install names its route, and its page reads it back, on '
-      'the $name',
-      (tester) async {
-        final List<String> opened = [];
-        await showDashboard(
-          tester,
-          screen: screen,
-          trigger: factoryWithHeldInstall(),
-          onFeedbackSelected: opened.add,
-          body: (rendered) async {
-            await tester.ensureVisible(mark('held'));
-            await rendered.settle();
-            await tester.tap(mark('held'));
-            await rendered.settle();
-            expect(
-              find.textContaining('Workouts on iPhone: 1 feedback item, on'),
-              findsOneWidget,
-            );
-            await tester.tap(find.text('Hang grip in the log').last);
-            expect(opened, ['lane0006-0000-0000-0000']);
-            await rendered.capture('route_$name');
-
-            await tester.tap(find.textContaining('On iPhone'));
-            await rendered.settle();
-            expect(find.text('Installed on iPhone'), findsOneWidget);
-            expect(find.textContaining('which grip I used'), findsOneWidget);
-            expect(
-              find.textContaining('18m after the train, as no install runs'),
-              findsOneWidget,
-            );
-            expect(find.text('Also aboard, for Workbench'), findsOneWidget);
-            await rendered.capture('install_$name');
-
-            await tester.tap(find.text('Also on Mac'));
-            await rendered.settle();
-            expect(find.text('Installed on Mac'), findsOneWidget);
-            tester.state<NavigatorState>(find.byType(Navigator)).pop();
-            await rendered.settle();
-            expect(find.byType(FactoryGantt), findsOneWidget);
-
-            // Selecting it again puts the names away.
-            await tester.tap(mark('held'));
-            await rendered.settle();
-            expect(find.textContaining('On iPhone'), findsNothing);
-
-            await tester.ensureVisible(mark('by-hand'));
-            await rendered.settle();
-            await tester.tap(mark('by-hand'));
-            await rendered.settle();
-            expect(
-              find.textContaining('no release train on record'),
-              findsOneWidget,
-            );
-            await tester.tap(find.textContaining('On Mac'));
-            await rendered.settle();
-            expect(
-              find.textContaining('Asked for by iPhone app'),
-              findsOneWidget,
-            );
-            await rendered.capture('install_no_train_$name');
-            expect(tester.takeException(), isNull);
-          },
-        );
-      },
-    );
-  }
-
-  testWidgetsAtScreenshotMoment(
-    'the names of a full train cover neither each other nor leave the view',
-    (tester) async {
-      final more = [
-        for (var index = 0; index < 9; index++)
-          ReceivedFeedback(
-            id: 'many000$index-0000-0000-0000',
-            app: 'workouts',
-            message: 'Set list fix $index',
-            sentAt: ago(90),
-            platform: 'iOS 430x932',
-            status: FeedbackStatus.resolved,
-            hasScreenshot: false,
-          ),
-      ];
-      received.addAll(more);
-      addTearDown(() => received.removeWhere(more.contains));
-      await showDashboard(
-        tester,
-        trigger: factoryWithHeldInstall(
-          alsoAboard: [for (final item in more) item.id.substring(0, 8)],
-        ),
-        body: (rendered) async {
-          await tester.ensureVisible(mark('held'));
-          await rendered.settle();
-          await tester.tap(mark('held'));
-          await rendered.settle();
-          void expectApart() {
-            final Rect view = tester.getRect(find.byType(InstallRouteNames));
-            final List<Rect> names = [
-              for (final name
-                  in find
-                      .descendant(
-                        of: find.byType(InstallRouteNames),
-                        matching: find.byType(Material),
-                      )
-                      .evaluate())
-                tester.getRect(find.byWidget(name.widget)),
-            ];
-            expect(names.length, greaterThan(5));
-            for (final (index, name) in names.indexed) {
-              expect(view.expandToInclude(name), view);
-              for (final other in names.skip(index + 1)) {
-                expect(name.overlaps(other), isFalse);
-              }
-            }
-          }
-
-          expect(find.textContaining(RegExp(r'^\+\d+ more')), findsOneWidget);
-          expect(
-            find.descendant(
-              of: find.byType(InstallRouteNames),
-              matching: find.text('Hang grip in the log'),
-            ),
-            findsOneWidget,
-          );
-          expectApart();
-          await rendered.capture('route_full_train');
-          await tester.drag(find.byType(FactoryGantt), const Offset(300, 0));
-          await rendered.settle();
-          expectApart();
-          await rendered.capture('route_scrolled_away');
-        },
-      );
-    },
-  );
 }

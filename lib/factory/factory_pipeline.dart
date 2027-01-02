@@ -147,7 +147,7 @@ class const FactoryPipeline({
   required final List<PipelineHoldup> holdups,
   required final String headline,
 
-  /// What each session bay and the release train did over the past day.
+  /// Empty when no record of it was given.
   required final FactoryTimeline timeline,
 
   /// Session bays in use: one [PipelineCard] stands for each.
@@ -218,6 +218,12 @@ class const FactoryPipeline({
 
   static String clock(DateTime time) =>
       DateFormat('h:mm').format(time.toLocal());
+
+  /// [clock], with the day before it unless that is the day of [now].
+  static String dayAndClock(DateTime time, {required DateTime now}) =>
+      time.toLocal().startOfDay == now.toLocal().startOfDay
+      ? clock(time)
+      : '${DateFormat('EEE, MMM d').format(time.toLocal())}, ${clock(time)}';
 
   static String lengthCaption(Duration length) {
     if (length.inMinutes < 1) return '<1m';
@@ -324,8 +330,8 @@ class _PipelineReading({
             for (final item in items) item.id: ?itemCards[index].resolvedBy,
         },
         titleOf: _titleOf,
+        appOf: _appOf,
         iconOf: _iconOf,
-        deploys: _timelineDeploys(),
         now: now,
       ),
       bayCount: _bays.length,
@@ -433,34 +439,6 @@ class _PipelineReading({
 
   /// Past deploys and then those under way, which say more of a job both
   /// have.
-  List<TimelineDeploy> _timelineDeploys() => [
-    for (final run in history)
-      TimelineDeploy(
-        jobId: run.runId,
-        app: _appOf(run.projectId),
-        iconPngBytes: _iconOf(_appOf(run.projectId)),
-        platform: run.platform,
-        status: run.status,
-        startedAt: run.startedAt,
-        until: run.finishedAt ?? now,
-        requestedAt: run.requestedAt,
-        requestedBy: run.requestedBy,
-      ),
-    for (final job in queue.active ?? const <DeployJob>[])
-      if (job.startedAt case final startedAt?)
-        TimelineDeploy(
-          jobId: job.jobId,
-          app: _appOf(job.projectId),
-          iconPngBytes: _iconOf(_appOf(job.projectId)),
-          platform: job.platform,
-          status: job.status,
-          startedAt: startedAt,
-          until: job.finishedAt ?? now,
-          requestedAt: job.createdAt,
-          requestedBy: job.requestedBy,
-        ),
-  ];
-
   static String _titleOf(ReceivedFeedback item) {
     final String words = item.summary ?? item.message;
     return words.isEmpty ? 'A screenshot' : words.split('\n').first;

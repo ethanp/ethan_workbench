@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:workbench/checks/test_run_log.dart';
 import 'package:workbench/checks/timed_test_run_record.dart';
+import 'package:workbench/deploy/deploy_job.dart';
+import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/factory/factory_timeline_reader.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
 import 'package:workbench/release_train/later_deploys.dart';
@@ -55,12 +57,17 @@ void main() {
     if (to != null) 'endedAt': ago(to).toIso8601String(),
   };
 
-  Future<FactoryTimelineRecord> read(List<Map<String, Object?>> stints) =>
-      FactoryTimelineReader(
-        codeRoot.path,
-        fetchBayStints: (since) async => {'stints': stints},
-        testRunLog: TestRunLog(testTimes),
-      ).read(now);
+  Future<FactoryTimelineRecord> read(
+    List<Map<String, Object?>> stints, {
+    DateTime? firstInstall,
+    List<InstallRun> installs = const [],
+  }) => FactoryTimelineReader(
+    codeRoot.path,
+    fetchBayStints: (since) async => {'stints': stints},
+    listInstalls: (since) async => installs,
+    readFirstInstall: () async => firstInstall,
+    testRunLog: TestRunLog(testTimes),
+  ).read(since: ago(24 * 60), now: now);
 
   List<(int, int)> minutesAgo(List<TimelineSpan> spans) => [
     for (final span in spans)
@@ -140,6 +147,35 @@ void main() {
         ).trains.single.itemIdStarts,
         train.itemIdStarts,
       );
+    },
+  );
+
+  test(
+    'installs reach the app, and the record says how far back it goes',
+    () async {
+      final sent = await read(
+        const [],
+        firstInstall: ago(90000),
+        installs: [
+          InstallRun(
+            jobId: 'job-phone',
+            projectId: 'books',
+            platform: DeployPlatform.ios,
+            status: DeployJobStatus.running,
+            startedAt: ago(5),
+            endedAt: null,
+            requestedAt: ago(6),
+            requestedBy: 'iPhone app',
+          ),
+        ],
+      );
+      final record = FactoryTimelineRecord.fromJson(
+        jsonDecode(jsonEncode(sent.toJson())) as Map<String, dynamic>,
+      );
+
+      expect(record.earliest, ago(90000));
+      expect(record.installs.single.toJson(), sent.installs.single.toJson());
+      expect(record.installs.single.endedAt, isNull);
     },
   );
 

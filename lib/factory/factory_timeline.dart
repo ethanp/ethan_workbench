@@ -39,13 +39,13 @@ class const TimelineBar({
   /// Those of [deployJobIds] kept back until no workout was open.
   final List<String> jobIdsAfterWorkout = const [],
 }) {
-  DateTime get drawnUntil =>
-      expectedBy != null && expectedBy!.isAfter(until) ? expectedBy! : until;
-
   Duration get length => until.difference(startedAt);
 
   Duration get tested =>
       testRuns.fold(Duration.zero, (total, run) => total + run.length);
+
+  /// The app that colors it: its first item's. Empty without one.
+  String get app => items.firstOrNull?.app ?? '';
 
   /// Its first item's title and how many more there are; empty without one.
   String get title => switch (items) {
@@ -88,7 +88,7 @@ class const CarriedSession({
   required final int bay,
 });
 
-/// What each session bay and the release train did over the past day.
+/// What each session bay and the release train did, and what was installed.
 class const FactoryTimeline({
   /// Each bay's sessions, oldest first. They do not overlap.
   required final List<List<TimelineBar>> bays,
@@ -99,14 +99,10 @@ class const FactoryTimeline({
   /// Oldest first, whether a train queued them or not.
   required final List<TimelineDeploy> deploys,
 
-  /// The hour the earliest bar shown began in, and the hour after the latest
-  /// time shown.
-  required final DateTime from,
-  required final DateTime to,
+  /// When the oldest on record began, which may be before the oldest here.
+  required final DateTime earliest,
   required final DateTime now,
 }) {
-  static const _shown = Duration(hours: 24);
-
   factory from({
     required FactoryTimelineRecord record,
 
@@ -116,16 +112,22 @@ class const FactoryTimeline({
     /// By item id.
     required Map<String, DateTime> expectedBy,
     required String Function(ReceivedFeedback item) titleOf,
-    required Uint8List? Function(String app) iconOf,
 
-    /// Those ongoing and past, from any day; one given twice counts once.
-    required List<TimelineDeploy> deploys,
+    /// As feedback names the app of a project.
+    required String Function(String projectId) appOf,
+    required Uint8List? Function(String app) iconOf,
     required DateTime now,
   }) {
-    final DateTime earliest = now.subtract(_shown);
+    // A session and a train both name an item, so each is looked up once.
+    final Map<String, ReceivedFeedback?> itemByIdStart = {};
     List<TimelineItem> itemsStarting(List<String> idStarts) => [
       for (final idStart in idStarts)
-        if (feedback.where((item) => item.id.startsWith(idStart)).firstOrNull
+        if (itemByIdStart.putIfAbsent(
+              idStart,
+              () => feedback
+                  .where((item) => item.id.startsWith(idStart))
+                  .firstOrNull,
+            )
             case final ReceivedFeedback item)
           TimelineItem(
             feedback: item,
@@ -133,7 +135,7 @@ class const FactoryTimeline({
             iconPngBytes: iconOf(item.app),
           ),
     ];
-    TimelineBar? bar({
+    TimelineBar bar({
       required List<String> idStarts,
       required DateTime startedAt,
       required DateTime? endedAt,
@@ -143,15 +145,13 @@ class const FactoryTimeline({
       List<String> jobIdsAfterWorkout = const [],
     }) {
       final DateTime until = endedAt ?? now;
-      if (until.isBefore(earliest)) return null;
-      final DateTime from = startedAt.isBefore(earliest) ? earliest : startedAt;
       return TimelineBar(
         items: itemsStarting(idStarts),
-        startedAt: from,
+        startedAt: startedAt,
         until: until,
         isOngoing: endedAt == null,
         expectedBy: expected,
-        testRuns: [for (final run in testRuns) ?run.within(from, until)],
+        testRuns: [for (final run in testRuns) ?run.within(startedAt, until)],
         deployJobIds: deployJobIds,
         jobIdsAfterWorkout: jobIdsAfterWorkout,
       );
@@ -169,22 +169,22 @@ class const FactoryTimeline({
                   (latest, time) =>
                       latest == null || time.isAfter(latest) ? time : latest,
                 );
-      final TimelineBar? ofSession = bar(
-        idStarts: session.itemIds,
-        startedAt: session.startedAt,
-        endedAt: session.endedAt,
-        testRuns: session.testRuns,
-        expected: expected,
-      );
-      if (ofSession == null) continue;
       while (bays.length <= session.bay) {
         bays.add([]);
       }
-      bays[session.bay].add(ofSession);
+      bays[session.bay].add(
+        bar(
+          idStarts: session.itemIds,
+          startedAt: session.startedAt,
+          endedAt: session.endedAt,
+          testRuns: session.testRuns,
+          expected: expected,
+        ),
+      );
     }
     final List<TimelineBar> trains = [
       for (final train in record.trains)
-        ?bar(
+        bar(
           idStarts: train.itemIdStarts,
           startedAt: train.startedAt,
           endedAt: train.endedAt,
@@ -193,52 +193,35 @@ class const FactoryTimeline({
           jobIdsAfterWorkout: train.jobIdsAfterWorkout,
         ),
     ];
-    final Map<String, TimelineDeploy> shownDeploys = {
-      for (final deploy in deploys)
-        if (!deploy.until.isBefore(earliest)) deploy.jobId: deploy,
-    };
-    final List<TimelineBar> bars = [...bays.expand((bay) => bay), ...trains];
-    DateTime hourOf(DateTime time) {
-      final DateTime local = time.toLocal();
-      return DateTime(local.year, local.month, local.day, local.hour);
-    }
-
-    final List<DateTime> starts = [
-      for (final bar in bars) bar.startedAt,
-      for (final deploy in shownDeploys.values) deploy.startedAt,
+    final List<TimelineDeploy> deploys = [
+      for (final install in record.installs)
+        TimelineDeploy(
+          jobId: install.jobId,
+          app: appOf(install.projectId),
+          iconPngBytes: iconOf(appOf(install.projectId)),
+          platform: install.platform,
+          status: install.status,
+          startedAt: install.startedAt,
+          until: install.endedAt ?? now,
+          requestedAt: install.requestedAt,
+          requestedBy: install.requestedBy,
+        ),
     ];
     return FactoryTimeline(
       bays: bays,
       trains: trains,
-      deploys: shownDeploys.values.sortedBy((deploy) => deploy.startedAt),
-      from: hourOf(
-        starts.fold(
-          now,
-          (first, start) => start.isBefore(first) ? start : first,
-        ),
-      ),
-      to: hourOf(
-        bars.fold(
-          now,
-          (last, bar) => bar.drawnUntil.isAfter(last) ? bar.drawnUntil : last,
-        ),
-      ).add(const Duration(hours: 1)),
+      deploys: deploys,
+      earliest: [
+        ?record.earliest,
+        for (final bay in bays) ?bay.firstOrNull?.startedAt,
+        ?trains.firstOrNull?.startedAt,
+        ?deploys.firstOrNull?.startedAt,
+      ].fold(now, (first, start) => start.isBefore(first) ? start : first),
       now: now,
     );
   }
 
   bool get isEmpty => bays.isEmpty && trains.isEmpty && deploys.isEmpty;
-
-  /// The stretches of bays whose items [train] carried, each once.
-  List<CarriedSession> sessionsCarriedBy(TimelineBar train) {
-    final Map<TimelineBar, CarriedSession> carried = {};
-    for (final item in train.items) {
-      if (_sessionThatShipped(item, on: train) case final session?) {
-        carried[session.session] = session;
-      }
-    }
-    return carried.values.toList();
-  }
 
   /// The last session with [item] that began before the train left.
   CarriedSession? _sessionThatShipped(
@@ -307,6 +290,4 @@ class const FactoryTimeline({
       ],
     );
   }
-
-  int get sessionCount => bays.fold(0, (count, bay) => count + bay.length);
 }

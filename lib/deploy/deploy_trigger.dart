@@ -46,7 +46,10 @@ class const DeployTrigger({
   required final Future<FactoryReport> Function() fetchFactoryReport,
   required final Future<ReleaseTrain> Function() fetchReleaseTrain,
   required final Future<List<TestRun>> Function() fetchTestRuns,
-  required final Future<FactoryTimelineRecord> Function() fetchFactoryTimeline,
+  required final Future<FactoryTimelineRecord> Function({
+    required DateTime since,
+  })
+  fetchFactoryTimeline,
   final Future<DashboardReport> Function()? fetchDashboard,
 
   /// The idle cycles, and turning their switch on or off, which answers with

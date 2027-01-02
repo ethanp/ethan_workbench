@@ -104,6 +104,30 @@ class DeployLedger(final PowerSyncDatabase _powerSync) {
     return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
   }
 
+  /// Every run that ended after [since], oldest first, and those with no end
+  /// recorded that began after it. They carry no checklist, stages or changes.
+  Future<List<DeployRunRecord>> runsEndedAfter(DateTime since) async {
+    final deployRunRows = await _powerSync.getAll(
+      'SELECT id, project_id, project_name, platform, force, status, '
+      'started_at, finished_at, requested_by, requested_at, '
+      "CASE WHEN status = 'failed' "
+      'THEN substr(log, -$_cancelLineTailChars) END AS failed_log '
+      'FROM deploy_runs WHERE COALESCE(finished_at, started_at) > ? '
+      'ORDER BY started_at',
+      [since.millisecondsSinceEpoch],
+    );
+    return deployRunRows.mapL(DeployRunRecord.fromLedgerRow);
+  }
+
+  /// Enough to tell a cancelled run from a failed one.
+  static const _cancelLineTailChars = 200;
+
+  Future<DateTime?> firstRunStart() async => DeployRunRecord.optionalTimestamp(
+    (await _powerSync.get(
+      'SELECT MIN(started_at) AS first_start FROM deploy_runs',
+    ))['first_start'],
+  );
+
   /// Finished (or mid-run) job with persisted log, for history / HTTP fetch.
   Future<DeployJob?> fetchJob(String jobId) async {
     final row = await _powerSync.getOptional(

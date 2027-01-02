@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,8 +16,8 @@ import 'factory_style.dart';
 import 'factory_timeline.dart';
 import 'labeled_before_after.dart';
 
-/// What a popover on the session bay chart can read and open.
-class const GanttPopoverLinks({
+/// What a popover on the session bays chart can read and open.
+class const TimelinePopoverLinks({
   required final Color Function(String app) tintOf,
 
   /// Null once the item is resolved.
@@ -48,7 +49,7 @@ extension DeployPlatformIcon on DeployPlatform {
 }
 
 /// The card a popover is drawn on; it scrolls what does not fit the window.
-class const _GanttPopoverCard({
+class const _TimelinePopoverCard({
   required final Color outline,
   required final List<Widget> children,
 }) extends StatelessWidget {
@@ -78,12 +79,12 @@ class const _GanttPopoverCard({
 class const SessionPopover({
   super.key,
   required final TimelineBar session,
-  required final GanttPopoverLinks links,
+  required final TimelinePopoverLinks links,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isOfOneItem = session.items.length == 1;
-    return _GanttPopoverCard(
+    return _TimelinePopoverCard(
       outline: session.items.isEmpty
           ? EColors.textMuted
           : links.tintOf(session.items.first.app),
@@ -137,7 +138,7 @@ class const SessionPopover({
         ),
         Text(
           [
-            '${FactoryPipeline.clock(session.startedAt)} – '
+            '${FactoryPipeline.dayAndClock(session.startedAt, now: clock.now())} – '
                 '${session.isOngoing ? 'now' : FactoryPipeline.clock(session.until)}',
             FactoryPipeline.lengthCaption(session.length),
             testedSeconds == 0
@@ -158,7 +159,7 @@ class const SessionPopover({
 
 class const _ItemSummary({
   required final TimelineItem item,
-  required final GanttPopoverLinks links,
+  required final TimelinePopoverLinks links,
   required final Widget? timeSpent,
 }) extends StatelessWidget {
   @override
@@ -285,7 +286,7 @@ class const TrainPopover({
   super.key,
   required final TimelineBar train,
   required final List<TimelineDeploy> deploys,
-  required final GanttPopoverLinks links,
+  required final TimelinePopoverLinks links,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -294,7 +295,7 @@ class const TrainPopover({
       for (final deploy in deploys)
         if (!appsAboard.contains(deploy.app)) deploy,
     ];
-    return _GanttPopoverCard(
+    return _TimelinePopoverCard(
       outline: EColors.textMuted,
       children: [
         Row(
@@ -303,7 +304,7 @@ class const TrainPopover({
             const Icon(Icons.train, size: 20),
             Expanded(
               child: Text(
-                '${FactoryPipeline.clock(train.startedAt)} train',
+                '${FactoryPipeline.dayAndClock(train.startedAt, now: clock.now())} train',
                 style: FactoryText.cardTitle,
               ),
             ),
@@ -409,4 +410,58 @@ class const TrainPopover({
           ],
         ),
       );
+}
+
+/// Installs on one device too close together to stand apart on the chart, the
+/// latest first.
+class const InstallsPopover({
+  super.key,
+  required final List<TimelineDeploy> installs,
+  required final ValueChanged<TimelineDeploy> onInstallSelected,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => _TimelinePopoverCard(
+    outline: EColors.textMuted,
+    children: [
+      Text(
+        '${installs.length} installs on '
+        '${installs.first.platform.deployTargetLabel}',
+        style: FactoryText.cardTitle,
+      ),
+      for (final install in installs)
+        InkWell(
+          onTap: () => onInstallSelected(install),
+          child: Row(
+            spacing: ELayout.spaceSm,
+            children: [
+              ProjectAppIconTile(iconPngBytes: install.iconPngBytes, size: 22),
+              Expanded(
+                child: Text(
+                  install.app.capitalize,
+                  style: FactoryText.changeTitle,
+                ),
+              ),
+              Text(
+                install.status.pillLabel,
+                style: FactoryText.note.copyWith(
+                  color: install.status.markColor,
+                ),
+              ),
+              Text(
+                FactoryPipeline.dayAndClock(
+                  install.startedAt,
+                  now: clock.now(),
+                ),
+                style: FactoryText.note,
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: 16,
+                color: EColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
 }

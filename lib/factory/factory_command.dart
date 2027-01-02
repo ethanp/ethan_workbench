@@ -33,6 +33,10 @@ class FactoryCommand(
   /// The feedback service's answer to `GET /bay-stints?since=`.
   required final Future<Map<String, dynamic>> Function(DateTime since)
   fetchBayStints,
+  required final Future<List<InstallRun>> Function(DateTime since) listInstalls,
+
+  /// When the first deploy on record began; null without any.
+  required final Future<DateTime?> Function() readFirstInstall,
   final MacPowerReading Function()? readPower,
 }) {
   FactoryControl get _control => readPower == null
@@ -47,11 +51,14 @@ class FactoryCommand(
   Future<String?> reasonNotToStart() => FactoryHold.onThisMac().reason();
 
   /// Throws when the feedback service does not answer.
-  Future<FactoryTimelineRecord> timeline() => FactoryTimelineReader(
-    path.dirname(path.dirname(workbenchRoot)),
-    fetchBayStints: fetchBayStints,
-    testRunLog: TestRunLog.onThisMac(),
-  ).read(DateTime.now());
+  Future<FactoryTimelineRecord> timeline({required DateTime since}) =>
+      FactoryTimelineReader(
+        path.dirname(path.dirname(workbenchRoot)),
+        fetchBayStints: fetchBayStints,
+        listInstalls: listInstalls,
+        readFirstInstall: readFirstInstall,
+        testRunLog: TestRunLog.onThisMac(),
+      ).read(since: since, now: DateTime.now());
 
   Future<FactoryReport> report() async =>
       FactoryReport.fromJson(await rawReport());

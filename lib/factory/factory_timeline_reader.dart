@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:collection/collection.dart';
 import 'package:path/path.dart' as path;
 
 import '../checks/test_run_log.dart';
@@ -12,7 +13,7 @@ import '../release_train/train_check.dart';
 import '../release_train/train_queue.dart';
 import 'factory_timeline_record.dart';
 
-/// Reads what the bays and the release train did in the past [shown].
+/// Reads what the bays and the release train did, and what was installed.
 class const FactoryTimelineReader(
   /// `Active/`.
   final String codeRoot, {
@@ -20,23 +21,47 @@ class const FactoryTimelineReader(
   /// The feedback service's answer to `GET /bay-stints?since=`.
   required final Future<Map<String, dynamic>> Function(DateTime since)
   fetchBayStints,
+
+  /// Those that ended after a time or still run, oldest first.
+  required final Future<List<InstallRun>> Function(DateTime since) listInstalls,
+
+  /// When the first deploy on record began; null without any.
+  required final Future<DateTime?> Function() readFirstInstall,
   required final TestRunLog testRunLog,
 }) {
-  static const shown = Duration(hours: 24);
-
-  Future<FactoryTimelineRecord> read(DateTime now) async {
-    final DateTime since = now.subtract(shown);
-    final (stints, testRuns) = await (
+  /// What was going on between [since] and [now], whole even when it began
+  /// before.
+  Future<FactoryTimelineRecord> read({
+    required DateTime since,
+    required DateTime now,
+  }) async {
+    final (stints, testRuns, installs, firstInstall) = await (
       fetchBayStints(since),
       testRunLog.runsSince(since),
+      listInstalls(since),
+      readFirstInstall(),
     ).wait;
+    final FeedbackCopies copies = FeedbackCopies(codeRoot);
+    final TrainQueue queue = TrainQueue(copies.root);
+    final List<Map<String, dynamic>> trainSteps = JsonLines(
+      path.join(queue.folder, 'timings.jsonl'),
+    ).read();
+    final List<RecordedTrain> finished = RecordedTrain.finishedIn(trainSteps);
     return FactoryTimelineRecord(
       sessions: _inBays(
         stints['stints'] as List<dynamic>,
         testRuns.where((run) => !run.isForTrain).toList(),
         now,
       ),
-      trains: _trainsSince(since),
+      trains: _trainsSince(
+        since,
+        finished: finished,
+        trainSteps: trainSteps,
+        queue: queue,
+        copies: copies,
+      ),
+      installs: installs,
+      earliest: [?firstInstall, ?finished.firstOrNull?.startedAt].minOrNull,
     );
   }
 
@@ -71,7 +96,7 @@ class const FactoryTimelineReader(
         freeFrom.add(startedAt);
       }
       // One still at work has its bay past anything that can start.
-      freeFrom[bay] = endedAt ?? now.add(shown);
+      freeFrom[bay] = endedAt ?? now.add(const Duration(days: 1));
       lastBayOf[claudeSession] = bay;
       sessions.add(
         SessionRun(
@@ -94,14 +119,14 @@ class const FactoryTimelineReader(
     return sessions;
   }
 
-  List<TrainRun> _trainsSince(DateTime since) {
-    final FeedbackCopies copies = FeedbackCopies(codeRoot);
-    final TrainQueue queue = TrainQueue(copies.root);
-    final List<Map<String, dynamic>> records = JsonLines(
-      path.join(queue.folder, 'timings.jsonl'),
-    ).read();
+  List<TrainRun> _trainsSince(
+    DateTime since, {
+    required List<RecordedTrain> finished,
+    required List<Map<String, dynamic>> trainSteps,
+    required TrainQueue queue,
+    required FeedbackCopies copies,
+  }) {
     final RunningTrain? running = queue.running();
-    final List<RecordedTrain> finished = RecordedTrain.finishedIn(records);
     final Map<DateTime, List<LaterDeploy>> laterDeploys = LaterDeploys(
       queue.folder,
     ).byTrainStart(finished);
@@ -135,7 +160,7 @@ class const FactoryTimelineReader(
           ],
           deployJobIds: const [],
           testRuns: _testRunsOf(
-            RecordedTrain.stepsUnderWay(records, running.startedAt),
+            RecordedTrain.stepsUnderWay(trainSteps, running.startedAt),
           ),
         ),
     ];

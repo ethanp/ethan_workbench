@@ -592,8 +592,12 @@ class DeployServerClient({
         in (await getJson('/factory/test-runs'))['testRuns'] as List<dynamic>)
       TestRun.fromJson(testRun as Map<String, dynamic>),
   ];
-  Future<FactoryTimelineRecord> fetchFactoryTimeline() async =>
-      FactoryTimelineRecord.fromJson(await getJson('/factory/timeline'));
+
+  Future<FactoryTimelineRecord> fetchFactoryTimeline({
+    required DateTime since,
+  }) async => FactoryTimelineRecord.fromJson(
+    await getJson('/factory/timeline?since=${since.toUtc().toIso8601String()}'),
+  );
 
   Future<DashboardReport> fetchDashboard() async =>
       DashboardReport.fromJson(await getJson('/dashboard'));

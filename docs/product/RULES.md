@@ -190,7 +190,7 @@ The Dashboard's first line says **Room for more work**, or **No room:** and the 
 
 ## Since you looked
 
-Under the lanes, what got better since the Dashboard was last looked at: **Fixed**, a deploy that failed since then and has succeeded, then **New**, feedback that shipped, in its one sentence. An item with no picture of the change folds into **under the hood**. **Looked at** is the Dashboard on screen for 5 seconds, one mark on the Mac and iPhone, kept on the home server. A visit within 30 minutes of the last keeps the earlier mark. With no mark it covers 24 hours. It reaches back 14 days at most.
+Under the way to the session bays, what got better since the Dashboard was last looked at: **Fixed**, a deploy that failed since then and has succeeded, then **New**, feedback that shipped, in its one sentence. An item with no picture of the change folds into **under the hood**. **Looked at** is the Dashboard on screen for 5 seconds, one mark on the Mac and iPhone, kept on the home server. A visit within 30 minutes of the last keeps the earlier mark. With no mark it covers 24 hours. It reaches back 14 days at most.
 
 ## Dashboard alerts
 
@@ -541,17 +541,15 @@ The **Processor** tile charts the past 3 hours over those three zones, with the 
 
 ## Session bays
 
-One bay per feedback session that may work at once. The Factory draws what each had in the past 24 hours: a bar per session, from when it was given an item until it had ended its work on all it was given (shipped, asked for a review, resolved or stopped). A session continued after a wait for you has a bar on each side of the wait. A session you opened yourself holds no bay. Which bay a session took is not recorded, so each goes in the first one free when it began, or the one it had before if that is free; more than 4 at once show as **Over 4**, which [answering can cause](#what-the-factory-runs).
+One bay per feedback session that may work at once. The [Session bays](SCREENS.md#session-bays) screen draws what each had over any stretch on record: a bar per session, from when it was given an item until it had ended its work on all it was given (shipped, asked for a review, resolved or stopped). A session continued after a wait for you has a bar on each side of the wait. A session you opened yourself holds no bay. Which bay a session took is not recorded, so each goes in the first one free when it began, or the one it had before if that is free; more at once than there are bays show as **Over 3**, which [answering can cause](#what-the-factory-runs).
 
-Testing inside a bar is what the [test runner](#what-a-test-run-records) timed for that session, so a run shows once it has ended. The **Train** lane under the bays has each release train with the items it carried and, inside it, the time of its test steps, the wait for a test slot included. The Workbench daemon reads all of it when asked: the sessions from the feedback service, the test runs and trains from this Mac. None of it is stored again.
+Testing inside a bar is what the [test runner](#what-a-test-run-records) timed for that session, so a run shows once it has ended. The lane with the train beside the bays has each release train with the items it carried and, inside it, the time of its test steps, the wait for a test slot included. The Workbench daemon reads all of it when asked: the sessions from the feedback service, the test runs and trains from this Mac. None of it is stored again.
 
 ## An install's route
 
 The train an install came on is the one whose landing it was queued for, by the train itself or by the factory afterwards. Workouts on the iPhone is always queued afterwards, once no workout is open. An install two trains asked for before it began has both. One deployed by hand, or queued afterwards before this was recorded, has none.
 
 It brought the feedback aboard that is about its app. With none about its app aboard, it was installed for a shared package, and everything aboard counts.
-
-On the chart each name stands beside its bar, or at the edge of the view when its bar is scrolled past. Names never cover one another: those there is no height for are counted in **+N more**, which opens the install's page.
 
 ## How long a train takes
 

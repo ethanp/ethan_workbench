@@ -61,7 +61,7 @@ Your choice, January 1, 2027: the Dashboard takes health.
 | From Factory | To |
 | --- | --- |
 | Machine vitals strip and its charts | Dashboard, Mac |
-| Session bay and train lanes over the past day | Dashboard, directly under the alerts |
+| Session bay and train lanes over the past day | Session bays, opened from directly under the Dashboard's alerts |
 | Failed-deploy line and warnings in the tab badge | Dashboard alerts |
 
 **Factory** keeps the live line of changes, its headline, Intake, Emergency stop, Release train and Campaigns. Nothing is shown in both places.
@@ -90,6 +90,8 @@ Your choice, January 1, 2027: the session bay, release train and install lanes s
 
 The reason: they are the most high-level, comprehensive and good-looking view of the factory's recent throughput and whether it is alive. Keep them that prominent, and do not trade their detail or looks for figures.
 
+Changed by you later that day: the lanes have a screen of their own, **Session bays**, opened from a line in the same place. With time running down they use the phone's height, and the time rail reaches past one day.
+
 ## Rules
 
 - Bottom bar: Actions, Agents, Feedback, Factory, Dashboard, and Server on the Mac.
@@ -103,6 +105,6 @@ The reason: they are the most high-level, comprehensive and good-looking view of
 - A failed deploy, a stuck session, a passed limit and a silent reporter each raise exactly one alert, and clear.
 - A quiet fleet shows no alerts and nothing red.
 - Each figure matches its source records.
-- Machine tiles and bay lanes appear on Dashboard and no longer on Factory.
+- Machine tiles appear on Dashboard and bay lanes on the Session bays screen it opens, neither on Factory.
 - Rendered and inspected at phone, narrow and wide sizes.
 - Open and idle, it adds no measurable processor use.

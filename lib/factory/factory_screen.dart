@@ -26,7 +26,6 @@ import 'factory_floor.dart';
 import 'factory_pipeline.dart';
 import 'factory_report.dart';
 import 'factory_style.dart';
-import 'factory_timeline_record.dart';
 import 'release_train.dart';
 import 'release_train_card.dart';
 import 'release_train_panel.dart';
@@ -79,9 +78,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
 
   /// How the feed last had the investigations.
   String? _investigationsSeen;
-
-  /// The last one read.
-  FactoryTimelineRecord _timelineRecord = FactoryTimelineRecord.empty;
 
   /// Also what the release train's own screen redraws from.
   final ValueNotifier<FactoryPipeline?> _pipelineReadings = ValueNotifier(null);
@@ -195,8 +191,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         _loadProjects(),
         widget.feed.refresh(),
       ).wait;
-      // The feedback service is asked for it, so the page does not wait.
-      unawaited(_loadTimeline());
       if (!mounted) return;
       setState(() {
         _report = report;
@@ -217,20 +211,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
       ].nonNulls.first;
       await _showLoadError(first.error);
     }
-  }
-
-  Future<void> _loadTimeline() async {
-    FactoryTimelineRecord? timelineRecord;
-    try {
-      timelineRecord = await widget.trigger.fetchFactoryTimeline();
-    } catch (error, stackTrace) {
-      _log.warn('Could not read the timeline', error, stackTrace);
-    }
-    if (!mounted) return;
-    setState(() {
-      _timelineRecord = timelineRecord ?? _timelineRecord;
-      _readPipeline();
-    });
   }
 
   Future<void> _followReleaseTrain() async {
@@ -285,7 +265,6 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     final FactoryReport? report = _report;
     if (report == null) return;
     _pipelineReadings.value = FactoryPipeline.from(
-      timelineRecord: _timelineRecord,
       feedback: widget.feed.received ?? const [],
       report: report,
       queue: DeployQueue(

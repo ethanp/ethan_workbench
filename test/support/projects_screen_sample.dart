@@ -443,8 +443,9 @@ DeployTrigger sampleDeployTrigger(
   List<String?>? stoppedOwnerIds,
   FactoryTimelineRecord factoryTimeline = FactoryTimelineRecord.empty,
 
-  /// Called as each read of the timeline is asked for, which it then waits on.
-  Future<void> Function()? onTimelineRead,
+  /// Called as each read of the timeline is asked for, with how far back, which
+  /// it then waits on.
+  Future<void> Function(DateTime since)? onTimelineRead,
   Future<IdleCyclesStatus> Function()? fetchIdleCycles,
   Future<IdleCyclesStatus> Function(bool isOn)? switchIdleCycles,
   Future<DashboardReport> Function()? fetchDashboard,
@@ -536,8 +537,8 @@ DeployTrigger sampleDeployTrigger(
     fetchFactoryReport: () async => report,
     fetchReleaseTrain: () async => report.releaseTrain,
     fetchTestRuns: () async => report.testRuns,
-    fetchFactoryTimeline: () async {
-      await onTimelineRead?.call();
+    fetchFactoryTimeline: ({required since}) async {
+      await onTimelineRead?.call(since);
       return factoryTimeline;
     },
     fetchDashboard: fetchDashboard,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
@@ -11,7 +12,7 @@ import '../deploy/deploy_job.dart';
 import '../feedback/feedback_before_after.dart';
 import '../feedback/received_feedback.dart';
 import '../projects/project_app_icon_tile.dart';
-import 'factory_gantt_popovers.dart';
+import 'timeline_popovers.dart';
 import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
@@ -232,7 +233,12 @@ class const InstallScreen({
   static String _length(DateTime from, DateTime to) =>
       FactoryPipeline.lengthCaption(to.difference(from));
 
-  static String _clock(DateTime time) => DateFormat.jm().format(time.toLocal());
+  static String _clock(DateTime time) {
+    final DateTime local = time.toLocal();
+    return DateUtils.isSameDay(local, clock.now())
+        ? DateFormat.jm().format(local)
+        : DateFormat('MMM d, h:mm a').format(local);
+  }
 }
 
 /// One stop on the way back from an install, a line leading on to the next.

@@ -13,6 +13,7 @@ import '../backups/backup_watch.dart';
 import '../checks/slow_checks_screen.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
+import '../factory/session_bays/session_bays_screen.dart';
 import '../feedback/received_feedback_feed.dart';
 import '../phone/server_unreachable_notice.dart';
 import 'dashboard_feed.dart';
@@ -22,12 +23,11 @@ import 'dashboard_report.dart';
 import 'dashboard_room_line.dart';
 import 'dashboard_screen_link.dart';
 import 'dashboard_style.dart';
-import 'factory_lanes.dart';
 import 'measure_chart.dart';
 import 'since_you_looked_card.dart';
 
 /// Whether everything is running smoothly: whether there is room for more work,
-/// the alerts, the factory's lanes over the past day, what got better since the
+/// the alerts, the way to what the session bays did, what got better since the
 /// last look, then each grain's headline figures, which open into its charts,
 /// and the way to the slow checks.
 class const DashboardScreen({
@@ -55,9 +55,6 @@ class _DashboardScreenState() extends State<DashboardScreen> {
   late final AppLifecycleListener _appVisibility;
 
   bool _showsDismissed = false;
-
-  /// Keeps the lanes, and where they are scrolled to, as the layout changes.
-  final _lanes = GlobalKey<FactoryLanesState>();
 
   @override
   void initState() {
@@ -125,9 +122,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
       );
     }
     return EPullToRefresh(
-      onRefresh: () async {
-        await (widget.dashboard.load(), _lanes.currentState!.read()).wait;
-      },
+      onRefresh: widget.dashboard.load,
       child: EPageScrollView(
         selectable: false,
         child: LayoutBuilder(
@@ -146,12 +141,7 @@ class _DashboardScreenState() extends State<DashboardScreen> {
                     ),
                   ),
                 _roomAndAlerts(report, isCompact: isCompact),
-                FactoryLanes(
-                  key: _lanes,
-                  trigger: widget.trigger,
-                  feedback: widget.feedback,
-                  onFeedbackSelected: widget.onFeedbackSelected,
-                ),
+                _sessionBaysLine(),
                 SinceYouLookedCard(
                   changes: report.changes,
                   mark: widget.dashboard.lastLookMark,
@@ -211,6 +201,42 @@ class _DashboardScreenState() extends State<DashboardScreen> {
           if (widget.dashboard.mutedOnPhone case final muted?)
             _phoneSwitches(muted),
         ],
+      ),
+    );
+  }
+
+  Widget _sessionBaysLine() {
+    return ECard(
+      padding: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SessionBaysScreen(
+                trigger: widget.trigger,
+                feedback: widget.feedback,
+                onFeedbackSelected: widget.onFeedbackSelected,
+              ),
+            ),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          child: Row(
+            spacing: ELayout.spaceSm,
+            children: [
+              Text('Session bays', style: DashboardText.sectionTitle),
+              Expanded(
+                child: Text(
+                  'Sessions, trains and installs over time',
+                  overflow: TextOverflow.ellipsis,
+                  style: DashboardText.note,
+                ),
+              ),
+              Text('›', style: DashboardText.note),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -846,7 +846,8 @@ void main() {
               fetchFactoryReport: queued.fetchFactoryReport,
               fetchReleaseTrain: () => throw UnimplementedError(),
               fetchTestRuns: () => throw UnimplementedError(),
-              fetchFactoryTimeline: () => throw UnimplementedError(),
+              fetchFactoryTimeline: ({required since}) =>
+                  throw UnimplementedError(),
               pauseFactory: queued.pauseFactory,
               resumeFactory: queued.resumeFactory,
               stopFactory: queued.stopFactory,

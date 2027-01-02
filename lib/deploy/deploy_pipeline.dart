@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ethan_utils/headless.dart';
 
+import '../factory/factory_timeline_record.dart';
 import '../agents/agent_work.dart';
 import '../agents/changes_since_install.dart';
 import '../agents/deploy_holds.dart';
@@ -256,6 +257,22 @@ class DeployPipeline {
     if (ledger == null) return const [];
     return ledger.listHistoryPage(startedBefore: startedBefore);
   }
+
+  /// Every deploy that ended after [since], oldest first, and the ongoing ones
+  /// that began after it.
+  Future<List<InstallRun>> listInstalls({required DateTime since}) async {
+    final Set<String> ongoingIds = {for (final job in activeJobs) job.jobId};
+    return [
+      for (final run in await _ledger?.runsEndedAfter(since) ?? const [])
+        InstallRun.fromDeployRun(
+          run,
+          isOngoing: ongoingIds.contains(run.runId),
+        ),
+    ];
+  }
+
+  /// When the first deploy on record began; null without any.
+  Future<DateTime?> readFirstInstall() async => _ledger?.firstRunStart();
 
   Future<List<WorkbenchProject>> listProjects() =>
       _projectDirectory.listProjects();

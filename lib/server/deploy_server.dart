@@ -137,6 +137,8 @@ class DeployServer({
     path.dirname(_config.deployRbPath),
     fetchBayStints: _fetchBayStints,
     fetchOpenItemApps: _fetchOpenItemApps,
+    listInstalls: (since) => _deployPipeline.listInstalls(since: since),
+    readFirstInstall: () => _deployPipeline.readFirstInstall(),
     readPower: readPower,
   );
   late final DashboardRecorder _dashboardRecorder = DashboardRecorder(
