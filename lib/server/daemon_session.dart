@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:ethan_utils/ethan_utils.dart';
-
 import '../backups/backup_report.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_queue.dart';
@@ -9,6 +7,7 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
+import '../phone/daemon_events_follower.dart';
 import '../phone/deploy_http_client.dart';
 import '../phone/remote_source_repos.dart';
 import '../projects/source_changes_progress.dart';
@@ -17,12 +16,8 @@ import '../projects/workbench_project.dart';
 import '../run/local_run_registry.dart';
 import '../run/remote_local_run_registry.dart';
 
-const _log = ELogger('WorkbenchLanSession');
-
-/// HTTP client session against a running [DeployServer] (daemon or companion).
-class WorkbenchLanSession({
-  required final DeployServerClient deployServerClient,
-}) {
+/// What an app's screens ask of a running daemon, and the events it follows.
+class DaemonSession({required final DeployServerClient deployServerClient}) {
   this {
     _localRunRegistry = RemoteLocalRunRegistry(server: deployServerClient);
   }
@@ -32,29 +27,23 @@ class WorkbenchLanSession({
 
   late final _remoteSourceRepos = RemoteSourceRepos(server: deployServerClient);
 
-  bool _listening = false;
-  bool _jobEventsLoopRunning = false;
-  Future<void> Function()? _onUnauthorized;
+  late final _jobEvents = DaemonEventsFollower<DeployJob>(
+    name: 'Deploy events',
+    open: deployServerClient.watchJobEvents,
+    onEvent: _jobUpdatesController.add,
+  );
 
   Stream<DeployJob> get jobUpdates => _jobUpdatesController.stream;
 
   LocalRunRegistry get localRunRegistry => _localRunRegistry;
 
   DeployTrigger deployTrigger({
-    Future<void> Function()? onUnauthorized,
-    Future<void> Function()? onSignOut,
-    bool showSignOut = false,
-
     /// The Mac app's own checkouts; the phone reads them through the service.
     SourceRepos? sourceRepos,
     List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
   }) {
-    _onUnauthorized = onUnauthorized;
-    _localRunRegistry.setOnUnauthorized(onUnauthorized);
-
     return DeployTrigger(
       preferredPlatforms: preferredPlatforms,
-      showSignOut: showSignOut,
       sourceRepos: sourceRepos ?? _remoteSourceRepos,
       listProjects: listProjects,
       evaluateSourceChanges: evaluateSourceChanges,
@@ -85,22 +74,23 @@ class WorkbenchLanSession({
       reorderQueuedDeploy: reorderQueuedDeploy,
       startHeldDeploy: deployServerClient.startHeldDeploy,
       jobUpdates: jobUpdates,
-      onUnauthorized: onUnauthorized,
-      onSignOut: onSignOut,
     );
   }
 
   void startListening() {
-    if (_listening) return;
-    _listening = true;
-    _ensureJobEventsListening();
+    _jobEvents.start();
     _localRunRegistry.startListening();
   }
 
   void stopListening() {
-    _listening = false;
+    _jobEvents.stop();
     _localRunRegistry.stopListening();
-    deployServerClient.cancelJobEvents();
+  }
+
+  /// Does nothing unless listening.
+  void reopenEventStreams() {
+    _jobEvents.reopen();
+    _localRunRegistry.reopenEventStream();
   }
 
   Future<List<WorkbenchProject>> listProjects() =>
@@ -147,81 +137,6 @@ class WorkbenchLanSession({
       jobId: jobId,
       toIndex: toIndex,
     );
-  }
-
-  void _ensureJobEventsListening() {
-    if (_jobEventsLoopRunning) {
-      _log.log('job-events loop already running listening=$_listening');
-      return;
-    }
-    _jobEventsLoopRunning = true;
-    _log.log('starting job-events loop');
-    unawaited(_runJobEventsLoop());
-  }
-
-  Future<void> _runJobEventsLoop() async {
-    var connectAttempt = 0;
-    try {
-      while (_listening) {
-        connectAttempt += 1;
-        var eventCount = 0;
-        String? lastStatus;
-        String? lastChecklist;
-        _log.log('SSE connect attempt=$connectAttempt');
-        try {
-          await for (final job in deployServerClient.watchJobEvents()) {
-            if (!_listening) break;
-            eventCount += 1;
-            final checklistSignature = job.checklist
-                .map((item) => '${item.id}:${item.status.name}')
-                .join(',');
-            final noteworthy =
-                job.status.name != lastStatus ||
-                checklistSignature != lastChecklist ||
-                eventCount == 1 ||
-                eventCount % 25 == 0;
-            if (noteworthy) {
-              _log.log(
-                'SSE event #$eventCount hasListeners='
-                '${_jobUpdatesController.hasListener} ${job.debugSummary}',
-              );
-              lastStatus = job.status.name;
-              lastChecklist = checklistSignature;
-            }
-            if (!_jobUpdatesController.isClosed) {
-              _jobUpdatesController.add(job);
-            }
-          }
-          _log.warn(
-            'SSE stream ended attempt=$connectAttempt events=$eventCount '
-            'listening=$_listening',
-          );
-        } on ServerRequestException catch (error) {
-          _log.warn(
-            'SSE ServerRequestException attempt=$connectAttempt '
-            'status=${error.statusCode} ${error.message}',
-          );
-          if (error.isUnauthorized) {
-            final onUnauthorized = _onUnauthorized;
-            if (onUnauthorized != null) {
-              await onUnauthorized();
-            }
-            break;
-          }
-        } catch (error, stackTrace) {
-          _log.warn(
-            'SSE error attempt=$connectAttempt — reconnecting',
-            error,
-            stackTrace,
-          );
-        }
-        if (!_listening) break;
-        await Future<void>.delayed(const Duration(seconds: 1));
-      }
-    } finally {
-      _jobEventsLoopRunning = false;
-      _log.log('job-events loop stopped listening=$_listening');
-    }
   }
 
   void close() {

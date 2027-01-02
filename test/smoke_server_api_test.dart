@@ -28,7 +28,6 @@ void main() {
     dotenv.loadFromString(
       envString:
           '''
-SERVER_HOST=localhost
 SERVER_PORT=18787
 SERVER_PASSWORD=test-password
 FLUTTER_ROOT=${fixtureRoot.path}
@@ -146,7 +145,6 @@ DEPLOY_RB=$deployRbPath
     dotenv.loadFromString(
       envString:
           '''
-SERVER_HOST=localhost
 SERVER_PORT=18788
 SERVER_PASSWORD=
 FLUTTER_ROOT=${fixtureRoot.path}

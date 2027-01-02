@@ -209,7 +209,8 @@ class DeployServer({
 
   late final _feedbackService = FeedbackServiceClient(
     urls: [
-      for (final host in HomeServerEnv.hostCandidates()) 'http://$host:3005',
+      for (final host in HomeServerEnv.hostCandidates())
+        'http://$host:$homeServerServicePort',
     ],
     password: HomeServerEnv.feedbackPassword(),
     httpClient: http.Client(),

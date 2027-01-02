@@ -489,7 +489,6 @@ DeployTrigger sampleDeployTrigger(
       flutterRoots: const [],
       agentsAtWork: agentsAtWork,
     ),
-    showSignOut: onPhone,
     preferredPlatforms: onPhone
         ? const [DeployPlatform.ios, DeployPlatform.macos]
         : DeployPlatform.targetOrder,

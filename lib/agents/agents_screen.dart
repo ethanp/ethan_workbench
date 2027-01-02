@@ -11,7 +11,6 @@ import '../deploy/deploy_trigger.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/feedback_reading.dart';
 import '../feedback/inbox_style.dart';
-import '../phone/deploy_http_client.dart';
 import '../plans/implementation_plans_view.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/workbench_project.dart';
@@ -97,11 +96,6 @@ class _AgentsScreenState() extends State<AgentsScreen> {
       _reportBadge(openAgents);
     } catch (error) {
       if (!mounted) return;
-      if (error is ServerRequestException && error.isUnauthorized) {
-        _poll?.cancel();
-        await widget.trigger.onUnauthorized?.call();
-        return;
-      }
       setState(() => _loadError = error);
     }
   }

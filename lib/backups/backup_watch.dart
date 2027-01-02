@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_trigger.dart';
-import '../phone/deploy_http_client.dart';
 import 'backup_report.dart';
 
 /// The newest [BackupReport], reread every minute, which also keeps "19h ago"
@@ -37,14 +36,6 @@ class BackupWatch({required final DeployTrigger trigger})
       if (_disposed) return;
       _report = report;
       _loadError = null;
-    } on ServerRequestException catch (error) {
-      if (_disposed) return;
-      if (error.isUnauthorized) {
-        _reportPoll?.cancel();
-        await trigger.onUnauthorized?.call();
-        return;
-      }
-      _loadError = error;
     } catch (error) {
       if (_disposed) return;
       _loadError = error;

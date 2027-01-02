@@ -7,7 +7,6 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_trigger.dart';
-import '../phone/deploy_http_client.dart';
 import 'dashboard_report.dart';
 
 const _log = ELogger('DashboardFeed');
@@ -204,13 +203,6 @@ class DashboardFeed({
     try {
       _report = await fetch();
       _macError = null;
-    } on ServerRequestException catch (error) {
-      if (error.isUnauthorized) {
-        _poll?.cancel();
-        await trigger.onUnauthorized?.call();
-        return;
-      }
-      await _readHomeServerCopy(error);
     } on Exception catch (error) {
       await _readHomeServerCopy(error);
     }

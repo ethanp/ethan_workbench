@@ -1,17 +1,13 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:clock/clock.dart';
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/backups/backup_report.dart';
 import 'package:workbench/build/build_requester.dart';
@@ -23,34 +19,45 @@ import 'package:workbench/line_age/line_age_analysis.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/line_age/line_age_screen.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
+import 'package:workbench/phone/route_to_daemon.dart';
+import 'package:workbench/phone/server_request_exception.dart';
 import 'package:workbench/phone/mac_unreachable_strip.dart';
 import 'package:workbench/phone/phone_home.dart';
 import 'package:workbench/phone/phone_session.dart';
-import 'package:workbench/phone/server_sign_in_screen.dart';
 import 'package:workbench/projects/projects_screen.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
-
-const String _hostLookupFailure =
-    "ClientException with SocketException: Failed host lookup: "
-    "'macbook-air-2.local' (OS Error: nodename nor servname provided, or not "
-    'known, errno = 8), uri=http://macbook-air-2.local:8787/projects';
+import 'support/route_through_home_server_sample.dart';
 
 const String _connectionRefused =
     'ClientException with SocketException: Connection refused '
     '(OS Error: Connection refused, errno = 61), '
-    'uri=http://macbook-air-2.local:8787/projects';
+    'uri=http://127.0.0.1:8787/projects';
 
-DeployServerClient _clientFailingWith(String clientErrorMessage) {
-  return DeployServerClient(
-    requestedBy: BuildRequester.iphoneApp,
-    baseUrl: 'http://macbook-air-2.local:8787',
-    httpClient: MockClient(
-      (request) async => throw http.ClientException(clientErrorMessage),
-    ),
-  );
-}
+/// The Mac's own app, whose requests get [network]'s answers.
+DeployServerClient _macApp(MockClientHandler network) => DeployServerClient(
+  requestedBy: BuildRequester.workbenchApp,
+  route: RouteOnThisMac(baseUrl: 'http://127.0.0.1:8787', password: 'pw'),
+  httpClient: MockClient(network),
+);
+
+/// What the phone gets while each part is missing, as the relay says it.
+http.Response _relayRefusal(String reason, {int status = 503}) => http.Response(
+  jsonEncode({
+    'error': reason,
+    'reason': reason,
+    'lastSeenAt': clock
+        .now()
+        .subtract(const Duration(minutes: 20))
+        .toUtc()
+        .toIso8601String(),
+  }),
+  status,
+);
+
+Never _homeServerNotReached() =>
+    throw http.ClientException('HTTP connection timed out');
 
 DeployJob _deployJob({
   String projectId = 'workbench',
@@ -79,21 +86,6 @@ DeployJob _deployJob({
 
 class _RealSockets() extends HttpOverrides;
 
-/// Event streams open sockets of their own; here they stay unanswered, so only
-/// the mocked requests say whether the Mac is there.
-class _UnansweredStreams() extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) => _SilentHttpClient();
-}
-
-class _SilentHttpClient() implements HttpClient {
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      invocation.memberName == #openUrl
-      ? Completer<HttpClientRequest>().future
-      : null;
-}
-
 class _LineAgeOfAnUnreachableMac() extends LineAgeAnalysis {
   int measurements = 0;
 
@@ -116,8 +108,7 @@ class _LineAgeOfAnUnreachableMac() extends LineAgeAnalysis {
   }) async {
     measurements++;
     throw ServerUnreachableException(
-      cause: ServerUnreachableCause.macNotFound,
-      address: Uri.parse('http://macbook-air-2.local:8787'),
+      cause: ServerUnreachableCause.homeServerNotReached,
     );
   }
 
@@ -128,161 +119,84 @@ class _LineAgeOfAnUnreachableMac() extends LineAgeAnalysis {
 void main() {
   setUpAll(ETheme.loadAssetsForWidgetTests);
 
-  group('a Mac that cannot be reached', () {
-    test('an unresolvable host name means the Mac was not found', () {
-      expect(
-        ServerUnreachableCause.fromClientErrorMessage(_hostLookupFailure),
-        ServerUnreachableCause.macNotFound,
-      );
-    });
-
-    test('the client giving up on a silent Mac means it was not found', () {
-      // A real socket, so the wording is the SDK's own. 192.0.2.1 is reserved
-      // for documentation and answers nothing.
-      // The widget test binding otherwise swaps in a fake HttpClient.
-      final HttpClient realSocketClient = HttpOverrides.runWithHttpOverrides(
-        HttpClient.new,
-        _RealSockets(),
-      )..connectionTimeout = const Duration(milliseconds: 1);
-      final client = DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://192.0.2.1:8787',
-        httpClient: IOClient(realSocketClient),
-      );
-      expect(
-        client.evaluateSourceChanges(),
-        throwsA(
-          isA<ServerUnreachableException>().having(
-            (error) => error.cause,
-            'cause',
-            ServerUnreachableCause.macNotFound,
-          ),
-        ),
-      );
-    });
-
-    test('a streamed request reports it as unreachable too', () async {
-      // Streams open their own connections, so this needs a real socket. The
-      // port is one that was just free, so nothing listens on it.
-      final ServerSocket freePort = await ServerSocket.bind(
+  group("the Mac's own app", () {
+    // Real sockets, so that the wording is the SDK's own. The widget test
+    // binding otherwise swaps in a fake HttpClient.
+    Future<void> withRealSockets(
+      Future<void> Function(DeployServerClient client) body, {
+      void Function(Socket caller)? answer,
+    }) async {
+      final ServerSocket port = await ServerSocket.bind(
         InternetAddress.loopbackIPv4,
         0,
       );
-      final int port = freePort.port;
-      await freePort.close();
-      final client = DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://127.0.0.1:$port',
-      );
+      final int number = port.port;
+      // One that was just free, so nothing listens on it.
+      if (answer == null) {
+        await port.close();
+      } else {
+        port.listen(answer);
+      }
       await HttpOverrides.runWithHttpOverrides(
-        () => expectLater(
-          client.watchJson('/repos/line-age', query: {'fleet': 'true'}),
-          emitsError(
-            isA<ServerUnreachableException>().having(
-              (error) => error.cause,
-              'cause',
-              ServerUnreachableCause.workbenchNotRunning,
+        () => body(
+          DeployServerClient(
+            requestedBy: BuildRequester.workbenchApp,
+            route: RouteOnThisMac(
+              baseUrl: 'http://127.0.0.1:$number',
+              password: 'pw',
             ),
           ),
         ),
         _RealSockets(),
       );
-    });
+      if (answer != null) await port.close();
+    }
 
-    test('a refused connection means Workbench is not running', () {
-      expect(
-        ServerUnreachableCause.fromClientErrorMessage(_connectionRefused),
-        ServerUnreachableCause.workbenchNotRunning,
-      );
-    });
-
-    test('other client failures are not called unreachable', () {
-      expect(
-        ServerUnreachableCause.fromClientErrorMessage(
-          'Redirect limit exceeded',
-        ),
-        isNull,
-      );
-    });
-
-    test('every request through the client reports it as unreachable', () {
-      expect(
-        _clientFailingWith(_hostLookupFailure).listProjects(),
-        throwsA(
-          isA<ServerUnreachableException>()
-              .having(
-                (error) => error.cause,
-                'cause',
-                ServerUnreachableCause.macNotFound,
-              )
-              .having(
-                (error) => error.message,
-                'message',
-                "Can't reach the Mac.",
-              ),
-        ),
-      );
-    });
-
-    test('an unrelated client failure passes through untouched', () {
-      expect(
-        _clientFailingWith('Redirect limit exceeded').listProjects(),
-        throwsA(isA<http.ClientException>()),
-      );
-    });
+    Matcher found(ServerUnreachableCause cause) =>
+        isA<ServerUnreachableException>().having(
+          (error) => error.cause,
+          'cause',
+          cause,
+        );
 
     test(
-      'a refused connection says Workbench is not running until it answers',
-      () async {
-        var macAnswers = false;
-        final client = DeployServerClient(
-          requestedBy: BuildRequester.iphoneApp,
-          baseUrl: 'http://macbook-air-2.local:8787',
-          httpClient: MockClient((request) async {
-            if (!macAnswers) throw http.ClientException(_connectionRefused);
-            return http.Response('{}', 200);
-          }),
+      'a command to a port nothing listens on was never given to anyone',
+      () {
+        return withRealSockets(
+          (client) => expectLater(
+            client.evaluateSourceChanges(),
+            throwsA(found(ServerUnreachableCause.workbenchNotRunning)),
+          ),
         );
-        await expectLater(
-          client.checkHealth(),
-          throwsA(isA<ServerUnreachableException>()),
-        );
-        expect(
-          client.whyMacIsUnreachable.value,
-          ServerUnreachableCause.workbenchNotRunning,
-        );
-
-        macAnswers = true;
-        await client.checkHealth();
-        expect(client.whyMacIsUnreachable.value, isNull);
       },
     );
 
-    test('a connection that drops mid-answer is neither a raw client error '
-        'nor proof the Mac is gone', () async {
-      final client = DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://macbook-air-2.local:8787',
-        httpClient: MockClient.streaming(
-          (request, body) async => http.StreamedResponse(
-            Stream.error(
-              http.ClientException('Connection closed while receiving data'),
-            ),
-            200,
-          ),
+    test('a streamed request reports it as unreachable too', () {
+      return withRealSockets(
+        (client) => expectLater(
+          client.watchJson('/repos/line-age', query: {'fleet': 'true'}),
+          emitsError(found(ServerUnreachableCause.workbenchNotRunning)),
         ),
       );
-      await expectLater(
-        client.listProjects(),
-        throwsA(
-          isA<ServerUnreachableException>().having(
-            (error) => error.cause,
-            'cause',
-            ServerUnreachableCause.connectionDropped,
-          ),
-        ),
+    });
+
+    test('a connection lost before the answer leaves a command unknown, and a '
+        'read to be tried again', () {
+      return withRealSockets(
+        answer: (caller) => caller.listen((_) => caller.destroy()),
+        (client) async {
+          await expectLater(
+            client.evaluateSourceChanges(),
+            throwsA(found(ServerUnreachableCause.outcomeUnknown)),
+          );
+          await expectLater(
+            client.listProjects(),
+            throwsA(found(ServerUnreachableCause.connectionDropped)),
+          );
+          // Neither is proof that the daemon is gone.
+          expect(client.whyMacIsUnreachable.value, isNull);
+        },
       );
-      expect(client.whyMacIsUnreachable.value, isNull);
     });
 
     // Each job is made inside its test: its times count back from the clock,
@@ -327,14 +241,10 @@ void main() {
       test('a refused connection after $situation is ${cause.name}', () async {
         final DeployJob job = jobNow();
         var macAnswers = true;
-        final client = DeployServerClient(
-          requestedBy: BuildRequester.iphoneApp,
-          baseUrl: 'http://macbook-air-2.local:8787',
-          httpClient: MockClient((request) async {
-            if (!macAnswers) throw http.ClientException(_connectionRefused);
-            return http.Response(jsonEncode(job.toJson()), 200);
-          }),
-        );
+        final client = _macApp((request) async {
+          if (!macAnswers) throw http.ClientException(_connectionRefused);
+          return http.Response(jsonEncode(job.toJson()), 200);
+        });
         await client.fetchJob(job.jobId);
         macAnswers = false;
 
@@ -348,107 +258,62 @@ void main() {
             ),
           ),
         );
-        expect(client.whyMacIsUnreachable.value, cause);
+        expect(client.whyMacIsUnreachable.value?.cause, cause);
       });
     }
-
-    test('a Mac that is not found is not called restarting', () async {
-      var macAnswers = true;
-      final client = DeployServerClient(
-        requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://macbook-air-2.local:8787',
-        httpClient: MockClient((request) async {
-          if (!macAnswers) throw http.ClientException(_hostLookupFailure);
-          return http.Response(jsonEncode(_deployJob().toJson()), 200);
-        }),
-      );
-      await client.fetchJob('install');
-      macAnswers = false;
-
-      await expectLater(
-        client.checkHealth(),
-        throwsA(isA<ServerUnreachableException>()),
-      );
-      expect(
-        client.whyMacIsUnreachable.value,
-        ServerUnreachableCause.macNotFound,
-      );
-    });
-
-    testWidgetsAtScreenshotMoment(
-      'a Mac that stops answering at all is not found',
-      (tester) async {
-        final client = DeployServerClient(
-          requestedBy: BuildRequester.iphoneApp,
-          baseUrl: 'http://macbook-air-2.local:8787',
-          httpClient: MockClient(
-            (request) => Completer<http.Response>().future,
-          ),
-        );
-        final poll = expectLater(
-          client.fetchActiveJob(),
-          throwsA(isA<TimeoutException>()),
-        );
-        await tester.pump(const Duration(seconds: 9));
-        await poll;
-        expect(
-          client.whyMacIsUnreachable.value,
-          ServerUnreachableCause.macNotFound,
-        );
-      },
-    );
   });
 
-  for (final (picture, width, watchedJob, cause) in [
+  for (final (picture, width, missing, says) in [
     (
-      'unreachable-iphone',
+      'home-server-not-reached-iphone',
       null,
-      SampleFleetActivity.ongoingDeploy,
-      ServerUnreachableCause.workbenchNotRunning,
+      _homeServerNotReached,
+      "Can't reach the home server. Away from home, check that Tailscale is on.",
     ),
     (
-      'unreachable-narrow',
-      320.0,
-      SampleFleetActivity.ongoingDeploy,
-      ServerUnreachableCause.workbenchNotRunning,
-    ),
-    (
-      'restarting-iphone',
+      'mac-away-iphone',
       null,
-      _deployJob,
-      ServerUnreachableCause.workbenchRestarting,
+      () => _relayRefusal('macAway'),
+      'The MacBook is asleep or offline. Last seen 20 min ago.',
     ),
     (
-      'restarting-narrow',
+      'mac-away-narrow',
       320.0,
-      _deployJob,
-      ServerUnreachableCause.workbenchRestarting,
+      () => _relayRefusal('macAway'),
+      'The MacBook is asleep or offline. Last seen 20 min ago.',
+    ),
+    (
+      'workbench-restarting-iphone',
+      null,
+      () => _relayRefusal('daemonRestarting'),
+      'Workbench on the Mac is restarting.',
+    ),
+    (
+      'password-refused-iphone',
+      null,
+      () => _relayRefusal('wrongDaemonPassword', status: 401),
+      'The phone and the Mac have different passwords. The phone app needs to '
+          'be installed again.',
     ),
   ]) {
     testWidgetsAtScreenshotMoment(
-      'a job being watched says why Workbench stopped answering '
+      'a job being watched says which part is missing '
       '($picture)',
       (tester) async {
-        final DeployJob job = watchedJob();
+        final DeployJob job = SampleFleetActivity.ongoingDeploy();
         EScreenFixture.ethansIphone.apply(tester);
         tester.view.padding = const FakeViewPadding(
           top: 59 * 3,
           bottom: 34 * 3,
         );
         if (width != null) tester.view.physicalSize = Size(width * 3, 700 * 3);
-        SharedPreferences.setMockInitialValues({
-          'deploy_server_password': 'password',
-        });
-        final HttpOverrides? testSockets = HttpOverrides.current;
-        HttpOverrides.global = _UnansweredStreams();
-        addTearDown(() => HttpOverrides.global = testSockets);
         var macAnswers = true;
         final session = PhoneSession(
           serverClient: DeployServerClient(
             requestedBy: BuildRequester.iphoneApp,
-            baseUrl: 'http://macbook-air-2.local:8787',
+            route: sampleRouteThroughHomeServer(),
             httpClient: MockClient((request) async {
-              if (!macAnswers) throw http.ClientException(_connectionRefused);
+              if (!macAnswers) return missing();
               final Object? answer = {
                 '/projects': {'projects': <Object>[]},
                 '/jobs/active': job.toJson(),
@@ -484,7 +349,7 @@ void main() {
                   'testRuns': <Object>[],
                   'limits': {'workingFeedbackSessions': 4, 'testRunsAtOnce': 2},
                 },
-              }[request.url.path];
+              }[request.url.path.replaceFirst('/mac', '')];
               return answer == null
                   ? http.Response('{}', 404)
                   : http.Response.bytes(
@@ -532,14 +397,13 @@ void main() {
         await tester.tap(find.text(job.projectName).first);
         await settleFrames();
         expect(find.byType(JobScreen), findsOneWidget);
-        expect(find.textContaining(cause.stripMessage!), findsNothing);
+        expect(find.textContaining(says), findsNothing);
 
         macAnswers = false;
         await tester.pump(const Duration(seconds: 2));
         await settleFrames();
 
-        expect(find.textContaining(cause.stripMessage!), findsOneWidget);
-        expect(find.textContaining("Can't reach"), findsNothing);
+        expect(find.textContaining(says), findsOneWidget);
         expect(find.textContaining('Exception'), findsNothing);
         expect(find.byType(SnackBar), findsNothing);
         expect(tester.takeException(), isNull);
@@ -548,21 +412,21 @@ void main() {
         if (autoUpdateGoldenFiles) {
           await expectLater(
             find.byType(MaterialApp),
-            matchesGoldenFile('../screenshots/job-mac-$picture.png'),
+            matchesGoldenFile('../screenshots/job-$picture.png'),
           );
           await tester.pageBack();
           await settleFrames();
           await settleFrames();
           await expectLater(
             find.byType(MaterialApp),
-            matchesGoldenFile('../screenshots/deploys-mac-$picture.png'),
+            matchesGoldenFile('../screenshots/deploys-$picture.png'),
           );
         }
 
         macAnswers = true;
         await tester.pump(const Duration(seconds: 2));
         await settleFrames();
-        expect(find.textContaining(cause.stripMessage!), findsNothing);
+        expect(find.textContaining(says), findsNothing);
 
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 10));
@@ -571,7 +435,7 @@ void main() {
   }
 
   testWidgetsAtScreenshotMoment(
-    'Line age says the Mac is unreachable and can try again',
+    'Line age says what is missing and can try again',
     (tester) async {
       EScreenFixture.ethansIphone.apply(tester);
       final lineAge = _LineAgeOfAnUnreachableMac();
@@ -584,12 +448,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text("Can't reach the Mac."), findsOneWidget);
+      expect(find.text("Can't reach the home server."), findsOneWidget);
       expect(find.textContaining('Exception'), findsNothing);
       expect(tester.takeException(), isNull);
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('../screenshots/line-age-mac-not-found.png'),
+        matchesGoldenFile(
+          '../screenshots/line-age-home-server-not-reached.png',
+        ),
       );
 
       await tester.tap(find.text('Try again'));
@@ -598,133 +464,76 @@ void main() {
     },
   );
 
-  group('sign-in screen with the Mac unreachable', () {
-    Future<void> signInAgainst(WidgetTester tester, String clientError) async {
-      EScreenFixture.ethansIphone.apply(tester);
-      final session = PhoneSession(
-        serverClient: _clientFailingWith(clientError),
-      );
-      addTearDown(session.close);
-      await tester.pumpWidget(
-        MaterialApp(
+  testWidgetsAtScreenshotMoment('a listed project list says the Mac is away '
+      'until a check gets through', (tester) async {
+    EScreenFixture.ethansIphone.apply(tester);
+    final SampleCheckouts checkouts = (await tester.runAsync(
+      SampleCheckouts.create,
+    ))!;
+    addTearDown(checkouts.delete);
+    var macAnswers = true;
+    final session = PhoneSession(
+      serverClient: DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        route: sampleRouteThroughHomeServer(),
+        httpClient: MockClient((request) async {
+          if (!macAnswers) return _relayRefusal('macAway');
+          return http.Response.bytes(
+            utf8.encode(
+              jsonEncode({
+                'projects': [
+                  for (final project in checkouts.projects) project.toJson(),
+                ],
+              }),
+            ),
+            200,
+          );
+        }),
+      ),
+    );
+    addTearDown(session.close);
+    await tester.pumpWidget(
+      MacUnreachableStrip(
+        whyMacIsUnreachable: session.whyMacIsUnreachable,
+        child: MaterialApp(
           theme: ETheme.material3Dark,
           debugShowCheckedModeBanner: false,
-          home: ServerSignInScreen(session: session, onSignedIn: () {}),
+          home: ProjectsScreen(trigger: session.deployTrigger),
         ),
-      );
-      await tester.enterText(find.byType(TextField), 'pw');
-      await tester.tap(find.text('Sign in'));
-      await tester.pumpAndSettle();
-    }
+      ),
+    );
+    await tester.pump();
+    await checkouts.precacheIcons(tester);
+    await tester.pump(const Duration(milliseconds: 50));
 
-    testWidgetsAtScreenshotMoment('explains that the Mac was not found', (
-      tester,
-    ) async {
-      await signInAgainst(tester, _hostLookupFailure);
+    macAnswers = false;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 2));
 
-      expect(find.text("Can't reach the Mac."), findsOneWidget);
-      expect(find.textContaining('asleep or off'), findsOneWidget);
-      expect(find.textContaining('SocketException'), findsNothing);
-      expect(find.textContaining('errno'), findsNothing);
-      final List<String> truncated = [
-        for (final RenderParagraph paragraph in tester.renderObjectList(
-          find.byType(RichText),
-        ))
-          if (paragraph.didExceedMaxLines) paragraph.text.toPlainText(),
-      ];
-      expect(truncated, isEmpty);
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../screenshots/sign-in-mac-not-found.png'),
-      );
-    });
+    expect(
+      find.textContaining(ServerUnreachableCause.macAway.headline),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.text('books'), findsOneWidget);
+    // Never counted is not the same as nothing to commit.
+    expect(find.text('all clean'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../screenshots/projects-mac-away.png'),
+    );
 
-    testWidgetsAtScreenshotMoment('explains that Workbench is not running', (
-      tester,
-    ) async {
-      await signInAgainst(tester, _connectionRefused);
+    macAnswers = true;
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 2));
 
-      expect(find.text("Workbench isn't running on the Mac."), findsOneWidget);
-      expect(find.textContaining('Open Workbench on the Mac'), findsOneWidget);
-    });
+    expect(
+      find.textContaining(ServerUnreachableCause.macAway.headline),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    // Sampling an app icon's color leaves a timeout running.
+    await tester.pump(const Duration(seconds: 5));
   });
-
-  testWidgetsAtScreenshotMoment(
-    'a listed project list says the Mac cannot be reached '
-    'until a check gets through',
-    (tester) async {
-      EScreenFixture.ethansIphone.apply(tester);
-      final SampleCheckouts checkouts = (await tester.runAsync(
-        SampleCheckouts.create,
-      ))!;
-      addTearDown(checkouts.delete);
-      var macAnswers = true;
-      final session = PhoneSession(
-        serverClient: DeployServerClient(
-          requestedBy: BuildRequester.iphoneApp,
-          baseUrl: 'http://macbook-air-2.local:8787',
-          httpClient: MockClient((request) async {
-            if (!macAnswers) {
-              throw http.ClientException(_hostLookupFailure);
-            }
-            return http.Response.bytes(
-              utf8.encode(
-                jsonEncode({
-                  'projects': [
-                    for (final project in checkouts.projects) project.toJson(),
-                  ],
-                }),
-              ),
-              200,
-            );
-          }),
-        ),
-      );
-      addTearDown(session.close);
-      await tester.pumpWidget(
-        MacUnreachableStrip(
-          whyMacIsUnreachable: session.whyMacIsUnreachable,
-          child: MaterialApp(
-            theme: ETheme.material3Dark,
-            debugShowCheckedModeBanner: false,
-            home: ProjectsScreen(trigger: session.deployTrigger()),
-          ),
-        ),
-      );
-      await tester.pump();
-      await checkouts.precacheIcons(tester);
-      await tester.pump(const Duration(milliseconds: 50));
-
-      macAnswers = false;
-      await tester.pump(const Duration(seconds: 30));
-      await tester.pump(const Duration(seconds: 2));
-
-      expect(
-        find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
-        findsOneWidget,
-      );
-      expect(find.text("Can't reach the Mac."), findsNothing);
-      expect(find.byType(SnackBar), findsNothing);
-      expect(find.text('books'), findsOneWidget);
-      // Never counted is not the same as nothing to commit.
-      expect(find.text('all clean'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await expectLater(
-        find.byType(MaterialApp),
-        matchesGoldenFile('../screenshots/projects-mac-not-found.png'),
-      );
-
-      macAnswers = true;
-      await tester.pump(const Duration(seconds: 30));
-      await tester.pump(const Duration(seconds: 2));
-
-      expect(
-        find.textContaining(ServerUnreachableCause.macNotFound.stripMessage!),
-        findsNothing,
-      );
-      await tester.pumpWidget(const SizedBox.shrink());
-      // Sampling an app icon's color leaves a timeout running.
-      await tester.pump(const Duration(seconds: 5));
-    },
-  );
 }

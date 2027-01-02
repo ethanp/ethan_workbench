@@ -16,7 +16,6 @@ import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/deploys_screen.dart';
 import '../feedback/received_feedback_feed.dart';
-import '../phone/deploy_http_client.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../projects/active_deploy_watch.dart';
 import '../projects/workbench_project.dart';
@@ -181,7 +180,7 @@ class _FactoryScreenState() extends State<FactoryScreen> {
         failed.errors.$5,
         failed.errors.$6,
       ].nonNulls.first;
-      await _showLoadError(first.error);
+      _showLoadError(first.error);
     }
   }
 
@@ -269,14 +268,8 @@ class _FactoryScreenState() extends State<FactoryScreen> {
     return _load();
   }
 
-  Future<void> _showLoadError(Object error) async {
+  void _showLoadError(Object error) {
     if (!mounted) return;
-    if (error is ServerRequestException && error.isUnauthorized) {
-      _pipelinePoll?.cancel();
-      _trainPoll?.cancel();
-      await widget.trigger.onUnauthorized?.call();
-      return;
-    }
     setState(() => _loadError = error);
   }
 

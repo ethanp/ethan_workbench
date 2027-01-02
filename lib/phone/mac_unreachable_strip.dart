@@ -2,30 +2,26 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'deploy_http_client.dart';
+import 'server_request_exception.dart';
+import 'server_unreachable_notice.dart';
 
 /// Puts an amber strip under every screen's title while this device gets no
-/// answer from the MacBook's Workbench. It clears itself once a request gets
-/// through.
+/// answer from the MacBook's Workbench, naming the part that is missing. It
+/// clears itself once a request gets through.
 class const MacUnreachableStrip({
-  required final ValueListenable<ServerUnreachableCause?> whyMacIsUnreachable,
+  required final ValueListenable<ServerUnreachableException?>
+  whyMacIsUnreachable,
   required final Widget child,
   super.key,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return EShellNotice(
-      notice: ValueListenableBuilder<ServerUnreachableCause?>(
+      notice: ValueListenableBuilder<ServerUnreachableException?>(
         valueListenable: whyMacIsUnreachable,
-        builder: (context, cause, _) => switch (cause?.stripMessage) {
-          final String message => _strip(
-            message,
-            cause == ServerUnreachableCause.workbenchRestarting
-                ? Icons.restart_alt_rounded
-                : Icons.wifi_off_rounded,
-          ),
-          null => const SizedBox.shrink(),
-        },
+        builder: (context, unreachable, _) => unreachable == null
+            ? const SizedBox.shrink()
+            : _strip(unreachable.message, unreachable.cause.icon),
       ),
       child: child,
     );

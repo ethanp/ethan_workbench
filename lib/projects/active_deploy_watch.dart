@@ -6,7 +6,7 @@ import '../deploy/deploy_duration_estimate.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_trigger.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 
 const _log = ELogger('ActiveDeployWatch');
 
@@ -243,14 +243,7 @@ class ActiveDeployWatch({
       onActiveDeployChanged();
     } on ServerRequestException catch (error) {
       _log.warn('refresh failed: ${error.message}', error);
-      if (error.isUnauthorized) {
-        _poll?.cancel();
-        await trigger.onUnauthorized?.call();
-        return;
-      }
       // Transient errors: keep the last known deploy / queue.
-    } on TimeoutException catch (error, stackTrace) {
-      _log.warn('status poll timed out', error, stackTrace);
     } catch (error, stackTrace) {
       _log.warn('refresh failed', error, stackTrace);
     } finally {

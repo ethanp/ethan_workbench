@@ -7,7 +7,7 @@ import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../deploy/job_screen.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import 'active_deploy_watch.dart';
 import 'workbench_project.dart';
 
@@ -107,10 +107,6 @@ class ProjectDeployFlow({
         await activeDeploy.refresh();
       } on ServerRequestException catch (error) {
         if (!context.mounted) return;
-        if (error.isUnauthorized) {
-          await trigger.onUnauthorized?.call();
-          return;
-        }
         context.textSnackBar(error.message);
         return;
       } catch (error) {
@@ -193,10 +189,6 @@ class ProjectDeployFlow({
       );
     } on ServerRequestException catch (error) {
       if (!context.mounted) return;
-      if (error.isUnauthorized) {
-        await trigger.onUnauthorized?.call();
-        return;
-      }
       if (error.statusCode == 409) {
         await activeDeploy.refresh();
         if (!context.mounted) return;

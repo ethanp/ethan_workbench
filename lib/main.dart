@@ -6,10 +6,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_identity.dart';
 import 'feedback/device_picture_clipboard.dart';
-import 'phone/deploy_http_client.dart';
 import 'phone/mac_unreachable_strip.dart';
 import 'phone/phone_home.dart';
 import 'phone/phone_session.dart';
+import 'phone/server_request_exception.dart';
 import 'server/macos_companion_screen.dart';
 
 /// The app never syncs at launch: the deploy ledger belongs to whichever

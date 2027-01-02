@@ -8,6 +8,7 @@ import '../commit/repo_working_tree.dart';
 import '../commit/uncommitted_changes.dart';
 import '../commit/file_diff.dart';
 import 'deploy_http_client.dart';
+import 'server_request_exception.dart';
 
 /// Uncommitted changes in a checkout on the Mac.
 class RemoteDiff({
@@ -129,7 +130,9 @@ class RemoteWorkingTree({
         final bool refused =
             error is ServerRequestException && error.statusCode != null;
         if (submission == null && !mayHaveReachedMac) {
-          if (refused || error is ServerUnreachableException) {
+          if (refused ||
+              error is ServerUnreachableException &&
+                  !error.cause.mayHaveReachedMac) {
             throw RepoCommitFailed(error.toString(), kind: neverStarted);
           }
           mayHaveReachedMac = true;
@@ -141,7 +144,8 @@ class RemoteWorkingTree({
         }
         onNotice(
           GitCommitNotice.info(
-            "Can't reach the Mac. Still trying; it won't commit twice.",
+            '${error is ServerUnreachableException ? error.cause.headline : error} '
+            "Still trying; it won't commit twice.",
           ),
         );
         await Future<void>.delayed(_retryAfter);

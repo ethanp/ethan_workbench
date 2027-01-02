@@ -20,7 +20,7 @@ import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../line_age/line_age_analysis.dart';
 import '../line_age/line_age_screen.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import '../phone/server_unreachable_notice.dart';
 import '../ui/workbench_action_accents.dart';
 import '../run/flutter_run_device.dart';
@@ -233,10 +233,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
   }) async {
     final outcome = await _catalog.load(evaluateChanges: evaluateChanges);
     if (!mounted) return;
-    if (outcome == ProjectsCatalogLoadOutcome.unauthorized) {
-      await widget.trigger.onUnauthorized?.call();
-      return;
-    }
     if (outcome == ProjectsCatalogLoadOutcome.failed &&
         evaluateChanges &&
         _catalog.hasProjects &&
@@ -482,10 +478,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
     ),
   );
 
-  Future<void> _signOut() async {
-    await widget.trigger.onSignOut?.call();
-  }
-
   @override
   Widget build(BuildContext context) {
     final bool compact = EWidthClass.of(context).isCompact;
@@ -498,12 +490,6 @@ class _ProjectsScreenState() extends State<ProjectsScreen> {
         actions: [
           if (_catalog.hasProjects && !compact)
             WorkbenchHeaderActions(actions: _listActions),
-          if (widget.trigger.showSignOut)
-            IconButton(
-              tooltip: 'Sign out',
-              onPressed: () => unawaited(_signOut()),
-              icon: const Icon(Icons.logout_rounded),
-            ),
         ],
       ),
       body: compact ? _oneVerbAtATime() : _tableBesidePanel(),

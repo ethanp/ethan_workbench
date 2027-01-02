@@ -16,7 +16,7 @@ Read across a row: what is uncommitted, what is installed, what is being debugge
 - `stocks` has a red Mac cell under DEBUG RUN: the app is up and threw an exception.
 - The panel shows the chosen debug run, and folds. A deploying cell shows its time left; press it to open that deploy's log.
 
-<img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-not-found.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
+<img src="../../screenshots/projects-iphone14promax.png" alt="Project list on iPhone" width="300"> <img src="../../screenshots/projects-mac-away.png" alt="Project list on iPhone when the Mac cannot be reached" width="300">
 
 The phone shows one thing at a time: **Source**, **Deploy** or **Run**, chosen at the top. It opens on Deploy. Each column is one target, named once in the header. Under the switch are that view's actions for every app: deploy all changed, or **Commit all** and **Line age**.
 
@@ -54,17 +54,18 @@ When recording itself is off or broken, a red card says so and why. Until it is 
 
 ## MacBook out of reach
 
-<img src="../../screenshots/job-mac-unreachable-iphone.png" alt="A deploy's job screen on iPhone while Workbench is not answering" width="300">
+<img src="../../screenshots/job-mac-away-iphone.png" alt="A deploy's job screen on iPhone while the MacBook is asleep" width="300">
 
-When this iPhone gets no answer from the MacBook, an amber strip appears under the title of every screen. It says what the iPhone found:
+The iPhone reaches the MacBook through the home server. When something between them is missing, an amber strip under the title of every screen names it:
 
 | Strip | Means |
 | --- | --- |
-| Can't reach the MacBook · retrying | Nothing answered. The MacBook is asleep or off, or the iPhone is away from the home network without Tailscale |
-| Workbench isn't running · retrying | The MacBook answered, but Workbench did not |
-| Workbench installed · restarting | Workbench did not answer within 5 minutes of the iPhone seeing it being installed on the MacBook |
+| Can't reach the home server. Away from home, check that Tailscale is on. | The iPhone got no answer from the home server |
+| The MacBook is asleep or offline. Last seen 20 min ago. | The home server answers and has no connection from the MacBook |
+| Workbench on the Mac is restarting. | It said so before it stopped, in the past 2 minutes |
+| The phone and the Mac have different passwords. The phone app needs to be installed again. | The password was changed on the Mac after the phone app was built. It can also name the home server |
 
-Deploy, Run and Source reach the MacBook directly: on the home network, and away from it over Tailscale when the MacBook's Tailscale name is set and Tailscale is on on both. Feedback comes through the home server, so Claude's progress there can keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
+With the home server answering, Feedback and the Dashboard's saved copy keep updating while the strip shows. What else is on screen is what was last heard, so a job can still read **Running**. The strip clears itself once the Mac answers.
 
 ## Deploys
 

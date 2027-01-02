@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:workbench/dashboard/dashboard_alerts.dart';
 import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/agents/agent_work.dart';
@@ -28,6 +27,7 @@ import 'package:workbench/projects/projects_screen.dart';
 
 import 'support/feedback_service_sample.dart';
 import 'support/projects_screen_sample.dart';
+import 'support/route_through_home_server_sample.dart';
 
 /// The signed-in phone app's tab bar against a Mac server's answers.
 void main() {
@@ -67,9 +67,6 @@ void main() {
   }) async {
     EScreenFixture.ethansIphone.apply(tester);
     tester.view.padding = const FakeViewPadding(top: 59 * 3, bottom: 34 * 3);
-    SharedPreferences.setMockInitialValues({
-      'deploy_server_password': 'password',
-    });
     final Map<String, Object?> answerByPath = {
       '/projects': {'projects': <Object>[]},
       '/jobs/active': ongoing?.toJson(),
@@ -119,9 +116,10 @@ void main() {
     final session = PhoneSession(
       serverClient: DeployServerClient(
         requestedBy: BuildRequester.iphoneApp,
-        baseUrl: 'http://mac.test',
+        route: sampleRouteThroughHomeServer(),
         httpClient: MockClient((request) async {
-          final Object? answer = answerByPath[request.url.path];
+          final Object? answer =
+              answerByPath[request.url.path.replaceFirst('/mac', '')];
           return answer == null
               ? http.Response('{}', 404)
               : http.Response.bytes(utf8.encode(jsonEncode(answer)), 200);

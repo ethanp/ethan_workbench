@@ -138,11 +138,7 @@ class LocalRunHttpRoutes({
       unawaited(subscription.cancel());
     };
 
-    return Response.ok(
-      controller.stream,
-      headers: DeployHttpSse.headers,
-      context: DeployHttpSse.context,
-    );
+    return DeployHttpSse.of(controller.stream);
   }
 
   Future<Response> _startLocalRun(Request request) async {

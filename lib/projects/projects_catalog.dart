@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import 'source_changes_progress.dart';
 import 'workbench_project.dart';
 
@@ -11,7 +11,6 @@ const _log = ELogger('ProjectsCatalog');
 
 enum ProjectsCatalogLoadOutcome() {
   succeeded,
-  unauthorized,
   failed,
 }
 
@@ -101,9 +100,6 @@ class ProjectsCatalog({
       evaluatingChanges = false;
       changesProgress.value = null;
       onCatalogChanged?.call();
-      if (error.isUnauthorized) {
-        return ProjectsCatalogLoadOutcome.unauthorized;
-      }
       _log.error('Project catalog load failed', error, stackTrace);
       lastFailureMessage = error.message;
       loadError = error;

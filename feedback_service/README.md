@@ -664,8 +664,8 @@ cause's records (`unreadCauseStarts`).
 
 The daemon keeps one WebSocket open to `/mac-link`. A request to `/mac/<path>`
 goes down it, and the daemon's answer to `<path>` is streamed back: status,
-headers, body and events. Nothing of either is stored or logged. No app uses it
-yet.
+headers, body and events. Nothing of either is stored or logged. The phone
+app asks the daemon for everything this way, and knows no address of the Mac.
 
 | Header | Holds |
 |---|---|

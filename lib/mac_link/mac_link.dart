@@ -7,6 +7,7 @@ import 'package:clock/clock.dart';
 import 'package:ethan_utils/headless.dart';
 import 'package:shelf/shelf.dart';
 
+import '../server/request_route.dart';
 import 'mac_link_frame.dart';
 import 'mac_link_outage.dart';
 import 'mac_link_outlet.dart';
@@ -291,6 +292,7 @@ class _AnswerUnderWay({
       request['method'] as String,
       Uri.parse('http://workbench${request['path']}'),
       headers: MacLinkHeaders.fromJson(request['headers']),
+      context: RequestRoute.relayedContext,
       body: _requestBody.stream.map((chunk) {
         // Runs as the handler takes it, so that one that does not read its
         // request is sent no more than a window of it.

@@ -6,7 +6,7 @@ Personal Flutter workbench for your app fleet and the agents that work on it. Se
 what each agent does is a [core requirement](docs/product/PRODUCT.md#see-your-agents-work).
 
 A **daemon** owns the LAN **server** that wraps `deploy.rb`, a macOS **companion** attaches as a client
-when the daemon is up, an **iOS client** triggers deploys, and Mac-side tools
+when the daemon is up, an **iOS client** triggers deploys through the home server, and Mac-side tools
 (line age, more later) operate on local repos.
 
 ## Ubiquitous language
@@ -19,7 +19,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 |---|---|
 | daemon | Headless process that owns port `8787`, the deploy queue, and local runs. It is a compiled program, seen in the process list as `workbench_daemon`; `scripts/workbench-daemon` builds it when its source has changed |
 | Mac link | The one connection the daemon keeps open to the home server, so that a request made there reaches the Mac without an open port on it (`lib/mac_link`) |
-| relay | The home server's end of the Mac link: answers `/mac/<path>` with the daemon's own answer, or says why there is none. It stores neither |
+| relay | The home server's end of the Mac link: answers `/mac/<path>` with the daemon's own answer, or says why there is none. It stores neither. The phone reaches the daemon only this way |
 | companion | Mac UI. Client of the daemon when the daemon is already listening |
 | deploy queue | Waiting jobs plus the one active run |
 | idle | No waiting job and no active runner |
@@ -130,10 +130,10 @@ user_code:
 Auth is a **shared password** from `.env`, not open LAN access:
 
 1. Set `SERVER_PASSWORD` in the Mac companion `.env` (gitignored) and restart the server.
-2. On the iPhone, enter that same password once. It is stored locally and sent as `Authorization: Bearer <password>` on every request.
+2. The iPhone app has the same `.env` bundled in it, so there is nothing to type. It sends the password with every request, through the home server ([both passwords](feedback_service/README.md#the-mac-link)).
 3. Project list / deploy / job APIs require a matching bearer password. `/health` stays open for reachability checks.
 4. If `SERVER_PASSWORD` is empty/unset, the server **fails closed** (everything except `/health` returns 401).
-5. To revoke phones: change `SERVER_PASSWORD` and restart the Mac server. Use **Sign out** on the phone to clear its stored password only.
+5. To revoke phones: change `SERVER_PASSWORD` and restart the Mac server. A phone then says that the passwords differ until its app is installed again.
 
 Keep the server on a network you trust (home LAN / Tailscale). A stranger who can reach it **and** know the password could **deploy or run your Flutter apps** on your Mac/sim/phone, **read your uncommitted changes, and commit and push your repos**. The connection is plain HTTP, so anyone who can read that network's traffic can read the password. Don’t port-forward the server to the public internet.
 
@@ -147,14 +147,12 @@ Edit `.env`:
 
 | Variable | Purpose |
 |---|---|
-| `SERVER_HOST` | Mac Bonjour / local hostname, e.g. `MacBook-Pro.local` |
 | `SERVER_PORT` | Deploy server port (default `8787`) |
-| `MAC_HOST_TAILSCALE` | Optional. The Mac's Tailscale name, tried when `SERVER_HOST` does not answer, so the phone works away from home |
-| `SERVER_PASSWORD` | Shared password for the iOS client (required) |
+| `SERVER_PASSWORD` | Shared password for the iOS client (required). Install the phone app again after changing it |
 | `FLUTTER_ROOT` | Absolute path to the folder that contains your Flutter apps |
 | `DEPLOY_RB` | Optional. Defaults to `$FLUTTER_ROOT/workbench/deploy.rb` |
 
-Sync (optional but required for deploy history / ledger) needs `POWERSYNC_JWT_SECRET` in this `.env` and the home-server hosts in `../ethan_sync/home_server.env`.
+The phone and sync need the home-server hosts and `FEEDBACK_PASSWORD` in `../ethan_sync/home_server.env`. Sync (optional but required for deploy history / ledger) also needs `POWERSYNC_JWT_SECRET` in this `.env`.
 
 ```bash
 flutter pub get
@@ -187,7 +185,7 @@ cd workbench
 flutter run -d macos
 ```
 
-**2. iPhone app** (same Wi‑Fi, phone unlocked, Developer Mode on):
+**2. iPhone app** (to install it: same Wi‑Fi, phone unlocked, Developer Mode on):
 
 ```bash
 cd workbench
@@ -195,7 +193,7 @@ ruby deploy.rb ios --force
 # or: flutter run -d <your-iphone-id>
 ```
 
-Open Workbench on the phone, enter the shared `SERVER_PASSWORD`, then deploy projects from the list.
+Open Workbench on the phone and deploy projects from the list. Away from home, the phone needs Tailscale on to reach the home server.
 
 On the Mac companion, projects with an `ios/` folder also get a **meSim** plate: boots the iPhone Simulator named `meSim` if needed, then `flutter run` on it (same hot reload / stop controls as macOS Run). Its **iPhone** Run cell does the same on the physical phone `flutter devices` finds (cable or Wi‑Fi, unlocked, Developer Mode on).
 

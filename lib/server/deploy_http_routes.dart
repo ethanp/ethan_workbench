@@ -332,11 +332,7 @@ class DeployHttpRoutes({
       unawaited(queueSubscription.cancel());
     };
 
-    return Response.ok(
-      controller.stream,
-      headers: DeployHttpSse.headers,
-      context: DeployHttpSse.context,
-    );
+    return DeployHttpSse.of(controller.stream);
   }
 
   FutureOr<Response> _streamLog(Request request, String jobId) {
@@ -354,10 +350,6 @@ class DeployHttpRoutes({
       return utf8.encode('$escaped\n\n');
     });
 
-    return Response.ok(
-      transformed,
-      headers: DeployHttpSse.headers,
-      context: DeployHttpSse.context,
-    );
+    return DeployHttpSse.of(transformed);
   }
 }

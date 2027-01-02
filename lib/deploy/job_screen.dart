@@ -6,7 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../build/build_requester.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
@@ -152,18 +152,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       _log.warn('poll refresh failed: ${error.message}', error);
-      if (error.isUnauthorized) {
-        _pollTimer?.cancel();
-        unawaited(_jobUpdatesSubscription?.cancel());
-        final onUnauthorized = widget.trigger.onUnauthorized;
-        if (onUnauthorized != null) {
-          await onUnauthorized();
-          if (mounted && !widget.inSideRail) {
-            Navigator.of(context).pop();
-          }
-        }
-        return;
-      }
       // The unreachable strip says it; the job stays as last heard.
       if (error is ServerUnreachableException) return;
       if (error.isNotFound) _stopWatchingMissingJob();
@@ -173,9 +161,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
       _log.warn('poll refresh failed: $error');
       _stopWatchingMissingJob();
       setState(() => _errorMessage = error.toString());
-    } on TimeoutException catch (error, stackTrace) {
-      if (!mounted) return;
-      _log.warn('status poll timed out', error, stackTrace);
     } catch (error, stackTrace) {
       if (!mounted) return;
       _log.warn('poll refresh failed', error, stackTrace);
@@ -241,10 +226,6 @@ class _DeployJobDetailState() extends State<DeployJobDetail> {
     } on ServerRequestException catch (error) {
       if (!mounted) return;
       setState(() => _retrying = false);
-      if (error.isUnauthorized) {
-        await widget.trigger.onUnauthorized?.call();
-        return;
-      }
       context.textSnackBar(error.message);
     } catch (error, stackTrace) {
       if (!mounted) return;

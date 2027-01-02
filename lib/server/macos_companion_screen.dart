@@ -10,6 +10,7 @@ import '../app_identity.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_trigger.dart';
 import '../phone/deploy_http_client.dart';
+import '../phone/route_to_daemon.dart';
 import '../projects/checkout_source_repos.dart';
 import '../run/local_run_registry.dart';
 import '../sync/synced_deploy_ledger.dart';
@@ -20,11 +21,12 @@ import '../tooling/installed_mac_app.dart';
 import '../ui/workbench_domain_appearance.dart';
 import '../ui/widgets/deploy_platform_controls.dart';
 import '../ui/widgets/deploy_progress_checklist.dart';
+import 'daemon_session.dart';
 import 'deploy_server.dart';
 import 'mac_home_tabs.dart';
 import 'server_config.dart';
 import 'server_endpoint.dart';
-import 'workbench_lan_session.dart';
+
 import 'workbench_loopback.dart';
 
 const _log = ELogger('MacosCompanion');
@@ -39,8 +41,7 @@ class const MacosCompanionScreen({
 class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   DeployServer? _inProcessServer;
   SyncedDeployLedger? _syncedDeployLedger;
-  WorkbenchLanSession? _daemonSession;
-  String? _lanAddress;
+  DaemonSession? _daemonSession;
   String? _statusMessage;
   DeployJob? _activeJob;
   StreamSubscription<DeployJob>? _jobSubscription;
@@ -84,9 +85,6 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   }
 
   Future<void> _connectToDaemonOrStartInProcess() async {
-    final lanAddress = await firstLanIpv4Address();
-    if (mounted) setState(() => _lanAddress = lanAddress);
-
     if (await WorkbenchLoopback.isHealthy) {
       _attachDaemonSession();
       return;
@@ -105,11 +103,11 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
   }
 
   void _attachDaemonSession() {
-    final daemonSession = WorkbenchLanSession(
+    final daemonSession = DaemonSession(
       deployServerClient: DeployServerClient(
-        baseUrl: loopbackServerBaseUrl,
         requestedBy: BuildRequester.workbenchApp,
-      )..setBearerToken(serverPassword),
+        route: RouteOnThisMac(),
+      ),
     );
     _daemonSession = daemonSession;
     daemonSession.startListening();
@@ -227,7 +225,7 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
         children: [
           _serverPanel(),
           const SizedBox(height: 14),
-          _endpointPanel(),
+          _iphonePanel(),
           const SizedBox(height: 14),
           _jobPanel(),
           const SizedBox(height: 14),
@@ -296,28 +294,20 @@ class _MacosCompanionScreenState() extends State<MacosCompanionScreen> {
     );
   }
 
-  Widget _endpointPanel() {
+  Widget _iphonePanel() {
     final passwordConfigured = serverPassword.isNotEmpty;
     return EPanel(
-      title: 'Endpoint',
-      subtitle: 'iOS client target from .env',
+      title: 'iPhone',
+      subtitle: 'Reaches this Mac through the home server',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(serverBaseUrl, style: EText.monoEmphasis),
-          if (_lanAddress != null) ...[
-            const SizedBox(height: 10),
-            Text(
-              'LAN IP $_lanAddress · fallback if .local fails',
-              style: EText.caption,
-            ),
-          ],
-          const SizedBox(height: 10),
           Text(
             passwordConfigured
-                ? 'Auth: SERVER_PASSWORD from .env (shared with the iOS client).'
-                : 'SERVER_PASSWORD is empty — set it in .env or the iOS client '
-                      'cannot sign in.',
+                ? 'Both have SERVER_PASSWORD from .env. After changing it, install '
+                      'the phone app again.'
+                : 'SERVER_PASSWORD is empty. Set it in .env, or nothing can ask '
+                      'this Mac for anything.',
             style: EText.body.medium.copyWith(
               color: passwordConfigured ? null : EColors.warning,
             ),

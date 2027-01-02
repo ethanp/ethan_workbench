@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:ethan_utils/ethan_utils.dart';
 
 import '../build/build_requester.dart';
+import '../phone/daemon_events_follower.dart';
 import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import '../projects/workbench_project.dart';
 import 'flutter_run_device.dart';
 import 'local_run_controls.dart';
@@ -13,24 +15,23 @@ import 'local_run_state.dart';
 
 const _log = ELogger('RemoteLocalRun');
 
-/// Phone-side proxy: drives Mac [MacLocalRunRegistry] over the LAN server.
-class RemoteLocalRunRegistry({
-  required final DeployServerClient server,
-  var Future<void> Function()? onUnauthorized,
-}) implements LocalRunRegistry {
+/// Drives the daemon's [MacLocalRunRegistry] from an app.
+class RemoteLocalRunRegistry({required final DeployServerClient server})
+    implements LocalRunRegistry {
   final Map<LocalRunKey, LocalRunState> _states = {};
   final Map<LocalRunKey, RemoteLocalRunSlot> _slots = {};
   final _changes = StreamController<void>.broadcast();
   final _stateUpdates = StreamController<LocalRunState>.broadcast();
-  bool _listening = false;
-  bool _closed = false;
-  bool _wantListening = false;
+  late final _runEvents = DaemonEventsFollower<LocalRunState>(
+    name: 'Local run events',
+    open: server.watchLocalRunEvents,
+    onEvent: adopt,
+  );
   Timer? _pollTimer;
 
-  /// The failure last warned of, until that request works again. Polls and
-  /// reconnects repeat every second or two while the Mac is away.
+  /// The failure last warned of, until that request works again. Polls repeat
+  /// every two seconds while the Mac is away.
   String? _snapshotFailure;
-  String? _eventsFailure;
 
   @override
   Stream<void> get changes => _changes.stream;
@@ -57,14 +58,8 @@ class RemoteLocalRunRegistry({
     );
   }
 
-  void setOnUnauthorized(Future<void> Function()? callback) {
-    onUnauthorized = callback;
-  }
-
   void startListening() {
-    if (_closed) return;
-    _wantListening = true;
-    _ensureListening();
+    _runEvents.start();
     _pollTimer ??= Timer.periodic(
       const Duration(seconds: 2),
       (_) => unawaited(_pullSnapshot()),
@@ -73,68 +68,13 @@ class RemoteLocalRunRegistry({
   }
 
   void stopListening() {
-    _wantListening = false;
     _pollTimer?.cancel();
     _pollTimer = null;
-    server.cancelRunEvents();
+    _runEvents.stop();
   }
 
-  void _ensureListening() {
-    if (_listening || !_wantListening || _closed) return;
-    _listening = true;
-    unawaited(_runEventsLoop());
-  }
-
-  Future<void> _runEventsLoop() async {
-    try {
-      while (_wantListening && !_closed) {
-        var eventCount = 0;
-        String? lastSignature;
-        try {
-          await for (final runState in server.watchLocalRunEvents()) {
-            if (!_wantListening || _closed) break;
-            eventCount += 1;
-            _eventsFailure = null;
-            final signature =
-                '${runState.projectId}/${runState.deviceKey}:${runState.status.name}';
-            if (signature != lastSignature || eventCount == 1) {
-              _log.log(
-                'SSE event #$eventCount ${runState.status.name} '
-                'project=${runState.projectId} device=${runState.deviceKey} '
-                'hasListeners=${_changes.hasListener}',
-              );
-              lastSignature = signature;
-            }
-            adopt(runState);
-          }
-          _warnOfEvents('SSE stream ended');
-        } on ServerRequestException catch (error) {
-          _warnOfEvents('SSE refused ${error.statusCode} ${error.message}');
-          if (error.isUnauthorized) {
-            final callback = onUnauthorized;
-            if (callback != null) await callback();
-            break;
-          }
-        } catch (error, stackTrace) {
-          _warnOfEvents('SSE error, reconnecting: $error', stackTrace);
-        }
-        if (!_wantListening || _closed) break;
-        await Future<void>.delayed(const Duration(seconds: 1));
-      }
-    } finally {
-      _listening = false;
-      _log.log('SSE loop stopped want=$_wantListening');
-      if (_wantListening && !_closed) {
-        _ensureListening();
-      }
-    }
-  }
-
-  void _warnOfEvents(String failure, [StackTrace? stackTrace]) {
-    if (failure == _eventsFailure) return;
-    _eventsFailure = failure;
-    _log.warn(failure, null, stackTrace);
-  }
+  /// Does nothing unless listening.
+  void reopenEventStream() => _runEvents.reopen();
 
   void _warnOfSnapshot(String failure, [StackTrace? stackTrace]) {
     if (failure == _snapshotFailure) return;
@@ -143,21 +83,15 @@ class RemoteLocalRunRegistry({
   }
 
   Future<void> _pullSnapshot() async {
-    if (_closed || !_wantListening) return;
     try {
       final runStates = await server.fetchLocalRuns();
+      if (_pollTimer == null) return;
       _snapshotFailure = null;
       for (final runState in runStates) {
         adopt(runState);
       }
       _idleRunsTheDaemonDropped(runStates);
     } on ServerRequestException catch (error) {
-      if (error.isUnauthorized) {
-        _warnOfSnapshot('snapshot unauthorized');
-        final callback = onUnauthorized;
-        if (callback != null) await callback();
-        return;
-      }
       _warnOfSnapshot('snapshot failed: ${error.message}');
     } catch (error, stackTrace) {
       _warnOfSnapshot('snapshot failed: $error', stackTrace);
@@ -203,11 +137,7 @@ class RemoteLocalRunRegistry({
   }
 
   Future<void> close() async {
-    _closed = true;
-    _wantListening = false;
-    _pollTimer?.cancel();
-    _pollTimer = null;
-    server.cancelRunEvents();
+    stopListening();
     await _changes.close();
     await _stateUpdates.close();
   }

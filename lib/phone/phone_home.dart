@@ -15,10 +15,8 @@ import '../feedback/received_feedback_feed.dart';
 import '../projects/projects_screen.dart';
 import 'phone_notifications.dart';
 import 'phone_session.dart';
-import 'server_sign_in_screen.dart';
 
-/// Loads saved server password and routes to sign-in or projects. Closes
-/// [session] when it goes away.
+/// The phone's tabs. Closes [session] when it goes away.
 class const PhoneHome({
   super.key,
   final PhoneSession? session,
@@ -37,7 +35,6 @@ class _PhoneHomeState() extends State<PhoneHome> {
   late final _receivedFeedback = ReceivedFeedbackFeed(widget.feedbackService);
 
   late final PhoneSession _session = widget.session ?? PhoneSession();
-  bool _loading = true;
   int _tabIndex = 0;
   ETabBadge? _agentsBadge;
   int _openFeedback = 0;
@@ -45,25 +42,26 @@ class _PhoneHomeState() extends State<PhoneHome> {
   int _backupProblems = 0;
   ETabBadge? _factoryBadge;
 
-  /// Made on first build, once there is a server to ask.
-  DashboardFeed? _dashboard;
+  late final DashboardFeed _dashboard = _newDashboardFeed();
+  late final AppLifecycleListener _appLifecycle;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_restorePhoneSession());
+    _session.startListening();
+    _appLifecycle = AppLifecycleListener(onShow: _session.reopenEventStreams);
     unawaited(_notifications.listen(_showDashboard));
   }
 
   void _showDashboard() {
     if (!mounted) return;
     setState(() => _tabIndex = _dashboardTab);
-    unawaited(_dashboard?.load());
+    unawaited(_dashboard.load());
   }
 
-  DashboardFeed _newDashboardFeed(DeployTrigger trigger) {
+  DashboardFeed _newDashboardFeed() {
     final dashboard = DashboardFeed(
-      trigger: trigger,
+      trigger: _session.deployTrigger,
       homeServer: widget.feedbackService,
     )..addListener(() => setState(() {}));
     unawaited(_registerForAlerts(dashboard));
@@ -78,48 +76,16 @@ class _PhoneHomeState() extends State<PhoneHome> {
 
   @override
   void dispose() {
+    _appLifecycle.dispose();
     _session.close();
     _receivedFeedback.dispose();
-    _dashboard?.dispose();
+    _dashboard.dispose();
     super.dispose();
   }
 
-  Future<void> _restorePhoneSession() async {
-    await _session.restore();
-    if (!mounted) return;
-    setState(() => _loading = false);
-  }
-
-  void _resetTabsAfterSignIn() {
-    setState(() => _tabIndex = 0);
-  }
-
-  void _resetTabsAfterSessionEnded() {
-    if (!mounted) return;
-    setState(() {
-      _tabIndex = 0;
-      _factoryBadge = null;
-      _agentsBadge = null;
-      _dashboard?.dispose();
-      _dashboard = null;
-    });
-  }
-
-  DeployTrigger get _deployTrigger =>
-      _session.deployTrigger(onSessionEnded: _resetTabsAfterSessionEnded);
-
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (!_session.isSignedIn) {
-      return ServerSignInScreen(
-        session: _session,
-        onSignedIn: _resetTabsAfterSignIn,
-      );
-    }
-    final trigger = _deployTrigger;
+    final DeployTrigger trigger = _session.deployTrigger;
     return Scaffold(
       backgroundColor: EColors.background,
       body: IndexedStack(
@@ -157,7 +123,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
                   setState(() => _factoryBadge = badge),
             ),
             DashboardScreen(
-              dashboard: _dashboard ??= _newDashboardFeed(trigger),
+              dashboard: _dashboard,
               trigger: trigger,
               feedback: _receivedFeedback,
               onFeedbackSelected: _feedbackPages.openPage,
@@ -200,7 +166,7 @@ class _PhoneHomeState() extends State<PhoneHome> {
             icon: Icons.monitor_heart_rounded,
             label: 'Dashboard',
             badge: ETabBadge(
-              count: _dashboard!.redAlertCount,
+              count: _dashboard.redAlertCount,
               meaning: ETabBadgeMeaning.needsAttention,
             ),
           ),

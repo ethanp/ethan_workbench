@@ -255,20 +255,19 @@ The iPhone keeps the list of apps and their icons from the last time it reached 
 
 The tab diagnoses. It does not run a backup, restore or check. Read the problem, then fix the home server, the network or the app's database there. The problem disappears on a later refresh once the evidence changes.
 
-## Sign in from the iPhone
+## Use Workbench from the iPhone
 
-Enter the shared password from the Mac. It is kept until you sign out or the Mac rejects it, which returns you to sign-in.
+There is nothing to sign in to: the app is installed with the password in it. At home it needs the home network, and elsewhere Tailscale on the iPhone. Everything asked of the MacBook goes through the home server, so Tailscale being off on the MacBook does not matter while it is at home.
 
-A screen with nothing loaded says why:
+When a part is missing, a [strip under every title](SCREENS.md#macbook-out-of-reach) says which, and a screen with nothing loaded says the same with **Try again**. What is already loaded stays visible, but may be old. Feedback does not need the MacBook.
+
+What you ask the MacBook to do happens now or not at all:
 
 | Message | Means |
 | --- | --- |
-| Workbench isn't running on the Mac. | The Mac answered, but nothing is listening |
-| Can't reach the Mac. | Asleep, off, or on another network without Tailscale |
-| The Mac dropped the connection. | The answer was cut off, as when Workbench restarts |
-| Workbench is restarting on the Mac. | Not running or cut off within 5 minutes of this device seeing Workbench being installed on the Mac |
-
-Once signed in, a [strip under every title](SCREENS.md#macbook-out-of-reach) says when the MacBook does not answer. What is already loaded stays visible below it, but may be old. Feedback does not need the Mac. It needs the home network or Tailscale.
+| The MacBook is asleep or offline. | It was not done, and will not be done later |
+| The connection was lost before the Mac answered. Whether this was done is not known. | Look before you ask again. A commit is asked for again by itself and never made twice |
+| The connection to the Mac was lost. Try again. | Something was being read, so nothing changed |
 
 ## Hand over work done on main
 

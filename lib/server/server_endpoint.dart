@@ -1,34 +1,15 @@
-import 'dart:io';
-
 import 'package:ethan_utils/headless.dart';
 
-/// LAN deploy server address + shared password from `.env` (see `.env.example`).
-String get serverHost => envStringOr('SERVER_HOST', 'localhost');
-
-/// The Mac's Tailscale name, for reaching it away from home. Empty when unset.
-String get macTailscaleHost => envStringOr('MAC_HOST_TAILSCALE', '');
-
+/// Where the daemon listens on this Mac, and the password that commands it, from
+/// `.env` (see `.env.example`).
 int get serverPort => envIntOr('SERVER_PORT', 8787);
 
-/// Shared password the iOS client sends as `Authorization: Bearer …`.
-/// Empty/unset → middleware fails closed (no open LAN access).
+/// What clients send the daemon as `Authorization: Bearer ...`.
+/// Empty/unset → middleware fails closed (no open access).
 String get serverPassword => envStringOr('SERVER_PASSWORD', '');
 
-String get serverBaseUrl => 'http://$serverHost:$serverPort';
-
-/// Agent / Mac-local CLI talks to the daemon on loopback, never a LAN host.
+/// Programs on this Mac reach the daemon on loopback.
 String get loopbackServerBaseUrl => 'http://127.0.0.1:$serverPort';
 
-Future<String?> firstLanIpv4Address() async {
-  final interfaces = await NetworkInterface.list(
-    type: InternetAddressType.IPv4,
-    includeLinkLocal: false,
-  );
-  for (final networkInterface in interfaces) {
-    for (final address in networkInterface.addresses) {
-      if (address.isLoopback) continue;
-      return address.address;
-    }
-  }
-  return null;
-}
+/// Workbench's service on the home server, which relays to the daemon.
+const homeServerServicePort = 3005;

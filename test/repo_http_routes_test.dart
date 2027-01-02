@@ -19,6 +19,8 @@ import 'package:workbench/commit/file_diff.dart';
 import 'package:workbench/line_age/line_age_cache.dart';
 import 'package:workbench/line_age/line_age_report.dart';
 import 'package:workbench/phone/deploy_http_client.dart';
+import 'package:workbench/phone/route_to_daemon.dart';
+import 'package:workbench/phone/server_request_exception.dart';
 import 'package:workbench/phone/remote_source_repos.dart';
 import 'package:workbench/phone/remote_working_tree.dart';
 import 'package:workbench/server/deploy_server.dart';
@@ -61,8 +63,7 @@ void main() {
     Future<http.Response> Function(http.Request request) network,
   ) => DeployServerClient(
     requestedBy: 'test',
-    baseUrl: 'http://mac.test',
-    bearerToken: _password,
+    route: RouteOnThisMac(baseUrl: 'http://mac.test', password: _password),
     httpClient: MockClient(network),
   );
 
@@ -408,7 +409,7 @@ void main() {
     expect(lostAnswers, 4);
     expect(submissionIds, hasLength(1));
     expect(_commitCount(books), 2);
-    expect(notices, contains(startsWith("Can't reach the Mac")));
+    expect(notices, contains(contains("it won't commit twice")));
   });
 
   test('a Mac out of reach from the start commits nothing', () async {

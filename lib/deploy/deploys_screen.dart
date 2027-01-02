@@ -21,7 +21,7 @@ import 'deploy_run_record.dart';
 import 'deploy_trigger.dart';
 import 'job_screen.dart';
 import 'loaded_deploy_history.dart';
-import '../phone/deploy_http_client.dart';
+import '../phone/server_request_exception.dart';
 import '../phone/server_unreachable_notice.dart';
 
 /// What is deploying, and did the last deploys succeed? The deploy queue while
@@ -115,17 +115,6 @@ class _DeploysScreenState() extends State<DeploysScreen> {
       });
       // With nothing of the project loaded there is nothing to scroll.
       if (showSpinner && _batches.isEmpty) unawaited(_loadOlder());
-    } on ServerRequestException catch (error) {
-      if (!mounted) return;
-      if (error.isUnauthorized) {
-        _historyPoll?.cancel();
-        await widget.trigger.onUnauthorized?.call();
-        return;
-      }
-      setState(() {
-        _loading = false;
-        if (_history.runs.isEmpty) _loadError = error;
-      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -168,11 +157,6 @@ class _DeploysScreenState() extends State<DeploysScreen> {
         });
       }
     } catch (error) {
-      if (error is ServerRequestException && error.isUnauthorized) {
-        _historyPoll?.cancel();
-        await widget.trigger.onUnauthorized?.call();
-        return;
-      }
       if (mounted) setState(() => _olderFailed = true);
     } finally {
       if (mounted) setState(() => _loadingOlder = false);
@@ -259,11 +243,7 @@ class _DeploysScreenState() extends State<DeploysScreen> {
     } on DeployAlreadyQueued catch (error) {
       if (mounted) context.textSnackBar(error.toString());
     } on ServerRequestException catch (error) {
-      if (error.isUnauthorized) {
-        await widget.trigger.onUnauthorized?.call();
-      } else if (mounted) {
-        context.textSnackBar(error.message);
-      }
+      if (mounted) context.textSnackBar(error.message);
     } catch (error) {
       if (mounted) context.textSnackBar('Could not deploy again: $error');
     } finally {

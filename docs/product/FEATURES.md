@@ -10,7 +10,6 @@
 | Feedback, Factory, Dashboard | Yes | Yes |
 | Server | Yes | No |
 | Commit, Commit all, Diff, Line age | Yes | Yes, done by the Mac |
-| Sign in and out | Not needed | Shared password |
 
 Tab badges count what is waiting. Red means a problem and the others mean work in hand.
 

@@ -4,74 +4,39 @@ import '../build/build_requester.dart';
 import '../deploy/deploy_platform.dart';
 import '../deploy/deploy_trigger.dart';
 import '../run/local_run_registry.dart';
-import '../server/workbench_lan_session.dart';
+import '../server/daemon_session.dart';
 import 'deploy_http_client.dart';
-import 'server_password_store.dart';
+import 'route_to_daemon.dart';
+import 'server_request_exception.dart';
 
-/// iOS client session: restore shared password, talk to the Mac server.
-class PhoneSession({
-  DeployServerClient? serverClient,
-  ServerPasswordStore? passwordStore,
-}) {
+/// What the phone asks of the daemon, through the home server.
+class PhoneSession({DeployServerClient? serverClient}) {
   this {
-    _lanSession = WorkbenchLanSession(deployServerClient: _deployServerClient);
+    _daemonSession = DaemonSession(deployServerClient: _deployServerClient);
   }
 
   final DeployServerClient _deployServerClient =
-      serverClient ?? DeployServerClient(requestedBy: BuildRequester.iphoneApp);
-  final ServerPasswordStore _passwordStore =
-      passwordStore ?? ServerPasswordStore();
-  late final WorkbenchLanSession _lanSession;
+      serverClient ??
+      DeployServerClient(
+        requestedBy: BuildRequester.iphoneApp,
+        route: RouteThroughHomeServer.fromEnv(),
+      );
+  late final DaemonSession _daemonSession;
 
-  bool _signedIn = false;
+  LocalRunRegistry get localRunRegistry => _daemonSession.localRunRegistry;
 
-  bool get isSignedIn => _signedIn;
-
-  LocalRunRegistry get localRunRegistry => _lanSession.localRunRegistry;
-
-  ValueListenable<ServerUnreachableCause?> get whyMacIsUnreachable =>
+  ValueListenable<ServerUnreachableException?> get whyMacIsUnreachable =>
       _deployServerClient.whyMacIsUnreachable;
 
-  DeployTrigger deployTrigger({void Function()? onSessionEnded}) {
-    Future<void> endSession() async {
-      await signOut();
-      onSessionEnded?.call();
-    }
+  DeployTrigger get deployTrigger => _daemonSession.deployTrigger(
+    preferredPlatforms: const [DeployPlatform.ios, DeployPlatform.macos],
+  );
 
-    return _lanSession.deployTrigger(
-      preferredPlatforms: const [DeployPlatform.ios, DeployPlatform.macos],
-      onUnauthorized: endSession,
-      onSignOut: endSession,
-      showSignOut: true,
-    );
-  }
+  void startListening() => _daemonSession.startListening();
 
-  Future<void> restore() async {
-    final password = await _passwordStore.loadPassword();
-    _deployServerClient.setBearerToken(password);
-    _signedIn = password != null;
-    if (_signedIn) {
-      _lanSession.startListening();
-    }
-  }
+  /// For when the app is back on screen: iOS can end its connections while it
+  /// is away without telling it.
+  void reopenEventStreams() => _daemonSession.reopenEventStreams();
 
-  Future<void> signIn(String password) async {
-    _deployServerClient.setBearerToken(password);
-    await _lanSession.listProjects();
-    await _passwordStore.savePassword(password);
-    _signedIn = true;
-    _lanSession.startListening();
-  }
-
-  Future<void> signOut() async {
-    _signedIn = false;
-    _lanSession.stopListening();
-    await _passwordStore.clearPassword();
-    _deployServerClient.setBearerToken(null);
-  }
-
-  void close() {
-    _signedIn = false;
-    _lanSession.close();
-  }
+  void close() => _daemonSession.close();
 }

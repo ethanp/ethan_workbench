@@ -5,6 +5,7 @@ import '../line_age/line_age_analysis_cancelled.dart';
 import '../line_age/line_age_report.dart';
 import '../line_age/line_age_update.dart';
 import 'deploy_http_client.dart';
+import 'server_request_exception.dart';
 
 /// Line age measured by the Mac.
 class RemoteLineAge({

@@ -85,8 +85,5 @@ class const DeployTrigger({
   /// Live wait-queue snapshots when available (Mac in-process).
   /// Otherwise the UI polls [fetchDeployQueue].
   final Stream<List<DeployJob>>? queueUpdates,
-  final Future<void> Function()? onUnauthorized,
-  final Future<void> Function()? onSignOut,
-  final bool showSignOut = false,
   final List<DeployPlatform> preferredPlatforms = DeployPlatform.targetOrder,
 });

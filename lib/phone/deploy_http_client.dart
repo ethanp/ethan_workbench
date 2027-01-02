@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:clock/clock.dart';
-import 'package:ethan_sync/ethan_sync.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/io_client.dart';
 
 import '../dashboard/dashboard_report.dart';
 import '../factory/factory_report.dart';
@@ -20,7 +17,6 @@ import '../plans/implementation_plan.dart';
 import '../checks/slow_checks.dart';
 import '../backups/backup_report.dart';
 import '../build/build_requester.dart';
-import '../server/server_endpoint.dart';
 import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy.dart';
@@ -28,289 +24,58 @@ import '../deploy/deploy_queue.dart';
 import '../deploy/deploy_run_record.dart';
 import '../projects/workbench_project.dart';
 import '../run/local_run_state.dart';
+import 'daemon_http_client.dart';
+import 'route_to_daemon.dart';
+import 'server_request_exception.dart';
 
 const _log = ELogger('DeployServerClient');
 
-/// Longer than [_connectTimeout], so a Mac that never answers is reported as
-/// unreachable rather than as a bare [TimeoutException].
-const _statusPollTimeout = Duration(seconds: 8);
+/// Longer than the 10 seconds or so in which the home server notices that the
+/// Mac has gone, so that its answer is what the phone hears.
+const _statusPollTimeout = Duration(seconds: 12);
+const _readTimeout = Duration(minutes: 2);
 
-/// A Mac that is off or off-network never answers the TCP handshake; without
-/// a bound the OS waits over a minute before failing.
-const _connectTimeout = Duration(seconds: 6);
+/// Three of the signs of life an open event stream carries.
+const _eventsSilenceLimit = Duration(seconds: 30);
+
+/// Some commands answer only once they are done, such as checking every app for
+/// changes.
+const _commandTimeout = Duration(minutes: 5);
 
 /// How long after a Workbench Mac install was last seen under way or finished
 /// that a silent server still counts as restarting for it. A build and a
 /// restart fit well inside it; past it, Workbench did not come back.
 const _restartAfterMacInstallWindow = Duration(minutes: 5);
 
-class const ServerRequestException(
-  final String message, {
-  final int? statusCode,
-}) implements Exception {
-  @override
-  String toString() => message;
-
-  bool get isUnauthorized => statusCode == 401;
-
-  bool get isNotFound => statusCode == 404;
-}
-
-/// Why the Mac's server gave no whole answer.
-enum ServerUnreachableCause({
-  required final String message,
-  required final List<String> osErrorSigns,
-
-  /// What the strip under every title says while this is the latest finding.
-  /// Null when the failure alone does not show the Mac is out of reach: iOS
-  /// also drops connections when the app is suspended, so the next attempt to
-  /// connect decides.
-  ///
-  /// It says only what this device found. The Mac can be on and working while
-  /// the phone, away from the home network, gets no answer from it.
-  required final String? stripMessage,
-}) {
-  /// The host answered but nothing listens on the port: the Mac is on and
-  /// Workbench is not running.
-  workbenchNotRunning(
-    message: "Workbench isn't running on the Mac.",
-    osErrorSigns: ['Connection refused'],
-    stripMessage: "Workbench isn't running · retrying",
-  ),
-
-  /// The host is off, asleep, off this network, or its `.local` name no
-  /// longer resolves.
-  macNotFound(
-    message: "Can't reach the Mac.",
-    osErrorSigns: [
-      'Failed host lookup',
-      'No route to host',
-      'Network is unreachable',
-      'Host is down',
-      'Connection timed out',
-      'Operation timed out',
-      // What HttpClient.connectionTimeout itself reports.
-      'HTTP connection timed out',
-    ],
-    stripMessage: "Can't reach the MacBook · retrying",
-  ),
-
-  /// An open connection ended early, as when Workbench on the Mac restarts.
-  connectionDropped(
-    message: 'The Mac dropped the connection.',
-    osErrorSigns: [
-      'Connection closed before full header was received',
-      'Connection closed while receiving data',
-      'Connection reset by peer',
-      'Broken pipe',
-      'Software caused connection abort',
-    ],
-    stripMessage: null,
-  ),
-
-  /// Either of [workbenchNotRunning] or [connectionDropped] soon after this
-  /// device saw Workbench being installed on the Mac, which restarts it. No
-  /// OS error says so; the client does.
-  workbenchRestarting(
-    message: 'Workbench is restarting on the Mac.',
-    osErrorSigns: [],
-    stripMessage: 'Workbench installed · restarting',
-  );
-
-  /// `package:http` flattens the underlying `SocketException` into the
-  /// [http.ClientException] message, so the cause is read off that text.
-  /// Null when the failure is something else.
-  static ServerUnreachableCause? fromClientErrorMessage(String message) {
-    for (final cause in values) {
-      if (cause.osErrorSigns.any(message.contains)) return cause;
-    }
-    return null;
-  }
-}
-
-/// The Mac's server could not be reached. Callers that only show
-/// [message] stay readable; screens that know about this type show the
-/// fuller [ServerUnreachableNotice].
-class ServerUnreachableException({
-  required final ServerUnreachableCause cause,
-  required final Uri address,
-
-  /// Whether the Mac's Tailscale address was tried besides its home one.
-  final bool triedTailscale = false,
-}) extends ServerRequestException {
-  this : super(cause.message);
-
-  bool get isOnThisMac =>
-      address.host == 'localhost' || address.host == '127.0.0.1';
-}
-
-/// Long enough for Tailscale to open a path over cellular.
-const _macProbeTimeout = Duration(seconds: 3);
-
-/// Sends each request to whichever of the Mac's addresses answers: one that
-/// does not find the Mac probes [macRoute] and is sent again if that picks
-/// another address. Bounds how long connecting may take, and turns an unreachable server into
-/// [ServerUnreachableException] instead of the raw
-/// `ClientException with SocketException: Failed host lookup …`, both before
-/// the answer starts and while its body arrives. [whyMacIsUnreachable] follows
-/// what each request finds. While [isRestartExpected], a server that is not
-/// there is reported as restarting.
-class _ServerUnreachableAwareClient({
-  required final BackendHostResolver macRoute,
-  required final bool Function() isRestartExpected,
-  required final ValueNotifier<ServerUnreachableCause?> whyMacIsUnreachable,
-  http.Client? inner,
-}) extends http.BaseClient {
-  final http.Client _inner =
-      inner ?? IOClient(HttpClient()..connectionTimeout = _connectTimeout);
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    try {
-      final http.StreamedResponse response = await _sendOverMacRoute(request);
-      whyMacIsUnreachable.value = null;
-      return http.StreamedResponse(
-        response.stream.handleError(
-          (Object error) => throw _unreachableOr(error, request.url),
-        ),
-        response.statusCode,
-        contentLength: response.contentLength,
-        request: response.request,
-        headers: response.headers,
-        isRedirect: response.isRedirect,
-        persistentConnection: response.persistentConnection,
-        reasonPhrase: response.reasonPhrase,
-      );
-    } on http.ClientException catch (error) {
-      throw _unreachableOr(error, request.url);
-    }
-  }
-
-  Future<http.StreamedResponse> _sendOverMacRoute(
-    http.BaseRequest request,
-  ) async {
-    // Resending is safe for this cause alone: the request never reached a Mac.
-    // Every request this client is given is an [http.Request].
-    final http.Request original = request as http.Request;
-    final http.Request routed = _copyFor(macRoute.currentHost, original);
-    try {
-      return await _inner.send(routed);
-    } on http.ClientException catch (error) {
-      if (ServerUnreachableCause.fromClientErrorMessage(error.message) !=
-              ServerUnreachableCause.macNotFound ||
-          macRoute.candidates.length == 1) {
-        rethrow;
-      }
-      await macRoute.refineByTcpProbe();
-      if (macRoute.currentHost == routed.url.host) rethrow;
-      return _inner.send(_copyFor(macRoute.currentHost, original));
-    }
-  }
-
-  http.Request _copyFor(String host, http.Request original) =>
-      http.Request(original.method, original.url.replace(host: host))
-        ..headers.addAll(original.headers)
-        ..bodyBytes = original.bodyBytes;
-
-  /// [error] itself when it is not the Mac failing to answer.
-  Object _unreachableOr(Object error, Uri requested) {
-    if (error is! http.ClientException) return error;
-    final ServerUnreachableCause? found =
-        ServerUnreachableCause.fromClientErrorMessage(error.message);
-    if (found == null) return error;
-    // A Mac that is not found at all says nothing about Workbench.
-    final ServerUnreachableCause cause =
-        found != ServerUnreachableCause.macNotFound && isRestartExpected()
-        ? ServerUnreachableCause.workbenchRestarting
-        : found;
-    if (cause.stripMessage != null) whyMacIsUnreachable.value = cause;
-    return ServerUnreachableException(
-      cause: cause,
-      address: Uri(
-        scheme: requested.scheme,
-        host: macRoute.currentHost,
-        port: requested.port,
-      ),
-      triedTailscale: macRoute.candidates.length > 1,
-    );
-  }
-
-  @override
-  void close() => _inner.close();
-}
-
-/// HTTP client for the Mac deploy server (projects, deploys, local runs), on
-/// the home network or over Tailscale.
+/// Asks the daemon (projects, deploys, local runs) on behalf of the Mac app or
+/// the phone, which differ in their [route].
 class DeployServerClient({
   /// How build lock listings name this app; see [BuildRequester].
   required final String requestedBy,
-  String? baseUrl,
+  required final RouteToDaemon route,
 
-  /// Where else the Mac answers. Defaults to [macTailscaleHost] when
-  /// [baseUrl] is not given.
-  String? tailscaleHost,
-  TcpProbe macProbe = const SocketTcpProbe(),
-  var String? _bearerToken,
-  http.Client? httpClient,
+  /// Stands in for the network, event streams included.
+  final http.Client? _httpClient,
 }) {
-  final Uri _homeAddress = Uri.parse(baseUrl ?? serverBaseUrl);
-  late final BackendHostResolver _macRoute;
-  final _whyMacIsUnreachable = ValueNotifier<ServerUnreachableCause?>(null);
-  late final http.Client _httpClient;
+  final _whyMacIsUnreachable = ValueNotifier<ServerUnreachableException?>(null);
+  late final http.Client _requests = _newHttpClient();
 
-  this {
-    final String awayHost =
-        tailscaleHost ?? (baseUrl == null ? macTailscaleHost : '');
-    _macRoute = BackendHostResolver(
-      candidates: [_homeAddress.host, if (awayHost.isNotEmpty) awayHost],
-      probePort: _homeAddress.port,
-      probeTimeout: _macProbeTimeout,
-      probe: macProbe,
-    );
-    _httpClient = _ServerUnreachableAwareClient(
-      inner: httpClient,
-      macRoute: _macRoute,
-      whyMacIsUnreachable: _whyMacIsUnreachable,
-      isRestartExpected: _isRestartExpected,
-    );
-  }
-
-  /// The Mac at the address that last answered.
-  String get _baseUrl => 'http://${_macRoute.currentHost}:${_homeAddress.port}';
+  /// Reads that wait for their answer, by path. Whoever asks the same meanwhile
+  /// gets that answer, so polls of a slow or silent Mac do not pile up.
+  final Map<String, Future<http.Response>> _readsUnderWay = {};
 
   DateTime? _restartExpectedUntil;
-  http.Client? _jobEventsClient;
-  http.Client? _runEventsClient;
-
-  String? get bearerToken => _bearerToken;
 
   /// Set from a request finding the Mac out of reach until one is answered.
   /// Only requests move it, so something has to keep asking while it is shown.
-  ValueListenable<ServerUnreachableCause?> get whyMacIsUnreachable =>
+  ValueListenable<ServerUnreachableException?> get whyMacIsUnreachable =>
       _whyMacIsUnreachable;
 
-  void setBearerToken(String? token) {
-    _bearerToken = token;
-  }
-
-  /// Aborts an in-flight [watchJobEvents] connection, if any.
-  void cancelJobEvents() {
-    _jobEventsClient?.close();
-    _jobEventsClient = null;
-  }
-
-  /// Aborts an in-flight [watchLocalRunEvents] connection, if any.
-  void cancelRunEvents() {
-    _runEventsClient?.close();
-    _runEventsClient = null;
-  }
-
-  /// A stream gets a connection of its own, so closing it aborts only that
-  /// stream.
-  http.Client _newStreamClient() => _ServerUnreachableAwareClient(
-    macRoute: _macRoute,
+  http.Client _newHttpClient() => DaemonHttpClient(
+    route: route,
     whyMacIsUnreachable: _whyMacIsUnreachable,
     isRestartExpected: _isRestartExpected,
+    inner: _httpClient,
   );
 
   bool _isRestartExpected() =>
@@ -327,61 +92,79 @@ class DeployServerClient({
     return job;
   }
 
-  Map<String, String> get _headers {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      BuildRequester.headerName: requestedBy,
-    };
-    final token = _bearerToken;
-    if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-    return headers;
+  Uri _urlOf(String path) => Uri.parse('${route.baseUrl}$path');
+
+  Map<String, String> get _headers => {
+    'Content-Type': 'application/json',
+    BuildRequester.headerName: requestedBy,
+    ...route.passwordHeaders,
+  };
+
+  /// [path] has its query in it. Throws [ServerUnreachableException], also when
+  /// there is no answer within [timeout].
+  Future<http.Response> _read(String path, {Duration timeout = _readTimeout}) {
+    final Future<http.Response>? underWay = _readsUnderWay[path];
+    if (underWay != null) return underWay;
+    late final Future<http.Response> answer;
+    answer = _send('GET', path, timeout: timeout).whenComplete(() {
+      if (identical(_readsUnderWay[path], answer)) _readsUnderWay.remove(path);
+    });
+    return _readsUnderWay[path] = answer;
   }
 
-  Map<String, String> get _sseHeaders {
-    final headers = <String, String>{'Accept': 'text/event-stream'};
-    final token = _bearerToken;
-    if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
-    }
-    return headers;
-  }
+  /// As [_read], for what may change something. Sent once, now or never.
+  Future<http.Response> _command(
+    String method,
+    String path, {
+    Object? body,
+    Duration timeout = _commandTimeout,
+  }) => _send(method, path, body: body, timeout: timeout).whenComplete(
+    // What was asked before this was done does not show it.
+    _readsUnderWay.clear,
+  );
 
-  /// A Mac that fell asleep behind an open connection never errors, so
-  /// silence past [_statusPollTimeout] counts as not found too.
-  Future<http.Response> _pollStatus(String url) => _httpClient
-      .get(Uri.parse(url), headers: _headers)
-      .timeout(
-        _statusPollTimeout,
-        onTimeout: () {
-          _whyMacIsUnreachable.value = ServerUnreachableCause.macNotFound;
-          throw TimeoutException('No answer from $url', _statusPollTimeout);
-        },
-      );
+  Future<http.Response> _send(
+    String method,
+    String path, {
+    required Duration timeout,
+    Object? body,
+  }) {
+    final gaveUp = Completer<void>();
+    final request = http.AbortableRequest(
+      method,
+      _urlOf(path),
+      abortTrigger: gaveUp.future,
+    )..headers.addAll(_headers);
+    if (body != null) request.body = jsonEncode(body);
+    return _requests
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(
+          timeout,
+          onTimeout: () {
+            gaveUp.complete();
+            throw ServerUnreachableException(
+              cause: method == 'GET'
+                  ? ServerUnreachableCause.noAnswerInTime
+                  : ServerUnreachableCause.outcomeUnknown,
+            );
+          },
+        );
+  }
 
   Future<void> checkHealth() async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/health'),
-      headers: _headers,
-    );
+    final response = await _read('/health');
     _throwIfFailed(response, 'Health check failed');
   }
 
   Future<List<WorkbenchProject>> listProjects() async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/projects'),
-      headers: _headers,
-    );
+    final response = await _read('/projects');
     _throwIfFailed(response, 'Failed to list projects');
     return _parseProjects(response.body);
   }
 
   Future<List<WorkbenchProject>> evaluateSourceChanges() async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/projects/evaluate-changes'),
-      headers: _headers,
-    );
+    final response = await _command('POST', '/projects/evaluate-changes');
     _throwIfFailed(response, 'Failed to check for source changes');
     return _parseProjects(response.body);
   }
@@ -400,15 +183,12 @@ class DeployServerClient({
   Future<List<FeedbackDeployEvidence>> fetchFeedbackDeployEvidence(
     List<FeedbackDeployRequest> requests,
   ) async {
-    final response = await _httpClient
-        .post(
-          Uri.parse('$_baseUrl/deploy/feedback-evidence'),
-          headers: _headers,
-          body: jsonEncode(
-            requests.map((request) => request.toJson()).toList(),
-          ),
-        )
-        .timeout(_statusPollTimeout);
+    final response = await _command(
+      'POST',
+      '/deploy/feedback-evidence',
+      body: [for (final request in requests) request.toJson()],
+      timeout: _statusPollTimeout,
+    );
     _throwIfFailed(response, 'Failed to load feedback deploy evidence');
     return (jsonDecode(response.body)['evidence'] as List<dynamic>)
         .cast<Map<String, dynamic>>()
@@ -420,10 +200,10 @@ class DeployServerClient({
     required String projectId,
     required Deploy deploy,
   }) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/deploy'),
-      headers: _headers,
-      body: jsonEncode({'projectId': projectId, 'deploy': deploy.toJson()}),
+    final response = await _command(
+      'POST',
+      '/deploy',
+      body: {'projectId': projectId, 'deploy': deploy.toJson()},
     );
     if (response.statusCode == 409) {
       final alreadyQueued = _deployAlreadyQueuedFromConflict(response);
@@ -469,20 +249,20 @@ class DeployServerClient({
   }
 
   Future<DeployJob> fetchJob(String jobId) async {
-    final response = await _pollStatus('$_baseUrl/jobs/$jobId');
+    final response = await _read('/jobs/$jobId', timeout: _statusPollTimeout);
     _throwIfFailed(response, 'Failed to load job');
     return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<DeployJob?> fetchActiveJob() async {
-    final response = await _pollStatus('$_baseUrl/jobs/active');
+    final response = await _read('/jobs/active', timeout: _statusPollTimeout);
     if (response.statusCode == 404) return null;
     _throwIfFailed(response, 'Failed to load active job');
     return _jobFromAnswer(jsonDecode(response.body) as Map<String, dynamic>);
   }
 
   Future<DeployQueue> fetchDeployQueue() async {
-    final response = await _pollStatus('$_baseUrl/deploy/queue');
+    final response = await _read('/deploy/queue', timeout: _statusPollTimeout);
     _throwIfFailed(response, 'Failed to load deploy queue');
     final queue = DeployQueue.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
@@ -496,36 +276,27 @@ class DeployServerClient({
   }
 
   Future<bool> _restartAfterQueueScheduled() async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/daemon/restart'),
-      headers: _headers,
-    );
+    final response = await _read('/daemon/restart');
     if (response.statusCode != 200) return false;
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     return payload['scheduled'] == true;
   }
 
   Future<void> cancelQueuedDeploy(String jobId) async {
-    final response = await _httpClient.delete(
-      Uri.parse('$_baseUrl/deploy/queue/$jobId'),
-      headers: _headers,
-    );
+    final response = await _command('DELETE', '/deploy/queue/$jobId');
     _throwIfFailed(response, 'Failed to cancel queued deploy');
   }
 
   Future<void> cancelDeployJob(String jobId) async {
-    final response = await _httpClient.delete(
-      Uri.parse('$_baseUrl/jobs/${Uri.encodeComponent(jobId)}/cancel'),
-      headers: _headers,
+    final response = await _command(
+      'DELETE',
+      '/jobs/${Uri.encodeComponent(jobId)}/cancel',
     );
     _throwIfFailed(response, 'Failed to cancel deploy');
   }
 
   Future<void> cancelOngoingDeploy() async {
-    final response = await _httpClient.delete(
-      Uri.parse('$_baseUrl/jobs/active'),
-      headers: _headers,
-    );
+    final response = await _command('DELETE', '/jobs/active');
     if (response.statusCode == 404) return;
     _throwIfFailed(response, 'Failed to cancel deploy');
   }
@@ -534,18 +305,18 @@ class DeployServerClient({
     required String jobId,
     required int toIndex,
   }) async {
-    final response = await _httpClient.patch(
-      Uri.parse('$_baseUrl/deploy/queue/$jobId'),
-      headers: _headers,
-      body: jsonEncode({'toIndex': toIndex}),
+    final response = await _command(
+      'PATCH',
+      '/deploy/queue/$jobId',
+      body: {'toIndex': toIndex},
     );
     _throwIfFailed(response, 'Failed to reorder queued deploy');
   }
 
   Future<void> startHeldDeploy(String jobId) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/deploy/queue/$jobId/start-anyway'),
-      headers: _headers,
+    final response = await _command(
+      'POST',
+      '/deploy/queue/$jobId/start-anyway',
     );
     _throwIfFailed(response, 'Failed to start the held deploy');
   }
@@ -553,13 +324,10 @@ class DeployServerClient({
   Future<List<DeployRunRecord>> listDeployHistory({
     DateTime? startedBefore,
   }) async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/jobs/history').replace(
-        queryParameters: startedBefore == null
-            ? null
-            : {'startedBefore': '${startedBefore.millisecondsSinceEpoch}'},
-      ),
-      headers: _headers,
+    final response = await _read(
+      startedBefore == null
+          ? '/jobs/history'
+          : '/jobs/history?startedBefore=${startedBefore.millisecondsSinceEpoch}',
     );
     _throwIfFailed(response, 'Failed to load deploy history');
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
@@ -570,10 +338,7 @@ class DeployServerClient({
   }
 
   Future<BackupReport> fetchBackupReport() async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/backups'),
-      headers: _headers,
-    );
+    final response = await _read('/backups');
     _throwIfFailed(response, 'Failed to load backups');
     return BackupReport.fromJson(
       jsonDecode(response.body) as Map<String, dynamic>,
@@ -623,10 +388,10 @@ class DeployServerClient({
       _postToFactory('stop', ownerId: ownerId);
 
   Future<void> _postToFactory(String action, {String? ownerId}) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/factory/$action'),
-      headers: _headers,
-      body: jsonEncode({'ownerId': ownerId}),
+    final response = await _command(
+      'POST',
+      '/factory/$action',
+      body: {'ownerId': ownerId},
     );
     _throwIfFailed(response, 'Failed to $action the factory');
   }
@@ -645,50 +410,17 @@ class DeployServerClient({
   Future<SlowChecks> fetchSlowChecks() async =>
       SlowChecks.fromJson(await getJson('/checks'));
 
-  /// Live job snapshots from `GET /jobs/events` (SSE). Completes when the
-  /// connection drops; callers should reconnect while still signed in.
-  /// Queue envelope events (`type: queue`) are skipped here — use
+  /// Live job snapshots from `GET /jobs/events` (SSE). Ends when the connection
+  /// drops. Queue envelope events (`type: queue`) are skipped here: use
   /// [fetchDeployQueue] / poll.
-  Stream<DeployJob> watchJobEvents() async* {
-    cancelJobEvents();
-    final eventsClient = _newStreamClient();
-    _jobEventsClient = eventsClient;
-    _log.log('opening $_baseUrl/jobs/events');
-    try {
-      yield* _watchSseJson(
-        client: eventsClient,
-        path: '/jobs/events',
-        parse: (payload) {
-          final map = payload as Map<String, dynamic>;
-          if (map['type'] == 'queue') return null;
-          return _jobFromAnswer(map);
-        },
-        failureMessage: 'Failed to open job events stream',
-        onOpened: (statusCode) {
-          _log.log('jobs/events opened status=$statusCode');
-        },
-        onParseError: (error, stackTrace, payloadPreview) {
-          _log.warn(
-            'jobs/events parse failed preview=$payloadPreview',
-            error,
-            stackTrace,
-          );
-        },
-      );
-    } finally {
-      if (identical(_jobEventsClient, eventsClient)) {
-        _jobEventsClient = null;
-      }
-      eventsClient.close();
-      _log.log('jobs/events client closed');
-    }
-  }
+  Stream<DeployJob> watchJobEvents() => _watchEvents(
+    '/jobs/events',
+    parse: (payload) =>
+        payload['type'] == 'queue' ? null : _jobFromAnswer(payload),
+  );
 
   Future<List<LocalRunState>> fetchLocalRuns() async {
-    final response = await _httpClient.get(
-      Uri.parse('$_baseUrl/runs'),
-      headers: _headers,
-    );
+    final response = await _read('/runs');
     _throwIfFailed(response, 'Failed to load local runs');
     final payload = jsonDecode(response.body) as Map<String, dynamic>;
     final runs = payload['runs'] as List<dynamic>? ?? [];
@@ -697,25 +429,8 @@ class DeployServerClient({
     );
   }
 
-  Stream<LocalRunState> watchLocalRunEvents() async* {
-    cancelRunEvents();
-    final eventsClient = _newStreamClient();
-    _runEventsClient = eventsClient;
-    try {
-      yield* _watchSseJson(
-        client: eventsClient,
-        path: '/runs/events',
-        parse: (payload) =>
-            LocalRunState.fromJson(payload as Map<String, dynamic>),
-        failureMessage: 'Failed to open local run events stream',
-      );
-    } finally {
-      if (identical(_runEventsClient, eventsClient)) {
-        _runEventsClient = null;
-      }
-      eventsClient.close();
-    }
-  }
+  Stream<LocalRunState> watchLocalRunEvents() =>
+      _watchEvents('/runs/events', parse: LocalRunState.fromJson);
 
   Future<LocalRunState> startLocalRun({
     required String projectId,
@@ -782,14 +497,14 @@ class DeployServerClient({
     required String deviceKey,
     required bool enabled,
   }) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/runs/info-logs'),
-      headers: _headers,
-      body: jsonEncode({
+    final response = await _command(
+      'POST',
+      '/runs/info-logs',
+      body: {
         'projectId': projectId,
         'deviceKey': deviceKey,
         'enabled': enabled,
-      }),
+      },
     );
     _throwIfFailed(response, 'Failed to switch info logs');
     return LocalRunState.fromJson(
@@ -803,15 +518,15 @@ class DeployServerClient({
     required String expression,
     String? librarySuffix,
   }) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl/runs/eval'),
-      headers: _headers,
-      body: jsonEncode({
+    final response = await _command(
+      'POST',
+      '/runs/eval',
+      body: {
         'projectId': projectId,
         'deviceKey': deviceKey,
         'expression': expression,
         'librarySuffix': ?librarySuffix,
-      }),
+      },
     );
     _throwIfFailed(response, 'Failed to evaluate in the app');
     return (jsonDecode(response.body) as Map<String, dynamic>)['value']
@@ -824,10 +539,10 @@ class DeployServerClient({
     required String deviceKey,
     required String failureMessage,
   }) async {
-    final response = await _httpClient.post(
-      Uri.parse('$_baseUrl$path'),
-      headers: _headers,
-      body: jsonEncode({'projectId': projectId, 'deviceKey': deviceKey}),
+    final response = await _command(
+      'POST',
+      path,
+      body: {'projectId': projectId, 'deviceKey': deviceKey},
     );
     _throwIfFailed(response, failureMessage);
     return LocalRunState.fromJson(
@@ -835,100 +550,110 @@ class DeployServerClient({
     );
   }
 
-  Stream<T> _watchSseJson<T>({
-    required http.Client client,
-    required String path,
-    required T? Function(Object? payload) parse,
-    required String failureMessage,
-    void Function(int statusCode)? onOpened,
-    void Function(Object error, StackTrace stackTrace, String payloadPreview)?
-    onParseError,
-  }) async* {
-    final request = http.Request('GET', Uri.parse('$_baseUrl$path'));
-    request.headers.addAll(_sseHeaders);
-    final streamedResponse = await client.send(request);
-    if (streamedResponse.statusCode == 401) {
-      throw const ServerRequestException('Unauthorized', statusCode: 401);
-    }
-    if (streamedResponse.statusCode < 200 ||
-        streamedResponse.statusCode >= 300) {
-      throw ServerRequestException(
-        failureMessage,
-        statusCode: streamedResponse.statusCode,
-      );
-    }
-    onOpened?.call(streamedResponse.statusCode);
+  /// The events the daemon sends at [path], until the connection ends. Each
+  /// listener has a connection of its own, which cancelling closes.
+  Stream<T> _watchEvents<T>(
+    String path, {
+    required T? Function(Map<String, dynamic> payload) parse,
+  }) {
+    final http.Client eventsClient = _newHttpClient();
+    late final StreamSubscription<T> reading;
+    late final StreamController<T> events;
+    events = StreamController(
+      onListen: () => reading = _readEvents(
+        eventsClient,
+        path,
+        parse: parse,
+      ).listen(events.add, onError: events.addError, onDone: events.close),
+      onCancel: () {
+        // Closing ends the read with an error, which nobody is there to hear.
+        eventsClient.close();
+        reading.cancel().ignore();
+      },
+    );
+    return events.stream;
+  }
 
-    final lines = streamedResponse.stream
-        .transform(utf8.decoder)
-        .transform(const LineSplitter());
-    await for (final line in lines) {
-      if (!line.startsWith('data:')) continue;
-      final payload = line.substring(5).trimLeft();
-      if (payload.isEmpty || payload == '[DONE]') continue;
-      try {
-        final parsed = parse(jsonDecode(payload));
-        if (parsed != null) yield parsed;
-      } catch (error, stackTrace) {
-        final preview = payload.length <= 120
-            ? payload
-            : '${payload.substring(0, 120)}…';
-        onParseError?.call(error, stackTrace, preview);
+  Stream<T> _readEvents<T>(
+    http.Client eventsClient,
+    String path, {
+    required T? Function(Map<String, dynamic> payload) parse,
+  }) async* {
+    // A phone that changed networks can hold a connection that is dead and will
+    // never say so. Closing the client ends the read below.
+    var silence = Timer(_eventsSilenceLimit, eventsClient.close);
+    try {
+      final http.StreamedResponse answer = await eventsClient.send(
+        http.Request('GET', _urlOf(path))
+          ..headers.addAll({..._headers, 'Accept': 'text/event-stream'}),
+      );
+      silence.cancel();
+      if (answer.statusCode != 200) {
+        _throwIfFailed(
+          await http.Response.fromStream(answer),
+          'The Mac could not answer',
+        );
       }
+      // A daemon from before [DeployHttpSse] sent signs of life has none, and
+      // its silence means nothing.
+      var sendsSignsOfLife = false;
+      await for (final line
+          in answer.stream
+              .transform(utf8.decoder)
+              .transform(const LineSplitter())) {
+        if (line.startsWith(':')) sendsSignsOfLife = true;
+        if (sendsSignsOfLife) {
+          silence.cancel();
+          silence = Timer(_eventsSilenceLimit, eventsClient.close);
+        }
+        if (!line.startsWith('data:')) continue;
+        final T? event;
+        try {
+          event = parse(
+            jsonDecode(line.substring('data:'.length)) as Map<String, dynamic>,
+          );
+        } on Object catch (error, stackTrace) {
+          _log.warn('An event of $path cannot be read', error, stackTrace);
+          continue;
+        }
+        if (event != null) yield event;
+      }
+    } finally {
+      silence.cancel();
+      eventsClient.close();
     }
   }
 
-  /// The JSON object at [path]. Throws [ServerRequestException], with a null
-  /// status code when the Mac gave no answer within [timeout].
+  /// The JSON object at [path]. Throws [ServerRequestException], also when the
+  /// Mac gave no answer within [timeout].
   Future<Map<String, dynamic>> getJson(
     String path, {
     Map<String, String>? query,
-    Duration timeout = const Duration(minutes: 2),
+    Duration timeout = _readTimeout,
   }) async => _jsonAnswer(
-    await _httpClient
-        .get(
-          Uri.parse('$_baseUrl$path').replace(queryParameters: query),
-          headers: _headers,
-        )
-        .timeout(timeout, onTimeout: _throwNoAnswer),
+    await _read(
+      query == null ? path : '$path?${Uri(queryParameters: query).query}',
+      timeout: timeout,
+    ),
   );
 
-  /// As [getJson], sending [body].
+  /// As [getJson], sending [body]. A command: see [_command].
   Future<Map<String, dynamic>> postJson(
     String path,
     Map<String, Object?> body, {
-    Duration timeout = const Duration(minutes: 2),
-  }) async => _jsonAnswer(
-    await _httpClient
-        .post(
-          Uri.parse('$_baseUrl$path'),
-          headers: _headers,
-          body: jsonEncode(body),
-        )
-        .timeout(timeout, onTimeout: _throwNoAnswer),
-  );
+    Duration timeout = _readTimeout,
+  }) async =>
+      _jsonAnswer(await _command('POST', path, body: body, timeout: timeout));
 
   /// The JSON objects the Mac streams at [path], until it ends the stream.
   /// Cancelling the subscription closes the connection.
   Stream<Map<String, dynamic>> watchJson(
     String path, {
     required Map<String, String> query,
-  }) async* {
-    final eventsClient = _newStreamClient();
-    try {
-      yield* _watchSseJson(
-        client: eventsClient,
-        path: Uri(path: path, queryParameters: query).toString(),
-        parse: (payload) => payload as Map<String, dynamic>,
-        failureMessage: 'The Mac could not answer',
-      );
-    } finally {
-      eventsClient.close();
-    }
-  }
-
-  static Never _throwNoAnswer() =>
-      throw const ServerRequestException('The Mac took too long to answer.');
+  }) => _watchEvents(
+    Uri(path: path, queryParameters: query).toString(),
+    parse: (payload) => payload,
+  );
 
   Map<String, dynamic> _jsonAnswer(http.Response response) {
     _throwIfFailed(response, 'The Mac could not answer');
@@ -952,9 +677,6 @@ class DeployServerClient({
     throw ServerRequestException(message, statusCode: response.statusCode);
   }
 
-  void close() {
-    cancelJobEvents();
-    cancelRunEvents();
-    _httpClient.close();
-  }
+  /// Event streams close with their listeners.
+  void close() => _requests.close();
 }
