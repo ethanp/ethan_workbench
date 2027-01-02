@@ -2972,7 +2972,12 @@ void main() {
       expect(find.text('Server not answering'), findsNothing);
 
       isReachable = false;
-      await tester.pump(const Duration(minutes: 1));
+      await tester.pump(const Duration(seconds: 110));
+      await tester.pump();
+      expect(_itemsUnderWay(tester), 3);
+      expect(find.text('Server not answering'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 20));
       await tester.pump();
       expect(_itemsUnderWay(tester), 3);
       expect(find.text('Server not answering'), findsOneWidget);

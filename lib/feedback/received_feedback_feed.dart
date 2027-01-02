@@ -21,6 +21,14 @@ class ReceivedFeedbackFeed(final FeedbackService service)
   /// watched while it works.
   static const _timeBetweenLoads = Duration(seconds: 5);
 
+  /// How long the server may go unanswered before it counts as out of reach: a
+  /// phone changing networks or a server being updated is back sooner.
+  static const _unansweredGracePeriod = Duration(minutes: 2);
+
+  /// Failures further apart than this had no loads between them, as while the
+  /// phone was asleep, so the time between says nothing about the server.
+  static const _longestGapBetweenFailures = Duration(minutes: 1);
+
   Timer? _poll;
   StreamSubscription<void>? _deliveries;
   bool _isDisposed = false;
@@ -33,6 +41,11 @@ class ReceivedFeedbackFeed(final FeedbackService service)
   DateTime? _lastAnsweredAt;
   Object? _loadError;
 
+  /// The first and latest of the loads in a row that the server left
+  /// unanswered. Null while it answers, a refusal included.
+  DateTime? _unansweredSince;
+  DateTime? _lastUnansweredAt;
+
   /// Null until the service first answers. A failed load keeps the last one.
   List<ReceivedFeedback>? get received => _received;
 
@@ -41,6 +54,17 @@ class ReceivedFeedbackFeed(final FeedbackService service)
 
   /// Why the latest load failed, or null when it did not.
   Object? get loadError => _loadError;
+
+  /// [loadError], left out while the server has gone unanswered for less than
+  /// two minutes, which mostly passes by itself. Any other error counts at once.
+  Object? get lastingLoadError {
+    final DateTime? unansweredSince = _unansweredSince;
+    if (unansweredSince == null) return _loadError;
+    return _lastUnansweredAt!.difference(unansweredSince) <
+            _unansweredGracePeriod
+        ? null
+        : _loadError;
+  }
 
   @override
   void addListener(VoidCallback listener) {
@@ -79,12 +103,27 @@ class ReceivedFeedbackFeed(final FeedbackService service)
       _received = answered;
       _lastAnsweredAt = clock.now();
       _loadError = null;
+      _unansweredSince = null;
     } catch (error, stackTrace) {
       _log.warn('Could not load feedback', error, stackTrace);
       if (_isDisposed || load < _answeredLoad) return;
       _loadError = error;
+      _noteWhetherUnanswered(error);
     }
     _answeredLoad = load;
     notifyListeners();
+  }
+
+  void _noteWhetherUnanswered(Object error) {
+    if (error is! FeedbackServiceUnreachable) {
+      _unansweredSince = null;
+      return;
+    }
+    final DateTime now = clock.now();
+    if (_unansweredSince == null ||
+        now.difference(_lastUnansweredAt!) > _longestGapBetweenFailures) {
+      _unansweredSince = now;
+    }
+    _lastUnansweredAt = now;
   }
 }

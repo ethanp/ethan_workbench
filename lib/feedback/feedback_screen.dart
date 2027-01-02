@@ -488,11 +488,11 @@ class _FeedbackScreenState() extends State<FeedbackScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.feed.loadError != null)
+        if (widget.feed.lastingLoadError case final Object loadError)
           Padding(
             padding: ELayout.pagePadding.copyWith(bottom: 0),
             child: StaleFeedbackNotice(
-              loadError: widget.feed.loadError!,
+              loadError: loadError,
               lastUpdatedAt: widget.feed.lastAnsweredAt!,
               onReopenSelected: widget.onReopenSelected,
             ),

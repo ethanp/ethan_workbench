@@ -188,6 +188,8 @@ Each section is a card of rows: what is asked or wanted, the app and how long ag
 
 The stage cards put work in progress first, then what is waiting, oldest first. An item's page shows a card with your message and when it was sent, started and resolved, then a card with your screenshot, each mark's note beside its mark and joined to it by a line, then **Progress**. A picture too wide for notes beside it lists them under it by number. Selecting a picture shows it as large as the window. **Waiting** here means no session has started. What a session has shipped stays here: it is listed under its Factory stage, and a line with a bar says where it is. A resolved row shows one short sentence on what changed in place of your message.
 
+When the home server has not answered for about 2 minutes, **Server not answering** shows above the list, with when it last updated. A shorter gap is not mentioned, and the count starts over when you come back to the app. An answer Workbench cannot read, or a refusal, is said at once.
+
 The screenshot is a small tile with a magnifier. Select it to fill the window with the picture, your marks and your notes, then pinch or scroll to zoom in.
 
 ![A resolved item on the Mac](../../screenshots/feedback-diffs-detail-mac.png)
