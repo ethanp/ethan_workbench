@@ -368,6 +368,8 @@ what it took, then a line per train with the items it carried, and
 `running.json` there what the running train carries and checks. A queued rider
 names the checks it would need. The Factory
 [times trains](../docs/product/RULES.md#how-long-a-train-takes) from these.
+`later_deploys.jsonl` there has the deploys the factory queued for a landed
+change once its train was over, such as Workouts on the iPhone.
 
 ## Sessions that handed over
 

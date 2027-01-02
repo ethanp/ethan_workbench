@@ -16,8 +16,12 @@ abstract interface class FinishingSteps {
   /// Why the factory starts no deploy now, or null.
   Future<String?> reasonNotToDeploy();
 
-  /// Puts [deploy] in the deploy queue and resolves to its job's id, if told.
-  Future<String?> queueDeploy(UnqueuedDeploy deploy);
+  /// Puts [deploy] in the deploy queue for what [changes] landed, and resolves
+  /// to its job's id, if told.
+  Future<String?> queueDeploy(
+    UnqueuedDeploy deploy, {
+    required List<ShippedChange> changes,
+  });
 
   Future<void> deployServer();
 
@@ -30,9 +34,10 @@ abstract interface class FinishingSteps {
 
   Future<void> waitForDeploys(List<String> jobIds);
 
-  /// Waits for other sessions and any open workout, then installs on the phone.
-  /// Resolves to false when a workout stayed open and nothing was installed.
-  Future<bool> installWorkoutsOnPhone();
+  /// Waits for other sessions and any open workout, then installs on the phone
+  /// what [changes] landed. Resolves to false when a workout stayed open and
+  /// nothing was installed.
+  Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes);
 
   Future<void> refreshRunningApps(List<String> landedFiles);
 

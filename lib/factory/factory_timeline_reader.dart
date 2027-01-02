@@ -6,6 +6,7 @@ import '../checks/test_run_log.dart';
 import '../checks/timed_test_run_record.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/json_lines.dart';
+import '../release_train/later_deploys.dart';
 import '../release_train/recorded_train.dart';
 import '../release_train/train_check.dart';
 import '../release_train/train_queue.dart';
@@ -100,14 +101,28 @@ class const FactoryTimelineReader(
       path.join(queue.folder, 'timings.jsonl'),
     ).read();
     final RunningTrain? running = queue.running();
+    final List<RecordedTrain> finished = RecordedTrain.finishedIn(records);
+    final Map<DateTime, List<LaterDeploy>> laterDeploys = LaterDeploys(
+      queue.folder,
+    ).byTrainStart(finished);
     return [
-      for (final train in RecordedTrain.finishedIn(records))
+      for (final train in finished)
         if (train.startedAt.add(train.length).isAfter(since))
           TrainRun(
             startedAt: train.startedAt,
             endedAt: train.startedAt.add(train.length),
             itemIdStarts: train.itemIdStarts,
-            deployJobIds: train.deployJobIds,
+            deployJobIds: {
+              ...train.deployJobIds,
+              for (final deploy
+                  in laterDeploys[train.startedAt] ?? const <LaterDeploy>[])
+                deploy.jobId,
+            }.toList(),
+            jobIdsAfterWorkout: [
+              for (final deploy
+                  in laterDeploys[train.startedAt] ?? const <LaterDeploy>[])
+                if (deploy.isAfterWorkout) deploy.jobId,
+            ],
             testRuns: _testRunsOf(train.steps),
           ),
       if (running != null)

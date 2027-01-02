@@ -1382,7 +1382,16 @@ void main() {
 
       await tester.tap(find.byTooltip('Health on iPhone: Succeeded'));
       await tester.pumpAndSettle();
-      expect(find.text('Open Deploys ›'), findsOneWidget);
+      expect(
+        find.textContaining('Health on iPhone: 1 feedback item, on the'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Trend line for sleep').last);
+      expect(opened, hasLength(2));
+      await tester.tap(find.textContaining('train · 1 aboard'));
+      await tester.pumpAndSettle();
+      expect(find.text('6m · 1 aboard'), findsOneWidget);
+      expect(find.textContaining('On iPhone'), findsNothing);
     },
   );
 

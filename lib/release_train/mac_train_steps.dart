@@ -33,12 +33,15 @@ class const MacTrainSteps(
         queued.exitCode,
       );
     }
-    // Dart may print "Running build hooks..." ahead of the job's line, unbroken.
-    return RegExp(
-      r'([^\s.]+)\t[^\t\n]+\t(?:ios|macos)\t\w+$',
-      multiLine: true,
-    ).firstMatch('${queued.stdout}')?.group(1);
+    return jobIdIn('${queued.stdout}');
   }
+
+  /// The job `workbench deploy` says it queued, or null when [output] has none.
+  /// Dart may print "Running build hooks..." ahead of the job's line, unbroken.
+  static String? jobIdIn(String output) => RegExp(
+    r'([^\s.]+)\t[^\t\n]+\t(?:ios|macos)\t\w+$',
+    multiLine: true,
+  ).firstMatch(output)?.group(1);
 
   /// Adds [tests] to the flaky tests item no session has started, or files one.
   static Future<void> fileFlakyTests(

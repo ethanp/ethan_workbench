@@ -443,6 +443,8 @@ class _PipelineReading({
         status: run.status,
         startedAt: run.startedAt,
         until: run.finishedAt ?? now,
+        requestedAt: run.requestedAt,
+        requestedBy: run.requestedBy,
       ),
     for (final job in queue.active ?? const <DeployJob>[])
       if (job.startedAt case final startedAt?)
@@ -454,6 +456,8 @@ class _PipelineReading({
           status: job.status,
           startedAt: startedAt,
           until: job.finishedAt ?? now,
+          requestedAt: job.createdAt,
+          requestedBy: job.requestedBy,
         ),
   ];
 

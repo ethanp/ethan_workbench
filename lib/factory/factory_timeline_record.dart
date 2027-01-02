@@ -86,9 +86,12 @@ class const TrainRun({
   /// before this was recorded.
   required final List<String> itemIdStarts,
 
-  /// The deploy jobs it queued. Empty while it runs, and for a train that ran
-  /// before this was recorded.
+  /// The deploy jobs queued for what it landed. Empty while it runs, and for a
+  /// train that ran before this was recorded.
   required final List<String> deployJobIds,
+
+  /// Those of [deployJobIds] kept back until no workout was open.
+  final List<String> jobIdsAfterWorkout = const [],
 
   /// When its finished test steps ran. Those side by side are one.
   required final List<TimelineSpan> testRuns,
@@ -100,6 +103,9 @@ class const TrainRun({
     // A daemon that predates the record sends none.
     deployJobIds: (json['deployJobIds'] as List<dynamic>? ?? const [])
         .cast<String>(),
+    jobIdsAfterWorkout:
+        (json['jobIdsAfterWorkout'] as List<dynamic>? ?? const [])
+            .cast<String>(),
     testRuns: [
       for (final span in json['testRuns'] as List<dynamic>)
         TimelineSpan.fromJson(span as Map<String, dynamic>),
@@ -111,6 +117,7 @@ class const TrainRun({
     'endedAt': endedAt?.toUtc().toIso8601String(),
     'itemIdStarts': itemIdStarts,
     'deployJobIds': deployJobIds,
+    'jobIdsAfterWorkout': jobIdsAfterWorkout,
     'testRuns': [for (final span in testRuns) span.toJson()],
   };
 }

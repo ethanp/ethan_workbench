@@ -59,7 +59,10 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<String?> reasonNotToDeploy() async => holdReason;
   @override
-  Future<String?> queueDeploy(UnqueuedDeploy deploy) async {
+  Future<String?> queueDeploy(
+    UnqueuedDeploy deploy, {
+    required List<ShippedChange> changes,
+  }) async {
     await _step('queue ${deploy.appId} ${deploy.platform.name}');
     return '${deploy.platform.name} job';
   }
@@ -72,7 +75,7 @@ class _RecordedSteps implements FinishingSteps {
   @override
   Future<void> waitForDeploys(List<String> jobIds) => _step('wait');
   @override
-  Future<bool> installWorkoutsOnPhone() async {
+  Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes) async {
     await _step('workouts');
     return !isWorkoutOpen;
   }

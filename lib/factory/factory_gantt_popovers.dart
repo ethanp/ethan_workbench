@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_utils/ethan_utils.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +13,7 @@ import '../projects/project_app_icon_tile.dart';
 import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
+import 'labeled_before_after.dart';
 
 /// What a popover on the session bay chart can read and open.
 class const GanttPopoverLinks({
@@ -28,7 +27,6 @@ class const GanttPopoverLinks({
   required final ValueChanged<ReceivedFeedback> onChangesSelected,
   required final ValueChanged<FeedbackBeforeAfter> onPicturesSelected,
   required final VoidCallback onReleaseTrainSelected,
-  required final VoidCallback onDeploysSelected,
 });
 
 extension DeployStatusColor on DeployJobStatus {
@@ -187,7 +185,13 @@ class const _ItemSummary({
             style: FactoryText.note,
           ),
         ?timeSpent,
-        if (beforeAfter != null) _pictures(beforeAfter, tint),
+        if (beforeAfter != null)
+          LabeledBeforeAfter(
+            beforeAfter: beforeAfter,
+            afterOutline: tint,
+            pictureHeight: 76,
+            onSelected: () => links.onPicturesSelected(beforeAfter),
+          ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -273,59 +277,6 @@ class const _ItemSummary({
     minimumSize: const Size(0, 30),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     visualDensity: VisualDensity.compact,
-  );
-
-  Widget _pictures(FeedbackBeforeAfter beforeAfter, Color tint) => InkWell(
-    onTap: () => links.onPicturesSelected(beforeAfter),
-    borderRadius: BorderRadius.circular(10),
-    child: Row(
-      spacing: ELayout.spaceSm,
-      children: [
-        if (beforeAfter.before case final before?)
-          _picture('Before', before, outline: EColors.border),
-        if (beforeAfter.after case final after?)
-          _picture('After', after, outline: tint),
-      ],
-    ),
-  );
-
-  Widget _picture(
-    String label,
-    Future<Uint8List> png, {
-    required Color outline,
-  }) => Expanded(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 3,
-      children: [
-        Text(label, style: FactoryText.note),
-        Container(
-          height: 76,
-          width: double.infinity,
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: EColors.background,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(color: outline),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: FutureBuilder(
-            future: png,
-            builder: (context, fetch) => switch (fetch.data) {
-              null => const SizedBox(),
-              final bytes => Image.memory(
-                bytes,
-                fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
-                filterQuality: FilterQuality.medium,
-              ),
-            },
-          ),
-        ),
-      ],
-    ),
   );
 }
 
@@ -458,48 +409,4 @@ class const TrainPopover({
           ],
         ),
       );
-}
-
-/// One install: which app, where, when and how it went.
-class const DeployPopover({
-  super.key,
-  required final TimelineDeploy deploy,
-  required final GanttPopoverLinks links,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => _GanttPopoverCard(
-    outline: links.tintOf(deploy.app),
-    children: [
-      Row(
-        spacing: ELayout.spaceSm,
-        children: [
-          ProjectAppIconTile(iconPngBytes: deploy.iconPngBytes, size: 26),
-          Expanded(
-            child: Text(
-              '${deploy.app.capitalize} on ${deploy.platform.deployTargetLabel}',
-              style: FactoryText.cardTitle,
-            ),
-          ),
-          Icon(
-            deploy.platform.deviceIcon,
-            size: 16,
-            color: deploy.status.markColor,
-          ),
-        ],
-      ),
-      Text(
-        '${deploy.status.pillLabel} · ${FactoryPipeline.clock(deploy.startedAt)}'
-        ' · ${FactoryPipeline.lengthCaption(deploy.until.difference(deploy.startedAt))}',
-        style: FactoryText.note,
-      ),
-      Align(
-        alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: links.onDeploysSelected,
-          style: TextButton.styleFrom(textStyle: FactoryText.changeTitle),
-          child: const Text('Open Deploys ›'),
-        ),
-      ),
-    ],
-  );
 }

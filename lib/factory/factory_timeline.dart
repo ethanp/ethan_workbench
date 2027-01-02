@@ -1,11 +1,13 @@
 import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
+import 'package:ethan_utils/headless.dart';
 
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_platform.dart';
 import '../feedback/received_feedback.dart';
 import 'factory_timeline_record.dart';
+import 'install_route.dart';
 
 /// One item a session worked on or a release train carried.
 class const TimelineItem({
@@ -31,8 +33,11 @@ class const TimelineBar({
   required final DateTime? expectedBy,
   required final List<TimelineSpan> testRuns,
 
-  /// The deploys a release train queued; none for a session.
+  /// The deploys queued for what a release train landed; none for a session.
   final List<String> deployJobIds = const [],
+
+  /// Those of [deployJobIds] kept back until no workout was open.
+  final List<String> jobIdsAfterWorkout = const [],
 }) {
   DateTime get drawnUntil =>
       expectedBy != null && expectedBy!.isAfter(until) ? expectedBy! : until;
@@ -66,7 +71,16 @@ class const TimelineDeploy({
 
   /// Now while it is ongoing.
   required final DateTime until,
-});
+
+  /// When it joined the deploy queue. Null when not known.
+  final DateTime? requestedAt,
+
+  /// Who asked for it, such as `iPhone app`. Null when not known.
+  final String? requestedBy,
+}) {
+  /// Such as `Workouts on iPhone`.
+  String get name => '${app.capitalize} on ${platform.deployTargetLabel}';
+}
 
 /// A session whose item a release train carried.
 class const CarriedSession({
@@ -126,6 +140,7 @@ class const FactoryTimeline({
       required List<TimelineSpan> testRuns,
       DateTime? expected,
       List<String> deployJobIds = const [],
+      List<String> jobIdsAfterWorkout = const [],
     }) {
       final DateTime until = endedAt ?? now;
       if (until.isBefore(earliest)) return null;
@@ -138,6 +153,7 @@ class const FactoryTimeline({
         expectedBy: expected,
         testRuns: [for (final run in testRuns) ?run.within(from, until)],
         deployJobIds: deployJobIds,
+        jobIdsAfterWorkout: jobIdsAfterWorkout,
       );
     }
 
@@ -174,6 +190,7 @@ class const FactoryTimeline({
           endedAt: train.endedAt,
           testRuns: train.testRuns,
           deployJobIds: train.deployJobIds,
+          jobIdsAfterWorkout: train.jobIdsAfterWorkout,
         ),
     ];
     final Map<String, TimelineDeploy> shownDeploys = {
@@ -212,37 +229,84 @@ class const FactoryTimeline({
 
   bool get isEmpty => bays.isEmpty && trains.isEmpty && deploys.isEmpty;
 
-  /// The stretches of bays whose items [train] carried: for each item, the last
-  /// session with it that began before the train left. Each with its bay,
-  /// counted from 0.
+  /// The stretches of bays whose items [train] carried, each once.
   List<CarriedSession> sessionsCarriedBy(TimelineBar train) {
-    final Map<TimelineBar, int> carried = {};
+    final Map<TimelineBar, CarriedSession> carried = {};
     for (final item in train.items) {
-      CarriedSession? latest;
-      for (final (bay, sessions) in bays.indexed) {
-        for (final session in sessions) {
-          if (!session.carries(item) ||
-              session.startedAt.isAfter(train.startedAt)) {
-            continue;
-          }
-          if (latest == null ||
-              session.startedAt.isAfter(latest.session.startedAt)) {
-            latest = CarriedSession(session: session, bay: bay);
-          }
+      if (_sessionThatShipped(item, on: train) case final session?) {
+        carried[session.session] = session;
+      }
+    }
+    return carried.values.toList();
+  }
+
+  /// The last session with [item] that began before the train left.
+  CarriedSession? _sessionThatShipped(
+    TimelineItem item, {
+    required TimelineBar on,
+  }) {
+    CarriedSession? latest;
+    for (final (bay, sessions) in bays.indexed) {
+      for (final session in sessions) {
+        if (!session.carries(item) || session.startedAt.isAfter(on.startedAt)) {
+          continue;
+        }
+        if (latest == null ||
+            session.startedAt.isAfter(latest.session.startedAt)) {
+          latest = CarriedSession(session: session, bay: bay);
         }
       }
-      if (latest != null) carried[latest.session] = latest.bay;
     }
-    return [
-      for (final MapEntry(key: session, value: bay) in carried.entries)
-        CarriedSession(session: session, bay: bay),
-    ];
+    return latest;
   }
 
   List<TimelineDeploy> deploysOf(TimelineBar train) => [
     for (final deploy in deploys)
       if (train.deployJobIds.contains(deploy.jobId)) deploy,
   ];
+
+  /// What [deploy] brought is the feedback about its app. An app installed with
+  /// none of its own aboard got there by a shared package, which any of the
+  /// train's items may have changed, so then it is all of them.
+  InstallRoute routeOf(TimelineDeploy deploy) {
+    final List<TimelineBar> itsTrains = [
+      for (final train in trains.reversed)
+        if (train.deployJobIds.contains(deploy.jobId)) train,
+    ];
+    return InstallRoute(
+      deploy: deploy,
+      trains: [for (final train in itsTrains) _routeTrain(train, deploy.app)],
+      onOtherDevices: [
+        for (final other in deploys)
+          if (other.app == deploy.app &&
+              other.platform != deploy.platform &&
+              itsTrains.any(
+                (train) => train.deployJobIds.contains(other.jobId),
+              ))
+            other,
+      ],
+    );
+  }
+
+  RouteTrain _routeTrain(TimelineBar train, String app) {
+    final bool isAppAboard = train.items.any((item) => item.app == app);
+    bool isBrought(TimelineItem item) => !isAppAboard || item.app == app;
+    return RouteTrain(
+      train: train,
+      brought: [
+        for (final item in train.items)
+          if (isBrought(item))
+            RouteItem(
+              item: item,
+              carried: _sessionThatShipped(item, on: train),
+            ),
+      ].sortedBy((routed) => routed.startedAt).reversed.toList(),
+      others: [
+        for (final item in train.items)
+          if (!isBrought(item)) item,
+      ],
+    );
+  }
 
   int get sessionCount => bays.fold(0, (count, bay) => count + bay.length);
 }

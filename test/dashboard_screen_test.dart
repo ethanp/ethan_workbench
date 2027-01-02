@@ -14,6 +14,7 @@ import 'package:workbench/deploy/deploy_run_record.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
 import 'package:workbench/factory/factory_gantt.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
+import 'package:workbench/factory/install_route_names.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback/received_feedback_feed.dart';
@@ -233,12 +234,16 @@ void main() {
       ReceivedFeedback(
         id: '$id-0000-0000-0000',
         app: app,
-        message: asked,
+        message: id == 'lane0006'
+            ? 'Show which grip I used when I look back at a hang.'
+            : asked,
         summary: asked,
         sentAt: ago(from + 1),
         platform: 'iOS 430x932',
         status: to == null ? FeedbackStatus.working : FeedbackStatus.resolved,
         hasScreenshot: false,
+        hasBeforeScreenshot: id == 'lane0006',
+        hasAfterScreenshot: id == 'lane0006',
         startedAt: ago(from),
         resolvedAt: to == null ? null : ago(to - 10),
       ),
@@ -555,4 +560,195 @@ void main() {
       },
     );
   });
+
+  /// The last train brought Workouts on the iPhone once no workout was open,
+  /// and a Mac install that no train asked for came after it.
+  DeployTrigger factoryWithHeldInstall({List<String> alsoAboard = const []}) {
+    final TrainRun last = timeline.trains.last;
+    DeployRunRecord install(
+      String runId,
+      DeployPlatform platform, {
+      required int at,
+    }) => DeployRunRecord(
+      runId: runId,
+      projectId: 'workouts',
+      projectName: 'workouts',
+      platform: platform,
+      force: false,
+      status: DeployJobStatus.succeeded,
+      startedAt: ago(at),
+      finishedAt: ago(at - 1),
+      requestedAt: ago(at),
+      requestedBy: 'iPhone app',
+    );
+    return sampleDeployTrigger(
+      projects,
+      fetchDashboard: () async => report,
+      factoryTimeline: FactoryTimelineRecord(
+        sessions: timeline.sessions,
+        trains: [
+          ...timeline.trains.take(timeline.trains.length - 1),
+          TrainRun(
+            startedAt: last.startedAt,
+            endedAt: last.endedAt,
+            itemIdStarts: ['lane0006', 'lane0005', ...alsoAboard],
+            deployJobIds: [
+              for (final id in last.deployJobIds)
+                if (!id.startsWith('workouts-ios')) id,
+              'held',
+            ],
+            jobIdsAfterWorkout: const ['held'],
+            testRuns: last.testRuns,
+          ),
+        ],
+      ),
+      deployHistory: [
+        for (final each in installs)
+          if (!each.runId.startsWith('workouts-ios-48')) each,
+        install('held', DeployPlatform.ios, at: 12),
+        install('by-hand', DeployPlatform.macos, at: 4),
+      ],
+    );
+  }
+
+  Finder mark(String runId) => find.byKey(ValueKey('deploy $runId'));
+
+  for (final (name, screen) in [
+    ('phone', EScreenFixture.ethansIphone),
+    ('wide', EScreenFixture.macWindow(width: 1400, height: 800)),
+  ]) {
+    testWidgetsAtScreenshotMoment(
+      'selecting an install names its route, and its page reads it back, on '
+      'the $name',
+      (tester) async {
+        final List<String> opened = [];
+        await showDashboard(
+          tester,
+          screen: screen,
+          trigger: factoryWithHeldInstall(),
+          onFeedbackSelected: opened.add,
+          body: (rendered) async {
+            await tester.ensureVisible(mark('held'));
+            await rendered.settle();
+            await tester.tap(mark('held'));
+            await rendered.settle();
+            expect(
+              find.textContaining('Workouts on iPhone: 1 feedback item, on'),
+              findsOneWidget,
+            );
+            await tester.tap(find.text('Hang grip in the log').last);
+            expect(opened, ['lane0006-0000-0000-0000']);
+            await rendered.capture('route_$name');
+
+            await tester.tap(find.textContaining('On iPhone'));
+            await rendered.settle();
+            expect(find.text('Installed on iPhone'), findsOneWidget);
+            expect(find.textContaining('which grip I used'), findsOneWidget);
+            expect(
+              find.textContaining('18m after the train, as no install runs'),
+              findsOneWidget,
+            );
+            expect(find.text('Also aboard, for Workbench'), findsOneWidget);
+            await rendered.capture('install_$name');
+
+            await tester.tap(find.text('Also on Mac'));
+            await rendered.settle();
+            expect(find.text('Installed on Mac'), findsOneWidget);
+            tester.state<NavigatorState>(find.byType(Navigator)).pop();
+            await rendered.settle();
+            expect(find.byType(FactoryGantt), findsOneWidget);
+
+            // Selecting it again puts the names away.
+            await tester.tap(mark('held'));
+            await rendered.settle();
+            expect(find.textContaining('On iPhone'), findsNothing);
+
+            await tester.ensureVisible(mark('by-hand'));
+            await rendered.settle();
+            await tester.tap(mark('by-hand'));
+            await rendered.settle();
+            expect(
+              find.textContaining('no release train on record'),
+              findsOneWidget,
+            );
+            await tester.tap(find.textContaining('On Mac'));
+            await rendered.settle();
+            expect(
+              find.textContaining('Asked for by iPhone app'),
+              findsOneWidget,
+            );
+            await rendered.capture('install_no_train_$name');
+            expect(tester.takeException(), isNull);
+          },
+        );
+      },
+    );
+  }
+
+  testWidgetsAtScreenshotMoment(
+    'the names of a full train cover neither each other nor leave the view',
+    (tester) async {
+      final more = [
+        for (var index = 0; index < 9; index++)
+          ReceivedFeedback(
+            id: 'many000$index-0000-0000-0000',
+            app: 'workouts',
+            message: 'Set list fix $index',
+            sentAt: ago(90),
+            platform: 'iOS 430x932',
+            status: FeedbackStatus.resolved,
+            hasScreenshot: false,
+          ),
+      ];
+      received.addAll(more);
+      addTearDown(() => received.removeWhere(more.contains));
+      await showDashboard(
+        tester,
+        trigger: factoryWithHeldInstall(
+          alsoAboard: [for (final item in more) item.id.substring(0, 8)],
+        ),
+        body: (rendered) async {
+          await tester.ensureVisible(mark('held'));
+          await rendered.settle();
+          await tester.tap(mark('held'));
+          await rendered.settle();
+          void expectApart() {
+            final Rect view = tester.getRect(find.byType(InstallRouteNames));
+            final List<Rect> names = [
+              for (final name
+                  in find
+                      .descendant(
+                        of: find.byType(InstallRouteNames),
+                        matching: find.byType(Material),
+                      )
+                      .evaluate())
+                tester.getRect(find.byWidget(name.widget)),
+            ];
+            expect(names.length, greaterThan(5));
+            for (final (index, name) in names.indexed) {
+              expect(view.expandToInclude(name), view);
+              for (final other in names.skip(index + 1)) {
+                expect(name.overlaps(other), isFalse);
+              }
+            }
+          }
+
+          expect(find.textContaining(RegExp(r'^\+\d+ more')), findsOneWidget);
+          expect(
+            find.descendant(
+              of: find.byType(InstallRouteNames),
+              matching: find.text('Hang grip in the log'),
+            ),
+            findsOneWidget,
+          );
+          expectApart();
+          await rendered.capture('route_full_train');
+          await tester.drag(find.byType(FactoryGantt), const Offset(300, 0));
+          await rendered.settle();
+          expectApart();
+          await rendered.capture('route_scrolled_away');
+        },
+      );
+    },
+  );
 }

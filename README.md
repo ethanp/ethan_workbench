@@ -25,6 +25,7 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | intake | The switch in front of the factory's pipeline. Closed, nothing new starts: no feedback session, timed test run or deploy |
 | session bay | One of the places for a feedback session at work |
 | step | Where a change is on the Factory tab's line: design, implement, wait to test, test, wait for train, board train, ride train, land on main, deploy + install, resolve (`FactoryStep`). Finer than its stage |
+| route | How an install came to its device: the feedback it brought, the train that carried it, the install. Selecting an install on the Dashboard's lanes names it |
 | urgent | An item I want ahead of all else. It takes a session bay at once and ships on a release train of its own |
 | bumped | A session stopped to free its bay for an urgent item. It keeps its conversation and copy, and goes on first once a bay is free |
 | resolved | Installed and its feedback closed: the end of a change's time in the factory |

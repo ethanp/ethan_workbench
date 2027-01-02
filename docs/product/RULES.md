@@ -545,6 +545,14 @@ One bay per feedback session that may work at once. The Factory draws what each 
 
 Testing inside a bar is what the [test runner](#what-a-test-run-records) timed for that session, so a run shows once it has ended. The **Train** lane under the bays has each release train with the items it carried and, inside it, the time of its test steps, the wait for a test slot included. The Workbench daemon reads all of it when asked: the sessions from the feedback service, the test runs and trains from this Mac. None of it is stored again.
 
+## An install's route
+
+The train an install came on is the one whose landing it was queued for, by the train itself or by the factory afterwards. Workouts on the iPhone is always queued afterwards, once no workout is open. An install two trains asked for before it began has both. One deployed by hand, or queued afterwards before this was recorded, has none.
+
+It brought the feedback aboard that is about its app. With none about its app aboard, it was installed for a shared package, and everything aboard counts.
+
+On the chart each name stands beside its bar, or at the edge of the view when its bar is scrolled past. Names never cover one another: those there is no height for are counted in **+N more**, which opens the install's page.
+
 ## How long a train takes
 
 The usual time of any train is the median of the last 20 trains that ran checks and landed. Trains that only stacked, sent everything back or had nothing to check do not count.

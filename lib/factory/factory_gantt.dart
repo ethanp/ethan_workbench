@@ -20,6 +20,9 @@ import 'factory_gantt_threads.dart';
 import 'factory_pipeline.dart';
 import 'factory_style.dart';
 import 'factory_timeline.dart';
+import 'install_route.dart';
+import 'install_route_names.dart';
+import 'install_screen.dart';
 
 /// The card [FactoryGantt] is drawn on, which also holds what stands in for it.
 class const FactoryGanttCard({super.key, required final Widget child})
@@ -49,7 +52,8 @@ class const FactoryGanttCard({super.key, required final Widget child})
 /// A card with a lane per session bay over the past day, so idle capacity shows
 /// as gaps, one for the release train and one per device installed on. Threads
 /// run from a session to the train that carried it and on to each install.
-/// Everything is colored by its app, and selecting it tells about it.
+/// Everything is colored by its app, and selecting it tells about it: a session
+/// or a train on a card, an install by naming its route on the chart itself.
 class const FactoryGantt({
   super.key,
   required final FactoryTimeline timeline,
@@ -78,6 +82,9 @@ class _FactoryGanttState() extends State<FactoryGantt> {
   static const _onBar = Color(0xFF15162A);
   static const _trainFill = Color(0xFFD5D8EE);
 
+  /// What is not on the selected install's route.
+  static const _fadedOpacity = 0.28;
+
   late final FeedbackBeforeAfters _beforeAfters = FeedbackBeforeAfters(
     widget.service,
   );
@@ -89,6 +96,9 @@ class _FactoryGanttState() extends State<FactoryGantt> {
 
   /// The key of the bar or mark whose popover is open.
   String? _selectedKey;
+
+  /// The install whose route is named, never while a popover is open.
+  String? _selectedInstallId;
 
   /// Made once the chart's width is known.
   ScrollController? _chartScroll;
@@ -143,7 +153,41 @@ class _FactoryGanttState() extends State<FactoryGantt> {
   String _trainKey(TimelineBar train) =>
       'train ${train.startedAt.microsecondsSinceEpoch}';
 
-  String _deployKey(TimelineDeploy deploy) => 'deploy ${deploy.jobId}';
+  /// Null also once the selected install is no longer among those shown.
+  InstallRoute? get _selectedRoute => switch (_timeline.deploys
+      .where((deploy) => deploy.jobId == _selectedInstallId)
+      .firstOrNull) {
+    null => null,
+    final deploy => _timeline.routeOf(deploy),
+  };
+
+  void _unselectInstall() => setState(() => _selectedInstallId = null);
+
+  void _selectTrain(TimelineBar train) {
+    setState(() {
+      _selectedInstallId = null;
+      _selectedKey = _trainKey(train);
+    });
+    _popovers[_trainKey(train)]!.show();
+  }
+
+  void _showInstallScreen(TimelineDeploy deploy) {
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => InstallScreen(
+            deploy: deploy,
+            timeline: _timeline,
+            bayLimit: widget.bayLimit,
+            tintOf: _tintOf,
+            beforeAfterOf: _beforeAfters.of,
+            onFeedbackSelected: widget.onFeedbackSelected,
+            onDeploysSelected: widget.onDeploysSelected,
+          ),
+        ),
+      ),
+    );
+  }
 
   /// Puts the popover away first, so that it does not stay over what opens.
   void _leavePopover(VoidCallback open) {
@@ -165,7 +209,6 @@ class _FactoryGanttState() extends State<FactoryGantt> {
       ),
     ),
     onReleaseTrainSelected: () => _leavePopover(widget.onReleaseTrainSelected),
-    onDeploysSelected: () => _leavePopover(widget.onDeploysSelected),
   );
 
   void _showChanges(ReceivedFeedback item) {
@@ -183,6 +226,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
 
   @override
   Widget build(BuildContext context) {
+    final InstallRoute? route = _selectedRoute;
     return FactoryGanttCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -191,18 +235,30 @@ class _FactoryGanttState() extends State<FactoryGantt> {
           _heading(),
           LayoutBuilder(
             builder: (context, constraints) =>
-                _chart(max(0, constraints.maxWidth - _labelWidth)),
+                _chart(max(0, constraints.maxWidth - _labelWidth), route),
           ),
           Text(
-            '${_counted(_timeline.sessionCount, 'session')} and '
-            '${_counted(_timeline.trains.length, 'release train')} in the past '
-            '24 hours · threads run from a session to its train and on to each '
-            'install · select any of them',
+            route != null
+                ? _captionOf(route)
+                : '${_counted(_timeline.sessionCount, 'session')} and '
+                      '${_counted(_timeline.trains.length, 'release train')} in the past '
+                      '24 hours · threads run from a session to its train and on to each '
+                      'install · select any of them',
             style: FactoryText.note,
           ),
         ],
       ),
     );
+  }
+
+  static String _captionOf(InstallRoute route) {
+    final String cameOn = route.trains.isEmpty
+        ? 'no release train on record'
+        : '${_counted(route.itemCount, 'feedback item')}, on the '
+              '${route.trains.map((train) => FactoryPipeline.clock(train.train.startedAt)).join(' and ')} '
+              'train${route.trains.length == 1 ? '' : 's'}';
+    return '${route.deploy.name}: $cameOn · select a name to open it, or '
+        'anywhere else on the chart to show everything';
   }
 
   static String _counted(int count, String thing) =>
@@ -243,7 +299,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
     );
   }
 
-  Widget _chart(double available) {
+  Widget _chart(double available, InstallRoute? route) {
     final layout = FactoryGanttLayout(
       timeline: _timeline,
       width: max(
@@ -263,32 +319,54 @@ class _FactoryGanttState() extends State<FactoryGantt> {
       children: [
         _laneLabels(layout),
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            controller: _chartScroll,
-            // Opens on now, toward the right.
-            reverse: true,
-            child: SizedBox(
-              width: layout.width,
-              height: layout.height,
-              child: Stack(
-                children: [
-                  ..._laneTracks(layout),
-                  ..._hours(layout),
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: GanttThreadPainter(
-                        threads: _threads(layout),
-                        isSomethingSelected: _selectedKey != null,
+          child: Stack(
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                controller: _chartScroll,
+                // Opens on now, toward the right.
+                reverse: true,
+                child: SizedBox(
+                  width: layout.width,
+                  height: layout.height,
+                  child: Stack(
+                    children: [
+                      ..._laneTracks(layout),
+                      ..._hours(layout),
+                      Positioned.fill(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: route == null ? null : _unselectInstall,
+                          child: CustomPaint(
+                            painter: GanttThreadPainter(
+                              threads: _threads(layout, route),
+                              isSomethingSelected:
+                                  _selectedKey != null || route != null,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      ..._sessions(layout, route),
+                      ..._trains(layout, route),
+                      ..._deploys(layout, route),
+                    ],
                   ),
-                  ..._sessions(layout),
-                  ..._trains(layout),
-                  ..._deploys(layout),
-                ],
+                ),
               ),
-            ),
+              if (route != null)
+                Positioned.fill(
+                  child: InstallRouteNames(
+                    route: route,
+                    layout: layout,
+                    chartScroll: _chartScroll!,
+                    tintOf: _tintOf,
+                    onFeedbackSelected: (item) =>
+                        widget.onFeedbackSelected(item.id),
+                    onTrainSelected: _selectTrain,
+                    onInstallSelected: () => _showInstallScreen(route.deploy),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
@@ -401,7 +479,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
     ];
   }
 
-  List<GanttThread> _threads(FactoryGanttLayout layout) {
+  List<GanttThread> _threads(FactoryGanttLayout layout, InstallRoute? route) {
     final List<GanttThread> threads = [];
     for (final train in _timeline.trains) {
       final Rect trainRect = layout.trainRect(train);
@@ -425,7 +503,10 @@ class _FactoryGanttState() extends State<FactoryGantt> {
             color: _tintOf(app),
             isLit:
                 isTrainSelected ||
-                _selectedKey == _sessionKey(carried.session, carried.bay),
+                _selectedKey == _sessionKey(carried.session, carried.bay) ||
+                (route != null &&
+                    route.passes(train) &&
+                    route.passes(carried.session)),
           ),
         );
       }
@@ -441,7 +522,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
             color: _tintOf(deploy.app),
             isLit:
                 isTrainSelected ||
-                _selectedKey == _deployKey(deploy) ||
+                route?.deploy == deploy ||
                 _isSelectedSessionAboard(train, app: deploy.app),
           ),
         );
@@ -468,6 +549,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
     required String tooltip,
     required Widget panel,
     required Widget bar,
+    required bool isFaded,
   }) {
     final EPopoverController controller = _popovers[key] ??=
         EPopoverController();
@@ -487,10 +569,13 @@ class _FactoryGanttState() extends State<FactoryGantt> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () {
-                setState(() => _selectedKey = open ? null : key);
+                setState(() {
+                  _selectedInstallId = null;
+                  _selectedKey = open ? null : key;
+                });
                 toggle();
               },
-              child: bar,
+              child: _fadedIf(isFaded, bar),
             ),
           ),
         ),
@@ -498,11 +583,14 @@ class _FactoryGanttState() extends State<FactoryGantt> {
     );
   }
 
-  List<Widget> _sessions(FactoryGanttLayout layout) => [
+  static Widget _fadedIf(bool isFaded, Widget child) =>
+      Opacity(opacity: isFaded ? _fadedOpacity : 1, child: child);
+
+  List<Widget> _sessions(FactoryGanttLayout layout, InstallRoute? route) => [
     for (final (bay, sessions) in _timeline.bays.indexed)
       for (final session in sessions) ...[
         if (session.drawnUntil.isAfter(session.until))
-          _stillToCome(layout, session, bay),
+          _stillToCome(layout, session, bay, isFaded: route != null),
         _selectable(
           key: _sessionKey(session, bay),
           rect: layout.sessionRect(session, bay),
@@ -514,11 +602,17 @@ class _FactoryGanttState() extends State<FactoryGantt> {
             session,
             isSelected: _selectedKey == _sessionKey(session, bay),
           ),
+          isFaded: route != null && !route.passes(session),
         ),
       ],
   ];
 
-  Widget _stillToCome(FactoryGanttLayout layout, TimelineBar session, int bay) {
+  Widget _stillToCome(
+    FactoryGanttLayout layout,
+    TimelineBar session,
+    int bay, {
+    required bool isFaded,
+  }) {
     final Rect solid = layout.sessionRect(session, bay);
     final Color tint = session.items.isEmpty
         ? EColors.textMuted
@@ -528,11 +622,14 @@ class _FactoryGanttState() extends State<FactoryGantt> {
       top: solid.top,
       height: solid.height,
       width: layout.x(session.drawnUntil) - solid.left,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: tint.withValues(alpha: 0.12),
-          border: Border.all(color: tint.withValues(alpha: 0.6)),
-          borderRadius: BorderRadius.circular(solid.height / 2),
+      child: _fadedIf(
+        isFaded,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: tint.withValues(alpha: 0.12),
+            border: Border.all(color: tint.withValues(alpha: 0.6)),
+            borderRadius: BorderRadius.circular(solid.height / 2),
+          ),
         ),
       ),
     );
@@ -584,7 +681,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
     );
   }
 
-  List<Widget> _trains(FactoryGanttLayout layout) => [
+  List<Widget> _trains(FactoryGanttLayout layout, InstallRoute? route) => [
     for (final train in _timeline.trains)
       _selectable(
         key: _trainKey(train),
@@ -600,6 +697,7 @@ class _FactoryGanttState() extends State<FactoryGantt> {
           links: _links,
         ),
         bar: _trainCapsule(train, isSelected: _selectedKey == _trainKey(train)),
+        isFaded: route != null && !route.passes(train),
       ),
   ];
 
@@ -622,27 +720,43 @@ class _FactoryGanttState() extends State<FactoryGantt> {
         ),
       );
 
-  List<Widget> _deploys(FactoryGanttLayout layout) => [
+  List<Widget> _deploys(FactoryGanttLayout layout, InstallRoute? route) => [
     for (final deploy in _timeline.deploys)
-      _selectable(
-        key: _deployKey(deploy),
+      Positioned.fromRect(
+        key: ValueKey('deploy ${deploy.jobId}'),
         rect: layout.deployRects[deploy.jobId]!,
-        tooltip:
-            '${deploy.app.capitalize} on ${deploy.platform.deployTargetLabel}: '
-            '${deploy.status.pillLabel}',
-        panel: DeployPopover(deploy: deploy, links: _links),
-        bar: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: _barFill,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(color: deploy.status.markColor, width: 2),
-          ),
-          child: ProjectAppIconTile(
-            iconPngBytes: deploy.iconPngBytes,
-            size: 16,
+        child: Tooltip(
+          message: '${deploy.name}: ${deploy.status.pillLabel}',
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(
+                () => _selectedInstallId = route?.deploy == deploy
+                    ? null
+                    : deploy.jobId,
+              ),
+              child: _fadedIf(
+                route != null && route.deploy != deploy,
+                _deployMark(deploy, isSelected: route?.deploy == deploy),
+              ),
+            ),
           ),
         ),
       ),
   ];
+
+  Widget _deployMark(TimelineDeploy deploy, {required bool isSelected}) =>
+      Container(
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: _barFill,
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(
+            color: isSelected ? Colors.white : deploy.status.markColor,
+            width: 2,
+          ),
+        ),
+        child: ProjectAppIconTile(iconPngBytes: deploy.iconPngBytes, size: 16),
+      );
 }

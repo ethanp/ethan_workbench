@@ -132,7 +132,7 @@ class const ShippedChangeFinisher({
     final List<String> failures = [];
     for (final deploy in outcome.notQueued) {
       try {
-        final String? jobId = await steps.queueDeploy(deploy);
+        final String? jobId = await steps.queueDeploy(deploy, changes: changes);
         if (jobId != null) jobIds.add(jobId);
       } on FinishingInterrupted catch (failure) {
         refused.add(deploy);
@@ -183,7 +183,7 @@ class const ShippedChangeFinisher({
     var isPhoneLeftOut = false;
     if (outcome.afterAnyWorkout.isNotEmpty) {
       try {
-        isPhoneLeftOut = !await steps.installWorkoutsOnPhone();
+        isPhoneLeftOut = !await steps.installWorkoutsOnPhone(changes);
       } on FinishingInterrupted {
         // It waits for sessions and the workout first, long enough for a pause.
         if (await _isDeployHeld()) return null;

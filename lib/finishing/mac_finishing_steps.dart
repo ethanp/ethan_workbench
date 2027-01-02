@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 import '../factory/factory_hold.dart';
 import '../feedback_service/feedback_service_client.dart';
 import '../release_train/feedback_copies.dart';
+import '../release_train/later_deploys.dart';
 import '../release_train/mac_train_steps.dart';
 import '../release_train/owed_landings.dart';
 import '../release_train/train_queue.dart';
@@ -39,11 +40,12 @@ class MacFinishingSteps({
   );
 
   /// Resolves to the exit code and standard output, passing both streams on to
-  /// [log] as they arrive.
+  /// [log] as they arrive, and standard output to [onOutputLine] too.
   Future<({int exitCode, List<String> lines})> _run(
     String executable,
     List<String> arguments, {
     String? workingDirectory,
+    void Function(String line)? onOutputLine,
   }) async {
     final process = await Process.start(
       executable,
@@ -57,6 +59,7 @@ class MacFinishingSteps({
         .forEach((line) {
           lines.add(line);
           log(line);
+          onOutputLine?.call(line);
         });
     final Future<void> errors = process.stderr
         .transform(utf8.decoder)
@@ -98,8 +101,15 @@ class MacFinishingSteps({
     );
   }
 
-  Future<void> _deployAndWait(List<String> arguments) async {
-    final result = await _run(_workbench, arguments);
+  Future<void> _deployAndWait(
+    List<String> arguments, {
+    void Function(String line)? onOutputLine,
+  }) async {
+    final result = await _run(
+      _workbench,
+      arguments,
+      onOutputLine: onOutputLine,
+    );
     if (result.exitCode == 0) return;
     final String failure = _failureOf(_workbench, arguments, result.lines);
     if (result.lines.any(_deployFailed.hasMatch)) {
@@ -195,13 +205,35 @@ class MacFinishingSteps({
   Future<String?> reasonNotToDeploy() => FactoryHold.onThisMac().reason();
 
   @override
-  Future<String?> queueDeploy(UnqueuedDeploy deploy) async {
+  Future<String?> queueDeploy(
+    UnqueuedDeploy deploy, {
+    required List<ShippedChange> changes,
+  }) async {
     try {
-      return await MacTrainSteps(codeRoot)
+      final String? jobId = await MacTrainSteps(codeRoot)
           .deploy(deploy.appId, deploy.platform.name);
+      _noteLaterDeploy(jobId, changes, isAfterWorkout: false);
+      return jobId;
     } on Exception catch (error) {
       throw FinishingInterrupted('$error');
     }
+  }
+
+  /// The train that landed [changes] has already recorded the deploys it queued.
+  void _noteLaterDeploy(
+    String? jobId,
+    List<ShippedChange> changes, {
+    required bool isAfterWorkout,
+  }) {
+    if (jobId == null) return;
+    LaterDeploys(_trainFolder).note(
+      LaterDeploy(
+        jobId: jobId,
+        queuedAt: DateTime.now(),
+        itemIds: [for (final change in changes) change.feedbackId],
+        isAfterWorkout: isAfterWorkout,
+      ),
+    );
   }
 
   @override
@@ -217,8 +249,7 @@ class MacFinishingSteps({
   Future<void> _timed(ServerStep step, Future<void> Function() run) async {
     final Stopwatch stopwatch = Stopwatch()..start();
     await run();
-    ServerStepTimes(TrainQueue(FeedbackCopies(codeRoot).root).folder)
-        .note(step, stopwatch.elapsed);
+    ServerStepTimes(_trainFolder).note(step, stopwatch.elapsed);
   }
 
   @override
@@ -248,8 +279,9 @@ class MacFinishingSteps({
     }
   }
 
-  OwedLandings get _owedLandings =>
-      OwedLandings(TrainQueue(FeedbackCopies(codeRoot).root).folder);
+  String get _trainFolder => TrainQueue(FeedbackCopies(codeRoot).root).folder;
+
+  OwedLandings get _owedLandings => OwedLandings(_trainFolder);
 
   /// Null once the copy is gone, and with it whatever it was owed.
   String? _copyNameOf(ShippedChange change) {
@@ -272,7 +304,7 @@ class MacFinishingSteps({
       _deployAndWait(['wait', ...jobIds]);
 
   @override
-  Future<bool> installWorkoutsOnPhone() async {
+  Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes) async {
     final agents = await _run(_workbench, ['agents', 'workouts', '--wait']);
     if (agents.exitCode != 0) {
       throw FinishingInterrupted(
@@ -290,7 +322,17 @@ class MacFinishingSteps({
         'Could not tell whether a workout is open.',
       );
     }
-    await _deployAndWait(['deploy', 'workouts', '--wait']);
+    var isNoted = false;
+    await _deployAndWait(
+      ['deploy', 'workouts', '--wait'],
+      // As it is queued: the wait can outlive this process.
+      onOutputLine: (line) {
+        final String? jobId = isNoted ? null : MacTrainSteps.jobIdIn(line);
+        if (jobId == null) return;
+        isNoted = true;
+        _noteLaterDeploy(jobId, changes, isAfterWorkout: true);
+      },
+    );
     return true;
   }
 

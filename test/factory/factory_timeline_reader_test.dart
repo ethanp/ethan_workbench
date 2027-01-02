@@ -7,6 +7,7 @@ import 'package:workbench/checks/test_run_log.dart';
 import 'package:workbench/checks/timed_test_run_record.dart';
 import 'package:workbench/factory/factory_timeline_reader.dart';
 import 'package:workbench/factory/factory_timeline_record.dart';
+import 'package:workbench/release_train/later_deploys.dart';
 
 void main() {
   final DateTime now = DateTime.utc(2026, 12, 31, 12);
@@ -141,4 +142,55 @@ void main() {
       );
     },
   );
+
+  test('a deploy queued once a train was over is of the last train that had '
+      'its item', () async {
+    final trainFolder = Directory(
+      path.join(codeRoot.path, '.feedback_copies', '.release_train'),
+    )..createSync(recursive: true);
+    File(path.join(trainFolder.path, 'timings.jsonl')).writeAsStringSync(
+      [
+        for (final (from, item, job) in [
+          (90, 'aaaa1111', 'job-first'),
+          (60, 'aaaa1111', 'job-mac'),
+          (50, 'bbbb2222', 'job-other'),
+          // Carried it again, but after the deploy was queued.
+          (20, 'aaaa1111', 'job-last'),
+        ])
+          '${jsonEncode({
+            'at': ago(from).toIso8601String(),
+            'step': 'train of 1',
+            'seconds': 300,
+            'items': [item],
+            'deploys': [job],
+          })}\n',
+      ].join(),
+    );
+    LaterDeploys(trainFolder.path).note(
+      LaterDeploy(
+        jobId: 'job-phone',
+        queuedAt: ago(40),
+        itemIds: const ['aaaa1111-0000-0000-0000'],
+        isAfterWorkout: true,
+      ),
+    );
+
+    final FactoryTimelineRecord record = FactoryTimelineRecord.fromJson(
+      jsonDecode(jsonEncode((await read([])).toJson())) as Map<String, dynamic>,
+    );
+
+    expect(
+      [for (final train in record.trains) train.deployJobIds],
+      [
+        ['job-first'],
+        ['job-mac', 'job-phone'],
+        ['job-other'],
+        ['job-last'],
+      ],
+    );
+    expect(
+      [for (final train in record.trains) ...train.jobIdsAfterWorkout],
+      ['job-phone'],
+    );
+  });
 }

@@ -27,7 +27,10 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   Future<String?> reasonNotToDeploy() async => null;
 
   @override
-  Future<String?> queueDeploy(UnqueuedDeploy deploy) async => null;
+  Future<String?> queueDeploy(
+    UnqueuedDeploy deploy, {
+    required List<ShippedChange> changes,
+  }) async => null;
   @override
   Future<void> noteStall(
     ShippedChange change, {
@@ -40,7 +43,8 @@ class _RecordedSteps(final List<String> done) implements FinishingSteps {
   @override
   Future<void> waitForDeploys(List<String> jobIds) async {}
   @override
-  Future<bool> installWorkoutsOnPhone() async => true;
+  Future<bool> installWorkoutsOnPhone(List<ShippedChange> changes) async =>
+      true;
   @override
   Future<void> refreshRunningApps(List<String> landedFiles) async {}
   @override
