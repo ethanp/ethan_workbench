@@ -130,9 +130,12 @@
 //                                      with ?isSessionOver=true only its session's
 //                                      process ended: `isKept` says whether the
 //                                      question stays open with its feedback
+//   POST /feedback/<uuid>/give-bay     the Mac has a bay for the session whose
+//                                      question is answered: its hook now gets
+//                                      the answer; 409 when none is held
 //   POST /feedback/<uuid>/resume-answered
-//                                      the Mac brings the session the answer that
-//                                      no hook came for; 409 when one did
+//                                      the Mac brings the session its answer, as
+//                                      it has no hook to; 409 when one did
 //   GET  /mac-link                    { isConnected, isRestarting, lastSeenAt },
 //                                      or as a WebSocket, the daemon's end of
 //                                      the Mac link: see lib/mac_link
@@ -167,8 +170,8 @@ import 'alert_dismissals.dart';
 import 'dashboard_looks.dart';
 import 'apple_push.dart';
 import 'arrivals.dart';
-import 'bay_stint.dart';
 import 'campaigns.dart';
+import 'feedback_bays.dart';
 import 'feedback_queue.dart';
 import 'feedback_refusal.dart';
 import 'feedback_standing.dart';
@@ -177,6 +180,7 @@ import 'home_server_backups.dart';
 import 'phone_alerts.dart';
 import 'question_board.dart';
 import 'questions_of_feedback.dart';
+import 'session_question.dart';
 import 'session_progress_record.dart';
 import 'stored_feedback.dart';
 import 'stored_json.dart';
@@ -867,23 +871,26 @@ class FeedbackServer({
   }
 
   Future<List<Map<String, dynamic>>> _allServed() async {
-    final List<StoredFeedback> all = await store.all();
-    final DateTime time = now();
+    final FeedbackBays bays = await _bays();
     final FeedbackQueue queue = FeedbackQueue(
-      all,
-      time,
+      bays,
       heldItemIds: await _campaigns.heldItemIds(),
     );
     return [
-      for (final feedback in all)
+      for (final feedback in bays.all)
         feedback.served(
-          now: time,
+          bays: bays,
           queueBlock: queue.blockedOn[feedback.id],
           queuePosition: queue.positions[feedback.id],
-          all: all,
         ),
     ];
   }
+
+  Future<FeedbackBays> _bays() async => FeedbackBays(
+    all: await store.all(),
+    now: now(),
+    promptedAt: _questions.promptedAt,
+  );
 
   Future<Map<String, dynamic>?> _servedWithId(String id) async =>
       (await _allServed()).firstWhereOrNull((item) => item['id'] == id);
@@ -1172,8 +1179,10 @@ class FeedbackServer({
       ].contains((prompts.first as Map)['header']);
       if (isAboutItsWork) {
         final String questionId = asked.text('id')!;
-        if (!_questions.holds(sessionId, questionId) &&
-            !await store.hasKeptQuestion(sessionId, questionId)) {
+        final bool isNew =
+            !_questions.holds(sessionId, questionId) &&
+            !await store.hasKeptQuestion(sessionId, questionId);
+        if (isNew) {
           await store.reopenForQuestion(
             asked.text('claudeSession') ?? sessionId,
           );
@@ -1182,6 +1191,8 @@ class FeedbackServer({
           sessionId,
           asked,
         );
+        // Its bay is free while it asks.
+        if (isNew) _arrivals.note();
         if (kept != null) return kept;
       }
       return _questions.keep(sessionId, asked);
@@ -1292,13 +1303,12 @@ class FeedbackServer({
       return _sendJson(request, await _list(query));
     }
     if (method == 'GET' && path == '/next') {
-      final DateTime time = now();
+      final FeedbackBays bays = await _bays();
       final StoredFeedback? next = FeedbackQueue(
-        await store.all(),
-        time,
+        bays,
         heldItemIds: await _campaigns.heldItemIds(),
       ).next;
-      return _sendJson(request, {'feedback': next?.served(now: time)});
+      return _sendJson(request, {'feedback': next?.served(bays: bays)});
     }
     if (method == 'GET' && path == '/bay-stints') {
       final DateTime? since = DateTime.tryParse(query['since'] ?? '');
@@ -1307,7 +1317,7 @@ class FeedbackServer({
       }
       return _sendJson(request, {
         'stints': [
-          for (final stint in BayStint.since(await store.all(), since))
+          for (final stint in (await _bays()).stintsSince(since))
             stint.toJson(),
         ],
       });
@@ -1567,6 +1577,7 @@ class FeedbackServer({
       'urgent',
       'bump',
       'resume-bumped',
+      'give-bay',
       'resume-answered',
       'wins',
     ].contains(action)) {
@@ -1646,6 +1657,12 @@ class FeedbackServer({
           throw const FeedbackRefusal(409, 'No session was stopped on it');
         }
         await store.resumeBumped(id);
+      case 'give-bay':
+        if (!await store.giveBay(id)) {
+          throw const FeedbackRefusal(409, 'No answer on it waits for a bay');
+        }
+        // Until then a hook may still bring it.
+        Timer(SessionQuestion.hookTakesWithin, _arrivals.note);
       case 'resume-answered':
         if (!await store.resumeAnswered(id, now())) {
           throw const FeedbackRefusal(409, 'No answer waits to be brought');
@@ -1759,7 +1776,7 @@ class FeedbackServer({
         problem: 'Its session ended before it had a list',
       );
     } else if (feedback.passedUpdateTokenCap &&
-        feedback.holdsBay(now()) &&
+        feedback.hasSessionUnderWay(now()) &&
         feedback.openSession?.stopRequestedAt == null) {
       await store.requestHold(id);
     } else {
@@ -1922,7 +1939,7 @@ class FeedbackServer({
       refuse('It waits for the user to answer its review');
     }
     // Its session would go on with it, unaware.
-    if (body['byUser'] == true && feedback.holdsBay(now())) {
+    if (body['byUser'] == true && feedback.hasSessionUnderWay(now())) {
       refuse('A session is at work on it: stop it first');
     }
     await store.block(feedback.id, blocker);

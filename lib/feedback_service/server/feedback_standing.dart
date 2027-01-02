@@ -2,7 +2,9 @@ import 'package:collection/collection.dart';
 
 import '../../feedback/design_first_step.dart';
 import '../../feedback/feedback_status.dart';
+import '../../session_bays/answer_wait.dart';
 import '../session_contract.dart';
+import 'feedback_bays.dart';
 import 'session_progress_record.dart';
 import 'stored_feedback.dart';
 import 'stored_json.dart';
@@ -212,9 +214,12 @@ extension FeedbackStanding on StoredFeedback {
           ? FeedbackStatus.stopped
           : FeedbackStatus.waiting;
     }
-    // Nobody is left to bring its session the answer but the session starter.
-    if (unsettledQuestion?.isAnswerDue(now) ?? false) {
-      return FeedbackStatus.waiting;
+    // Answered, it is in line for a bay, and at work from when it has one. Its
+    // turn may have ended on the question.
+    if (unsettledQuestion case final question? when !question.isOpen) {
+      return question.isHeldForBay
+          ? FeedbackStatus.waiting
+          : FeedbackStatus.working;
     }
     final String? stoppedAt = session.stoppedAt;
     if (stoppedAt == null) return FeedbackStatus.working;
@@ -238,23 +243,44 @@ extension FeedbackStanding on StoredFeedback {
           )?['activity'] ==
       'shipping';
 
-  /// Whether the session on it holds one of the factory's session bays: from
-  /// when it starts until it ships, asks for a review or stops.
-  bool holdsBay(DateTime now) =>
-      statusAt(now) == FeedbackStatus.working &&
-      openSession?.claudeSession != null;
+  /// Whether a session that the starter began is on it and has more to do, now or
+  /// once the user has answered it or a bay is open. Its copy of the code is in
+  /// use, and it can be stopped. Whether it holds a bay is another question, which
+  /// [FeedbackBays] answers.
+  bool hasSessionUnderWay(DateTime now) =>
+      openSession?.claudeSession != null &&
+      (statusAt(now) == FeedbackStatus.working ||
+          sessionWait == AnswerWait.bay);
 
   /// Whether what the session on it runs may be cut off for a follow-up. Not
-  /// while it ships, which would leave a push or an install half done, and not
-  /// before it has read this item, when what runs is for another one.
+  /// while it ships, which would leave a push or an install half done, not before
+  /// it has read this item, when what runs is for another one, and not while it
+  /// waits for a bay, when nothing runs.
   bool canInterrupt(DateTime now) {
-    if (!holdsBay(now)) return false;
+    if (!hasSessionUnderWay(now) || sessionWait == AnswerWait.bay) return false;
     final FeedbackSession session = openSession!;
     return !session.isUnread &&
         session.stopRequestedAt == null &&
         session.progress?.objects('spans').lastOrNull?['activity'] !=
             'shipping';
   }
+
+  /// When the user last answered what it asked in this round, its session's
+  /// question or a review; null when nothing was answered.
+  String? get lastAnsweredAt => [
+    ?unsettledQuestion?.answeredAt,
+    for (final review in currentRound.reviews) ?review.text('answeredAt'),
+  ].maxOrNull;
+
+  /// Whether the next session on it starts from the review the user answered.
+  bool goesOnFromAnsweredReview(DateTime now) =>
+      statusAt(now) == FeedbackStatus.waiting &&
+      openSession == null &&
+      currentRound.reviews.lastOrNull?['answeredAt'] != null &&
+      const [
+        'handedOver',
+        'neverBegan',
+      ].contains(currentRound.sessions.lastOrNull?.end);
 
   /// Whether what was built waits for the user to look at it before it ships.
   bool get isAwaitingBuildReview =>
@@ -344,7 +370,9 @@ extension FeedbackStanding on StoredFeedback {
   /// The session whose progress is served with the item, when one's is.
   FeedbackSession? _sessionShownLive(FeedbackStatus status) {
     final FeedbackSession? session = openSession;
-    if ((session?.isUnread ?? false) || status == FeedbackStatus.working) {
+    if ((session?.isUnread ?? false) ||
+        status == FeedbackStatus.working ||
+        sessionWait == AnswerWait.bay) {
       return session;
     }
     if (status != FeedbackStatus.stopped) return null;
@@ -473,14 +501,15 @@ extension FeedbackStanding on StoredFeedback {
 
   /// As it is served: what was sent and said, and where the current round
   /// stands. `status` is that of [statusAt], or `blocked` for what waits behind
-  /// another item: [queueBlock] when the queue holds it up. [all] is every piece
-  /// of feedback, which `sharedSession` is found in.
+  /// another item: [queueBlock] when the queue holds it up. [bays] is of every
+  /// piece of feedback, which `sharedSession` is found in.
   Map<String, dynamic> served({
-    required DateTime now,
+    required FeedbackBays bays,
     Map<String, dynamic>? queueBlock,
     int? queuePosition,
-    List<StoredFeedback> all = const [],
   }) {
+    final DateTime now = bays.now;
+    final List<StoredFeedback> all = bays.all;
     final Map<String, dynamic>? blockedOn = _servedRecordedBlock ?? queueBlock;
     final List<FeedbackSession> sessions = currentRound.sessions;
     final Map<String, dynamic>? result = currentRound.result;
@@ -539,7 +568,10 @@ extension FeedbackStanding on StoredFeedback {
               _isShipping(session)
           ? true
           : null,
-      'holdsBay': holdsBay(now) ? true : null,
+      'holdsBay': bays.holdsBay(this) ? true : null,
+      'bayHeldSince': bays.heldSince(this)?.asServiceTime,
+      'answerWait': bays.answerWaitOf(this)?.name,
+      'hasSessionUnderWay': hasSessionUnderWay(now) ? true : null,
       'canEdit': isUnstartedAt(now) ? true : null,
       // For the factory, which finishes it: pictures are served on their own.
       'shipment': result != null ? null : _servedShipment,
@@ -589,7 +621,8 @@ extension FeedbackStanding on StoredFeedback {
         final question => {
           'askedAt': question.askedAt,
           'answeredAt': ?question.answeredAt,
-          // For the Mac: no hook is left to bring the answer.
+          // For the Mac, which gives its session a bay for it, or brings it when
+          // no hook has.
           if (question.isAnswerDue(now)) 'isAnswerDue': true,
         },
       },
@@ -604,7 +637,7 @@ extension FeedbackStanding on StoredFeedback {
       // Of every session of every round, which the Dashboard adds up by day.
       'sessionTokens': sessionTokens.isEmpty ? null : sessionTokens,
       // Only a session the starter began has an id to stop it by.
-      'canStop': holdsBay(now) && session?.stopRequestedAt == null
+      'canStop': hasSessionUnderWay(now) && session?.stopRequestedAt == null
           ? true
           : null,
       'stopRequestedAt': session?.stopRequestedAt,

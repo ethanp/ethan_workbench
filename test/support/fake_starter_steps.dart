@@ -1,4 +1,4 @@
-import 'package:workbench/factory/bay_hold.dart';
+import 'package:workbench/session_bays/bay_hold.dart';
 import 'package:workbench/session_starter/claude_session.dart';
 import 'package:workbench/session_starter/served_feedback.dart';
 import 'package:workbench/session_starter/session_router.dart';

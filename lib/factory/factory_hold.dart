@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as path;
 
-/// Why the factory starts nothing new, and the limits it keeps to. Read by
+/// Why the factory starts nothing new, and the limits it keeps to but for the
+/// session bays, which `SessionBays` owns. Read by
 /// everything that starts work: the feedback sessions, timed test runs and the
 /// deploy queue.
 class const FactoryHold(
@@ -13,7 +14,6 @@ class const FactoryHold(
     path.join(Platform.environment['HOME']!, '.workbench-factory'),
   );
 
-  static const workingFeedbackSessionLimit = 3;
   static const testRunsAtOnce = 2;
   static const leastFreeDiskGB = 20;
 

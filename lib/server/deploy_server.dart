@@ -40,7 +40,7 @@ import '../deploy/deploy_errors.dart';
 import '../deploy/deploy_job.dart';
 import '../deploy/deploy_pipeline.dart';
 import '../deploy/deploy_queue.dart';
-import '../factory/bay_hold.dart';
+import '../session_bays/bay_hold.dart';
 import '../deploy/deploy_run_record.dart';
 import '../deploy/deploy_session_persistence.dart';
 import '../deploy/deploy.dart';

@@ -1,7 +1,7 @@
 import 'package:collection/collection.dart';
 
-import '../factory/bay_hold.dart';
-import '../factory/factory_hold.dart';
+import '../session_bays/bay_hold.dart';
+import '../session_bays/session_bays.dart';
 import '../feedback/feedback_status.dart';
 import '../feedback_service/campaign.dart';
 import '../feedback_service/feedback_service_client.dart';
@@ -131,93 +131,70 @@ class SessionStarter({
   Future<ClaudeSession?> _sessionWith(String claudeSession) async =>
       (await steps.claudeSessions()).withId(claudeSession);
 
-  /// Those of [sessions] that hold one of the factory's session bays.
-  List<ClaudeSession> _working(
-    List<ClaudeSession> sessions,
-    List<ServedFeedback> open,
-    DateTime now,
-  ) {
-    final Set<String?> withOpenItems = {
-      for (final item in open) item.claudeSession,
-    };
-    return [
-      for (final session in sessions)
-        if (session.takesASlot(withOpenItems, now)) session,
-    ];
+  /// The bays as the service has them, and with them each session that Claude Code
+  /// has in the middle of a turn on an item [open], though the service takes it to
+  /// wait or to have stopped: what it reported has not arrived.
+  Future<SessionBays> _baysOf(
+    List<ServedFeedback> open, {
+    List<BayHold> holds = const [],
+  }) async {
+    final List<ClaudeSession> sessions = await steps.claudeSessions();
+    return SessionBays(
+      heldForItems: open.map((item) => item.bayHolder).nonNulls,
+      holds: holds,
+    ).alsoHeldBy({
+      for (final item in open)
+        if (!item.isShipped &&
+            (sessions.withId(item.claudeSession)?.isInATurn ?? false))
+          item.claudeSession!,
+    });
   }
 
-  /// Why [next] cannot start now, or null. The limit on sessions at work is on
-  /// taking up new work: what goes on from the user's answer does not wait for a
-  /// place. An urgent item does not leave a bay to what the factory ships.
+  /// Why [next] can neither start nor go on now, or null.
   Future<String?> _reasonNotToStart(
     ServedFeedback next,
     List<ServedFeedback> open,
-    DateTime now,
   ) async {
-    if (next.answeredReview == null && !next.isAnswerDue) {
-      final int working = _working(
-        await steps.claudeSessions(),
-        open,
-        now,
-      ).length;
-      final List<BayHold> bayHolds = next.isUrgent
-          ? const []
-          : await steps.bayHolds();
-      if (working >=
-          FactoryHold.workingFeedbackSessionLimit - bayHolds.length) {
-        return [
-          '$working feedback sessions are already working.',
-          for (final hold in bayHolds) 'A bay is ${hold.caption}.',
-        ].join(' ');
-      }
-    }
-    return steps.holdReason();
+    final SessionBays bays = await _baysOf(open, holds: await steps.bayHolds());
+    return bays.reasonNoneIsOpen(isUrgent: next.isUrgent) ??
+        await steps.holdReason();
   }
 
   /// Stops sessions on other than urgent work until [urgent] has a bay, the
-  /// least far along first: fewest steps of its plan done, and one that only
-  /// waits or ships after all that are not. None is stopped when that would not
-  /// free a bay, or while the factory holds new work.
+  /// least far along first: fewest steps of its plan done, and one that ships
+  /// after all that do not. None is stopped when that would not free a bay, or
+  /// while the factory holds new work.
   Future<void> _makeRoomFor(
     ServedFeedback urgent,
     List<ServedFeedback> open,
-    DateTime now,
   ) async {
-    if (urgent.answeredReview != null ||
-        urgent.isAnswerDue ||
-        await steps.holdReason() != null) {
-      return;
-    }
-    final List<ClaudeSession> working = _working(
-      await steps.claudeSessions(),
-      open,
-      now,
-    );
-    final int tooMany =
-        working.length - FactoryHold.workingFeedbackSessionLimit + 1;
-    if (tooMany <= 0) return;
+    if (await steps.holdReason() != null) return;
+    final SessionBays bays = await _baysOf(open);
+    if (bays.tooManyForOneMore == 0) return;
+    final List<ClaudeSession> sessions = await steps.claudeSessions();
     final List<_BumpCandidate> candidates = [];
-    for (final session in working) {
+    for (final holder in bays.holders) {
+      final ClaudeSession? session = sessions.withId(holder.claudeSession);
       final List<ServedFeedback> its = [
         for (final item in open)
-          if (item.claudeSession == session.id) item,
+          if (item.claudeSession == holder.claudeSession) item,
       ];
       final bool isUrgentWork = open.any(
         (item) =>
             item.isUrgent &&
-            (item.claudeSession == session.id ||
+            (item.claudeSession == holder.claudeSession ||
                 its.any((mine) => mine.id == item.jointWithId)),
       );
-      if (its.isEmpty ||
+      if (session == null ||
           isUrgentWork ||
-          its.any((item) => !item.holdsBay || item.isStopRequested)) {
+          its.any((item) => item.bayHolder == null || item.isStopRequested)) {
         continue;
       }
       candidates.add(_BumpCandidate(session, its));
     }
-    if (candidates.length < tooMany) return;
+    if (candidates.length < bays.tooManyForOneMore) return;
     candidates.sort();
-    for (final candidate in candidates.take(tooMany)) {
+    for (final candidate in candidates.take(bays.tooManyForOneMore)) {
       await _bump(candidate, forId: urgent.id);
     }
   }
@@ -281,6 +258,30 @@ class SessionStarter({
       claudeSession: claudeSession,
       isContinued: true,
       isResumedAfterBump: true,
+    );
+  }
+
+  /// Gives the session that asked on [next] a bay, so that the hook waiting in it
+  /// gets the user's answer. With no process left to wait, it is brought here.
+  Future<StartedWork?> _giveBayToGoOn(ServedFeedback next) async {
+    final ClaudeSession? asker = await _sessionWith(next.claudeSession ?? '');
+    if (asker == null || (asker.isOver && asker.pid == null)) {
+      return _bringAnswer(next);
+    }
+    try {
+      await _tell(next, 'give-bay');
+    } on FeedbackServiceFailure catch (failure) {
+      // Answered in the session meanwhile.
+      if (failure.statusCode == 409) return null;
+      // A service from before this could be said, which waited for the hook
+      // before it had this answer brought.
+      if (failure.statusCode == 404) return _bringAnswer(next);
+      rethrow;
+    }
+    return StartedWork(
+      feedbackId: next.id,
+      claudeSession: asker.id,
+      isContinued: true,
     );
   }
 
@@ -423,10 +424,10 @@ class SessionStarter({
         log('Could not give ${next.id} to a session at work: $error');
       }
     }
-    // As they stand now, not as before what was just settled.
+    if (next.isUrgent) await _makeRoomFor(next, await feedbackWith('open'));
+    // As they stand now, not as before what was just settled or stopped.
     final List<ServedFeedback> atWork = await feedbackWith('open');
-    if (next.isUrgent) await _makeRoomFor(next, atWork, passAt);
-    final String? holdReason = await _reasonNotToStart(next, atWork, passAt);
+    final String? holdReason = await _reasonNotToStart(next, atWork);
     if (holdReason != null) {
       log(
         '${DateTime.now().toUtc().toIso8601String()} ${next.id} waits: $holdReason',
@@ -434,7 +435,7 @@ class SessionStarter({
       return null;
     }
     if (next.bumpedSession != null) return _resumeBumped(next, atWork);
-    if (next.isAnswerDue) return _bringAnswer(next);
+    if (next.isAnswerDue) return _giveBayToGoOn(next);
     final ClaudeSession? asker = await steps.sessionToContinue(next, passAt);
     if (asker != null && await _continueSession(next, asker)) {
       return StartedWork(
@@ -492,11 +493,25 @@ class SessionStarter({
       } else if (interrupted.contains(feedback.claudeSession)) {
         continue;
       } else if (feedback.isInterruptDue) {
+        // One that waits for the user's answer has no bay to go on in.
+        if (feedback.bayHolder == null &&
+            await _reasonNotToStart(feedback, await feedbackWith('open')) !=
+                null) {
+          continue;
+        }
         interrupted.add(feedback.claudeSession);
         await _interruptForFollowUp(feedback, [
           for (final item in open)
             if (item.claudeSession == feedback.claudeSession) item,
         ]);
+      } else if (feedback.isAnswerDue &&
+          feedback.status == FeedbackStatus.working) {
+        // It was given its bay, and no hook has come for the answer.
+        try {
+          await _bringAnswer(feedback);
+        } on Exception catch (error) {
+          log('Could not bring the answer to ${feedback.id}: $error');
+        }
       } else if (!asking.contains(feedback.claudeSession)) {
         try {
           await _reportSilentSession(feedback, now);
@@ -740,8 +755,8 @@ class const _BumpCandidate(
   final ClaudeSession session,
   final List<ServedFeedback> items,
 ) implements Comparable<_BumpCandidate> {
-  /// Whether all it does now is wait or ship, which is nearly done.
-  bool get _isWindingUp {
+  /// Whether it ships now, which is nearly done.
+  bool get _isShipping {
     final Map<String, dynamic>? latest = maxBy([
       for (final item in items) ?item.progress,
     ], (progress) => progress['updatedAt'] as String? ?? '');
@@ -749,7 +764,7 @@ class const _BumpCandidate(
         (latest?['spans'] as List<dynamic>?)?.lastOrNull is Map
         ? ((latest!['spans'] as List<dynamic>).last as Map)['activity']
         : null;
-    return activity == 'waiting' || activity == 'shipping';
+    return activity == 'shipping';
   }
 
   int get _doneStepCount => [
@@ -761,7 +776,7 @@ class const _BumpCandidate(
 
   @override
   int compareTo(_BumpCandidate other) {
-    if (_isWindingUp != other._isWindingUp) return _isWindingUp ? 1 : -1;
+    if (_isShipping != other._isShipping) return _isShipping ? 1 : -1;
     final int byDone = _doneStepCount.compareTo(other._doneStepCount);
     // Of two as far along, the later one has spent less.
     return byDone != 0

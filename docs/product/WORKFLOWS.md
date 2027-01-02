@@ -149,7 +149,7 @@ A repo chooses what counts in its own `line_age.yaml` ([what counts](RULES.md#wh
 3. For several questions together, or one that allows several choices, fill in all of them and press **Answer**. Anything you type replaces the chosen options.
 4. The next question opens.
 
-A question about a piece of feedback waits for as long as you need. Answer it days later, and the session that asked goes on with your answer, within about two minutes. If that session no longer exists, a new one takes the item and reads your answer. [How long each question stays](RULES.md#what-needs-you-lists)
+A question about a piece of feedback waits for as long as you need. Answer it days later, and the session that asked goes on with your answer, within about two minutes of having [a bay](RULES.md#what-the-factory-runs). Until then the item reads **Answered**. If that session no longer exists, a new one takes the item and reads your answer. [How long each question stays](RULES.md#what-needs-you-lists)
 
 The question can also be answered in the session itself. Whichever comes first counts, and it leaves the list. If sending fails, the question stays and says so.
 
@@ -229,7 +229,7 @@ It is not offered while the session commits, pushes or installs, for a session W
 1. In the app you want it in, open the feedback form and tick **Design first**. On the Mac, press **Feedback** in the top bar or ⌘⇧F; on the iPhone, hold three fingers on the screen. Say what it should let you do and why. Workbench's own form also takes up to six pictures: paste with Cmd+V, or press and hold in the message and choose **Paste**. A picture already on the clipboard is offered with an **Add** button, and iOS may ask you to allow reading it. Select a picture to crop it or mark it up.
 2. A session draws five different designs. They appear under **Needs you**, each with a picture and its idea. Choose one, or write what to combine or try instead. Other feedback goes on meanwhile.
 
-   Answer within about 55 minutes and the session that asked goes on, which uses fewer tokens. Later, a new session does. The item reads **Your review** until you answer and **In progress** once a session is on it.
+   Answer within about 55 minutes and the session that asked goes on, which uses fewer tokens. Later, a new session does. The item reads **Your review** until you answer, **Answered** until [a bay is free](RULES.md#what-the-factory-runs) and **In progress** once a session is on it.
 3. Your pick approves shipping it. A session builds it in its own copy of the code, compares the finished screens with the drawing, puts it on the newest code and ships it without asking again. What you wrote instead of picking counts as the pick if it settles the design. Otherwise you get new drawings.
 4. The item resolves with a list of what differs from the drawing, and its finished screens under **Build**. If something is not right, send a follow-up, which reopens it.
 

@@ -5,7 +5,7 @@ import 'package:path/path.dart' as path;
 
 import '../cli/workbench_daemon_client.dart';
 import '../deploy/deploy_queue.dart';
-import '../factory/bay_hold.dart';
+import '../session_bays/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../release_train/feedback_copies.dart';
 import '../release_train/git_checkout.dart';

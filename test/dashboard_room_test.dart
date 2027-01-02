@@ -6,7 +6,9 @@ import 'package:workbench/dashboard/dashboard_report.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_run_record.dart';
-import 'package:workbench/factory/bay_hold.dart';
+import 'package:workbench/session_bays/answer_wait.dart';
+import 'package:workbench/session_bays/bay_hold.dart';
+import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/feedback/feedback_status.dart';
 import 'package:workbench/feedback/received_feedback.dart';
 import 'package:workbench/feedback_service/server/dashboard_looks.dart';
@@ -20,6 +22,7 @@ void main() {
     FeedbackStatus status = FeedbackStatus.working,
     DateTime? resolvedAt,
     String? baySession,
+    AnswerWait? answerWait,
     bool hasAfterScreenshot = false,
   }) => ReceivedFeedback(
     id: '$id-0000-0000-0000-000000000000',
@@ -30,6 +33,7 @@ void main() {
     status: status,
     hasScreenshot: false,
     baySession: baySession,
+    answerWait: answerWait,
     resolvedAt: resolvedAt,
     shippedAt: resolvedAt,
     hasAfterScreenshot: hasAfterScreenshot,
@@ -81,6 +85,40 @@ void main() {
     expect(holdup(isIntakeClosed: true), 'intake is closed');
     expect(holdup(freeDiskGB: 12.4), 'only 12 GB of disk is free');
     expect(holdup(sessionUsed: 97), "Claude's 5-hour limit is 97% used");
+  });
+
+  test('a session needs the user until they have answered, though its dialog '
+      'stays open until it has a bay', () {
+    List<String> titlesWhile(AnswerWait wait) {
+      final circumstances = DashboardCircumstances(
+        now: now,
+        feedback: [
+          item(
+            'aaaaaaaa',
+            status: wait == AnswerWait.bay
+                ? FeedbackStatus.waiting
+                : FeedbackStatus.working,
+            answerWait: wait,
+          ),
+        ],
+        agents: const [
+          AgentWork(
+            sessionId: 'one',
+            name: 'Feedback aaaaaaaa',
+            state: AgentState.waitingForAnswer,
+            changedFiles: [],
+          ),
+        ],
+      );
+      expect(circumstances.room!.busyBays, 0);
+      return [
+        for (final alert in circumstances.alerts)
+          if (alert.kind == AlertKind.needsYou) alert.title,
+      ];
+    }
+
+    expect(titlesWhile(AnswerWait.user), ['Question']);
+    expect(titlesWhile(AnswerWait.bay), isEmpty);
   });
 
   DeployRunRecord deploy(DeployJobStatus status, int hoursAgo) {

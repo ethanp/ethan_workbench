@@ -27,6 +27,9 @@
 - **Backups is a view of the project list, between Deploy and Run.** The owner asked for it to move from the bottom bar to the selector and to match the other views there.
 - **A project row turns red only for a backup more than 40 hours old.** Backups are nightly, so a 24-hour limit turned healthy rows red each morning until the next copy. Showing the backup age on every row was tried first. Healthy backups now stay silent.
 - **The project list is always alphabetical.** An app keeps its place whatever its state.
+- **What you answer waits for a bay.** It used to go on at once, which could put more than 3 sessions at work. The owner: "let's stop doing that. it should have to wait for abay". They said it of questions; the rule for reviews was the same one and stays so. The bays held while the factory ships are kept from it too, as it waits like other work.
+- **One model of the session bays.** The starter, the queue, Factory and the Dashboard each worked out who holds a bay, and disagreed about a session waiting for an answer. The owner: "the feedback is the DDD is wrong and we need bays to be a unified model which these various features utilize". The service decides, as it has every item and works while the Mac sleeps.
+- **A session at a permission prompt gives up its bay, and goes on without waiting for one.** It asks you something like any other, and a prompt left overnight would cost a bay. Allowing it happens in the session, where nothing can hold it back.
 - **A question about feedback waits for its answer, not for its session.** It is kept with the item, so a day, a restart or an ended session does not drop it. Questions of other sessions still go with the session: nothing could carry on from the answer.
 - **Questions and feedback share one tab.** The owner chose this over a separate Questions tab.
 - **Feedback puts questions before work in hand.** A question blocks a session and work in hand needs nothing.

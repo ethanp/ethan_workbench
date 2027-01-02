@@ -21,6 +21,7 @@ class FeedbackStages({
     if (lead != null) return stageOf(lead);
     if (item.isLandedByFactory) return PipelineStage.deploying;
     if (!item.holdsBay) {
+      if (item.answerWait != null) return PipelineStage.waiting;
       if (item.status == FeedbackStatus.waiting ||
           item.status == FeedbackStatus.blocked ||
           item.status.needsUser) {

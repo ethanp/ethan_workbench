@@ -2,9 +2,9 @@ import 'package:collection/collection.dart';
 
 import 'stored_feedback.dart';
 
-/// One stretch in which a session had a bay: from when it was given an item
-/// until it ended its work on all it had, so one continued after a wait for the
-/// user has a stint on each side of the wait.
+/// One stretch in which a session had a bay: from when it was given an item, or
+/// a bay to go on with the user's answer, until it ended its work on all it had
+/// or asked the user something.
 class BayStint._({
   required final String claudeSession,
   required final String startedAt,
@@ -13,24 +13,47 @@ class BayStint._({
   required var String? endedAt,
   required final List<String> itemIds,
 }) {
-  /// What each session did with a bay since [since], oldest first.
-  static List<BayStint> since(List<StoredFeedback> all, DateTime since) {
-    final List<BayStint> turns = [
+  /// What the sessions did with a bay, oldest first: [claudeSessions], or every
+  /// one. [promptedAtOf] is since when a session stands at a permission prompt or
+  /// plan, which is known only while it does.
+  static List<BayStint> of(
+    List<StoredFeedback> all, {
+    required Set<String>? claudeSessions,
+    required String? Function(String claudeSession) promptedAtOf,
+  }) {
+    final List<(FeedbackSession, String)> turnsOnItems = [
       for (final feedback in all)
         for (final session in feedback.sessionsOfAllRounds)
-          if (session.claudeSession case final claudeSession?
-              when !session.isUnread &&
-                  !const [
-                    'neverBegan',
-                    'handedBack',
-                    'takenBack',
-                  ].contains(session.end))
-            BayStint._(
-              claudeSession: claudeSession,
-              startedAt: session.startedAt,
-              endedAt: session.endedAt ?? session.stoppedAt,
-              itemIds: [feedback.id],
-            ),
+          if (session.claudeSession != null &&
+              (claudeSessions?.contains(session.claudeSession) ?? true) &&
+              !session.isUnread &&
+              !const [
+                'neverBegan',
+                'handedBack',
+                'takenBack',
+              ].contains(session.end))
+            (session, feedback.id),
+    ];
+    // A session asks about one of its items and waits with all of them.
+    final Map<String, List<AnswerPause>> pausesBySession = {};
+    for (final (session, _) in turnsOnItems) {
+      pausesBySession
+          .putIfAbsent(
+            session.claudeSession!,
+            () => [
+              if (promptedAtOf(session.claudeSession!) case final promptedAt?)
+                AnswerPause(from: promptedAt),
+            ],
+          )
+          .addAll(session.answerPauses);
+    }
+    final List<BayStint> turns = [
+      for (final (session, itemId) in turnsOnItems)
+        ..._withoutPauses(
+          session,
+          itemId,
+          pausesBySession[session.claudeSession!]!,
+        ),
     ];
     mergeSort(
       turns,
@@ -47,12 +70,37 @@ class BayStint._({
       stints.add(turn);
       latestOf[turn.claudeSession] = turn;
     }
-    return [
-      for (final stint in stints)
-        if (stint.endedAt == null ||
-            DateTime.parse(stint.endedAt!).isAfter(since))
-          stint,
-    ];
+    return stints;
+  }
+
+  static List<BayStint> _withoutPauses(
+    FeedbackSession session,
+    String itemId,
+    List<AnswerPause> pauses,
+  ) {
+    final String? end = session.endedAt ?? session.stoppedAt;
+    final List<BayStint> stretches = [];
+    String? from = session.startedAt;
+    void addUntil(String? until) {
+      if (until != null && until.compareTo(from!) <= 0) return;
+      stretches.add(
+        BayStint._(
+          claudeSession: session.claudeSession!,
+          startedAt: from!,
+          endedAt: until,
+          itemIds: [itemId],
+        ),
+      );
+    }
+
+    for (final pause in pauses.sortedBy((pause) => pause.from)) {
+      if (end != null && pause.from.compareTo(end) >= 0) break;
+      addUntil(pause.from);
+      if (pause.until == null) return stretches;
+      if (pause.until!.compareTo(from!) > 0) from = pause.until;
+    }
+    addUntil(end);
+    return stretches;
   }
 
   bool _isStillOnAt(String time) =>

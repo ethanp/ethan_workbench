@@ -2,6 +2,7 @@
 import 'package:intl/intl.dart';
 
 import '../feedback_service/session_contract.dart';
+import '../session_bays/answer_wait.dart';
 
 /// Such as "12/31/2026, 11:10:50 AM", in this Mac's time.
 String _localTime(Object? served) =>
@@ -10,6 +11,10 @@ String _localTime(Object? served) =>
 
 extension ToldFeedback on Map<String, dynamic> {
   String get _statusLine => switch (this['status']) {
+    'waiting' || 'working' when this['answerWait'] == AnswerWait.bay.name =>
+      'Answered by the user, and waiting for a bay to go on in',
+    'working' when this['answerWait'] == AnswerWait.user.name =>
+      'Waiting for the user to answer its session',
     'waiting' => 'Waiting for a session',
     'blocked' => switch (this['blockedOn'] as Map<String, dynamic>) {
       {'blockers': [{'id': final Object id, 'reason': final Object reason}]} =>

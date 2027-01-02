@@ -148,10 +148,12 @@ class const FeedbackProgressPanel({
 
   /// Only what no session is on: one at work would go on, unaware.
   bool get _canBlock =>
-      (const [
-            FeedbackStatus.waiting,
-            FeedbackStatus.stopped,
-          ].contains(feedback.status) ||
+      // An answered item waits with its session, which can be stopped.
+      (!feedback.canStop &&
+              const [
+                FeedbackStatus.waiting,
+                FeedbackStatus.stopped,
+              ].contains(feedback.status) ||
           (feedback.block?.recorded.isNotEmpty ?? false)) &&
       feedback.joint == null &&
       jointWork == null &&
@@ -177,7 +179,9 @@ class const FeedbackProgressPanel({
               ? 'You stopped it'
               : takenBackAt != null
               ? 'You took it back'
-              : progress?.step ?? _whatItWaitsFor,
+              : feedback.answerWait?.caption ??
+                    progress?.step ??
+                    _whatItWaitsFor,
           style: isStopped
               ? InboxText.rowTitle.copyWith(color: EColors.warning)
               : InboxText.rowTitle,

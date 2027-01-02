@@ -76,6 +76,23 @@ A shipment is **installed**, and its item resolves, when those succeed. Another 
 
 The train takes a copy of the code whole. Items shipped from one copy cannot be told apart by their commits, so they are installed together, each waiting for all of it rather than resolve before its app is installed.
 
+## Session bays
+
+A **session bay** is a place for one feedback session at work. There are 3.
+
+| Word | Meaning |
+| --- | --- |
+| Holds a bay | The session is at work on its items: from when it is given one until it has shipped them all, asks you something or stops |
+| Your answer | The session asked you something and holds no bay |
+| Answered | You answered, and the session waits for a bay to go on in. Your answer is kept with the item meanwhile |
+| Held bay | One kept free while a release train or deploys run |
+
+One place decides who holds a bay: the feedback service (`FeedbackBays`), from what is recorded of each item. It says so with every item it serves. `SessionBays` holds the rest: how many bays there are, which are held, whether one is open and why not. The session starter, the queue, the Factory tab, the Dashboard, the estimates and the Session bays screen all go by these two.
+
+The session starter also looks at what Claude Code says is running. A session it sees at work that the service takes to be waiting counts for the starter too, so a lost report cannot start a fourth. The other way round, a session the service takes to be at work keeps its bay until the starter finds that it ended.
+
+Whether a session can be stopped, or its copy of the code is in use, is a separate question: one waiting for you holds no bay and has both.
+
 ## Feedback and questions
 
 **Feedback** is a message, a screenshot or both, sent from inside a synced app, or filed by a Claude Code session you asked to. A filed item gets a session of its own. Sent from Workbench itself, it can carry up to six pasted pictures. It is waiting, in progress, then resolved. It can also wait for your review, or have stopped, by itself or because you stopped its session. Claude moves it along. Its **conversation** is what you and Claude said about it afterwards. Until a session starts on it, it can be **edited**, and every **earlier version** is kept. A **follow-up** is what you add from the Feedback tab, or have an agent add, and it reopens a resolved item. So does a question asked by the session that resolved it. A resolved item therefore has nothing left for it to ask or do. **Design first** feedback also waits for you to pick a design, which approves shipping it. It waits again only if the build cannot be as drawn. A **question** is what a Claude Code session on the Mac is waiting to be told, whether or not the session works on feedback. A **permission prompt** or **plan** is something a session may not go ahead with until you allow it.
@@ -86,6 +103,7 @@ All of them are kept on the home server, so the tab works while the Mac sleeps.
 
 - At most one deploy runs at a time, across all projects and both platforms.
 - The same project and platform is never waiting twice.
+- No session starts, or goes on from an answer given in Workbench, without an open bay. An urgent item makes one.
 - At most one build per project and platform goes through Workbench at a time.
 - The deployed source record names the source of the build that is installed. Only a successful install changes it. A failed or cancelled deploy leaves the app's status as it was.
 - The project list is alphabetical. Status never moves a row.

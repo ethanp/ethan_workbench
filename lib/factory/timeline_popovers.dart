@@ -252,6 +252,7 @@ class const _ItemSummary({
     final chip = FeedbackStatusChip(
       status: item.feedback.status,
       stage: links.stageOf(item.feedback.id),
+      answerWait: item.feedback.answerWait,
     );
     final bool isResolved = item.feedback.status == FeedbackStatus.resolved;
     final Color tone = isResolved ? EColors.success : chip.color;
@@ -263,7 +264,10 @@ class const _ItemSummary({
       ),
       child: Text(
         // An item the line shows on no card has no stage to be named by.
-        !isResolved && chip.stage == null && !item.feedback.status.needsUser
+        !isResolved &&
+                chip.stage == null &&
+                !item.feedback.status.needsUser &&
+                item.feedback.answerWait == null
             ? item.feedback.status.name.capitalize
             : chip.label,
         style: FactoryText.note.copyWith(color: tone),

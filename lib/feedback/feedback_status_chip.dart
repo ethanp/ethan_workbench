@@ -1,6 +1,7 @@
 import 'package:ethan_ui/ethan_ui.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../session_bays/answer_wait.dart';
 import '../factory/factory_pipeline.dart';
 import '../factory/factory_style.dart';
 import 'feedback_status.dart';
@@ -16,21 +17,23 @@ class const FeedbackStatusChip({
   /// Null once resolved, or when [status] is unknown.
   required final PipelineStage? stage,
   final bool isFactoryStuck = false,
+  final AnswerWait? answerWait,
 }) extends StatelessWidget {
   String get label => isFactoryStuck
       ? 'Factory stuck'
       : status.needsUserLabel ??
+            answerWait?.chipLabel ??
             stage?.title ??
             (status == FeedbackStatus.unknown ? 'Unknown status' : 'Resolved');
 
   Color get color {
     if (isFactoryStuck) return EColors.danger;
-    return status.needsUser
-        ? EColors.warning
-        : stage?.color ?? EColors.textMuted;
+    return _needsUser ? EColors.warning : stage?.color ?? EColors.textMuted;
   }
 
-  bool get _isFilled => isFactoryStuck || status.needsUser;
+  bool get _needsUser => status.needsUser || answerWait == AnswerWait.user;
+
+  bool get _isFilled => isFactoryStuck || _needsUser;
 
   @override
   Widget build(BuildContext context) => InboxStatusChip(

@@ -86,6 +86,20 @@ class QuestionBoard({final DateTime Function() now = DateTime.now}) {
     return listed;
   }
 
+  /// When each session at an open permission prompt or plan asked, by its full
+  /// id. A subagent's prompt holds up only that subagent.
+  Map<String, String> get promptedAt => {
+    for (final question in open())
+      if (_bySession[question['sessionId']]!.asked
+          case {
+                'claudeSession': final String claudeSession,
+                'questions': [{'header': 'Permission' || 'Plan'}, ...],
+              } &&
+              final asked
+          when asked['isOfSubagent'] != true)
+        claudeSession: question.text('askedAt')!,
+  };
+
   /// False when that question is no longer open.
   bool answer(String sessionId, Object? id, Map<String, dynamic> answers) {
     if (!open().any(

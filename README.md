@@ -27,7 +27,8 @@ deploy queue). Workspace rule: `.cursor/rules/ubiquitous-language.mdc`.
 | idle | No waiting job and no active runner |
 | factory | Everything that works for you on this Mac: sessions, deploys, local runs, their builds and simulators, and the services that start them |
 | intake | The switch in front of the factory's pipeline. Closed, nothing new starts: no feedback session, timed test run or deploy |
-| session bay | One of the places for a feedback session at work |
+| session bay | One of the 3 places for a feedback session at work. Held from when the session is given an item until it ships, asks something or stops (`lib/session_bays`, decided by `FeedbackBays`) |
+| answered | The user has answered a session's question or review, and it waits for a bay to go on in |
 | step | Where a change is on the Factory tab's line: design, implement, wait to test, test, wait for train, board train, ride train, land on main, deploy + install, resolve (`FactoryStep`). Finer than its stage |
 | route | How an install came to its device: the feedback it brought, the train that carried it, the install. Selecting an install on the Session bays screen opens it |
 | urgent | An item I want ahead of all else. It takes a session bay at once and ships on a release train of its own |

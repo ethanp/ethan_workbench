@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'cut_off_button.dart';
 import 'device_picture_clipboard.dart';
+import '../session_bays/answer_wait.dart';
 import 'feedback_status.dart';
 import 'inbox_style.dart';
 import 'received_feedback.dart';
@@ -72,6 +73,8 @@ class _FollowUpComposerState() extends State<FollowUpComposer> {
     FeedbackStatus.shipping => 'Claude reads this at its next step.',
     FeedbackStatus.stopped =>
       'A Claude session goes on from this within a few minutes.',
+    FeedbackStatus.waiting when widget.feedback.answerWait == AnswerWait.bay =>
+      'Claude reads this when it goes on with your answer.',
     FeedbackStatus.waiting ||
     FeedbackStatus.blocked => 'Claude reads this when it starts on it.',
     FeedbackStatus.unknown => 'Claude reads this when it next works on it.',

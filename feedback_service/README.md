@@ -235,9 +235,11 @@ build that waits for your review holds up everything else: other work would mix
 with it. So each item gets its own copy, made by `mac/feedback-copy.sh`, and
 items no longer wait on each other. At most 3 feedback sessions then
 work at once, and none starts while the factory is paused or short of disk
-(`lib/factory/factory_hold.dart`). The limit is on taking up new work: a session keeps
-its place while it waits for the release train or a deploy, one that waits for
-you gives it up, and what you answer goes on at once, even past 3.
+(`lib/factory/factory_hold.dart`). One that waits for you gives up its bay, and what
+you answer waits for one. `FeedbackBays` alone decides who holds a bay, and each
+item is served with the answer: `holdsBay` and `bayHeldSince`, or `answerWait`,
+which is `user` while its session asks and `bay` once that is answered.
+`hasSessionUnderWay` says that a session has more to do on it, bay or not.
 `feedback-copy.sh` takes
 
 - `make <id>`: make the copy, or find the one already there, and print its folder.
@@ -455,7 +457,7 @@ says so (**Make urgent** in Workbench). The mark lasts until it resolves.
   given other items.
 - When all bays are held, the session starter stops the session on other than
   urgent work that is least far along: fewest steps of its plan done, those that
-  only wait or ship after all others. Its items read `waiting` with
+  ship after all others. One that waits for you holds no bay, so it is left alone. Its items read `waiting` with
   `bumpedSession`, its copy and conversation are kept, and it goes on, with the
   same plan, when a bay is free, ahead of new work. A command it was running is
   cut off, and it is told to check what that left.
@@ -647,12 +649,13 @@ do not remove it. This is what happens around it:
 | The session's process, by `claude stop` or a restart | Runs `SessionEnd`. The dialog is gone, and the session can be resumed | Stays |
 | An idle session, after 8 hours | Ends its process. Not seen on a session at a dialog, but it would be the case above | Stays |
 
-An answer is kept with the time it was given. The hook has 30 seconds to take it.
-After that the item is `waiting`, and the session starter stops the session that
-asked and resumes it, however long ago it asked. It is told to read the answer with
+An answer is kept with the time it was given, and the item is then `waiting`, in
+the queue for a bay. Once one is open, the session starter says so (`POST
+/feedback/<id>/give-bay`), and only then does the hook get the answer. It has 30
+seconds to take it. After that, or at once when the session's process is gone, the
+session starter stops the session that asked and resumes it, however long ago it asked. It is told to read the answer with
 `get_feedback`. If Claude Code no longer lists that session or cannot resume it, a
-new one gets the item, with the question and the answer in its conversation. Like an
-answered review, this does not wait for a free bay. The service hands an answer to
+new one gets the item, with the question and the answer in its conversation. The service hands an answer to
 the hook or to the session starter, never to both.
 
 A permission prompt, a plan, and a question of a session on no feedback have

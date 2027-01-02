@@ -90,6 +90,7 @@ class const FeedbackDetail({
                 status: _worked.status,
                 stage: stage,
                 isFactoryStuck: _worked.stuckShipment != null,
+                answerWait: _worked.answerWait,
               ),
             ],
           ),

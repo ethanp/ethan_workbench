@@ -50,6 +50,7 @@ user_code:
     - lib/idle_cycle
     - lib/claude_limits
     - lib/factory
+    - lib/session_bays
     - lib/campaigns
     - lib/server/factory_http_routes.dart
     - scripts/factory

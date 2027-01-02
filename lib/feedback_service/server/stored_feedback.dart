@@ -1,3 +1,4 @@
+import '../../session_bays/answer_wait.dart';
 import '../campaign.dart';
 import 'conversation.dart';
 import 'session_question.dart';
@@ -160,13 +161,21 @@ extension type const StoredFeedback(Map<String, dynamic> json)
       isCampaignUpdate &&
       (openSession?.tokensUsed ?? 0) > Campaign.updateTokenCap;
 
-  /// Whether its session has a dialog open for the user to answer.
-  bool get isAskingUser =>
-      !isResolved &&
-      currentRound.shipment == null &&
-      openSession?.stoppedAt == null &&
-      openSession?.progress?.objects('spans').lastOrNull?['activity'] ==
-          'waiting';
+  /// What its own session waits for around an answer of the user's, or null. A
+  /// session with other items may wait on account of those: see [FeedbackBays].
+  AnswerWait? get sessionWait {
+    if (isResolved || currentRound.shipment != null) return null;
+    final FeedbackSession? session = openSession;
+    if (unsettledQuestion case final question?) {
+      if (question.isOpen) return AnswerWait.user;
+      return question.isHeldForBay ? AnswerWait.bay : null;
+    }
+    return session != null &&
+            session.stoppedAt == null &&
+            session.answerPauses.any((pause) => pause.until == null)
+        ? AnswerWait.user
+        : null;
+  }
 
   bool get isDropped => currentRound.result?['isDropped'] == true;
 
@@ -285,6 +294,27 @@ extension type const FeedbackSession(Map<String, dynamic> json)
   /// Whether the question it asked last is the one with these ids.
   bool hasAsked(String filedUnder, Object? id) =>
       question?.filedUnder == filedUnder && question?.id == id;
+
+  /// When it waited for the user to answer, and for a bay to go on in.
+  List<AnswerPause> get answerPauses {
+    final List<Map<String, dynamic>> spans =
+        progress?.objects('spans') ?? const [];
+    final SessionQuestion? asked = question;
+    return [
+      for (final (index, span) in spans.indexed)
+        if (span['activity'] == 'waiting')
+          AnswerPause(
+            from: span.text('at')!,
+            until: spans.elementAtOrNull(index + 1)?.text('at') ?? endedAt,
+          ),
+      if (asked != null)
+        AnswerPause(
+          from: asked.askedAt,
+          until: asked.bayGivenAt ?? asked.settledAt ?? endedAt,
+        ),
+    ];
+  }
+
   int get tokensUsed => (progress?.object('tokens')?.values ?? const []).fold(
     0,
     (sum, count) => sum + (count as int),
@@ -308,3 +338,7 @@ extension type const FeedbackSession(Map<String, dynamic> json)
             'blocked',
           ].contains(end));
 }
+
+/// A stretch in which a session could not go on without the user's answer, or
+/// without a bay once it had that. [until] is null while it lasts.
+class const AnswerPause({required final String from, final String? until});

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:uuid/uuid.dart';
-import 'package:workbench/factory/bay_hold.dart';
-import 'package:workbench/factory/factory_hold.dart';
+import 'package:workbench/session_bays/bay_hold.dart';
+import 'package:workbench/session_bays/session_bays.dart';
 import 'package:workbench/session_starter/claude_session.dart';
 import 'package:workbench/session_starter/session_starter.dart';
 
@@ -124,7 +124,7 @@ void main() {
     expect(await startAll(), isEmpty);
     expect(await statusOf(waiting), 'waiting');
     expect(steps.stopped, isEmpty);
-    expect(steps.sessions.length, FactoryHold.workingFeedbackSessionLimit);
+    expect(steps.sessions.length, SessionBays.usualLimit);
   });
 
   test('what the factory ships keeps the next bay to free up from new work, '

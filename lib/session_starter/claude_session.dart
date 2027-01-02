@@ -16,10 +16,6 @@ class const ClaudeSession({
   /// Whether it works in a copy of the code of its own.
   final bool isIsolated = false,
 }) {
-  /// A session just started need not read as working yet; one blocked for
-  /// longer waits for the user and takes no part of the model's limits.
-  static const _startsWithin = Duration(minutes: 5);
-
   factory fromJson(Map<String, dynamic> json) => ClaudeSession(
     id: json['id'] as String? ?? '',
     sessionId: json['sessionId'] as String?,
@@ -76,21 +72,9 @@ class const ClaudeSession({
     return its.isNotEmpty && its.every((item) => item.isResolved);
   }
 
-  /// Whether it counts against the limit on those working at once. One waiting
-  /// for the release train or a deploy keeps its place, as it goes on by itself.
-  /// Claude Code can go on calling a session `working` for hours after its last
-  /// turn, so an idle one counts only while [sessionsWithOpenItems], the ids of
-  /// those with unresolved feedback, has it.
-  bool takesASlot(Set<String?> sessionsWithOpenItems, DateTime now) {
-    if (!(name?.startsWith('Feedback ') ?? false) || isOver) return false;
-    if (startedAt != null &&
-        now.millisecondsSinceEpoch - startedAt! <
-            _startsWithin.inMilliseconds) {
-      return true;
-    }
-    if (status == 'idle' && !sessionsWithOpenItems.contains(id)) return false;
-    return state != 'blocked';
-  }
+  /// Whether Claude Code has it in the middle of a turn. It can go on calling a
+  /// session `working` for hours after its last turn, but not `busy`.
+  bool get isInATurn => state == 'working' && status == 'busy';
 }
 
 extension SessionsOfFeedback on List<ClaudeSession> {

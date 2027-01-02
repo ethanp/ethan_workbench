@@ -6,6 +6,7 @@ import 'package:ethan_utils/ethan_utils.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../session_bays/answer_wait.dart';
 import '../hand_over/held_checkout.dart';
 import '../projects/project_app_icon_tile.dart';
 import 'changed_lines_button.dart';
@@ -136,11 +137,12 @@ class const InboxEntry({
     appIcon: appIcon,
     isUrgent: feedback.isUrgent,
     isResolved: feedback.status == FeedbackStatus.resolved,
-    chip: feedback.waitsOnUser
+    chip: feedback.waitsOnUser || feedback.answerWait != null
         ? FeedbackStatusChip(
             status: feedback.status,
             stage: stage,
             isFactoryStuck: feedback.stuckShipment != null,
+            answerWait: feedback.answerWait,
           )
         : null,
     stageColor:
@@ -163,6 +165,8 @@ class const InboxEntry({
         ? 'You stopped it'
         : feedback.takenBackAt != null
         ? 'You took it back'
+        : feedback.answerWait == AnswerWait.bay
+        ? feedback.answerWait!.caption
         : feedback.stoppedForFeedbackId != null
         ? 'Stopped for an urgent item · goes on first'
         : feedback.status.isAtWork && deployEvidence.isNotEmpty

@@ -3,7 +3,7 @@ import 'package:workbench/agents/agent_work.dart';
 import 'package:workbench/deploy/deploy_job.dart';
 import 'package:workbench/deploy/deploy_platform.dart';
 import 'package:workbench/deploy/deploy_queue.dart';
-import 'package:workbench/factory/bay_hold.dart';
+import 'package:workbench/session_bays/bay_hold.dart';
 
 DeployJob job(String app, {AgentWait? hold}) => DeployJob(
   jobId: 'job-$app',

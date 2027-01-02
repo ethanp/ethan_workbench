@@ -235,7 +235,11 @@ FeedbackService sampleFeedbackService({
                       if (feedback.baySession case final baySession?) ...{
                         'holdsBay': true,
                         'claudeSession': baySession,
+                        'bayHeldSince': ?feedback.bayHeldSince
+                            ?.toUtc()
+                            .toIso8601String(),
                       },
+                      'answerWait': ?feedback.answerWait?.name,
                       'shippedAt': ?feedback.shippedAt
                           ?.toUtc()
                           .toIso8601String(),

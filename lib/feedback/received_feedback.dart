@@ -1,3 +1,5 @@
+import '../session_bays/answer_wait.dart';
+import '../session_bays/bay_holder.dart';
 import '../finishing/shipped_change.dart';
 import 'design_first_step.dart';
 import 'feedback_changes.dart';
@@ -281,6 +283,13 @@ class const ReceivedFeedback({
   /// The session that holds one of the factory's bays for it; null while none does.
   final String? baySession,
 
+  /// Since when that session has its bay.
+  final DateTime? bayHeldSince,
+
+  /// What keeps it from going on, when that is an answer of the user's other than
+  /// to a review. Its session then holds no bay.
+  final AnswerWait? answerWait,
+
   /// When its session committed it and ended, leaving the rest to the factory.
   final DateTime? shippedAt,
 
@@ -359,7 +368,16 @@ class const ReceivedFeedback({
   bool get isLandedByFactory => isWithFactory && isShipmentLanded;
 
   /// Whether the session on it holds one of the factory's session bays.
-  bool get holdsBay => baySession != null && status.isAtWork;
+  bool get holdsBay => baySession != null;
+
+  /// That session as the holder of a bay; null while none holds one for it.
+  BayHolder? get bayHolder => baySession == null
+      ? null
+      : BayHolder(
+          claudeSession: baySession!,
+          itemIds: [id],
+          since: bayHeldSince ?? startedAt ?? sentAt,
+        );
 
   bool get isShipmentLanded => landed != null;
 
@@ -445,6 +463,8 @@ class const ReceivedFeedback({
     baySession: json['holdsBay'] == true
         ? json['claudeSession'] as String?
         : null,
+    bayHeldSince: DateTime.tryParse(json['bayHeldSince'] as String? ?? ''),
+    answerWait: AnswerWait.values.namedOrNull(json['answerWait']),
     shippedAt: json['shippedAt'] == null
         ? null
         : DateTime.parse(json['shippedAt'] as String),

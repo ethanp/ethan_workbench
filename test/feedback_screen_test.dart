@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:workbench/session_bays/answer_wait.dart';
 import 'package:workbench/feedback/open_session_button.dart';
 import 'package:workbench/feedback/claude_app_session.dart';
 import 'package:ethan_sync/ethan_sync.dart';
@@ -1427,6 +1428,69 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final (size, screen) in [
+    ('phone', EScreenFixture.ethansIphone),
+    ('mac', EScreenFixture.macWindow(width: 1440, height: 900)),
+  ]) {
+    testWidgetsAtScreenshotMoment(
+      'an answered item says that it waits for a bay ($size)',
+      (tester) async {
+        ReceivedFeedback item(
+          String id,
+          String app,
+          String message, {
+          FeedbackStatus status = FeedbackStatus.waiting,
+          AnswerWait? answerWait,
+          int? queuePosition,
+        }) => ReceivedFeedback(
+          id: '$id-0000-0000-0000-000000000000',
+          app: app,
+          message: message,
+          sentAt: ago(const Duration(hours: 1)),
+          platform: 'iOS 430x932',
+          status: status,
+          hasScreenshot: false,
+          canStop: answerWait != null,
+          answerWait: answerWait,
+          queuePosition: queuePosition,
+        );
+        await openFeedback(
+          tester,
+          screen: screen,
+          service: sampleFeedbackService(
+            received: [
+              item(
+                'held0001',
+                'books',
+                'Group the shelf by series',
+                answerWait: AnswerWait.bay,
+                queuePosition: 0,
+              ),
+              item(
+                'wait0001',
+                'health',
+                'Filter notes by tag',
+                queuePosition: 1,
+              ),
+            ],
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.text('Needs you 0'), findsNothing);
+        expect(find.text(AnswerWait.bay.chipLabel), findsWidgets);
+        expect(find.text(AnswerWait.bay.caption), findsWidgets);
+        // Its session would go on, unaware.
+        expect(find.text('Block on another'), findsNothing);
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        if (renderDir == null || !autoUpdateGoldenFiles) return;
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/feedback_answered_$size.png'),
+        );
+      },
+    );
+  }
 
   testWidgetsAtScreenshotMoment('a session the user stopped says so', (
     tester,

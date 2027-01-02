@@ -1,4 +1,5 @@
 import '../feedback/feedback_status.dart';
+import '../session_bays/bay_holder.dart';
 import '../version_skew/known_names.dart';
 
 /// One piece of feedback as the service serves it, with what the session
@@ -32,7 +33,19 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   /// The session that was stopped to free its bay for an urgent item, and is
   /// the one to go on with this.
   String? get bumpedSession => json['bumpedSession'] as String?;
-  bool get holdsBay => json['holdsBay'] == true;
+
+  /// The bay held for it, as the service decides; null when none is. Served
+  /// before bays had a start, it has none.
+  BayHolder? get bayHolder => json['holdsBay'] == true && claudeSession != null
+      ? BayHolder(
+          claudeSession: claudeSession!,
+          itemIds: [id],
+          since: _time('bayHeldSince') ?? sessionStartedAt,
+        )
+      : null;
+
+  /// Whether the factory has what was shipped for it.
+  bool get isShipped => json['shipment'] != null;
 
   /// The item whose session does this one's work, when they are worked as one.
   String? get jointWithId =>
@@ -47,7 +60,8 @@ extension type const ServedFeedback(Map<String, dynamic> json) {
   /// It waits for that however long it takes, also once its process is gone.
   bool get isAskingUser => _question != null;
 
-  /// Whether the user has answered that, and no hook is left to bring it.
+  /// Whether the user has answered that, and it is for the session starter to see
+  /// that the session gets it: once it has a bay, or when no hook brought it.
   bool get isAnswerDue => _question?['isAnswerDue'] == true;
 
   /// The session the user picked for it, when asked which takes it.

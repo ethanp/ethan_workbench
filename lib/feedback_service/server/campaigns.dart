@@ -149,7 +149,7 @@ class Campaigns({
           item.campaignRepo!: item,
     };
     final bool isAnyAtWork = updatesByRepo.values.any(
-      (item) => item.holdsBay(now()),
+      (item) => item.hasSessionUnderWay(now()),
     );
     final Map<String, StoredFeedback> itemsById = {
       for (final item in items) item.id: item,
@@ -183,7 +183,7 @@ class Campaigns({
       'updateItemId': update?.id,
       'update': update == null
           ? null
-          : (update.holdsBay(now())
+          : (update.hasSessionUnderWay(now())
                     ? WinListUpdate.atWork
                     : WinListUpdate.waiting)
                 .name,
@@ -752,7 +752,7 @@ class Campaigns({
           !_leftOutRepos(campaign).contains(item.campaignRepo)) {
         continue;
       }
-      if (item.holdsBay(now())) {
+      if (item.hasSessionUnderWay(now())) {
         await store.requestHold(item.id);
       } else {
         await _drop(item, 'Its campaign no longer updates this list.');

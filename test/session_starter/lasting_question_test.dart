@@ -143,6 +143,13 @@ void main() {
     ).startNext(now: DateTime.now().add(ahead));
   }
 
+  /// The pass that gives the session its bay, and the one that finds no hook has
+  /// come for the answer since.
+  Future<StartedWork?> passesPastTheHook({Duration ahead = _afterADay}) async {
+    await pass(ahead: ahead);
+    return pass(ahead: ahead + const Duration(minutes: 1));
+  }
+
   Future<List<String>> said() async => [
     for (final message
         in (await service.item(id))['conversation'] as List? ?? [])
@@ -172,6 +179,8 @@ void main() {
       ahead: _afterADay + const Duration(minutes: 1),
     );
     expect([work?.claudeSession, work?.isContinued], [_shortId, true]);
+    expect(steps.resumed, isEmpty, reason: 'its hook may still take it');
+    await pass(ahead: _afterADay + const Duration(minutes: 2));
     expect(steps.stopped, [_shortId]);
     expect(steps.resumed, [_shortId]);
     expect(steps.started, isEmpty);
@@ -183,7 +192,7 @@ void main() {
     expect(item['question'], isNull);
     expect(item['progress']['plan'], hasLength(2));
 
-    await pass(ahead: _afterADay + const Duration(minutes: 2));
+    await pass(ahead: _afterADay + const Duration(minutes: 3));
     expect(steps.resumed, hasLength(1));
   });
 
@@ -226,7 +235,7 @@ void main() {
         ..resumeFailure = const FileSystemException('broken')
         ..newSessionIds = ['bbbb2222'];
       await answer(question);
-      await pass();
+      await passesPastTheHook();
       expect(steps.started, [id]);
     },
   );
@@ -235,7 +244,7 @@ void main() {
     final Map<String, dynamic> question = await askedAndCutOff();
     steps.stopFailure = const FileSystemException('still running');
     await answer(question);
-    expect(await pass(), isNull);
+    expect(await passesPastTheHook(), isNull);
     expect(steps.started, isEmpty);
     expect(steps.resumed, isEmpty);
     expect((await service.item(id))['status'], 'stopped');
@@ -245,6 +254,8 @@ void main() {
     final Future<HookReply> waiting = askInADialog();
     final Map<String, dynamic> question = await firstListed();
     await answer(question);
+    // Gives its session a bay, without which the hook gets nothing.
+    await pass(ahead: Duration.zero);
     expect((await waiting).output, isNotNull);
     await pass();
     expect(steps.resumed, isEmpty);

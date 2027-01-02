@@ -17,7 +17,10 @@ import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
 import '../feedback/session_progress.dart';
 import '../projects/workbench_project.dart';
-import 'bay_hold.dart';
+import '../session_bays/answer_wait.dart';
+import '../session_bays/bay_hold.dart';
+import '../session_bays/bay_holder.dart';
+import '../session_bays/session_bays.dart';
 import 'change_forecast.dart';
 import 'factory_report.dart';
 import 'factory_step.dart';
@@ -274,12 +277,14 @@ class _PipelineReading({
         .where((item) => item.isLandedByFactory)
         .toList();
     final List<PipelineCard> itemCards = [
-      for (final (index, items) in _bays.indexed)
-        _sessionCard(items, bay: index + 1),
+      for (final (index, holder) in _bays.holders.indexed)
+        _sessionCard(_itemsOf(holder), bay: index + 1),
+      for (final items in _answerWaits) _answerWaitCard(items),
       for (final item in inFlight)
         // One with no stage is of a status this version does not know.
         if (!item.isLandedByFactory &&
             !item.holdsBay &&
+            item.answerWait == null &&
             _stages.stageOf(item) != null)
           _place(item),
     ];
@@ -315,8 +320,8 @@ class _PipelineReading({
     ]) {
       // By bay, and your own sessions after them.
       cardsByStage[stage]!.sort(
-        (left, right) => (left.bay ?? _bays.length + 1).compareTo(
-          right.bay ?? _bays.length + 1,
+        (left, right) => (left.bay ?? _bays.inUse + 1).compareTo(
+          right.bay ?? _bays.inUse + 1,
         ),
       );
     }
@@ -330,16 +335,17 @@ class _PipelineReading({
         record: timelineRecord,
         feedback: feedback,
         expectedBy: {
-          for (final (index, items) in _bays.indexed)
-            for (final item in items) item.id: ?itemCards[index].resolvedBy,
+          for (final (index, holder) in _bays.holders.indexed)
+            for (final itemId in holder.itemIds)
+              itemId: ?itemCards[index].resolvedBy,
         },
         titleOf: _titleOf,
         appOf: _appOf,
         iconOf: _iconOf,
         now: now,
       ),
-      bayCount: _bays.length,
-      bayHolds: _bayHolds,
+      bayCount: _bays.inUse,
+      bayHolds: _bays.holds,
       deployCount: _deploys.length,
       runningTrainLength: _trainLength,
       usualTrainLength: _usualShownTrain,
@@ -348,25 +354,39 @@ class _PipelineReading({
     );
   }
 
-  /// The changes of each session that holds a bay, the longest at work first.
-  late final List<List<ReceivedFeedback>> _bays = () {
-    final Map<String, List<ReceivedFeedback>> bySession = {};
-    final List<ReceivedFeedback> oldestFirst =
-        feedback.where((item) => item.holdsBay).toList()..sort(
-          (left, right) => (left.startedAt ?? left.sentAt).compareTo(
-            right.startedAt ?? right.sentAt,
-          ),
-        );
-    for (final item in oldestFirst) {
-      bySession.putIfAbsent(item.baySession!, () => []).add(item);
-    }
-    return bySession.values.toList();
-  }();
-
-  late final List<BayHold> _bayHolds = BayHold.whileShipping(
-    isTrainRunning: report.releaseTrain.startedAt != null,
-    deployQueue: queue,
+  late final SessionBays _bays = SessionBays(
+    heldForItems: feedback.map((item) => item.bayHolder).nonNulls,
+    holds: BayHold.whileShipping(
+      isTrainRunning: report.releaseTrain.startedAt != null,
+      deployQueue: queue,
+    ),
+    limit: report.feedbackSessionLimit,
   );
+
+  List<ReceivedFeedback> _itemsOf(BayHolder holder) => [
+    for (final item in feedback)
+      if (holder.itemIds.contains(item.id)) item,
+  ]..sort(_byStart);
+
+  static int _byStart(ReceivedFeedback left, ReceivedFeedback right) =>
+      (left.startedAt ?? left.sentAt).compareTo(
+        right.startedAt ?? right.sentAt,
+      );
+
+  /// The items of each session that waits for an answer of yours, or for a bay
+  /// now that it has one, the item in line for the bay first.
+  late final List<List<ReceivedFeedback>> _answerWaits = [
+    for (final items
+        in feedback
+            .where((item) => item.answerWait != null)
+            .groupListsBy((item) => item.workedInSession ?? item.id)
+            .values)
+      items..sort(
+        (left, right) => (left.queuePosition == null ? 1 : 0).compareTo(
+          right.queuePosition == null ? 1 : 0,
+        ),
+      ),
+  ];
 
   /// When [hold] should end, as far as that can be said.
   DateTime _openAgainBy(BayHold hold) => switch (hold.cause) {
@@ -385,11 +405,7 @@ class _PipelineReading({
       ? 'intake is closed'
       : report.holdReason != null
       ? 'disk is nearly full'
-      : _bays.length >= report.feedbackSessionLimit
-      ? '${_bays.length} of ${report.feedbackSessionLimit} bays busy'
-      : _bays.length >= report.feedbackSessionLimit - _bayHolds.length
-      ? 'the free bay is ${_bayHolds.first.caption}'
-      : null;
+      : _bays.reasonNoneIsOpen();
 
   /// When each item in line should be resolved: the bays are filled in queue
   /// order, each busy one freeing when its session has had a usual time to ship.
@@ -400,19 +416,12 @@ class _PipelineReading({
     if (report.isPaused || report.holdReason != null || usualSession == null) {
       return const <String, DateTime>{};
     }
-    final List<DateTime> baysFreeAt = [
-      for (final items in _bays)
-        _later((items.first.startedAt ?? now).add(usualSession), now),
-      for (var free = _bays.length; free < report.feedbackSessionLimit; free++)
-        now,
-    ]..sort();
-    // With more sessions at work than bays, the first to end open none.
-    baysFreeAt.removeRange(0, baysFreeAt.length - report.feedbackSessionLimit);
-    // What the factory ships keeps the first of them to free up.
-    for (final (index, hold) in _bayHolds.indexed) {
-      baysFreeAt[index] = _later(baysFreeAt[index], _openAgainBy(hold));
-    }
-    baysFreeAt.sort();
+    final List<DateTime> baysFreeAt = _bays.openFrom(
+      now: now,
+      doneBy: (holder) =>
+          (_itemsOf(holder).first.startedAt ?? now).add(usualSession),
+      shippedBy: _openAgainBy,
+    );
     final List<ReceivedFeedback> inLine =
         [
           for (final item in feedback)
@@ -527,6 +536,41 @@ class _PipelineReading({
           ? 'your pick of 5 designs'
           : 'your answer on the build',
       needsUser: true,
+    );
+  }
+
+  /// The card of a session that waits for your answer or, answered, for a bay.
+  PipelineCard _answerWaitCard(List<ReceivedFeedback> items) {
+    final ReceivedFeedback item = items.first;
+    final List<ReceivedFeedback> ofSession = items
+        .expand(_workedAsOne)
+        .toList();
+    final bool isAnswered = item.answerWait == AnswerWait.bay;
+    final DateTime? resolvedBy = isAnswered ? _queuedResolvedBy[item.id] : null;
+    return PipelineCard(
+      app: item.app,
+      iconPngBytes: _iconOf(item.app),
+      resolvedBy: resolvedBy,
+      isUntimed: isAnswered && resolvedBy == null,
+      queuePosition: item.queuePosition ?? -1,
+      stage: PipelineStage.waiting,
+      step: isAnswered
+          ? null
+          : item.designFirstStep == DesignFirstStep.design
+          ? FactoryStep.design
+          : FactoryStep.implement,
+      titles: ofSession.map(_titleOf).toList(),
+      feedbackIds: [for (final shared in ofSession) shared.id],
+      sentAt: item.sentAt,
+      isJointWork: ofSession.length > items.length,
+      isStopped: isAnswered && _reasonNoSessionStarts != null,
+      detail: isAnswered ? 'answered, for a free bay' : 'your answer',
+      brief: !isAnswered
+          ? ''
+          : resolvedBy == null
+          ? 'answered'
+          : 'answered · ~${FactoryPipeline.clock(resolvedBy)}',
+      needsUser: !isAnswered,
     );
   }
 

@@ -894,43 +894,4 @@ void main() {
     expect(asked, contains('Cut off'));
     expect(asked, contains('"isDone": true'));
   });
-
-  test('the limit counts sessions just started, and none that have '
-      'finished', () {
-    final now = DateTime.now();
-    ClaudeSession session(
-      String? state, {
-      String id = 'b2',
-      String? status,
-      Duration startedAgo = Duration.zero,
-      String name = 'Feedback 1234abcd',
-    }) => ClaudeSession(
-      id: id,
-      name: name,
-      state: state,
-      status: status,
-      startedAt: now.subtract(startedAgo).millisecondsSinceEpoch,
-    );
-    bool takes(ClaudeSession session) => session.takesASlot({'a1'}, now);
-    for (final state in ['working', 'blocked', null]) {
-      expect(takes(session(state)), isTrue, reason: '$state');
-    }
-    const long = Duration(hours: 2);
-    expect(takes(session('blocked', startedAgo: long)), isFalse);
-    for (final state in ['done', 'failed', 'stopped']) {
-      expect(takes(session(state)), isFalse, reason: state);
-    }
-    expect(takes(session('working', name: 'Another session')), isFalse);
-    expect(
-      takes(session('working', status: 'idle', startedAgo: long)),
-      isFalse,
-      reason: 'finished, though still called working',
-    );
-    expect(takes(session('working', status: 'busy', startedAgo: long)), isTrue);
-    expect(
-      takes(session('working', id: 'a1', status: 'idle', startedAgo: long)),
-      isTrue,
-      reason: 'between turns on an open item',
-    );
-  });
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
 
+import '../session_bays/session_bays.dart';
 import '../power/mac_power_reading.dart';
 import '../release_train/mac_load.dart';
 import 'factory_hold.dart';
@@ -151,7 +152,7 @@ class const FactoryControl(
           run.toJson(),
       ],
       'limits': {
-        'workingFeedbackSessions': FactoryHold.workingFeedbackSessionLimit,
+        'workingFeedbackSessions': SessionBays.usualLimit,
         'testRunsAtOnce': MacLoad.now().testRunsAtOnce,
         'freeDiskGB': FactoryHold.leastFreeDiskGB,
       },

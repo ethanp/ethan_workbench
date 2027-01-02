@@ -4,7 +4,9 @@ import '../agents/agent_work.dart';
 import '../backups/backup_problem_labels.dart';
 import '../backups/backup_report.dart';
 import '../deploy/deploy_run_record.dart';
-import '../factory/bay_hold.dart';
+import '../session_bays/answer_wait.dart';
+import '../session_bays/bay_hold.dart';
+import '../session_bays/session_bays.dart';
 import '../factory/factory_hold.dart';
 import '../feedback/feedback_status.dart';
 import '../feedback/received_feedback.dart';
@@ -63,29 +65,29 @@ class const DashboardCircumstances({
 
   DashboardRoom? get room {
     if (feedback == null) return null;
-    final int busyBays = {
-      for (final item in _openItems)
-        if (item.holdsBay) item.baySession,
-    }.length;
+    final SessionBays bays = SessionBays(
+      heldForItems: _openItems.map((item) => item.bayHolder).nonNulls,
+      holds: bayHolds,
+    );
     final ClaudePlanLimits? claude =
         claudeLimits != null &&
             now.difference(claudeLimits!.readAt) < _claudeReadingHolds
         ? claudeLimits
         : null;
     return DashboardRoom(
-      busyBays: busyBays,
-      bayLimit: FactoryHold.workingFeedbackSessionLimit,
+      busyBays: bays.inUse,
+      bayLimit: bays.limit,
       claude: claude,
       freeDiskGB: freeDiskGB,
       diskSizeGB: diskSizeGB,
-      holdup: _holdupOfNewWork(busyBays: busyBays, claude: claude),
+      holdup: _holdupOfNewWork(bays: bays, claude: claude),
     );
   }
 
   /// The one thing to say holds new work: first what only the user can change,
   /// then the Mac, then what passes by itself.
   String? _holdupOfNewWork({
-    required int busyBays,
+    required SessionBays bays,
     required ClaudePlanLimits? claude,
   }) {
     if (isIntakeClosed) return 'intake is closed';
@@ -105,12 +107,7 @@ class const DashboardCircumstances({
         return "Claude's 5-hour limit is ${claude.sessionUsed.round()}% used";
       }
     }
-    const int limit = FactoryHold.workingFeedbackSessionLimit;
-    if (busyBays >= limit) return 'all $limit bays are busy';
-    if (busyBays >= limit - bayHolds.length) {
-      return 'the free bay is ${bayHolds.first.caption}';
-    }
-    return null;
+    return bays.reasonNoneIsOpen();
   }
 
   /// Newest first: each deploy that failed and then succeeded, and each piece
@@ -230,7 +227,8 @@ class const DashboardCircumstances({
       ...sessions,
       for (final agent in agents)
         if (agent.state.isUnfinished &&
-            !itemsListed.contains(agent.feedbackIdStart))
+            !itemsListed.contains(agent.feedbackIdStart) &&
+            !_isAnswered(agent))
           DashboardSession(
             name: agent.name,
             state: agent.state == AgentState.waitingForAnswer
@@ -248,9 +246,17 @@ class const DashboardCircumstances({
   /// A question outlasts its session's process. A permission prompt does not,
   /// and only the agent's state tells of it.
   bool _isAsking(ReceivedFeedback item) =>
+      item.answerWait == AnswerWait.user ||
       item.questionAskedAt != null ||
       (item.status.isAtWork &&
           _agentOf(item)?.state == AgentState.waitingForAnswer);
+
+  /// Its dialog stays open until it has a bay, and then closes by itself.
+  bool _isAnswered(AgentWork agent) => _openItems.any(
+    (item) =>
+        item.answerWait == AnswerWait.bay &&
+        item.id.substring(0, 8) == agent.feedbackIdStart,
+  );
 
   Iterable<DashboardAlert> get _failedDeploys sync* {
     final Map<(String, String), DeployRunRecord> newest = {};
@@ -341,7 +347,8 @@ class const DashboardCircumstances({
     }
     for (final agent in agents) {
       if (agent.state != AgentState.waitingForAnswer ||
-          itemIdStarts.contains(agent.feedbackIdStart)) {
+          itemIdStarts.contains(agent.feedbackIdStart) ||
+          _isAnswered(agent)) {
         continue;
       }
       yield DashboardAlert(

@@ -6,6 +6,7 @@ import 'package:ethan_ui/ethan_ui.dart';
 import 'package:ethan_ui/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:workbench/session_bays/answer_wait.dart';
 import 'package:workbench/deploy/deploy_trigger.dart';
 import 'package:workbench/factory/factory_processes_screen.dart';
 import 'package:workbench/factory/factory_vitals_strip.dart';
@@ -64,6 +65,9 @@ void main() {
     DesignFirstStep? designFirstStep,
     FeedbackProgress? progress,
 
+    /// What its session waits for. It then holds no bay.
+    AnswerWait? answerWait,
+
     /// Whether another item's session has it, so it takes no bay of its own.
     bool isShared = false,
 
@@ -93,11 +97,13 @@ void main() {
         ? null
         : JointWorkLink(withId: joinedTo, at: ago(5)),
     shippedAt: shippedAt,
+    answerWait: answerWait,
     queuePosition: queuePosition,
     landed: isShipmentLanded ? LandedShipment(notQueued: notQueued) : null,
     baySession:
         shippedAt != null ||
             joinedTo != null ||
+            answerWait != null ||
             status != FeedbackStatus.working
         ? null
         : isShared
@@ -573,6 +579,65 @@ void main() {
             matchesGoldenFile('$renderDir/train_screen_phone.png'),
           );
         }
+      },
+    );
+  }
+
+  for (final (screen, size) in [
+    (EScreenFixture.ethansIphone, 'phone'),
+    (EScreenFixture.macWindow(width: 1384, height: 1221), 'mac'),
+  ]) {
+    testWidgetsAtScreenshotMoment(
+      'a session that asks waits for you, and one answered for a bay, on the '
+      '$size',
+      (tester) async {
+        await openFactory(
+          tester,
+          screen: screen,
+          feedback: [
+            ...resolved,
+            for (final (index, title) in const [
+              'Shelf order',
+              'Tax brackets',
+              'Backup sizes',
+            ].indexed)
+              item('busy000$index', 'books', title, progress: progress()),
+            item(
+              'asks0001',
+              'finances',
+              'Refund matching',
+              answerWait: AnswerWait.user,
+            ),
+            item(
+              'held0001',
+              'health',
+              'Sleep trend',
+              status: FeedbackStatus.waiting,
+              answerWait: AnswerWait.bay,
+              queuePosition: 0,
+            ),
+            item(
+              'wait0001',
+              'workouts',
+              'Watch haptics for a free session',
+              status: FeedbackStatus.waiting,
+              queuePosition: 1,
+            ),
+          ],
+        );
+        expect(tester.takeException(), isNull);
+        expect(find.textContaining('your answer'), findsOneWidget);
+        expect(find.textContaining('answered · ~'), findsOneWidget);
+        expect(
+          find.textContaining('the free bay is held for the release train'),
+          findsWidgets,
+        );
+        final String? renderDir = Platform.environment['RENDER_DIR'];
+        if (renderDir == null || !autoUpdateGoldenFiles) return;
+        await expectLater(
+          find.byType(MaterialApp),
+          matchesGoldenFile('$renderDir/factory_answers_$size.png'),
+        );
       },
     );
   }

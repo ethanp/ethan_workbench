@@ -11,7 +11,7 @@ import '../backups/backup_report.dart';
 import '../checks/test_run_log.dart';
 import '../checks/timed_test_run_record.dart';
 import '../deploy/deploy_run_record.dart';
-import '../factory/bay_hold.dart';
+import '../session_bays/bay_hold.dart';
 import '../factory/factory_hold.dart';
 import '../factory/factory_report.dart';
 import '../feedback/received_feedback.dart';

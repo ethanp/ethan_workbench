@@ -1,5 +1,6 @@
 import '../checks/test_temp_files.dart';
 import '../power/mac_power_reading.dart';
+import '../session_bays/session_bays.dart';
 import 'change_forecast.dart';
 import 'factory_hold.dart';
 import 'release_train.dart';
@@ -138,7 +139,7 @@ class const FactoryReport({
 
   /// The daemon's latest chip sample; empty when read without the daemon.
   final MacPowerReading power = const MacPowerReading(),
-  final int feedbackSessionLimit = FactoryHold.workingFeedbackSessionLimit,
+  final int feedbackSessionLimit = SessionBays.usualLimit,
   final int testSlotCount = FactoryHold.testRunsAtOnce,
 
   /// Null from a daemon too old to say.

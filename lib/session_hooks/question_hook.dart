@@ -366,6 +366,7 @@ class QuestionHook({
     final Map<String, Object?> question = {
       'id': id,
       'claudeSession': _event['session_id'],
+      if (_event['agent_id'] != null) 'isOfSubagent': true,
       'title': await _sessionTitle(),
       'context': context,
       'questions': [

@@ -574,6 +574,46 @@ class FeedbackStore._(final String root) {
     );
   });
 
+  /// The session on it has a bay again, and may have the answer it waited for.
+  /// False when none is held back.
+  Future<bool> giveBay(String id) => _inTurn(() async {
+    final StoredFeedback feedback = (await find(id))!;
+    final SessionQuestion? question = feedback.unsettledQuestion;
+    if (question == null || !question.isHeldForBay) return false;
+    await _write(
+      feedback.withLatestSession({
+        'stoppedAt': null,
+        'question': question.json.patched({
+          'bayGivenAt': DateTime.now().asServiceTime,
+        }),
+      }),
+    );
+    await _endWaitOf(feedback.openSession!.claudeSession);
+    return true;
+  });
+
+  /// [claudeSession] reads the user's answer now. Its hooks say so only with its
+  /// next step, for each of its items.
+  Future<void> _endWaitOf(String? claudeSession) async {
+    final String now = DateTime.now().asServiceTime;
+    for (final feedback in await all()) {
+      final Map<String, dynamic>? progress = feedback.openSession?.progress;
+      if (claudeSession == null ||
+          feedback.openSession?.claudeSession != claudeSession ||
+          progress?.objects('spans').lastOrNull?['activity'] != 'waiting') {
+        continue;
+      }
+      await _write(
+        feedback.withLatestSession({
+          'progress': SessionProgressRecord(progress!).after({
+            'step': 'Reading your answer',
+            'activity': 'reading',
+          }, now).json,
+        }),
+      );
+    }
+  }
+
   /// The session starter brings the session on it the answer to what it asked.
   /// False when its hook took the answer there after all.
   Future<bool> resumeAnswered(String id, DateTime now) async {
@@ -592,6 +632,11 @@ class FeedbackStore._(final String root) {
         step: 'Going on with your answer',
       );
     });
+    if (isTaken) {
+      await _inTurn(
+        () async => _endWaitOf((await find(id))!.openSession?.claudeSession),
+      );
+    }
     return isTaken;
   }
 
@@ -890,9 +935,9 @@ class FeedbackStore._(final String root) {
   }
 
   /// Keeps what a session asks with the item it is on, or keeps that up, and
-  /// returns what its hook is told: the answers once there are some, which are
-  /// then taken, and which pictures are still to be sent. Null, and nothing is
-  /// kept, when the session has no open item.
+  /// returns what its hook is told: the answers once there are some and the
+  /// session has a bay, which are then taken, and which pictures are still to be
+  /// sent. Null, and nothing is kept, when the session has no open item.
   ///
   /// [asked] is as [QuestionBoard.keep] takes it, and names the asking session as
   /// `claudeSession`. A hook that does not is known by the `title`, the name of
@@ -933,12 +978,14 @@ class FeedbackStore._(final String root) {
         !keeper.openSession!.hasAsked(filedUnder, asked['id'])) {
       return const {'answers': null, 'missingPictures': <int>[]};
     }
-    if (!question.isSettled && question.answers != null) {
+    if (!question.isSettled && question.bayGivenAt != null) {
       await _write(_withQuestionSettled(keeper, 'byHook'));
     }
     return {
       // Told again to a hook that missed the reply.
-      'answers': !question.isSettled || question.wasTakenByHook
+      'answers':
+          (!question.isSettled && question.bayGivenAt != null) ||
+              question.wasTakenByHook
           ? question.answers
           : null,
       'missingPictures': question.isOpen

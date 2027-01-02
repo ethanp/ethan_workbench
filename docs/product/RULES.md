@@ -523,16 +523,30 @@ No new deploy, feedback session or timed test run starts while the factory is pa
 
 An [urgent item](../../feedback_service/README.md#urgent-items) does not wait for a bay: when sessions hold all 3, the session on other than urgent work that is least far along is stopped, and goes on once a bay is free.
 
-The 3 limits taking up new work. A session holds its bay until it ships, asks you something or stops. What you answer, a question or a review, goes on at once, so answering can put more than 3 bays in use until some finish.
+A session holds its bay until it ships, asks you something or stops. One waiting for your answer, at a question, a review, a permission prompt or a plan, holds none and shows as **Your answer**, outside the count. It can still be stopped or sent a follow-up.
+
+Once you answer, the session needs a bay before it goes on:
+
+| When you answer | What happens |
+| --- | --- |
+| A bay is open | It goes on within seconds |
+| Every bay is taken, or the free one is held while the factory ships | Your answer is kept. The item leaves **Needs you**, reads **Answered** and waits for a bay |
+| The factory is paused or short of disk | The same: it waits until work may start again |
+
+The next open bay goes to urgent items, then to what you have answered (the oldest answer first), then to work stopped for an urgent item, then to new work, and last to campaign updates.
+
+An answer you give in the session itself, in the terminal or the Claude app, cannot be held back. Neither can a permission prompt you settle, wherever you do it. That session holds a bay again at once, which can make 4 or more in use. Nothing else starts or goes on until the count is back under 3.
+
+Example: 3 sessions work and one asks you something at 2:00. New feedback takes its bay at 2:01. You answer at 2:10, and the item reads **Answered**. At 2:25 another session ships, and the one you answered goes on.
 
 ### Bays held while the factory ships
 
-So that a release train and deploys do not run on top of a full set of sessions, each keeps one bay from new work:
+So that a release train and deploys do not run on top of a full set of sessions, each keeps one bay from new work and from what you answer:
 
 - one while a release train runs;
 - one while the deploy queue has any deploy running or waiting, your own included, until the queue is empty. A deploy [held](#when-a-deploy-is-held) for another session's changes does not count, so it can neither keep a bay for hours nor keep the session it waits for from starting.
 
-With both, new feedback starts only while sessions hold no bay or one does. No session or test run is stopped for it: where all 3 are at work, the next bay to free up stays closed. An urgent item takes a held bay at once, and an answer goes on as ever. The Factory says under its line what each free bay is held for. A daemon that does not answer holds no bay, so a broken one cannot keep the session that would fix it from starting.
+With both, new feedback starts only while sessions hold no bay or one does. No session or test run is stopped for it: where all 3 are at work, the next bay to free up stays closed. Only an urgent item takes a held bay. The Factory says under its line what each free bay is held for. A daemon that does not answer holds no bay, so a broken one cannot keep the session that would fix it from starting.
 
 ## An overloaded Mac
 
@@ -554,7 +568,7 @@ The **Processor** tile charts the past 3 hours over those three zones, with the 
 
 ## Session bays
 
-One bay per feedback session that may work at once. The [Session bays](SCREENS.md#session-bays) screen draws what each had over any stretch on record: a bar per session, from when it was given an item until it had ended its work on all it was given (shipped, asked for a review, resolved or stopped). A session continued after a wait for you has a bar on each side of the wait. A session you opened yourself holds no bay. Which bay a session took is not recorded, so each goes in the first one free when it began, or the one it had before if that is free; more at once than there are bays show as **Over 3**, which [answering can cause](#what-the-factory-runs).
+One bay per feedback session that may work at once. The [Session bays](SCREENS.md#session-bays) screen draws what each had over any stretch on record: a bar per session, from when it was given an item until it had ended its work on all it was given (shipped, resolved or stopped) or asked you something. A session continued after you answered has a bar on each side of the wait, which lasts until it had a bay again. The wait at a permission prompt shows only while it lasts: once settled, it counts as part of the bar. A session you opened yourself holds no bay. Which bay a session took is not recorded, so each goes in the first one free when it began, or the one it had before if that is free; more at once than there are bays show as **Over 3**, which [answering in the session itself can cause](#what-the-factory-runs).
 
 Testing inside a bar is what the [test runner](#what-a-test-run-records) timed for that session, so a run shows once it has ended. The lane with the train beside the bays has each release train with the items it carried and, inside it, the time of its test steps, the wait for a test slot included. The Workbench daemon reads all of it when asked: the sessions from the feedback service, the test runs and trains from this Mac. None of it is stored again.
 
@@ -584,7 +598,7 @@ When that cannot be said, the usual time of any train stands in. The Factory sho
 
 The usual time is the median, from a session's start to the item resolved, of the last 20 items resolved before that session began. The usual session is the same median from the start to the item shipped, which is how long it holds a bay, of the last 20 resolved by now. Items designed first and items that took over 4 hours are left out, since that time is mostly yours.
 
-What waits is in the feedback service's queue order: what you have reviewed first, then the oldest. In that order each item takes the bay that frees first: a free one now, a busy one a usual session after its session started, and never before now.
+What waits is in the order [the next open bay](#what-the-factory-runs) is given, what you have answered included. In that order each item takes the bay that frees first: a free one now, a busy one a usual session after its session started, and never before now.
 
 | The change is | Its estimate |
 | --- | --- |
@@ -620,7 +634,7 @@ Factory names a step under its headline only where a change cannot move on until
 
 | Step | When | It says |
 | --- | --- | --- |
-| Waiting | Every session bay is in use or held while the factory ships, intake is closed or the disk is nearly full, or another item holds the queue | `3 of 3 bays busy`, `the free bay is held for the release train`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
+| Waiting | Every session bay is in use or held while the factory ships, intake is closed or the disk is nearly full, or another item holds the queue | `all 3 bays are busy`, `the free bay is held for the release train`, `intake is closed`, `disk is nearly full`, `behind another item` or `behind a build you have to review` |
 | Wait to test (**Waiting to test** when only your own session waits) | A session's test run, yours included, waits for a slot and none of its runs holds one | `2 of 2 test slots taken` or `the release train is testing` |
 | Wait for train | A change waits for the next train while one is under way | `one train at a time` |
 | Deploy + install | An app's deploys are all still queued behind another, or held | `one deploy at a time` or `held for another session` |
